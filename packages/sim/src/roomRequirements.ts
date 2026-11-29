@@ -44,6 +44,11 @@ export const ROOM_REQUIREMENT_DEFINITIONS: readonly RoomRequirementDefinition[] 
     code: 'counter-chair-staff-side',
     text: 'A chair is on the staff side of a teller counter.',
   },
+  {
+    roomType: 'banking-hall',
+    code: 'single-counter-complete',
+    text: 'One counter must meet all the counter requirements.',
+  },
   { roomType: 'vault', code: 'vault-door-present', text: 'The room has a vault door.' },
   { roomType: 'vault', code: 'no-plain-door', text: 'The room has no plain door.' },
   {

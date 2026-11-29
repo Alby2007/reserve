@@ -9,6 +9,7 @@ import {
   getRooms,
   getStaffedCounterCount,
   getUsableCounters,
+  getQueuingCustomerCount,
   getVaultCapacity,
   hashWorld,
   quoteCommand,
@@ -26,6 +27,7 @@ import {
   type ItemFacing,
   type RoomEvaluation,
   type StaffMember,
+  type CustomerDailyFigures,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
@@ -60,9 +62,14 @@ export interface HudSnapshot {
   highlightEnclosed: boolean;
   itemFacing: ItemFacing;
   lastMessage: string | null;
-  staff: Array<Pick<StaffMember, 'id' | 'name' | 'status'>>;
+  staff: Array<Pick<StaffMember, 'id' | 'name' | 'status' | 'fired'>>;
   staffedCounters: number;
   usableCounters: number;
+  servedToday: number;
+  gaveUpToday: number;
+  queuingCustomers: number;
+  customerFiguresToday: CustomerDailyFigures;
+  customerFiguresYesterday: CustomerDailyFigures;
 }
 
 function formatClock(time: { hour: number; minute: number }): string {
@@ -272,7 +279,9 @@ export class GameController {
     this.lastTimestampMs = timestampMs;
 
     const time = worldTimeAtTick(this.world.tick);
-    const anyoneOnPlot = this.world.staff.some((staff) => staff.x >= 0 && staff.y >= 0);
+    const anyoneOnPlot =
+      this.world.staff.some((staff) => staff.x >= 0 && staff.y >= 0) ||
+      this.world.customers.some((customer) => customer.x >= 0 && customer.y >= 0);
     const effectiveSpeed = effectiveGameSpeed(time.day, time.minuteOfDay, this.speed, anyoneOnPlot);
     const advance = calculateTimestepAdvance(elapsedMs, effectiveSpeed, this.accumulatorMs);
     this.accumulatorMs = advance.accumulatorMs;
@@ -325,9 +334,15 @@ export class GameController {
         id: staff.id,
         name: staff.name,
         status: staff.status,
+        fired: staff.fired,
       })),
       staffedCounters: getStaffedCounterCount(this.world),
       usableCounters: getUsableCounters(this.world).length,
+      servedToday: this.world.customerFiguresToday.served,
+      gaveUpToday: this.world.customerFiguresToday.gaveUp,
+      queuingCustomers: getQueuingCustomerCount(this.world),
+      customerFiguresToday: { ...this.world.customerFiguresToday },
+      customerFiguresYesterday: { ...this.world.customerFiguresYesterday },
     };
   }
 

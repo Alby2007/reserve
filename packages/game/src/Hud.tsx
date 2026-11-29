@@ -26,6 +26,7 @@ function downloadReplay(controller: GameController): void {
 export function Hud({ controller }: HudProps) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [staffOpen, setStaffOpen] = useState(false);
+  const [todayOpen, setTodayOpen] = useState(false);
 
   return (
     <>
@@ -38,8 +39,14 @@ export function Hud({ controller }: HudProps) {
         <span>
           Counters {snapshot.staffedCounters}/{snapshot.usableCounters}
         </span>
+        <span>Served {snapshot.servedToday}</span>
+        <span>Gave up {snapshot.gaveUpToday}</span>
+        <span>Queuing {snapshot.queuingCustomers}</span>
         <button type="button" onClick={() => setStaffOpen((open) => !open)}>
           Staff
+        </button>
+        <button type="button" onClick={() => setTodayOpen((open) => !open)}>
+          Today
         </button>
         <span>Seed {snapshot.seed}</span>
         <div className="speed-controls" aria-label="Simulation speed">
@@ -80,13 +87,47 @@ export function Hud({ controller }: HudProps) {
                   <span>
                     {staff.name} — {formatStaffStatus(staff.status)}
                   </span>
-                  <button type="button" onClick={() => controller.fireStaff(staff.id)}>
-                    Fire
-                  </button>
+                  {!staff.fired && (
+                    <button type="button" onClick={() => controller.fireStaff(staff.id)}>
+                      Fire
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
           )}
+        </aside>
+      )}
+
+      {todayOpen && (
+        <aside className="staff-panel today-panel" aria-label="Today">
+          <strong>Today / Yesterday</strong>
+          <ul>
+            <li>
+              Arrived {snapshot.customerFiguresToday.arrived} /{' '}
+              {snapshot.customerFiguresYesterday.arrived}
+            </li>
+            <li>
+              Served {snapshot.customerFiguresToday.served} /{' '}
+              {snapshot.customerFiguresYesterday.served}
+            </li>
+            <li>
+              Gave up {snapshot.customerFiguresToday.gaveUp} /{' '}
+              {snapshot.customerFiguresYesterday.gaveUp}
+            </li>
+            <li>
+              Unserved at closing {snapshot.customerFiguresToday.unservedAtClosing} /{' '}
+              {snapshot.customerFiguresYesterday.unservedAtClosing}
+            </li>
+            <li>
+              Turned away {snapshot.customerFiguresToday.turnedAway} /{' '}
+              {snapshot.customerFiguresYesterday.turnedAway}
+            </li>
+            <li>
+              Average wait {snapshot.customerFiguresToday.averageWaitMinutes.toFixed(1)} /{' '}
+              {snapshot.customerFiguresYesterday.averageWaitMinutes.toFixed(1)} min
+            </li>
+          </ul>
         </aside>
       )}
 

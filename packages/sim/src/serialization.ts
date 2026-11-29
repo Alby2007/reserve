@@ -15,6 +15,9 @@ import type {
   StructureKind,
   StaffMember,
   StaffStatus,
+  Customer,
+  CustomerDailyFigures,
+  CustomerStatus,
   Tile,
   World,
 } from './world.js';
@@ -34,6 +37,13 @@ const STAFF_STATUSES = new Set<StaffStatus>([
   'no-counter',
   'leaving',
   'unpaid',
+]);
+const CUSTOMER_ID_PATTERN = /^customer-([1-9]\d*)$/;
+const CUSTOMER_STATUSES = new Set<CustomerStatus>([
+  'walking-in',
+  'queuing',
+  'being-served',
+  'leaving',
 ]);
 const TRANSACTION_ID_PATTERN = /^tx-([1-9]\d*)$/;
 
@@ -362,6 +372,146 @@ function normalizeWorld(value: unknown): World {
     fail('next staff number must be greater than every stored staff number');
   const layoutRevision = requireSafeInteger(value['layoutRevision'], 'layout revision');
 
+  if (!Array.isArray(value['customers'])) fail('world customers must be an array');
+  const customerIds = new Set<string>();
+  let highestCustomerNumber = 0;
+  const customers = value['customers'].map((customerValue, index): Customer => {
+    if (!isRecord(customerValue)) fail(`customer ${index} must be an object`);
+    const id = requireString(customerValue['id'], `customer ${index} id`);
+    const match = CUSTOMER_ID_PATTERN.exec(id);
+    if (match === null) fail(`customer id must have the form customer-N: ${id}`);
+    highestCustomerNumber = Math.max(highestCustomerNumber, Number(match[1]));
+    if (customerIds.has(id)) fail(`duplicate customer id: ${id}`);
+    customerIds.add(id);
+    if (
+      typeof customerValue['status'] !== 'string' ||
+      !CUSTOMER_STATUSES.has(customerValue['status'] as CustomerStatus)
+    )
+      fail(`customer ${index} has an unknown status`);
+    const x = requireSafeInteger(customerValue['x'], `customer ${index} x`, -1);
+    const y = requireSafeInteger(customerValue['y'], `customer ${index} y`, -1);
+    if ((x === -1) !== (y === -1)) fail(`customer ${index} position must be wholly on or off plot`);
+    if (x >= gridWidth || y >= gridHeight) fail(`customer ${index} is out of bounds`);
+    if (x >= 0) {
+      const tile = tiles[y * gridWidth + x];
+      if (tile?.structure === 'wall' || tile?.structure === 'vault-door')
+        fail(`customer ${index} is standing in a blocking structure`);
+      if (tile?.floor === 'indoor' && tile.structure === 'none' && tile.zone !== 'banking-hall')
+        fail(`customer ${index} is outside allowed customer floor`);
+      if (items.some((item) => item.x === x && item.y === y))
+        fail(`customer ${index} is standing in an item`);
+    }
+    if (customerValue['counterId'] !== null && typeof customerValue['counterId'] !== 'string')
+      fail(`customer ${index} counter id must be null or a string`);
+    if (
+      typeof customerValue['counterId'] === 'string' &&
+      !items.some(
+        (item) => item.id === customerValue['counterId'] && item.type === 'teller-counter',
+      )
+    )
+      fail(`customer ${index} references an unknown counter`);
+    if (!Array.isArray(customerValue['path'])) fail(`customer ${index} path must be an array`);
+    const path = customerValue['path'].map((position, pathIndex) => {
+      if (!isRecord(position))
+        fail(`customer ${index} path position ${pathIndex} must be an object`);
+      const px = requireSafeInteger(position['x'], `customer ${index} path x`);
+      const py = requireSafeInteger(position['y'], `customer ${index} path y`);
+      if (px >= gridWidth || py >= gridHeight) fail(`customer ${index} path is out of bounds`);
+      return { x: px, y: py };
+    });
+    const nullableFields = [
+      'queueJoinedTick',
+      'serviceStartedTick',
+      'serviceDurationTicks',
+      'pathTargetX',
+      'pathTargetY',
+      'routeFailedTargetX',
+      'routeFailedTargetY',
+      'leavingSinceTick',
+      'unstaffedSinceTick',
+    ] as const;
+    for (const field of nullableFields) {
+      if (customerValue[field] !== null)
+        requireSafeInteger(customerValue[field], `customer ${index} ${field}`);
+    }
+    for (const field of ['arrivedTick', 'patienceTicks'] as const) {
+      requireSafeInteger(customerValue[field], `customer ${index} ${field}`);
+    }
+    for (const field of ['served'] as const) {
+      if (typeof customerValue[field] !== 'boolean')
+        fail(`customer ${index} ${field} must be boolean`);
+    }
+    if ((customerValue['pathTargetX'] === null) !== (customerValue['pathTargetY'] === null))
+      fail(`customer ${index} path target must be wholly present or absent`);
+    return {
+      id,
+      x,
+      y,
+      status: customerValue['status'] as CustomerStatus,
+      counterId: customerValue['counterId'],
+      arrivedTick: customerValue['arrivedTick'] as number,
+      queueJoinedTick: customerValue['queueJoinedTick'] as number | null,
+      patienceTicks: customerValue['patienceTicks'] as number,
+      serviceStartedTick: customerValue['serviceStartedTick'] as number | null,
+      serviceDurationTicks: customerValue['serviceDurationTicks'] as number | null,
+      served: customerValue['served'] as boolean,
+      path,
+      pathTargetX: customerValue['pathTargetX'] as number | null,
+      pathTargetY: customerValue['pathTargetY'] as number | null,
+      pathLayoutRevision: requireSafeInteger(
+        customerValue['pathLayoutRevision'],
+        `customer ${index} path layout revision`,
+        -1,
+      ),
+      routeFailedLayoutRevision: requireSafeInteger(
+        customerValue['routeFailedLayoutRevision'],
+        `customer ${index} route failed layout revision`,
+        -1,
+      ),
+      routeFailedTargetX: customerValue['routeFailedTargetX'] as number | null,
+      routeFailedTargetY: customerValue['routeFailedTargetY'] as number | null,
+      leavingSinceTick: customerValue['leavingSinceTick'] as number | null,
+      unstaffedSinceTick: customerValue['unstaffedSinceTick'] as number | null,
+    };
+  });
+  const nextCustomerNumber = requireSafeInteger(
+    value['nextCustomerNumber'],
+    'next customer number',
+    1,
+  );
+  if (nextCustomerNumber <= highestCustomerNumber)
+    fail('next customer number must be greater than every stored customer number');
+  const figures = (field: string): CustomerDailyFigures => {
+    const source = value[field];
+    if (!isRecord(source)) fail(`${field} must be an object`);
+    for (const key of [
+      'arrived',
+      'served',
+      'gaveUp',
+      'unservedAtClosing',
+      'turnedAway',
+      'totalWaitMinutes',
+    ] as const)
+      requireSafeInteger(source[key], `${field} ${key}`);
+    if (
+      typeof source['averageWaitMinutes'] !== 'number' ||
+      !Number.isFinite(source['averageWaitMinutes']) ||
+      source['averageWaitMinutes'] < 0
+    )
+      fail(`${field} average wait must be a non-negative finite number`);
+    return {
+      arrived: source['arrived'] as number,
+      served: source['served'] as number,
+      gaveUp: source['gaveUp'] as number,
+      unservedAtClosing: source['unservedAtClosing'] as number,
+      turnedAway: source['turnedAway'] as number,
+      totalWaitMinutes: source['totalWaitMinutes'] as number,
+      averageWaitMinutes: source['averageWaitMinutes'],
+    };
+  };
+  const customerFiguresToday = figures('customerFiguresToday');
+  const customerFiguresYesterday = figures('customerFiguresYesterday');
+
   const nextItemNumber = requireSafeInteger(value['nextItemNumber'], 'next item number', 1);
   if (nextItemNumber <= highestItemNumber) {
     fail('next item number must be greater than every stored item number');
@@ -492,6 +642,10 @@ function normalizeWorld(value: unknown): World {
     nextItemNumber,
     staff,
     nextStaffNumber,
+    customers,
+    nextCustomerNumber,
+    customerFiguresToday,
+    customerFiguresYesterday,
     layoutRevision,
     ledger: {
       accounts: Object.fromEntries(accountEntries),

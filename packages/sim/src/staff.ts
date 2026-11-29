@@ -8,7 +8,12 @@ import type { SimEvent } from './events.js';
 import type { TilePosition } from './grid.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import { toMoney } from './money.js';
-import { findPath, findPathToPositions, reachableMovementTiles } from './movement.js';
+import {
+  distancesFromPositions,
+  findPath,
+  findPathToPositions,
+  reachableMovementTiles,
+} from './movement.js';
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
 import { worldTimeAtTick } from './time.js';
@@ -58,6 +63,7 @@ function derive(world: World): StaffDerived {
   const cached = derivedCache.get(world);
   if (cached?.revision === world.layoutRevision) return cached;
   const reachable = reachableMovementTiles(world);
+  const customerReachable = reachableMovementTiles(world, 'customer');
   const counters: UsableCounter[] = [];
   for (const room of getRooms(world)) {
     if (room.roomType !== 'banking-hall' || !room.valid) continue;
@@ -76,7 +82,7 @@ function derive(world: World): StaffDerived {
         chair !== undefined &&
         roomKeys.has(key(customer)) &&
         roomKeys.has(key(staffSide)) &&
-        reachable.has(key(customer)) &&
+        customerReachable.has(key(customer)) &&
         reachable.has(key(staffSide))
       ) {
         counters.push({ counter, chair });
@@ -106,6 +112,7 @@ export function reconcileStaffCounters(world: World): void {
 
   for (const staff of world.staff) {
     if (!eligible(staff) || (staff.counterId !== null && !usableIds.has(staff.counterId))) {
+      if (staff.counterId !== null && staff.status === 'at-counter') staff.status = 'walking-in';
       staff.counterId = null;
     }
   }
@@ -118,7 +125,10 @@ export function reconcileStaffCounters(world: World): void {
     .filter((staff) => eligible(staff) && staff.counterId === null)
     .sort((a, b) => numberFromId(a.id) - numberFromId(b.id));
   unassigned.forEach((staff, index) => {
-    staff.counterId = freeCounters[index]?.counter.id ?? null;
+    const nextCounterId = freeCounters[index]?.counter.id ?? null;
+    if (staff.counterId !== nextCounterId && staff.status === 'at-counter')
+      staff.status = 'walking-in';
+    staff.counterId = nextCounterId;
   });
 }
 
@@ -196,15 +206,20 @@ function shortestEntry(
   world: World,
   chair: TilePosition,
 ): { start: TilePosition; path: TilePosition[] } | null {
-  let best: { start: TilePosition; path: TilePosition[] } | null = null;
-  for (const start of bottomGoals(world)) {
-    if (!bottomEdgePassable(world, start)) continue;
-    const path = findPath(world, start, chair);
-    if (path !== null && (best === null || path.length < best.path.length)) {
-      best = { start, path };
+  const distances = distancesFromPositions(world, [chair], 'staff');
+  const starts = bottomGoals(world).filter((start) => bottomEdgePassable(world, start));
+  let bestStart: TilePosition | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const start of starts) {
+    const distance = distances.get(key(start));
+    if (distance !== undefined && distance < bestDistance) {
+      bestDistance = distance;
+      bestStart = start;
     }
   }
-  return best;
+  if (bestStart === null) return null;
+  const path = findPath(world, bestStart, chair);
+  return path === null ? null : { start: bestStart, path };
 }
 
 function moveOut(world: World, staff: StaffMember): void {

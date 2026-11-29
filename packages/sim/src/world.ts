@@ -49,6 +49,41 @@ export interface StaffMember {
   fired: boolean;
 }
 
+export type CustomerStatus = 'walking-in' | 'queuing' | 'being-served' | 'leaving';
+
+export interface Customer {
+  id: string;
+  x: number;
+  y: number;
+  status: CustomerStatus;
+  counterId: string | null;
+  arrivedTick: number;
+  queueJoinedTick: number | null;
+  patienceTicks: number;
+  serviceStartedTick: number | null;
+  serviceDurationTicks: number | null;
+  served: boolean;
+  path: Array<{ x: number; y: number }>;
+  pathTargetX: number | null;
+  pathTargetY: number | null;
+  pathLayoutRevision: number;
+  routeFailedLayoutRevision: number;
+  routeFailedTargetX: number | null;
+  routeFailedTargetY: number | null;
+  leavingSinceTick: number | null;
+  unstaffedSinceTick: number | null;
+}
+
+export interface CustomerDailyFigures {
+  arrived: number;
+  served: number;
+  gaveUp: number;
+  unservedAtClosing: number;
+  turnedAway: number;
+  totalWaitMinutes: number;
+  averageWaitMinutes: number;
+}
+
 export interface GridState {
   width: number;
   height: number;
@@ -71,6 +106,10 @@ export interface World {
   nextItemNumber: number;
   staff: StaffMember[];
   nextStaffNumber: number;
+  customers: Customer[];
+  nextCustomerNumber: number;
+  customerFiguresToday: CustomerDailyFigures;
+  customerFiguresYesterday: CustomerDailyFigures;
   layoutRevision: number;
   ledger: LedgerState;
 }
@@ -126,8 +165,24 @@ export function createWorld(config: WorldConfig): World {
     nextItemNumber: 1,
     staff: [],
     nextStaffNumber: 1,
+    customers: [],
+    nextCustomerNumber: 1,
+    customerFiguresToday: emptyCustomerDailyFigures(),
+    customerFiguresYesterday: emptyCustomerDailyFigures(),
     layoutRevision: 0,
     ledger,
+  };
+}
+
+export function emptyCustomerDailyFigures(): CustomerDailyFigures {
+  return {
+    arrived: 0,
+    served: 0,
+    gaveUp: 0,
+    unservedAtClosing: 0,
+    turnedAway: 0,
+    totalWaitMinutes: 0,
+    averageWaitMinutes: 0,
   };
 }
 
