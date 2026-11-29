@@ -1,0 +1,118 @@
+{
+  "saveVersion": 4,
+  "config": {
+    "seed": 42,
+    "startingCash": 10000000,
+    "width": 40,
+    "height": 30
+  },
+  "commandLog": [
+    {
+      "tick": 34,
+      "command": {
+        "type": "build.foundation",
+        "x": 1,
+        "y": 1,
+        "width": 11,
+        "height": 8
+      }
+    },
+    {
+      "tick": 35,
+      "command": {
+        "type": "build.door",
+        "x": 6,
+        "y": 8
+      }
+    },
+    {
+      "tick": 36,
+      "command": {
+        "type": "item.place",
+        "itemType": "teller-counter",
+        "x": 5,
+        "y": 4,
+        "facing": "east"
+      }
+    },
+    {
+      "tick": 36,
+      "command": {
+        "type": "item.place",
+        "itemType": "teller-counter",
+        "x": 8,
+        "y": 4,
+        "facing": "east"
+      }
+    },
+    {
+      "tick": 37,
+      "command": {
+        "type": "item.place",
+        "itemType": "chair",
+        "x": 4,
+        "y": 4,
+        "facing": "east"
+      }
+    },
+    {
+      "tick": 37,
+      "command": {
+        "type": "item.place",
+        "itemType": "chair",
+        "x": 7,
+        "y": 4,
+        "facing": "east"
+      }
+    },
+    {
+      "tick": 38,
+      "command": {
+        "type": "room.assign",
+        "x": 3,
+        "y": 3,
+        "roomType": "banking-hall"
+      }
+    },
+    {
+      "tick": 39,
+      "command": {
+        "type": "staff.hire",
+        "role": "teller"
+      }
+    },
+    {
+      "tick": 39,
+      "command": {
+        "type": "staff.hire",
+        "role": "teller"
+      }
+    },
+    {
+      "tick": 3148,
+      "command": {
+        "type": "build.demolish",
+        "x": 6,
+        "y": 8,
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "tick": 3151,
+      "command": {
+        "type": "build.wall",
+        "from": {
+          "x": 6,
+          "y": 8
+        },
+        "to": {
+          "x": 6,
+          "y": 8
+        }
+      }
+    }
+  ],
+  "finalTick": 3193,
+  "finalHash": "01abdb379d8cfd4d"
+}

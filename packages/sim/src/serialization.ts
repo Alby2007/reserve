@@ -13,6 +13,8 @@ import type {
   ItemType,
   RoomType,
   StructureKind,
+  StaffMember,
+  StaffStatus,
   Tile,
   World,
 } from './world.js';
@@ -24,6 +26,15 @@ const ROOM_TYPES = new Set<RoomType>(['banking-hall', 'vault', 'office']);
 const ITEM_TYPES = new Set<ItemType>(['teller-counter', 'chair', 'desk', 'filing-cabinet', 'safe']);
 const ITEM_FACINGS = new Set<ItemFacing>(['north', 'east', 'south', 'west']);
 const ITEM_ID_PATTERN = /^item-([1-9]\d*)$/;
+const STAFF_ID_PATTERN = /^staff-([1-9]\d*)$/;
+const STAFF_STATUSES = new Set<StaffStatus>([
+  'off-shift',
+  'walking-in',
+  'at-counter',
+  'no-counter',
+  'leaving',
+  'unpaid',
+]);
 const TRANSACTION_ID_PATTERN = /^tx-([1-9]\d*)$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -251,6 +262,106 @@ function normalizeWorld(value: unknown): World {
     };
   });
 
+  if (!Array.isArray(value['staff'])) fail('world staff must be an array');
+  const staffIds = new Set<string>();
+  let highestStaffNumber = 0;
+  const staff = value['staff'].map((staffValue, index): StaffMember => {
+    if (!isRecord(staffValue)) fail(`staff ${index} must be an object`);
+    const id = requireString(staffValue['id'], `staff ${index} id`);
+    const match = STAFF_ID_PATTERN.exec(id);
+    if (match === null) fail(`staff id must have the form staff-N: ${id}`);
+    highestStaffNumber = Math.max(highestStaffNumber, Number(match[1]));
+    if (staffIds.has(id)) fail(`duplicate staff id: ${id}`);
+    staffIds.add(id);
+    if (staffValue['role'] !== 'teller') fail(`staff ${index} has an unknown role`);
+    const name = requireString(staffValue['name'], `staff ${index} name`);
+    if (
+      typeof staffValue['status'] !== 'string' ||
+      !STAFF_STATUSES.has(staffValue['status'] as StaffStatus)
+    )
+      fail(`staff ${index} has an unknown status`);
+    const x = requireSafeInteger(staffValue['x'], `staff ${index} x`, -1);
+    const y = requireSafeInteger(staffValue['y'], `staff ${index} y`, -1);
+    if ((x === -1) !== (y === -1)) fail(`staff ${index} position must be wholly on or off plot`);
+    if (x >= gridWidth || y >= gridHeight) fail(`staff ${index} is out of bounds`);
+    if (x >= 0) {
+      const staffTile = tiles[y * gridWidth + x];
+      if (staffTile?.structure === 'wall') fail(`staff ${index} is standing in a wall`);
+      const occupyingItem = items.find((item) => item.x === x && item.y === y);
+      if (occupyingItem !== undefined && occupyingItem.type !== 'chair') {
+        fail(`staff ${index} is standing in a blocking item`);
+      }
+    }
+    if (staffValue['counterId'] !== null && typeof staffValue['counterId'] !== 'string')
+      fail(`staff ${index} counter id must be null or a string`);
+    if (
+      typeof staffValue['counterId'] === 'string' &&
+      !items.some((item) => item.id === staffValue['counterId'] && item.type === 'teller-counter')
+    )
+      fail(`staff ${index} references an unknown counter`);
+    if (staffValue['paidDay'] !== null)
+      requireSafeInteger(staffValue['paidDay'], `staff ${index} paid day`, 1);
+    if (!Array.isArray(staffValue['path'])) fail(`staff ${index} path must be an array`);
+    const path = staffValue['path'].map((position, pathIndex) => {
+      if (!isRecord(position)) fail(`staff ${index} path position ${pathIndex} must be an object`);
+      const px = requireSafeInteger(position['x'], `staff ${index} path x`);
+      const py = requireSafeInteger(position['y'], `staff ${index} path y`);
+      if (px >= gridWidth || py >= gridHeight) fail(`staff ${index} path is out of bounds`);
+      return { x: px, y: py };
+    });
+    for (const field of ['pathTargetX', 'pathTargetY', 'leavingSinceTick'] as const) {
+      if (staffValue[field] !== null)
+        requireSafeInteger(staffValue[field], `staff ${index} ${field}`);
+    }
+    if ((staffValue['pathTargetX'] === null) !== (staffValue['pathTargetY'] === null)) {
+      fail(`staff ${index} path target must be wholly present or absent`);
+    }
+    if (
+      typeof staffValue['pathTargetX'] === 'number' &&
+      typeof staffValue['pathTargetY'] === 'number'
+    ) {
+      if (
+        staffValue['pathTargetX'] >= gridWidth ||
+        staffValue['pathTargetY'] >= gridHeight ||
+        staffValue['pathTargetX'] < 0 ||
+        staffValue['pathTargetY'] < 0
+      ) {
+        fail(`staff ${index} path target is out of bounds`);
+      }
+    }
+    if (
+      typeof staffValue['leavingSinceTick'] === 'number' &&
+      staffValue['leavingSinceTick'] > tick
+    ) {
+      fail(`staff ${index} leaving tick must not be after the world tick`);
+    }
+    if (typeof staffValue['fired'] !== 'boolean') fail(`staff ${index} fired must be boolean`);
+    return {
+      id,
+      role: 'teller',
+      name,
+      x,
+      y,
+      status: staffValue['status'] as StaffStatus,
+      counterId: staffValue['counterId'],
+      paidDay: staffValue['paidDay'] as number | null,
+      path,
+      pathTargetX: staffValue['pathTargetX'] as number | null,
+      pathTargetY: staffValue['pathTargetY'] as number | null,
+      pathLayoutRevision: requireSafeInteger(
+        staffValue['pathLayoutRevision'],
+        `staff ${index} path layout revision`,
+        -1,
+      ),
+      leavingSinceTick: staffValue['leavingSinceTick'] as number | null,
+      fired: staffValue['fired'],
+    };
+  });
+  const nextStaffNumber = requireSafeInteger(value['nextStaffNumber'], 'next staff number', 1);
+  if (nextStaffNumber <= highestStaffNumber)
+    fail('next staff number must be greater than every stored staff number');
+  const layoutRevision = requireSafeInteger(value['layoutRevision'], 'layout revision');
+
   const nextItemNumber = requireSafeInteger(value['nextItemNumber'], 'next item number', 1);
   if (nextItemNumber <= highestItemNumber) {
     fail('next item number must be greater than every stored item number');
@@ -379,6 +490,9 @@ function normalizeWorld(value: unknown): World {
     grid: { width: gridWidth, height: gridHeight, tiles },
     items,
     nextItemNumber,
+    staff,
+    nextStaffNumber,
+    layoutRevision,
     ledger: {
       accounts: Object.fromEntries(accountEntries),
       balances: Object.fromEntries(balanceEntries),

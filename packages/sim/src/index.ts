@@ -20,6 +20,9 @@ export {
   START_OF_DAY_MINUTES,
   TELLER_COUNTER_COST_PENCE,
   TICKS_PER_SECOND_AT_1X,
+  TELLER_DAILY_WAGE_PENCE,
+  SHIFT_START_MINUTE,
+  SHIFT_END_MINUTE,
   VAULT_CAPACITY_PER_SAFE_PENCE,
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
@@ -52,6 +55,7 @@ export type {
   SimEvent,
   WorldTilesChangedEvent,
   WorldItemsChangedEvent,
+  StaffUnpaidEvent,
 } from './events.js';
 
 export { applyCommand, quoteCommand } from './commands.js';
@@ -69,6 +73,8 @@ export type {
   ItemRemoveCommand,
   RoomAssignCommand,
   RoomClearCommand,
+  StaffHireCommand,
+  StaffFireCommand,
 } from './commands.js';
 
 export { compareTilePositions, getEnclosedAreas, isInBounds, tileIndex } from './grid.js';
@@ -84,6 +90,9 @@ export type {
   ItemFacing,
   ItemType,
   RoomType,
+  StaffMember,
+  StaffRole,
+  StaffStatus,
   StructureKind,
   Tile,
   World,
@@ -93,6 +102,9 @@ export type { RoomEvaluation, RoomRequirementStatus } from './rooms.js';
 export type { RoomRequirementDefinition } from './roomRequirements.js';
 
 export { step } from './step.js';
+export { findPath, findPathToPositions, reachableMovementTiles } from './movement.js';
+export { getStaffedCounterCount, getUsableCounters } from './staff.js';
+export type { UsableCounter } from './staff.js';
 
 export { canonicalJson, hashWorld } from './hash.js';
 

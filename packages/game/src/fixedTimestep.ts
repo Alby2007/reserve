@@ -1,4 +1,4 @@
-import { FIXED_TIMESTEP_MS, GAME_SPEEDS, MAX_CATCH_UP_TICKS, type GameSpeed } from '@reserve/sim';
+import { FIXED_TIMESTEP_MS, MAX_CATCH_UP_TICKS } from '@reserve/sim';
 
 export interface TimestepAdvance {
   ticks: number;
@@ -6,7 +6,7 @@ export interface TimestepAdvance {
   droppedTicks: number;
 }
 
-function assertValidInputs(elapsedMs: number, speed: GameSpeed, accumulatorMs: number): void {
+function assertValidInputs(elapsedMs: number, speed: number, accumulatorMs: number): void {
   if (!Number.isFinite(elapsedMs) || elapsedMs < 0) {
     throw new Error('Elapsed time must be a finite non-negative number of milliseconds');
   }
@@ -15,7 +15,7 @@ function assertValidInputs(elapsedMs: number, speed: GameSpeed, accumulatorMs: n
     throw new Error('Accumulator must be a finite non-negative number of milliseconds');
   }
 
-  if (!GAME_SPEEDS.includes(speed)) {
+  if (![0, 1, 2, 4, 8, 16, 32].includes(speed)) {
     throw new Error('Unsupported game speed');
   }
 }
@@ -27,7 +27,7 @@ function assertValidInputs(elapsedMs: number, speed: GameSpeed, accumulatorMs: n
  */
 export function calculateTimestepAdvance(
   elapsedMs: number,
-  speed: GameSpeed,
+  speed: number,
   accumulatorMs: number,
 ): TimestepAdvance {
   assertValidInputs(elapsedMs, speed, accumulatorMs);

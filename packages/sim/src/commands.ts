@@ -13,6 +13,7 @@ import type { CommandRejectedEvent, SimEvent } from './events.js';
 import { getEnclosedAreas, isInBounds, tileIndex, type TilePosition } from './grid.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
 import { formatMoney, isMoneyValue, toMoney, type Money } from './money.js';
+import { createTeller, payHiredTellerIfNeeded } from './staff.js';
 import {
   getCashBalance,
   type FloorKind,
@@ -98,6 +99,16 @@ export interface RoomClearCommand {
   y: number;
 }
 
+export interface StaffHireCommand {
+  type: 'staff.hire';
+  role: 'teller';
+}
+
+export interface StaffFireCommand {
+  type: 'staff.fire';
+  staffId: string;
+}
+
 export type Command =
   | DebugSpendCommand
   | BuildFoundationCommand
@@ -109,7 +120,9 @@ export type Command =
   | ItemPlaceCommand
   | ItemRemoveCommand
   | RoomAssignCommand
-  | RoomClearCommand;
+  | RoomClearCommand
+  | StaffHireCommand
+  | StaffFireCommand;
 
 export type CommandQuote =
   | { ok: true; cost: Money; refund: Money; affectedTiles: TilePosition[] }
@@ -134,6 +147,8 @@ type CommandPlan =
       itemPlacements: Item[];
       itemRemovalIds: string[];
       entries: LedgerEntry[];
+      staffHire?: boolean;
+      staffFireId?: string;
     }
   | { ok: false; commandType: string; reason: string };
 
@@ -900,7 +915,39 @@ function hasPositionShape(value: unknown): boolean {
   return isRecord(value) && 'x' in value && 'y' in value;
 }
 
-function planCommand(world: World, command: unknown): CommandPlan {
+function freeStaffPlan(
+  commandType: string,
+  extra: { staffHire?: boolean; staffFireId?: string },
+): CommandPlan {
+  return {
+    ok: true,
+    commandType,
+    description: commandType === 'staff.hire' ? 'Hire teller' : 'Fire teller',
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: [],
+    mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [],
+    entries: [],
+    ...extra,
+  };
+}
+function planStaffHire(world: World, command: StaffHireCommand): CommandPlan {
+  void world;
+  if (command.role !== 'teller')
+    return { ok: false, commandType: command.type, reason: 'unknown staff role' };
+  return freeStaffPlan(command.type, { staffHire: true });
+}
+function planStaffFire(world: World, command: StaffFireCommand): CommandPlan {
+  if (typeof command.staffId !== 'string' || command.staffId.length === 0)
+    return { ok: false, commandType: command.type, reason: 'staff id must be a non-empty string' };
+  if (!world.staff.some((staff) => staff.id === command.staffId))
+    return { ok: false, commandType: command.type, reason: 'unknown staff member' };
+  return freeStaffPlan(command.type, { staffFireId: command.staffId });
+}
+
+function planCommandUnchecked(world: World, command: unknown): CommandPlan {
   const commandType = commandTypeOf(command);
   if (!isRecord(command) || typeof command['type'] !== 'string') {
     return { ok: false, commandType, reason: `unknown command: ${commandType}` };
@@ -967,9 +1014,34 @@ function planCommand(world: World, command: unknown): CommandPlan {
         return malformed(commandType);
       }
       return planDemolish(world, command as unknown as BuildDemolishCommand);
+    case 'staff.hire':
+      if (!('role' in command)) return malformed(commandType);
+      return planStaffHire(world, command as unknown as StaffHireCommand);
+    case 'staff.fire':
+      if (!('staffId' in command)) return malformed(commandType);
+      return planStaffFire(world, command as unknown as StaffFireCommand);
     default:
       return { ok: false, commandType, reason: `unknown command: ${commandType}` };
   }
+}
+
+function planCommand(world: World, command: unknown): CommandPlan {
+  const plan = planCommandUnchecked(world, command);
+  if (!plan.ok) return plan;
+  const occupied = new Set(
+    world.staff
+      .filter((staff) => staff.x >= 0 && staff.y >= 0)
+      .map((staff) => `${staff.x},${staff.y}`),
+  );
+  if (
+    plan.mutations.some(
+      (mutation) => mutation.structure !== 'none' && occupied.has(`${mutation.x},${mutation.y}`),
+    ) ||
+    plan.itemPlacements.some((item) => occupied.has(`${item.x},${item.y}`))
+  ) {
+    return { ok: false, commandType: plan.commandType, reason: 'someone is standing there' };
+  }
+  return plan;
 }
 
 export function quoteCommand(world: World, command: unknown): CommandQuote {
@@ -990,6 +1062,28 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   const plan = planCommand(world, command);
   if (!plan.ok) {
     return [rejection(world, plan.commandType, plan.reason)];
+  }
+
+  if (plan.staffHire === true) {
+    const staff = createTeller(world);
+    world.staff.push(staff);
+    world.nextStaffNumber += 1;
+    const events = payHiredTellerIfNeeded(world, staff);
+    events.push({ type: 'command.accepted', tick: world.tick, commandType: plan.commandType });
+    return events;
+  }
+  if (plan.staffFireId !== undefined) {
+    const staff = world.staff.find((candidate) => candidate.id === plan.staffFireId);
+    if (staff !== undefined) {
+      if (staff.x < 0) world.staff = world.staff.filter((candidate) => candidate.id !== staff.id);
+      else {
+        staff.fired = true;
+        staff.counterId = null;
+        staff.status = 'leaving';
+        staff.leavingSinceTick = world.tick;
+      }
+    }
+    return [{ type: 'command.accepted', tick: world.tick, commandType: plan.commandType }];
   }
 
   const result =
@@ -1022,6 +1116,9 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     world.items.push({ ...item });
     world.nextItemNumber += 1;
   }
+
+  if (plan.mutations.length > 0 || plan.itemPlacements.length > 0 || removeIds.size > 0)
+    world.layoutRevision += 1;
 
   const events: SimEvent[] = [];
   if (result !== null && result.ok) {

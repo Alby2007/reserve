@@ -12,6 +12,9 @@ export type StructureKind = 'none' | 'wall' | 'door' | 'vault-door';
 export type RoomType = 'banking-hall' | 'vault' | 'office';
 export type ItemType = 'teller-counter' | 'chair' | 'desk' | 'filing-cabinet' | 'safe';
 export type ItemFacing = 'north' | 'east' | 'south' | 'west';
+export type StaffRole = 'teller';
+export type StaffStatus =
+  'off-shift' | 'walking-in' | 'at-counter' | 'no-counter' | 'leaving' | 'unpaid';
 
 export interface Tile {
   floor: FloorKind;
@@ -27,6 +30,23 @@ export interface Item {
   y: number;
   facing: ItemFacing;
   bookValue: Money;
+}
+
+export interface StaffMember {
+  id: string;
+  role: StaffRole;
+  name: string;
+  x: number;
+  y: number;
+  status: StaffStatus;
+  counterId: string | null;
+  paidDay: number | null;
+  path: Array<{ x: number; y: number }>;
+  pathTargetX: number | null;
+  pathTargetY: number | null;
+  pathLayoutRevision: number;
+  leavingSinceTick: number | null;
+  fired: boolean;
 }
 
 export interface GridState {
@@ -49,6 +69,9 @@ export interface World {
   grid: GridState;
   items: Item[];
   nextItemNumber: number;
+  staff: StaffMember[];
+  nextStaffNumber: number;
+  layoutRevision: number;
   ledger: LedgerState;
 }
 
@@ -101,6 +124,9 @@ export function createWorld(config: WorldConfig): World {
     },
     items: [],
     nextItemNumber: 1,
+    staff: [],
+    nextStaffNumber: 1,
+    layoutRevision: 0,
     ledger,
   };
 }

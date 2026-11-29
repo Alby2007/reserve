@@ -1,5 +1,5 @@
 import { formatMoney, GAME_SPEEDS } from '@reserve/sim';
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 
 import type { GameController } from './gameController';
 import { TOOL_GROUPS } from './toolGroups';
@@ -24,6 +24,7 @@ function downloadReplay(controller: GameController): void {
 
 export function Hud({ controller }: HudProps) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  const [staffOpen, setStaffOpen] = useState(false);
 
   return (
     <>
@@ -33,6 +34,12 @@ export function Hud({ controller }: HudProps) {
         <span>{snapshot.timeText}</span>
         <span className="cash-status">{formatMoney(snapshot.cashPence)}</span>
         <span>Vault {formatMoney(snapshot.vaultCapacityPence)}</span>
+        <span>
+          Counters {snapshot.staffedCounters}/{snapshot.usableCounters}
+        </span>
+        <button type="button" onClick={() => setStaffOpen((open) => !open)}>
+          Staff
+        </button>
         <span>Seed {snapshot.seed}</span>
         <div className="speed-controls" aria-label="Simulation speed">
           {GAME_SPEEDS.map((speed) => (
@@ -53,6 +60,34 @@ export function Hud({ controller }: HudProps) {
           </span>
         )}
       </header>
+
+      {staffOpen && (
+        <aside className="staff-panel" aria-label="Staff">
+          <div className="staff-panel-heading">
+            <strong>Staff</strong>
+            <button type="button" onClick={() => controller.hireTeller()}>
+              Hire teller
+            </button>
+          </div>
+          <p>Daily wage �80.00</p>
+          {snapshot.staff.length === 0 ? (
+            <p>No staff hired.</p>
+          ) : (
+            <ul>
+              {snapshot.staff.map((staff) => (
+                <li key={staff.id}>
+                  <span>
+                    {staff.name} � {staff.status}
+                  </span>
+                  <button type="button" onClick={() => controller.fireStaff(staff.id)}>
+                    Fire
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </aside>
+      )}
 
       <footer className="tool-bar" aria-label="Construction tools">
         {TOOL_GROUPS.map((group) => (

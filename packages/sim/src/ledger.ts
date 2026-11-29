@@ -8,6 +8,7 @@ export const ACCOUNT_IDS = {
   premises: 'premises',
   writeOffs: 'write-offs',
   equipment: 'equipment',
+  wages: 'wages',
 } as const;
 
 export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
@@ -52,6 +53,7 @@ export function createInitialLedger(): LedgerState {
       [ACCOUNT_IDS.premises]: { type: 'asset' },
       [ACCOUNT_IDS.writeOffs]: { type: 'expense' },
       [ACCOUNT_IDS.equipment]: { type: 'asset' },
+      [ACCOUNT_IDS.wages]: { type: 'expense' },
     },
     balances: {
       [ACCOUNT_IDS.cash]: ZERO_PENCE,
@@ -60,6 +62,7 @@ export function createInitialLedger(): LedgerState {
       [ACCOUNT_IDS.premises]: ZERO_PENCE,
       [ACCOUNT_IDS.writeOffs]: ZERO_PENCE,
       [ACCOUNT_IDS.equipment]: ZERO_PENCE,
+      [ACCOUNT_IDS.wages]: ZERO_PENCE,
     },
     transactions: [],
     nextTransactionNumber: 1,

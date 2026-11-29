@@ -229,3 +229,28 @@ button[aria-pressed='true'] {
 .room-panel li.neutral {
   color: #d1d5db;
 }
+
+.staff-panel {
+  position: absolute;
+  z-index: 3;
+  top: 3rem;
+  right: 0.5rem;
+  width: 17rem;
+  padding: 0.75rem;
+  border: 1px solid rgb(255 255 255 / 20%);
+  background: rgb(15 23 18 / 95%);
+  color: #e5e7eb;
+}
+
+.staff-panel-heading,
+.staff-panel li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.staff-panel ul {
+  padding-left: 0;
+  list-style: none;
+}

@@ -391,6 +391,15 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
     expect(codes).toContain('teller-counter-present');
     expect(codes).not.toContain('required-items-reachable');
     expect(codes).not.toContain('counter-sides-inside');
+    const requirements = room(world, 'banking-hall').requirements.map(
+      (requirement) => requirement.code,
+    );
+    expect(requirements).not.toContain('counter-sides-inside');
+    expect(requirements).not.toContain('counter-chair-staff-side');
+    send(world, { type: 'item.remove', x: 2, y: 3 });
+    expect(
+      room(world, 'banking-hall').requirements.map((requirement) => requirement.code),
+    ).not.toContain('required-items-reachable');
   });
 
   it('names unreachable required item types in the reachability message', () => {
@@ -436,8 +445,8 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
 
     const hall = room(world, 'banking-hall');
     const codes = hall.unmetRequirements.map((requirement) => requirement.code);
-    expect(codes).toContain('counter-chair-staff-side');
-    expect(codes).not.toContain('counter-sides-inside');
+    expect(codes).not.toContain('counter-chair-staff-side');
+    expect(codes).toContain('counter-sides-inside');
     expect(codes).not.toContain('required-items-reachable');
   });
 
@@ -448,6 +457,9 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
     const openCodes = openOffice.unmetRequirements.map((requirement) => requirement.code);
     expect(openCodes).toContain('room-enclosed');
     expect(openCodes).not.toContain('fills-enclosed-area');
+    expect(openOffice.requirements.map((requirement) => requirement.code)).not.toContain(
+      'fills-enclosed-area',
+    );
     expect(
       openOffice.unmetRequirements.find((requirement) => requirement.code === 'room-enclosed')
         ?.text,
