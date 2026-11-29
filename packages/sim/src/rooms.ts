@@ -145,12 +145,7 @@ function traversalKeys(world: ReadableWorld): Set<string> {
   }
 
   for (let x = 0; x < grid.width; x += 1) {
-    add({ x, y: 0 });
     add({ x, y: grid.height - 1 });
-  }
-  for (let y = 0; y < grid.height; y += 1) {
-    add({ x: 0, y });
-    add({ x: grid.width - 1, y });
   }
 
   for (let cursor = 0; cursor < queue.length; cursor += 1) {
@@ -338,6 +333,12 @@ function evaluateRoom(
       ),
     'counter-chair-staff-side':
       counters.length === 0 || counterArrangements.some((arrangement) => arrangement.chairOnStaff),
+    'single-counter-complete':
+      counters.length === 0 ||
+      counterArrangements.some(
+        (arrangement) =>
+          arrangement.sidesInside && arrangement.sidesReachable && arrangement.chairOnStaff,
+      ),
     'vault-door-present': vaultDoors.length > 0,
     'no-plain-door': plainDoors.length === 0,
     'no-door-outside': outsideDoors.length === 0,
@@ -362,6 +363,13 @@ function evaluateRoom(
         counters.length === 0
       ) {
         return false;
+      }
+      if (definition.code === 'single-counter-complete') {
+        return (
+          counters.length > 0 &&
+          Boolean(statusByCode['counter-sides-inside']) &&
+          Boolean(statusByCode['counter-chair-staff-side'])
+        );
       }
       return true;
     })

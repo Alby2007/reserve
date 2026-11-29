@@ -942,8 +942,11 @@ function planStaffHire(world: World, command: StaffHireCommand): CommandPlan {
 function planStaffFire(world: World, command: StaffFireCommand): CommandPlan {
   if (typeof command.staffId !== 'string' || command.staffId.length === 0)
     return { ok: false, commandType: command.type, reason: 'staff id must be a non-empty string' };
-  if (!world.staff.some((staff) => staff.id === command.staffId))
+  const staff = world.staff.find((candidate) => candidate.id === command.staffId);
+  if (staff === undefined)
     return { ok: false, commandType: command.type, reason: 'unknown staff member' };
+  if (staff.fired)
+    return { ok: false, commandType: command.type, reason: 'staff member already fired' };
   return freeStaffPlan(command.type, { staffFireId: command.staffId });
 }
 
@@ -1028,11 +1031,14 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
 function planCommand(world: World, command: unknown): CommandPlan {
   const plan = planCommandUnchecked(world, command);
   if (!plan.ok) return plan;
-  const occupied = new Set(
-    world.staff
+  const occupied = new Set([
+    ...world.staff
       .filter((staff) => staff.x >= 0 && staff.y >= 0)
       .map((staff) => `${staff.x},${staff.y}`),
-  );
+    ...world.customers
+      .filter((customer) => customer.x >= 0 && customer.y >= 0)
+      .map((customer) => `${customer.x},${customer.y}`),
+  ]);
   if (
     plan.mutations.some(
       (mutation) => mutation.structure !== 'none' && occupied.has(`${mutation.x},${mutation.y}`),

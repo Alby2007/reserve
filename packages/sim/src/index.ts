@@ -26,6 +26,17 @@ export {
   VAULT_CAPACITY_PER_SAFE_PENCE,
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
+  CUSTOMER_BASE_ARRIVAL_CHANCE,
+  CUSTOMER_ARRIVAL_START_MINUTE,
+  CUSTOMER_ARRIVAL_END_MINUTE,
+  CUSTOMER_PEAK_START_MINUTE,
+  CUSTOMER_PEAK_END_MINUTE,
+  CUSTOMER_MIN_SERVICE_TICKS,
+  CUSTOMER_SERVICE_SPAN_TICKS,
+  CUSTOMER_MIN_PATIENCE_TICKS,
+  CUSTOMER_PATIENCE_SPAN_TICKS,
+  CUSTOMER_UNSTAFFED_WAIT_TICKS,
+  CUSTOMER_ENTRY_EXTRA_STEPS,
 } from './constants.js';
 export type { GameSpeed } from './constants.js';
 
@@ -81,6 +92,7 @@ export { compareTilePositions, getEnclosedAreas, isInBounds, tileIndex } from '.
 export type { EnclosedArea, ReadableGridState, TilePosition } from './grid.js';
 
 export { createWorld, getCashBalance } from './world.js';
+export { getQueuingCustomerCount } from './customers.js';
 export { getRooms, getVaultCapacity } from './rooms.js';
 export { ROOM_REQUIREMENT_DEFINITIONS, requirementDefinitionsFor } from './roomRequirements.js';
 export type {
@@ -93,6 +105,9 @@ export type {
   StaffMember,
   StaffRole,
   StaffStatus,
+  Customer,
+  CustomerStatus,
+  CustomerDailyFigures,
   StructureKind,
   Tile,
   World,
@@ -102,7 +117,13 @@ export type { RoomEvaluation, RoomRequirementStatus } from './rooms.js';
 export type { RoomRequirementDefinition } from './roomRequirements.js';
 
 export { step } from './step.js';
-export { findPath, findPathToPositions, reachableMovementTiles } from './movement.js';
+export {
+  distancesFromPositions,
+  findPath,
+  findPathToPositions,
+  reachableMovementTiles,
+} from './movement.js';
+export type { MovementAccess } from './movement.js';
 export { getStaffedCounterCount, getUsableCounters } from './staff.js';
 export type { UsableCounter } from './staff.js';
 

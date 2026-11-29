@@ -48,6 +48,7 @@ export class WorldRenderer {
   private highlightEnclosed = false;
   private gridZoom = Number.NaN;
   private readonly peopleTransitions = new Map<string, PersonMotion>();
+  private readonly peopleGraphics = new Map<string, Graphics>();
 
   private constructor(app: Application, world: DeepReadonly<World>) {
     this.app = app;
@@ -196,29 +197,73 @@ export class WorldRenderer {
   }
 
   public redrawPeople(progress = 1): void {
-    this.peopleContainer.removeChildren().forEach((child) => child.destroy());
     const seen = new Set<string>();
-    for (const staff of this.world.staff) {
-      if (staff.x < 0 || staff.y < 0) continue;
-      seen.add(staff.id);
+    const amount = Math.max(0, Math.min(1, progress));
+    const people = [
+      ...this.world.staff
+        .filter((staff) => staff.x >= 0 && staff.y >= 0)
+        .map((person) => ({ ...person, kind: 'staff' as const })),
+      ...this.world.customers
+        .filter((customer) => customer.x >= 0 && customer.y >= 0)
+        .map((person) => ({ ...person, kind: 'customer' as const })),
+    ];
+
+    for (const person of people) {
+      seen.add(person.id);
       const transition = advancePersonMotion(
-        this.peopleTransitions.get(staff.id),
+        this.peopleTransitions.get(person.id),
         this.world.tick,
-        staff.x,
-        staff.y,
+        person.x,
+        person.y,
       );
-      this.peopleTransitions.set(staff.id, transition);
-      const amount = Math.max(0, Math.min(1, progress));
+      this.peopleTransitions.set(person.id, transition);
       const drawX = transition.fromX + (transition.toX - transition.fromX) * amount;
       const drawY = transition.fromY + (transition.toY - transition.fromY) * amount;
-      const graphics = new Graphics();
-      graphics.circle(16, 16, 9).fill(0x2563eb).stroke({ color: 0xffffff, width: 2 });
-      graphics.circle(13, 14, 2).fill(0xffffff);
+      let graphics = this.peopleGraphics.get(person.id);
+      if (graphics === undefined) {
+        graphics = new Graphics();
+        const colour = person.kind === 'staff' ? 0x2563eb : 0xf97316;
+        graphics.circle(16, 16, 9).fill(colour).stroke({ color: 0xffffff, width: 2 });
+        graphics.circle(13, 14, 2).fill(0xffffff);
+        this.peopleGraphics.set(person.id, graphics);
+        this.peopleContainer.addChild(graphics);
+      }
       graphics.position.set(drawX * TILE_SIZE_PX, drawY * TILE_SIZE_PX);
-      this.peopleContainer.addChild(graphics);
     }
+
     for (const id of [...this.peopleTransitions.keys()]) {
       if (!seen.has(id)) this.peopleTransitions.delete(id);
+    }
+    for (const [id, graphics] of [...this.peopleGraphics.entries()]) {
+      if (!seen.has(id)) {
+        this.peopleGraphics.delete(id);
+        graphics.destroy();
+      }
+    }
+
+    for (const child of this.peopleContainer.children.filter((child) => child instanceof Text)) {
+      child.destroy();
+    }
+    const stacks = new Map<string, number>();
+    for (const customer of this.world.customers) {
+      if (customer.x < 0 || customer.y < 0) continue;
+      const tileKey = `${customer.x},${customer.y}`;
+      stacks.set(tileKey, (stacks.get(tileKey) ?? 0) + 1);
+    }
+    for (const [tileKey, count] of stacks) {
+      if (count < 2) continue;
+      const [x, y] = tileKey.split(',').map(Number);
+      const label = new Text({
+        text: String(count),
+        style: {
+          fill: 0xffffff,
+          fontSize: 11,
+          fontWeight: 'bold',
+          stroke: { color: 0x000000, width: 2 },
+        },
+      });
+      label.position.set((x ?? 0) * TILE_SIZE_PX + 20, (y ?? 0) * TILE_SIZE_PX + 2);
+      this.peopleContainer.addChild(label);
     }
   }
 

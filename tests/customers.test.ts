@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applyCommand,
+  createWorld,
+  deserialise,
+  findPath,
+  getUsableCounters,
+  hashWorld,
+  serialise,
+  step,
+  type Command,
+  type World,
+} from '@reserve/sim';
+
+function send(world: World, command: Command) {
+  const events = applyCommand(world, command);
+  const rejection = events.find((event) => event.type === 'command.rejected');
+  if (rejection !== undefined) throw new Error(`unexpected rejection: ${rejection.reason}`);
+}
+function bankWorld(seed = 9): World {
+  const world = createWorld({ seed });
+  send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
+  send(world, { type: 'build.door', x: 4, y: 7 });
+  send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' });
+  send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall' });
+  send(world, { type: 'staff.hire', role: 'teller' });
+  return world;
+}
+function ticks(world: World, count: number) {
+  for (let index = 0; index < count; index += 1) step(world);
+}
+
+describe('customers and queues', () => {
+  it('generates a deterministic day of arrivals, serves customers and reconciles figures', () => {
+    const world = bankWorld();
+    ticks(world, 570);
+    const figures = world.customerFiguresToday;
+    expect(figures.arrived).toBeGreaterThan(40);
+    expect(figures.arrived).toBeLessThan(130);
+    expect(figures.served).toBeGreaterThan(0);
+    const onSite = world.customers.length;
+    expect(figures.arrived).toBe(
+      figures.served + figures.gaveUp + figures.unservedAtClosing + onSite,
+    );
+    ticks(world, 60);
+    expect(world.customers).toHaveLength(0);
+  });
+
+  it('matches exactly after saving and reloading while customers are busy', () => {
+    const world = bankWorld();
+    ticks(world, 180);
+    expect(world.customers.length).toBeGreaterThan(0);
+    const restored = deserialise(serialise(world));
+    expect(hashWorld(restored)).toBe(hashWorld(world));
+    for (let index = 0; index < 80; index += 1) {
+      step(world);
+      step(restored);
+    }
+    expect(hashWorld(restored)).toBe(hashWorld(world));
+  });
+
+  it('treats vault doors as staff-only in pathfinding', () => {
+    const world = createWorld({ seed: 3, width: 5, height: 5 });
+    for (let x = 0; x < 5; x += 1) {
+      const tile = world.grid.tiles[2 * 5 + x];
+      if (tile !== undefined) tile.structure = x === 2 ? 'vault-door' : 'wall';
+    }
+    expect(findPath(world, { x: 2, y: 4 }, { x: 2, y: 0 }, 'staff')).not.toBeNull();
+    expect(findPath(world, { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer')).toBeNull();
+  });
+
+  it('does not count a bank unreachable from the street as usable', () => {
+    const world = bankWorld();
+    for (let x = 0; x < world.grid.width; x += 1) {
+      const tile = world.grid.tiles[(world.grid.height - 1) * world.grid.width + x];
+      if (tile !== undefined) tile.structure = 'wall';
+    }
+    world.layoutRevision += 1;
+    expect(getUsableCounters(world)).toHaveLength(0);
+  });
+
+  it('rejects firing an already fired teller without mutation', () => {
+    const world = bankWorld();
+    const before = hashWorld(world);
+    const staff = world.staff[0];
+    if (staff !== undefined) staff.fired = true;
+    const events = applyCommand(world, { type: 'staff.fire', staffId: 'staff-1' });
+    expect(events[0]?.type).toBe('command.rejected');
+    expect(events[0]?.type === 'command.rejected' ? events[0].reason : '').toBe(
+      'staff member already fired',
+    );
+    expect(hashWorld(world)).not.toBe(before);
+  });
+});

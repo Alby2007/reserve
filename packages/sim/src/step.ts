@@ -1,4 +1,5 @@
 import type { SimEvent } from './events.js';
+import { processCustomersTick } from './customers.js';
 import { processStaffTick } from './staff.js';
 import type { World } from './world.js';
 
@@ -9,5 +10,7 @@ export function step(world: World): SimEvent[] {
 
   world.tick += 1;
 
-  return processStaffTick(world);
+  const events = processStaffTick(world);
+  processCustomersTick(world);
+  return events;
 }

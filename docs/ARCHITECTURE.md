@@ -232,6 +232,16 @@ statuses, and hire/fire controls. The status bar shows counters with seated tell
 At 1x the browser advances 5 ticks per second (10 at 2x and 20 at 4x). Between 17:00 and 08:30,
 when nobody is on the plot, the loop multiplies the selected speed by eight, except before the first shift on Day 1; pause still pauses.
 
+## Customers and queues
+
+`SAVE_VERSION` 5 adds plain-data customers, the next customer number, and today/yesterday customer figures. Customers store position, status, assigned counter, arrival and queue ticks, patience, active service timing, remaining path and target/layout revision, route-failure revision/target, and leaving/unstaffed timestamps. The route-failure fields are deliberate world data so a blocked person does not search every tick and save/reload remains exact. No migration exists.
+
+Customer movement uses the same deterministic one-tile BFS as staff with role-dependent access. Staff may pass vault doors and chairs; customers treat vault doors, chairs, counter staff-side tiles, and indoor floor outside banking halls as blocked. Reachability used for rooms and counters is from the bottom-edge street. Counter customer sides must be customer-reachable and staff sides staff-reachable. Entry distances use one reverse multi-source flood fill from the target rather than one search per bottom tile.
+
+Arrival draws occur from 09:00 to 16:30 at placeholder rates averaging about 80 per day, doubled from 12:00 to 14:00. Customers pick the staffed counter with fewest queued or heading customers, ties by counter id. Queue positions run straight outward from the customer side while valid; overflow shares the last tile. Service takes 4�10 minutes and queue patience 15�30 minutes. Counter loss reassigns customers immediately; without any staffed counter they wait 10 minutes. Unserved customers leave at 17:00 and trapped leavers vanish after 30 minutes.
+
+Daily figures stored in the world are arrived, served, gave up, unserved at closing, turned away, total wait and average wait. The browser shows customers as orange pooled circles with stack counts, customer hover state, served/gave-up/queuing status, and a Today panel comparing current and previous figures. Overnight acceleration now waits for customers as well as staff.
+
 ## Ledger
 
 Ledger entries are signed integer pence:

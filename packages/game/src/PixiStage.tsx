@@ -182,11 +182,22 @@ export function PixiStage({ controller }: PixiStageProps) {
           }
         }
 
-        function staffAtPointer() {
-          if (lastPointer === null) return null;
-          return world.staff.find(
-            (staff) => staff.x === lastPointer?.tile.x && staff.y === lastPointer.tile.y,
+        function personPreviewText(): string | undefined {
+          if (lastPointer === null) return undefined;
+          const staff = world.staff.find(
+            (person) => person.x === lastPointer?.tile.x && person.y === lastPointer.tile.y,
           );
+          if (staff !== undefined) return `${staff.name} — ${formatStaffStatus(staff.status)}`;
+          const customer = world.customers.find(
+            (person) => person.x === lastPointer?.tile.x && person.y === lastPointer.tile.y,
+          );
+          if (customer === undefined) return undefined;
+          if (customer.status === 'walking-in') return 'Customer — Walking in';
+          if (customer.status === 'being-served') return 'Customer — Being served';
+          if (customer.status === 'leaving') return 'Customer — Leaving';
+          const waited =
+            customer.queueJoinedTick === null ? 0 : world.tick - customer.queueJoinedTick;
+          return `Customer — Queuing ${waited} min`;
         }
 
         function updateRoomPanel(): void {
@@ -249,11 +260,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             return;
           }
 
-          const hoveredStaff = staffAtPointer();
-          const personText =
-            hoveredStaff === null || hoveredStaff === undefined
-              ? undefined
-              : `${hoveredStaff.name} — ${formatStaffStatus(hoveredStaff.status)}`;
+          const personText = personPreviewText();
           showCommandPreview(
             commandForHover(
               controller.getSnapshot().tool,
@@ -279,12 +286,7 @@ export function PixiStage({ controller }: PixiStageProps) {
               controller.getSnapshot().itemFacing,
             ),
             lastPointer.point,
-            (() => {
-              const hoveredStaff = staffAtPointer();
-              return hoveredStaff === null || hoveredStaff === undefined
-                ? undefined
-                : `${hoveredStaff.name} — ${formatStaffStatus(hoveredStaff.status)}`;
-            })(),
+            personPreviewText(),
           );
           updateRoomPanel();
         }

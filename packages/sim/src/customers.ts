@@ -1,0 +1,450 @@
+import {
+  CUSTOMER_ARRIVAL_END_MINUTE,
+  CUSTOMER_ARRIVAL_START_MINUTE,
+  CUSTOMER_BASE_ARRIVAL_CHANCE,
+  CUSTOMER_ENTRY_EXTRA_STEPS,
+  CUSTOMER_MIN_PATIENCE_TICKS,
+  CUSTOMER_MIN_SERVICE_TICKS,
+  CUSTOMER_PATIENCE_SPAN_TICKS,
+  CUSTOMER_PEAK_END_MINUTE,
+  CUSTOMER_PEAK_START_MINUTE,
+  CUSTOMER_SERVICE_SPAN_TICKS,
+  CUSTOMER_UNSTAFFED_WAIT_TICKS,
+  EXIT_TIMEOUT_TICKS,
+  SHIFT_END_MINUTE,
+} from './constants.js';
+import type { TilePosition } from './grid.js';
+import { distancesFromPositions, findPath, findPathToPositions } from './movement.js';
+import { nextPrng } from './prng.js';
+import { getRooms } from './rooms.js';
+import { getUsableCounters } from './staff.js';
+import { worldTimeAtTick } from './time.js';
+import type { Customer, World } from './world.js';
+import { emptyCustomerDailyFigures } from './world.js';
+
+function key(position: TilePosition): string {
+  return `${position.x},${position.y}`;
+}
+function numberFromId(id: string): number {
+  return Number(id.split('-')[1] ?? 0);
+}
+function bottomGoals(world: World): TilePosition[] {
+  return Array.from({ length: world.grid.width }, (_, x) => ({ x, y: world.grid.height - 1 }));
+}
+function facingOffset(facing: string): TilePosition {
+  if (facing === 'north') return { x: 0, y: -1 };
+  if (facing === 'south') return { x: 0, y: 1 };
+  if (facing === 'east') return { x: 1, y: 0 };
+  return { x: -1, y: 0 };
+}
+function onPlot(customer: Customer): boolean {
+  return customer.x >= 0 && customer.y >= 0;
+}
+function resetPath(customer: Customer): void {
+  customer.path = [];
+  customer.pathTargetX = null;
+  customer.pathTargetY = null;
+  customer.pathLayoutRevision = -1;
+}
+function routeFailureMatches(
+  customer: Customer,
+  world: World,
+  target: TilePosition | null,
+): boolean {
+  return (
+    customer.routeFailedLayoutRevision === world.layoutRevision &&
+    customer.routeFailedTargetX === (target?.x ?? null) &&
+    customer.routeFailedTargetY === (target?.y ?? null)
+  );
+}
+function recordRouteFailure(customer: Customer, world: World, target: TilePosition | null): void {
+  customer.routeFailedLayoutRevision = world.layoutRevision;
+  customer.routeFailedTargetX = target?.x ?? null;
+  customer.routeFailedTargetY = target?.y ?? null;
+}
+function clearRouteFailure(customer: Customer): void {
+  customer.routeFailedLayoutRevision = -1;
+  customer.routeFailedTargetX = null;
+  customer.routeFailedTargetY = null;
+}
+
+function moveToward(world: World, customer: Customer, target: TilePosition): boolean {
+  if (customer.x === target.x && customer.y === target.y) {
+    resetPath(customer);
+    return true;
+  }
+  const sameTarget = customer.pathTargetX === target.x && customer.pathTargetY === target.y;
+  if (
+    !sameTarget ||
+    customer.pathLayoutRevision !== world.layoutRevision ||
+    customer.path.length === 0
+  ) {
+    if (routeFailureMatches(customer, world, target)) return false;
+    const path = findPath(world, customer, target, 'customer');
+    customer.pathTargetX = target.x;
+    customer.pathTargetY = target.y;
+    customer.pathLayoutRevision = world.layoutRevision;
+    if (path === null) {
+      customer.path = [];
+      recordRouteFailure(customer, world, target);
+      return false;
+    }
+    clearRouteFailure(customer);
+    customer.path = path;
+  }
+  const next = customer.path.shift();
+  if (next === undefined) return customer.x === target.x && customer.y === target.y;
+  customer.x = next.x;
+  customer.y = next.y;
+  const arrived = customer.x === target.x && customer.y === target.y;
+  if (arrived) resetPath(customer);
+  return arrived;
+}
+
+function moveOut(world: World, customer: Customer): void {
+  if (!onPlot(customer)) return;
+  if (customer.leavingSinceTick === null) customer.leavingSinceTick = world.tick;
+  if (customer.y === world.grid.height - 1) {
+    customer.x = -1;
+    customer.y = -1;
+    resetPath(customer);
+    return;
+  }
+  const storedTarget =
+    customer.pathTargetY === world.grid.height - 1 &&
+    customer.pathTargetX !== null &&
+    customer.pathLayoutRevision === world.layoutRevision &&
+    customer.path.length > 0;
+  let target = storedTarget
+    ? { x: customer.pathTargetX as number, y: world.grid.height - 1 }
+    : null;
+  if (target === null) {
+    let path: TilePosition[] | null = null;
+    if (!routeFailureMatches(customer, world, null)) {
+      path = findPathToPositions(world, customer, bottomGoals(world), 'customer');
+      if (path === null) recordRouteFailure(customer, world, null);
+      else clearRouteFailure(customer);
+    }
+    if (path === null) {
+      if (world.tick - customer.leavingSinceTick >= EXIT_TIMEOUT_TICKS) {
+        customer.x = -1;
+        customer.y = -1;
+        resetPath(customer);
+      }
+      return;
+    }
+    target = path[path.length - 1] ?? null;
+  }
+  if (target !== null) moveToward(world, customer, target);
+  if (customer.y === world.grid.height - 1) {
+    customer.x = -1;
+    customer.y = -1;
+    resetPath(customer);
+  }
+}
+
+interface CounterInfo {
+  counterId: string;
+  counter: TilePosition;
+  first: TilePosition;
+  direction: TilePosition;
+  queueTiles: TilePosition[];
+}
+
+const counterInfoCache = new WeakMap<
+  World,
+  { revision: number; entries: Map<string, CounterInfo | null> }
+>();
+
+function counterInfo(world: World, counterId: string): CounterInfo | null {
+  let cache = counterInfoCache.get(world);
+  if (cache?.revision !== world.layoutRevision) {
+    cache = { revision: world.layoutRevision, entries: new Map() };
+    counterInfoCache.set(world, cache);
+  }
+  if (cache.entries.has(counterId)) return cache.entries.get(counterId) ?? null;
+  const result = counterInfoUncached(world, counterId);
+  cache.entries.set(counterId, result);
+  return result;
+}
+
+function counterInfoUncached(world: World, counterId: string): CounterInfo | null {
+  const usable = getUsableCounters(world).find(({ counter }) => counter.id === counterId);
+  if (usable === undefined) return null;
+  const direction = facingOffset(usable.counter.facing);
+  const first = { x: usable.counter.x + direction.x, y: usable.counter.y + direction.y };
+  const counterKey = key(usable.counter);
+  const room = getRooms(world).find(
+    (candidate) =>
+      candidate.roomType === 'banking-hall' &&
+      candidate.tiles.some((tile) => key(tile) === counterKey),
+  );
+  if (room === undefined) return null;
+  const roomKeys = new Set(room.tiles.map(key));
+  const queueTiles: TilePosition[] = [];
+  for (let step = 0; step < Math.max(world.grid.width, world.grid.height); step += 1) {
+    const position = { x: first.x + direction.x * step, y: first.y + direction.y * step };
+    if (!roomKeys.has(key(position))) break;
+    const tile = world.grid.tiles[position.y * world.grid.width + position.x];
+    if (tile?.structure !== 'none') break;
+    if (world.items.some((item) => item.x === position.x && item.y === position.y)) break;
+    queueTiles.push(position);
+  }
+  if (queueTiles.length === 0) queueTiles.push(first);
+  return { counterId, counter: usable.counter, first, direction, queueTiles };
+}
+
+function staffedCounters(world: World): CounterInfo[] {
+  return world.staff
+    .filter((staff) => staff.counterId !== null && staff.status === 'at-counter' && !staff.fired)
+    .map((staff) => counterInfo(world, staff.counterId as string))
+    .filter((info): info is CounterInfo => info !== null)
+    .sort((a, b) => numberFromId(a.counterId) - numberFromId(b.counterId));
+}
+
+function queueLoad(world: World, counterId: string): number {
+  return world.customers.filter(
+    (customer) => customer.counterId === counterId && customer.status !== 'leaving',
+  ).length;
+}
+function chooseCounter(world: World, counters: readonly CounterInfo[]): CounterInfo | null {
+  let best: CounterInfo | null = null;
+  let bestLoad = 0;
+  for (const counter of counters) {
+    const load = queueLoad(world, counter.counterId);
+    if (
+      best === null ||
+      load < bestLoad ||
+      (load === bestLoad && numberFromId(counter.counterId) < numberFromId(best.counterId))
+    ) {
+      best = counter;
+      bestLoad = load;
+    }
+  }
+  return best;
+}
+
+function orderedQueueCustomers(world: World, counterId: string): Customer[] {
+  return world.customers
+    .filter((customer) => customer.counterId === counterId && customer.status !== 'leaving')
+    .sort((a, b) => {
+      const aq = a.queueJoinedTick ?? Number.MAX_SAFE_INTEGER;
+      const bq = b.queueJoinedTick ?? Number.MAX_SAFE_INTEGER;
+      if (aq !== bq) return aq - bq;
+      if (a.arrivedTick !== b.arrivedTick) return a.arrivedTick - b.arrivedTick;
+      return numberFromId(a.id) - numberFromId(b.id);
+    });
+}
+
+function queuePosition(info: CounterInfo, index: number): TilePosition {
+  return info.queueTiles[Math.min(index, info.queueTiles.length - 1)] ?? info.first;
+}
+
+function beginLeaving(customer: Customer, world: World): void {
+  if (customer.status === 'leaving') return;
+  customer.status = 'leaving';
+  customer.counterId = null;
+  customer.serviceStartedTick = null;
+  customer.serviceDurationTicks = null;
+  customer.leavingSinceTick = world.tick;
+  customer.unstaffedSinceTick = null;
+  resetPath(customer);
+}
+
+function completeService(world: World, customer: Customer): void {
+  customer.served = true;
+  world.customerFiguresToday.served += 1;
+  if (customer.queueJoinedTick !== null && customer.serviceStartedTick !== null) {
+    const wait = customer.serviceStartedTick - customer.queueJoinedTick;
+    world.customerFiguresToday.totalWaitMinutes += wait;
+    world.customerFiguresToday.averageWaitMinutes =
+      world.customerFiguresToday.totalWaitMinutes / world.customerFiguresToday.served;
+  }
+  beginLeaving(customer, world);
+}
+
+function updateDailyRollover(world: World): void {
+  const minute = worldTimeAtTick(world.tick).minuteOfDay;
+  if (minute !== 0) return;
+  world.customerFiguresYesterday = { ...world.customerFiguresToday };
+  world.customerFiguresToday = emptyCustomerDailyFigures();
+}
+
+function spawnArrival(world: World): void {
+  const minute = worldTimeAtTick(world.tick).minuteOfDay;
+  if (minute < CUSTOMER_ARRIVAL_START_MINUTE || minute >= CUSTOMER_ARRIVAL_END_MINUTE) return;
+  const peak = minute >= CUSTOMER_PEAK_START_MINUTE && minute < CUSTOMER_PEAK_END_MINUTE;
+  const chance = CUSTOMER_BASE_ARRIVAL_CHANCE * (peak ? 2 : 1);
+  if (nextPrng(world.prng) >= chance) return;
+  const usable = getUsableCounters(world);
+  if (usable.length === 0) return;
+  const staffed = staffedCounters(world);
+  if (staffed.length === 0) {
+    world.customerFiguresToday.turnedAway += 1;
+    return;
+  }
+  const chosen = chooseCounter(world, staffed);
+  if (chosen === null) {
+    world.customerFiguresToday.turnedAway += 1;
+    return;
+  }
+  // One reverse flood fill from the counter gives every bottom-tile distance in a
+  // single search; undirected movement makes these the entry route lengths.
+  const targetDistances = distancesFromPositions(world, [chosen.first], 'customer');
+  const starts = bottomGoals(world);
+  const shortest = Math.min(
+    ...starts.map((start) => targetDistances.get(key(start)) ?? Number.POSITIVE_INFINITY),
+  );
+  const candidates = starts.filter((start) => {
+    const distance = targetDistances.get(key(start));
+    return distance !== undefined && distance <= shortest + CUSTOMER_ENTRY_EXTRA_STEPS;
+  });
+  const start = candidates[Math.floor(nextPrng(world.prng) * Math.max(1, candidates.length))];
+  if (start === undefined) {
+    world.customerFiguresToday.turnedAway += 1;
+    return;
+  }
+  const path = findPath(world, start, chosen.first, 'customer');
+  if (path === null) {
+    world.customerFiguresToday.turnedAway += 1;
+    return;
+  }
+  const customer: Customer = {
+    id: `customer-${world.nextCustomerNumber}`,
+    x: start.x,
+    y: start.y,
+    status: 'walking-in',
+    counterId: chosen.counterId,
+    arrivedTick: world.tick,
+    queueJoinedTick: null,
+    patienceTicks:
+      CUSTOMER_MIN_PATIENCE_TICKS + Math.floor(nextPrng(world.prng) * CUSTOMER_PATIENCE_SPAN_TICKS),
+    serviceStartedTick: null,
+    serviceDurationTicks: null,
+    served: false,
+    path,
+    pathTargetX: chosen.first.x,
+    pathTargetY: chosen.first.y,
+    pathLayoutRevision: world.layoutRevision,
+    routeFailedLayoutRevision: -1,
+    routeFailedTargetX: null,
+    routeFailedTargetY: null,
+    leavingSinceTick: null,
+    unstaffedSinceTick: null,
+  };
+  world.nextCustomerNumber += 1;
+  world.customers.push(customer);
+  world.customerFiguresToday.arrived += 1;
+}
+function updateAssignments(world: World): void {
+  const staffed = staffedCounters(world);
+  const staffedIds = new Set(staffed.map((counter) => counter.counterId));
+  for (const customer of world.customers) {
+    if (customer.status === 'leaving') continue;
+    if (customer.counterId !== null && staffedIds.has(customer.counterId)) {
+      customer.unstaffedSinceTick = null;
+      continue;
+    }
+    if (customer.serviceStartedTick !== null) {
+      customer.serviceStartedTick = null;
+      customer.serviceDurationTicks = null;
+      if (customer.status === 'being-served') customer.status = 'queuing';
+    }
+    customer.counterId = null;
+    const next = chooseCounter(world, staffed);
+    if (next !== null) {
+      customer.counterId = next.counterId;
+      customer.unstaffedSinceTick = null;
+      if (customer.status !== 'walking-in') customer.status = 'queuing';
+      resetPath(customer);
+    } else {
+      if (customer.unstaffedSinceTick === null) customer.unstaffedSinceTick = world.tick;
+      if (world.tick - customer.unstaffedSinceTick >= CUSTOMER_UNSTAFFED_WAIT_TICKS) {
+        world.customerFiguresToday.gaveUp += 1;
+        beginLeaving(customer, world);
+      }
+    }
+  }
+}
+
+function updateQueuesAndService(world: World): void {
+  for (const info of staffedCounters(world)) {
+    const customers = orderedQueueCustomers(world, info.counterId);
+    customers.forEach((customer, index) => {
+      if (customer.status === 'walking-in' || customer.status === 'queuing') {
+        const target = queuePosition(info, index);
+        moveToward(world, customer, target);
+        if (customer.x === target.x && customer.y === target.y) {
+          if (customer.queueJoinedTick === null) customer.queueJoinedTick = world.tick;
+          customer.status = 'queuing';
+        } else if (customer.queueJoinedTick === null) {
+          customer.status = 'walking-in';
+        }
+      }
+    });
+
+    const first = customers[0];
+    if (first === undefined || first.status === 'leaving') continue;
+    const firstPosition = queuePosition(info, 0);
+    const atFirst = first.x === firstPosition.x && first.y === firstPosition.y;
+    if (!atFirst) {
+      if (first.serviceStartedTick !== null) {
+        first.serviceStartedTick = null;
+        first.serviceDurationTicks = null;
+        first.status = 'queuing';
+      }
+      continue;
+    }
+    if (first.queueJoinedTick === null) first.queueJoinedTick = world.tick;
+    if (first.serviceStartedTick === null) {
+      first.serviceStartedTick = world.tick;
+      first.serviceDurationTicks =
+        CUSTOMER_MIN_SERVICE_TICKS + Math.floor(nextPrng(world.prng) * CUSTOMER_SERVICE_SPAN_TICKS);
+      first.status = 'being-served';
+    }
+    if (
+      first.serviceDurationTicks !== null &&
+      world.tick - first.serviceStartedTick >= first.serviceDurationTicks
+    ) {
+      completeService(world, first);
+    }
+  }
+}
+function updatePatienceAndClosing(world: World): void {
+  const minute = worldTimeAtTick(world.tick).minuteOfDay;
+  for (const customer of world.customers) {
+    if (customer.status === 'leaving') continue;
+    if (
+      customer.queueJoinedTick !== null &&
+      customer.serviceStartedTick === null &&
+      world.tick - customer.queueJoinedTick >= customer.patienceTicks
+    ) {
+      world.customerFiguresToday.gaveUp += 1;
+      beginLeaving(customer, world);
+      continue;
+    }
+    if (minute >= SHIFT_END_MINUTE && !customer.served) {
+      world.customerFiguresToday.unservedAtClosing += 1;
+      beginLeaving(customer, world);
+    }
+  }
+}
+
+/** Advances customer arrivals, queues, service, patience and movement by one tick. */
+export function processCustomersTick(world: World): void {
+  updateDailyRollover(world);
+  if (world.customers.length > 0) {
+    updateAssignments(world);
+    updateQueuesAndService(world);
+    updatePatienceAndClosing(world);
+    for (const customer of [...world.customers]) {
+      if (customer.status === 'leaving' && onPlot(customer)) moveOut(world, customer);
+    }
+    world.customers = world.customers.filter((customer) => onPlot(customer));
+  }
+  spawnArrival(world);
+}
+
+export function getQueuingCustomerCount(world: World): number {
+  return world.customers.filter((customer) => customer.status === 'queuing').length;
+}

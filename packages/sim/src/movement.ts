@@ -8,14 +8,33 @@ const DIRECTIONS: readonly TilePosition[] = [
   { x: -1, y: 0 },
 ];
 
+export type MovementAccess = 'staff' | 'customer';
+
 function key(x: number, y: number): string {
   return `${x},${y}`;
 }
 
-function blockingItems(world: World): Set<string> {
-  return new Set(
-    world.items.filter((item) => item.type !== 'chair').map((item: Item) => key(item.x, item.y)),
+function counterStaffSides(world: World): Set<string> {
+  const sides = new Set<string>();
+  for (const item of world.items) {
+    if (item.type !== 'teller-counter') continue;
+    const dx = item.facing === 'east' ? -1 : item.facing === 'west' ? 1 : 0;
+    const dy = item.facing === 'south' ? -1 : item.facing === 'north' ? 1 : 0;
+    sides.add(key(item.x + dx, item.y + dy));
+  }
+  return sides;
+}
+
+function blockingItems(world: World, access: MovementAccess): Set<string> {
+  const blocked = new Set(
+    world.items
+      .filter((item) => access === 'customer' || item.type !== 'chair')
+      .map((item: Item) => key(item.x, item.y)),
   );
+  if (access === 'customer') {
+    for (const side of counterStaffSides(world)) blocked.add(side);
+  }
+  return blocked;
 }
 
 export function movementPassable(
@@ -23,9 +42,17 @@ export function movementPassable(
   x: number,
   y: number,
   blocked: Set<string>,
+  access: MovementAccess = 'staff',
 ): boolean {
   if (!isInBounds(world.grid, x, y)) return false;
-  if (world.grid.tiles[tileIndex(world.grid, x, y)]?.structure === 'wall') return false;
+  const tile = world.grid.tiles[tileIndex(world.grid, x, y)];
+  if (tile?.structure === 'wall') return false;
+  if (access === 'customer') {
+    if (tile?.structure === 'vault-door') return false;
+    if (tile?.floor === 'indoor' && tile.structure === 'none' && tile.zone !== 'banking-hall') {
+      return false;
+    }
+  }
   return !blocked.has(key(x, y));
 }
 
@@ -34,8 +61,9 @@ export function findPath(
   world: World,
   start: TilePosition,
   goal: TilePosition,
+  access: MovementAccess = 'staff',
 ): TilePosition[] | null {
-  return findPathToPositions(world, start, [goal]);
+  return findPathToPositions(world, start, [goal], access);
 }
 
 /** Deterministically finds a shortest path to any goal, excluding the start tile. */
@@ -43,10 +71,11 @@ export function findPathToPositions(
   world: World,
   start: TilePosition,
   goals: readonly TilePosition[],
+  access: MovementAccess = 'staff',
 ): TilePosition[] | null {
-  const blocked = blockingItems(world);
+  const blocked = blockingItems(world, access);
   if (goals.some((goal) => goal.x === start.x && goal.y === start.y)) return [];
-  if (!movementPassable(world, start.x, start.y, blocked)) return null;
+  if (!movementPassable(world, start.x, start.y, blocked, access)) return null;
   const goalKeys = new Set(goals.map((goal) => key(goal.x, goal.y)));
   const queue: TilePosition[] = [{ ...start }];
   const parent = new Map<string, string | null>([[key(start.x, start.y), null]]);
@@ -58,7 +87,9 @@ export function findPathToPositions(
     for (const direction of DIRECTIONS) {
       const next = { x: current.x + direction.x, y: current.y + direction.y };
       const nextKey = key(next.x, next.y);
-      if (parent.has(nextKey) || !movementPassable(world, next.x, next.y, blocked)) continue;
+      if (parent.has(nextKey) || !movementPassable(world, next.x, next.y, blocked, access)) {
+        continue;
+      }
       parent.set(nextKey, key(current.x, current.y));
       positions.set(nextKey, next);
       if (goalKeys.has(nextKey)) {
@@ -77,25 +108,19 @@ export function findPathToPositions(
   return null;
 }
 
-/** Passable tiles reachable from the plot edge, using the same movement rules as people. */
-export function reachableMovementTiles(world: World): Set<string> {
-  const blocked = blockingItems(world);
+/** Passable tiles reachable from the bottom-edge street, using the requested movement rules. */
+export function reachableMovementTiles(
+  world: World,
+  access: MovementAccess = 'staff',
+): Set<string> {
+  const blocked = blockingItems(world, access);
   const visited = new Set<string>();
   const queue: TilePosition[] = [];
   for (let x = 0; x < world.grid.width; x += 1) {
-    for (const y of [0, world.grid.height - 1]) {
-      if (movementPassable(world, x, y, blocked)) {
-        visited.add(key(x, y));
-        queue.push({ x, y });
-      }
-    }
-  }
-  for (let y = 1; y < world.grid.height - 1; y += 1) {
-    for (const x of [0, world.grid.width - 1]) {
-      if (movementPassable(world, x, y, blocked) && !visited.has(key(x, y))) {
-        visited.add(key(x, y));
-        queue.push({ x, y });
-      }
+    const y = world.grid.height - 1;
+    if (movementPassable(world, x, y, blocked, access)) {
+      visited.add(key(x, y));
+      queue.push({ x, y });
     }
   }
   for (let cursor = 0; cursor < queue.length; cursor += 1) {
@@ -104,11 +129,44 @@ export function reachableMovementTiles(world: World): Set<string> {
     for (const direction of DIRECTIONS) {
       const next = { x: current.x + direction.x, y: current.y + direction.y };
       const nextKey = key(next.x, next.y);
-      if (!visited.has(nextKey) && movementPassable(world, next.x, next.y, blocked)) {
+      if (!visited.has(nextKey) && movementPassable(world, next.x, next.y, blocked, access)) {
         visited.add(nextKey);
         queue.push(next);
       }
     }
   }
   return visited;
+}
+
+/** Returns shortest movement distances from multiple source tiles in one deterministic flood fill. */
+export function distancesFromPositions(
+  world: World,
+  starts: readonly TilePosition[],
+  access: MovementAccess = 'staff',
+): Map<string, number> {
+  const blocked = blockingItems(world, access);
+  const distances = new Map<string, number>();
+  const queue: TilePosition[] = [];
+  for (const start of starts) {
+    const startKey = key(start.x, start.y);
+    if (!distances.has(startKey) && movementPassable(world, start.x, start.y, blocked, access)) {
+      distances.set(startKey, 0);
+      queue.push({ ...start });
+    }
+  }
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    const current = queue[cursor];
+    if (current === undefined) break;
+    const currentDistance = distances.get(key(current.x, current.y)) ?? 0;
+    for (const direction of DIRECTIONS) {
+      const next = { x: current.x + direction.x, y: current.y + direction.y };
+      const nextKey = key(next.x, next.y);
+      if (distances.has(nextKey) || !movementPassable(world, next.x, next.y, blocked, access)) {
+        continue;
+      }
+      distances.set(nextKey, currentDistance + 1);
+      queue.push(next);
+    }
+  }
+  return distances;
 }
