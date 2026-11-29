@@ -7,9 +7,13 @@ import {
   handleBuildPointerMove,
   handleBuildPointerUp,
   initialBuildInputState,
+  pointInViewport,
+  retargetBuildInput,
   type BuildInputState,
 } from '../packages/game/src/buildInput';
+import { commandForHover, ghostFacingForCommand } from '../packages/game/src/buildCommands';
 import { CameraKeyInput } from '../packages/game/src/cameraInput';
+import { clampCursorPreviewPosition } from '../packages/game/src/cursorPreview';
 import { GameController } from '../packages/game/src/gameController';
 
 function down(x: number, y: number) {
@@ -118,6 +122,30 @@ describe('build input state machine', () => {
     expect(release.action.type).toBe('none');
   });
 
+  it('retargets an active drag when the tile under a still cursor changes with the camera', () => {
+    let state: BuildInputState = initialBuildInputState;
+    state = handleBuildPointerDown(state, down(2, 2), 40, 30).state;
+    state = handleBuildPointerMove(
+      state,
+      { button: -1, buttons: 1, tile: { x: 3, y: 2 } },
+      40,
+      30,
+    ).state;
+
+    const retargeted = retargetBuildInput(state, { x: 6, y: 4 }, 40, 30);
+    expect(retargeted.action).toEqual({
+      type: 'update',
+      drag: { start: { x: 2, y: 2 }, current: { x: 6, y: 4 } },
+    });
+  });
+
+  it('treats releases outside the canvas viewport as outside the build surface', () => {
+    expect(pointInViewport({ x: 10, y: 10 }, 100, 80)).toBe(true);
+    expect(pointInViewport({ x: 10, y: -1 }, 100, 80)).toBe(false);
+    expect(pointInViewport({ x: 10, y: 80 }, 100, 80)).toBe(false);
+    expect(pointInViewport({ x: 100, y: 10 }, 100, 80)).toBe(false);
+  });
+
   it('clamps movement only after a drag has started inside the plot', () => {
     let state: BuildInputState = initialBuildInputState;
     state = handleBuildPointerDown(state, down(2, 2), 40, 30).state;
@@ -135,6 +163,19 @@ describe('build input state machine', () => {
   });
 });
 
+describe('cursor preview positioning', () => {
+  it('keeps long preview tooltips inside the viewport for clamping and wrapping', () => {
+    expect(clampCursorPreviewPosition({ x: 390, y: 270 }, 400, 300, 180, 60)).toEqual({
+      x: 216,
+      y: 236,
+    });
+    expect(clampCursorPreviewPosition({ x: -30, y: -30 }, 400, 300, 180, 60)).toEqual({
+      x: 0,
+      y: 0,
+    });
+  });
+});
+
 describe('camera key input', () => {
   it('clears held pan keys when window focus is lost', () => {
     const input = new CameraKeyInput();
@@ -146,6 +187,23 @@ describe('camera key input', () => {
     expect(input.direction()).toEqual({ x: 0, y: 0 });
     expect(input.isPressed('d')).toBe(false);
     expect(input.isPressed('arrowup')).toBe(false);
+  });
+});
+
+describe('item facing preview input', () => {
+  it('updates the item placement ghost facing when R rotates the controller facing', () => {
+    const controller = new GameController(42);
+    expect(controller.getSnapshot().itemFacing).toBe('north');
+
+    controller.rotateItemFacing();
+    const command = commandForHover(
+      'item-safe',
+      { x: 4, y: 4 },
+      controller.getSnapshot().itemFacing,
+    );
+    expect(command).toMatchObject({ type: 'item.place', facing: 'east' });
+    expect(ghostFacingForCommand(command)).toBe('east');
+    expect(ghostFacingForCommand({ type: 'room.clear', x: 4, y: 4 })).toBe(null);
   });
 });
 

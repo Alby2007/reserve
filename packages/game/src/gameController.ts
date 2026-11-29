@@ -5,6 +5,8 @@ import {
   DEFAULT_PLOT_WIDTH,
   DEFAULT_STARTING_CASH_PENCE,
   getCashBalance,
+  getRooms,
+  getVaultCapacity,
   hashWorld,
   quoteCommand,
   SAVE_VERSION,
@@ -18,21 +20,41 @@ import {
   type SimEvent,
   type World,
   type WorldConfig,
+  type ItemFacing,
+  type RoomEvaluation,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
 import { calculateTimestepAdvance } from './fixedTimestep';
 
-export type BuildTool = 'foundation' | 'floor' | 'wall' | 'door' | 'demolish';
+export type BuildTool =
+  | 'foundation'
+  | 'floor'
+  | 'wall'
+  | 'door'
+  | 'vault-door'
+  | 'demolish'
+  | 'room-banking-hall'
+  | 'room-vault'
+  | 'room-office'
+  | 'room-clear'
+  | 'item-teller-counter'
+  | 'item-chair'
+  | 'item-desk'
+  | 'item-filing-cabinet'
+  | 'item-safe'
+  | 'item-remove';
 
 export interface HudSnapshot {
   day: number;
   timeText: string;
   cashPence: Money;
+  vaultCapacityPence: Money;
   seed: number;
   speed: GameSpeed;
   tool: BuildTool;
   highlightEnclosed: boolean;
+  itemFacing: ItemFacing;
   lastMessage: string | null;
 }
 
@@ -54,6 +76,16 @@ function commandLabel(command: Command): string {
       return 'Wall';
     case 'build.door':
       return 'Door';
+    case 'build.vault-door':
+      return 'Vault door';
+    case 'item.place':
+      return 'Item placement';
+    case 'item.remove':
+      return 'Item removal';
+    case 'room.assign':
+      return 'Room assignment';
+    case 'room.clear':
+      return 'Room clearing';
     case 'build.demolish':
       return 'Demolition';
     case 'debug.spend':
@@ -74,7 +106,10 @@ export class GameController {
   private resumeSpeed: 1 | 2 | 4 = 1;
   private tool: BuildTool = 'foundation';
   private highlightEnclosed = false;
+  private itemFacing: ItemFacing = 'north';
   private lastMessage: string | null = null;
+  private roomEvaluations: readonly RoomEvaluation[] | null = null;
+  private cachedVaultCapacityPence: Money | null = null;
   private snapshot: HudSnapshot;
 
   public constructor(seed: number) {
@@ -102,6 +137,12 @@ export class GameController {
 
   public getWorld(): DeepReadonly<World> {
     return this.world;
+  }
+
+  /** Derived room data cached outside the mutable simulation world. */
+  public getRoomEvaluations(): readonly RoomEvaluation[] {
+    this.roomEvaluations ??= getRooms(this.world);
+    return this.roomEvaluations;
   }
 
   public start(): void {
@@ -152,6 +193,12 @@ export class GameController {
     this.notify();
   }
 
+  public rotateItemFacing(): void {
+    const order: ItemFacing[] = ['north', 'east', 'south', 'west'];
+    this.itemFacing = order[(order.indexOf(this.itemFacing) + 1) % order.length] ?? 'north';
+    this.notify();
+  }
+
   public quote(command: Command) {
     return quoteCommand(this.world, command);
   }
@@ -159,6 +206,7 @@ export class GameController {
   public sendCommand(command: Command): SimEvent[] {
     this.commandLog.push({ tick: this.world.tick, command: cloneCommand(command) });
     const events = applyCommand(this.world, command);
+    this.invalidateDerivedWorldState(events);
     const rejection = events.find(
       (event): event is CommandRejectedEvent => event.type === 'command.rejected',
     );
@@ -209,12 +257,29 @@ export class GameController {
         events.push(...step(this.world));
       }
 
+      this.invalidateDerivedWorldState(events);
       this.emitEvents(events);
       this.notify();
     }
 
     this.animationFrameHandle = requestAnimationFrame(this.onFrame);
   };
+
+  private invalidateDerivedWorldState(events: readonly SimEvent[]): void {
+    if (
+      events.some(
+        (event) => event.type === 'world.tiles-changed' || event.type === 'world.items-changed',
+      )
+    ) {
+      this.roomEvaluations = null;
+      this.cachedVaultCapacityPence = null;
+    }
+  }
+
+  private vaultCapacityPence(): Money {
+    this.cachedVaultCapacityPence ??= getVaultCapacity(this.world);
+    return this.cachedVaultCapacityPence;
+  }
 
   private createSnapshot(): HudSnapshot {
     const time = worldTimeAtTick(this.world.tick);
@@ -223,10 +288,12 @@ export class GameController {
       day: time.day,
       timeText: formatClock(time),
       cashPence: getCashBalance(this.world),
+      vaultCapacityPence: this.vaultCapacityPence(),
       seed: this.world.seed,
       speed: this.speed,
       tool: this.tool,
       highlightEnclosed: this.highlightEnclosed,
+      itemFacing: this.itemFacing,
       lastMessage: this.lastMessage,
     };
   }

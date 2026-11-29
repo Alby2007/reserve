@@ -36,11 +36,14 @@ work; that measurement is not part of the world and cannot influence the hash.
 The grid stores a flat row-major tile array. Each tile is plain data:
 
 - `floor`: `ground` or `indoor`;
-- `structure`: `none`, `wall`, or `door`;
-- integer `bookValue` in pence.
+- `structure`: `none`, `wall`, `door`, or `vault-door`;
+- integer `bookValue` in pence;
+- `zone`: `null` or one of `banking-hall`, `vault`, `office`.
 
-Walls and doors occupy whole tiles. The grid dimensions can be overridden in world config, but
-there is one finite plot per world.
+Walls, doors and vault doors occupy whole tiles. The grid dimensions can be overridden in world
+config, but there is one finite plot per world. The world additionally stores a flat item array
+and the next deterministic item number. Items are plain 1 x 1 data with id, type, position,
+facing and integer book value.
 
 The world API mutates the world in place. This is deliberate: a management game can run for a
 large number of ticks, and copying the complete world every tick would create avoidable work.
@@ -89,14 +92,28 @@ Construction commands are:
   a wall or door are skipped.
 - `build.door {x, y}` — replaces a wall tile only when wall or door neighbours exist on two
   opposite sides and neither exists on the other two sides.
-- `build.demolish {x, y, width, height}` — resets structures and floors to open ground. A door
-  left unsupported by later demolition is not automatically removed.
+- `build.vault-door {x, y}` — like a door, but uses the vault-door structure and premium. Both
+  door kinds count as support and room boundaries.
+- `build.demolish {x, y, width, height}` — resets structures and floors to open ground, clears
+  zones, and removes items in the rectangle. A door left unsupported by later demolition is not
+  automatically removed.
+- `item.place {itemType, x, y, facing}` — places one item on open indoor floor. Items cannot
+  overlap and cannot be orthogonally next to either door kind.
+- `item.remove {x, y}` — removes the item on a tile.
+- `room.assign {x, y, roomType}` — assigns every tile in the enclosed area containing the tile.
+- `room.clear {x, y}` — clears the connected same-type zoned group containing the tile.
+
+Room commands are free and post no ledger transaction. Building a structure on a tile or
+demolishing it clears that tile zone. Construction that would overlap an item is rejected, and
+door placement next to an item is rejected.
 
 `debug.spend` remains in the simulation as a ledger exercise but is no longer exposed in the
 browser HUD.
 
-Accepted construction commands emit a ledger event, then `world.tiles-changed` with the changed
-tile positions, then `command.accepted`. Rejections emit only `command.rejected` with a reason.
+Accepted construction and room commands emit `world.tiles-changed` with the changed tile
+positions. Item placement and removal emit `world.items-changed`; demolition can emit both when
+it removes items. Ledger-bearing commands also emit a ledger event, and all accepted commands end
+with `command.accepted`. Rejections emit only `command.rejected` with a reason.
 `step(world)` advances exactly one tick and returns an event array. The array is currently empty
 because no time-driven systems exist yet.
 
@@ -122,6 +139,50 @@ premises balance == sum of every tile bookValue
 The ledger still validates complete transactions atomically. Commands also quote insufficient
 cash before posting, so invalid or unaffordable construction never partially mutates either the
 ledger or grid.
+
+## Items and equipment money
+
+Placeholder item prices live in `packages/sim/src/constants.ts`: teller counter £2,000, chair
+£150, desk £600, filing cabinet £400 and safe £8,000. Item placement is capitalised to the
+`equipment` asset and credited from cash. Removal or demolition refunds half the item book
+value, rounded down, and writes off the remainder. The invariant is:
+
+```text
+equipment balance == sum of every item bookValue
+```
+
+All items except chairs block traversal. A teller counter facing identifies its customer side;
+the opposite adjacent tile is its staff side, and the renderer draws the customer-side marker.
+
+## Rooms and reachability
+
+`room.assign` stores a zone on every tile in the target enclosed area. Rooms themselves are
+derived, never stored as objects: `getRooms(world)` flood-fills connected same-type zoned tiles
+and evaluates each group. Requirement text and codes are data in
+`packages/sim/src/roomRequirements.ts`, shared by tests and UI.
+
+Every room must be enclosed, fill exactly one enclosed area, be fully floored, and have its
+required items reachable. The enclosure and area-fill failures are distinct: a room open to the
+edge reports that a wall or door is missing, while `fills-enclosed-area` is reserved for an
+enclosed area that is only partly zoned. Reachability is a deterministic breadth-first walk
+from the plot edge through plain doors, vault doors and non-blocking tiles. Chairs can be
+entered; for blocking items it is enough to arrive orthogonally next to them. When several
+instances of a required item type exist, only one instance of that type needs to be reachable.
+If a present required type is completely unreachable, the requirement text names that item type;
+missing types are left to their explicit presence requirements.
+
+Banking halls require a plain door directly to exterior open ground and a teller counter whose
+customer and staff sides are inside the room and reachable, with a chair on the staff tile.
+Vaults require a vault door, no plain door, no door directly outside, and a reachable safe.
+Offices require a door, desk, chair and filing cabinet, plus seating: a reachable chair
+orthogonally next to a reachable desk. `getVaultCapacity(world)` is display data only:
+£100,000 per reachable safe inside each valid vault; unreachable spare safes do not count and
+capacity does not constrain cash.
+
+`getRooms` computes enclosure, exterior-open and traversal flood fills once per call and shares
+them across every derived room. Room evaluation returns every requirement with met/unmet status
+and a separate unmet list. This supports both validation and the browser checklist without
+duplicating requirement wording.
 
 ## Enclosure
 
@@ -153,6 +214,7 @@ Current accounts are:
 
 - `cash` (`asset`);
 - `premises` (`asset`);
+- `equipment` (`asset`);
 - `share-capital` (`equity`);
 - `miscellaneous-expense` (`expense`);
 - `write-offs` (`expense`).
@@ -167,15 +229,17 @@ authoritative and are not reconstructed from the capped history.
 `serialise(world)` writes a versioned JSON envelope:
 
 ```json
-{ "version": 2, "world": { "...": "..." } }
+{ "version": 3, "world": { "...": "..." } }
 ```
 
 `deserialise(text)` validates the version and reconstructs a normalized plain-data world. It
 checks account types, balance/account correspondence, zero-sum account balances, transaction
 shape and balance, `tx-N` transaction ids, the next transaction number invariant, history cap,
 transaction ticks, PRNG range, grid dimensions, tile array length, tile values, non-negative
-cash, and the premises/tile-book invariant. Unsupported versions and malformed saves throw
-errors. Save version 2 has no migration path because no real version-1 saves exist.
+cash, item bounds/ids/overlap, item indoor-floor/structure placement, item-door adjacency,
+zone values, zones on structure tiles, the premises/tile-book invariant, and the
+equipment/item-book invariant. Unsupported versions and malformed saves throw errors. Save
+version 3 has no migration path because earlier versions were milestone saves only.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object
 keys, then hashes it with 64-bit FNV-1a. The hash is stable across object key insertion order
@@ -195,7 +259,8 @@ while stepping forward would silently drop those commands.
 The game controller records every command it sends, including rejected commands, because those
 commands are part of the exact input sequence. Export replay writes JSON containing the initial
 resolved world config (seed, starting cash, width, and height), command log, final tick, save
-version, and final hash. The headless runner validates those resolved config fields and checks
+version, and final hash. Replay files from older save versions are rejected with the actual and
+expected versions. The headless runner validates those resolved config fields and checks
 the file with:
 
 ```sh
@@ -209,20 +274,30 @@ The runner exits nonzero when the replayed hash differs.
 The React HUD uses an external-store-style snapshot exposed by `GameController`. The controller
 owns the mutable world privately, runs the fixed-timestep loop, forwards events from `step` and
 `applyCommand`, records the replay log, exposes read-only world access to the renderer, and
-provides speed, toolbar, highlight, quoting, and replay-export actions. React reads formatted
+provides speed, grouped toolbar, item rotation, highlight, quoting, vault-capacity display, and
+replay-export actions. React reads formatted
 snapshot values; it does not inspect or mutate ledger internals.
 
-The browser interface uses a slim status bar at the top and a construction toolbar at the
-bottom. The canvas host is physically inset between those bars, so neither can cover plot
-tiles. HUD elements still use normal DOM pointer handling and never build underneath.
+The browser interface uses a slim status bar at the top and a grouped Build/Rooms/Items toolbar
+at the bottom with full tool labels. The shell is a vertical flex layout: the toolbar may wrap
+to additional rows at 800 px, and the canvas host simply takes the remaining space, so neither
+bar can cover plot tiles. HUD elements still use normal DOM pointer handling and never build
+underneath.
 
 PixiJS rendering is isolated in `worldRenderer.ts`. The renderer receives the world through a
 deeply read-only TypeScript type. Tiles are small graphics objects inside one camera container.
 The renderer initially draws the finite plot once, then redraws only tiles reported by
-`world.tiles-changed`. Grid lines and enclosure/ghost overlays are separate graphics layers.
-Grid stroke width is adjusted in world units as zoom changes so the grid remains visible at
-small and large zooms. No map redraw is needed for ordinary time ticks because ticks do not
-alter tiles.
+`world.tiles-changed` and redraws the small item/room overlays after tile or item events. Grid
+lines and enclosure/ghost overlays are separate graphics layers. Room labels are counter-scaled
+so their glyphs remain at least 12 px tall on screen at the default zoom; invalid rooms use a
+strong red label, tint and border. Item placement ghosts include the current facing arrow. Grid
+stroke width is adjusted in world units as zoom changes so the grid remains visible at small and
+large zooms. No map redraw is needed for ordinary time ticks because ticks do not alter tiles.
+
+The controller keeps derived room evaluations and displayed vault capacity outside the world in
+a small cache. It invalidates that cache only when a forwarded event reports changed tiles or
+items, so ordinary ticks, camera movement, pointer movement, speed changes and toolbar changes
+reuse the previous analysis. Derived data is never stored in `World`.
 
 The camera transforms world pixels into screen pixels. WASD/arrow keys pan, middle or right
 drag pans, and wheel zooms around the cursor. `screenToTile` and zoom-at-cursor arithmetic are
@@ -233,7 +308,8 @@ tile to be panned within the visible canvas at every zoom.
 
 Construction input is split into pure command geometry (`buildCommands.ts`) and a pure pointer
 state machine (`buildInput.ts`); `PixiStage.tsx` only wires those pieces to renderer and DOM
-events. Foundation, floor, wall, and demolition use drags, while door is a click placement. A
+events. Foundation, floor, wall, and demolition use drags, while doors, rooms and items are click
+placements. `R` rotates item placement facing. A
 left press that starts outside the plot is ignored; tile clamping applies only after a valid
 on-plot drag has started. The state machine inspects the `buttons` bitmask so a right-button
 chord during a left drag cancels even when it arrives as `pointermove`. Releasing the buttons
@@ -244,5 +320,11 @@ and unexpected lost pointer capture also cancel. These cases are unit-tested.
 
 Every tool has a hover preview before the mouse button is pressed. During hover or drag the
 shell constructs the candidate command, asks the sim for a quote, draws a green or red ghost,
-and displays formatted cost/refund or the rejection reason near the cursor. Esc or right click
-cancels without issuing the command.
+and displays formatted cost/refund, free Assign/Clear text, or the rejection reason near the
+cursor. Long tooltip text wraps and its position is clamped inside the canvas. Keyboard pan or
+wheel zoom recomputes the tile under a still cursor before previewing or committing. Releasing a
+drag outside the canvas, including over either HUD bar, cancels rather than builds. Esc or
+right click cancels without issuing the command. Hovering an assigned room shows its live
+checklist even when a room tool is selected; away from assigned rooms, a selected room tool
+shows that room type's static requirements. Panels are pointer-transparent and placed on a side
+that remains horizontally clear of the cursor, including while a drag preview is active.

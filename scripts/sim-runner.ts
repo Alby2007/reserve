@@ -114,7 +114,9 @@ function readReplayFile(path: string): ReplayFile {
     throw new Error('Replay file must contain an object');
   }
   if (parsed['saveVersion'] !== SAVE_VERSION) {
-    throw new Error(`Replay save version must be ${SAVE_VERSION}`);
+    throw new Error(
+      `Unsupported replay save version ${String(parsed['saveVersion'])}; expected ${SAVE_VERSION}`,
+    );
   }
   if (!isRecord(parsed['config'])) {
     throw new Error('Replay config must be an object');

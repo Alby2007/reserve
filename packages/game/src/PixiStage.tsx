@@ -1,13 +1,26 @@
-import { formatMoney, isInBounds, type Command, type TilePosition } from '@reserve/sim';
+import {
+  formatMoney,
+  isInBounds,
+  type Command,
+  type RoomEvaluation,
+  type TilePosition,
+} from '@reserve/sim';
 import { useEffect, useRef } from 'react';
 
-import { commandForDrag, commandForHover, positionsForCommand } from './buildCommands';
+import {
+  commandForDrag,
+  commandForHover,
+  ghostFacingForCommand,
+  positionsForCommand,
+} from './buildCommands';
 import {
   cancelBuildInput,
   handleBuildPointerDown,
   handleBuildPointerMove,
   handleBuildPointerUp,
   initialBuildInputState,
+  pointInViewport,
+  retargetBuildInput,
   type BuildDragState,
   type BuildInputState,
 } from './buildInput';
@@ -20,6 +33,8 @@ import {
   type ScreenPoint,
 } from './camera';
 import { CameraKeyInput } from './cameraInput';
+import { clampCursorPreviewPosition } from './cursorPreview';
+import { roomPanelModel, roomPanelSide } from './roomPanelModel';
 import type { GameController } from './gameController';
 import { WorldRenderer } from './worldRenderer';
 
@@ -70,6 +85,9 @@ export function PixiStage({ controller }: PixiStageProps) {
         const cursorPreview = document.createElement('div');
         cursorPreview.className = 'cursor-preview hidden';
         stageHost.appendChild(cursorPreview);
+        const roomPanel = document.createElement('div');
+        roomPanel.className = 'room-panel hidden';
+        stageHost.appendChild(roomPanel);
 
         function applyCamera(): void {
           camera = clampCamera(
@@ -98,21 +116,111 @@ export function PixiStage({ controller }: PixiStageProps) {
 
         function showCommandPreview(command: Command, point: ScreenPoint): void {
           const quote = controller.quote(command);
-          renderer.drawGhost(positionsForCommand(command), quote.ok);
+          renderer.drawGhost(
+            positionsForCommand(command),
+            quote.ok,
+            ghostFacingForCommand(command),
+          );
           cursorPreview.textContent = quote.ok
-            ? quote.cost > 0
-              ? `Cost ${formatMoney(quote.cost)}`
-              : `Refund ${formatMoney(quote.refund)}`
+            ? command.type === 'room.assign'
+              ? 'Assign'
+              : command.type === 'room.clear'
+                ? 'Clear'
+                : quote.cost > 0
+                  ? `Cost ${formatMoney(quote.cost)}`
+                  : `Refund ${formatMoney(quote.refund)}`
             : quote.reason;
           cursorPreview.className = quote.ok
             ? 'cursor-preview preview-valid'
             : 'cursor-preview preview-invalid';
           cursorPreview.style.transform = `translate(${Math.round(point.x + 14)}px, ${Math.round(point.y + 14)}px)`;
+          const previewRect = cursorPreview.getBoundingClientRect();
+          const position = clampCursorPreviewPosition(
+            point,
+            stageHost.clientWidth,
+            stageHost.clientHeight,
+            previewRect.width,
+            previewRect.height,
+          );
+          cursorPreview.style.transform = `translate(${Math.round(position.x)}px, ${Math.round(position.y)}px)`;
         }
 
         function clearPreview(): void {
           renderer.clearGhost();
           hideCursorPreview();
+          updateRoomPanel();
+        }
+
+        function refreshPointerFromCamera(): void {
+          if (lastPointer === null) {
+            return;
+          }
+
+          lastPointer = {
+            point: lastPointer.point,
+            tile: screenToTile(lastPointer.point, camera),
+          };
+          const result = retargetBuildInput(
+            buildInputState,
+            lastPointer.tile,
+            world.grid.width,
+            world.grid.height,
+          );
+          buildInputState = result.state;
+          applyBuildAction(result.action);
+          if (activeDrag === null) {
+            refreshHoverPreview();
+          }
+        }
+
+        function updateRoomPanel(): void {
+          const tool = controller.getSnapshot().tool;
+          roomPanel.replaceChildren();
+          let hoveredRoom: RoomEvaluation | null = null;
+
+          if (
+            lastPointer !== null &&
+            isInBounds(world.grid, lastPointer.tile.x, lastPointer.tile.y)
+          ) {
+            const pointerTile = lastPointer.tile;
+            const tile = world.grid.tiles[pointerTile.y * world.grid.width + pointerTile.x];
+            if (tile?.zone !== null && tile?.zone !== undefined) {
+              hoveredRoom =
+                controller
+                  .getRoomEvaluations()
+                  .find(
+                    (candidate) =>
+                      candidate.roomType === tile.zone &&
+                      candidate.tiles.some(
+                        (position) => position.x === pointerTile.x && position.y === pointerTile.y,
+                      ),
+                  ) ?? null;
+            }
+          }
+
+          const model = roomPanelModel(tool, hoveredRoom);
+          if (model === null) {
+            roomPanel.className = 'room-panel hidden';
+            return;
+          }
+
+          const heading = document.createElement('strong');
+          heading.textContent = model.title;
+          roomPanel.appendChild(heading);
+          const list = document.createElement('ul');
+          for (const row of model.rows) {
+            const item = document.createElement('li');
+            item.className = row.met === null ? 'neutral' : row.met ? 'met' : 'unmet';
+            item.textContent = `${row.met === null ? '•' : row.met ? '✓' : '×'} ${row.text}`;
+            list.appendChild(item);
+          }
+          roomPanel.appendChild(list);
+          roomPanel.className = 'room-panel right';
+          const side =
+            lastPointer === null
+              ? 'right'
+              : roomPanelSide(lastPointer.point.x, stageHost.clientWidth, roomPanel.offsetWidth);
+          roomPanel.className = `room-panel ${side}`;
         }
 
         function refreshHoverPreview(): void {
@@ -126,9 +234,14 @@ export function PixiStage({ controller }: PixiStageProps) {
           }
 
           showCommandPreview(
-            commandForHover(controller.getSnapshot().tool, lastPointer.tile),
+            commandForHover(
+              controller.getSnapshot().tool,
+              lastPointer.tile,
+              controller.getSnapshot().itemFacing,
+            ),
             lastPointer.point,
           );
+          updateRoomPanel();
         }
 
         function showDragPreview(drag: BuildDragState): void {
@@ -137,9 +250,15 @@ export function PixiStage({ controller }: PixiStageProps) {
           }
 
           showCommandPreview(
-            commandForDrag(controller.getSnapshot().tool, drag.start, drag.current),
+            commandForDrag(
+              controller.getSnapshot().tool,
+              drag.start,
+              drag.current,
+              controller.getSnapshot().itemFacing,
+            ),
             lastPointer.point,
           );
+          updateRoomPanel();
         }
 
         function applyBuildAction(
@@ -156,6 +275,7 @@ export function PixiStage({ controller }: PixiStageProps) {
               controller.getSnapshot().tool,
               action.drag.start,
               action.drag.current,
+              controller.getSnapshot().itemFacing,
             );
             activeDrag = null;
             clearPreview();
@@ -216,6 +336,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             camera.y -= (event.clientY - panDrag.y) / camera.zoom;
             panDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
             applyCamera();
+            refreshPointerFromCamera();
           }
 
           const result = handleBuildPointerMove(
@@ -232,6 +353,14 @@ export function PixiStage({ controller }: PixiStageProps) {
         function onPointerUp(event: PointerEvent): void {
           const snapshot = pointerSnapshot(event);
           lastPointer = snapshot;
+
+          if (!pointInViewport(snapshot.point, stageHost.clientWidth, stageHost.clientHeight)) {
+            cancelActiveBuild();
+            panDrag = null;
+            refreshHoverPreview();
+            return;
+          }
+
           const result = handleBuildPointerUp(buildInputState, {
             button: event.button,
             buttons: event.buttons,
@@ -270,11 +399,7 @@ export function PixiStage({ controller }: PixiStageProps) {
           const factor = event.deltaY < 0 ? 1.16 : 1 / 1.16;
           camera = zoomAtCursor(camera, canvasPoint(event), factor);
           applyCamera();
-          if (activeDrag !== null) {
-            showDragPreview(activeDrag);
-          } else {
-            refreshHoverPreview();
-          }
+          refreshPointerFromCamera();
         }
 
         let lastCameraFrameTime: number | null = null;
@@ -290,6 +415,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             camera.x += (direction.x / length) * speedPxPerSecond * elapsed;
             camera.y += (direction.y / length) * speedPxPerSecond * elapsed;
             applyCamera();
+            refreshPointerFromCamera();
           }
 
           cameraFrame = requestAnimationFrame(updateCamera);
@@ -299,6 +425,12 @@ export function PixiStage({ controller }: PixiStageProps) {
           const key = event.key.toLowerCase();
           if (key === 'escape') {
             cancelActiveBuild();
+            return;
+          }
+
+          if (key === 'r') {
+            controller.rotateItemFacing();
+            refreshHoverPreview();
             return;
           }
 
@@ -342,14 +474,18 @@ export function PixiStage({ controller }: PixiStageProps) {
         const unsubscribeEvents = controller.subscribeEvents((events) => {
           let tilesChanged = false;
           for (const event of events) {
-            if (event.type !== 'world.tiles-changed') {
-              continue;
+            if (event.type === 'world.tiles-changed') {
+              renderer.redrawTiles(event.tiles);
+              tilesChanged = true;
+            } else if (event.type === 'world.items-changed') {
+              renderer.redrawItems();
+              tilesChanged = true;
             }
-            renderer.redrawTiles(event.tiles);
-            tilesChanged = true;
           }
           if (tilesChanged) {
             renderer.redrawHighlight();
+            renderer.redrawRooms(controller.getRoomEvaluations());
+            updateRoomPanel();
           }
         });
 
@@ -395,6 +531,7 @@ export function PixiStage({ controller }: PixiStageProps) {
           document.removeEventListener('visibilitychange', onVisibilityChange);
           window.removeEventListener('resize', onResize);
           cursorPreview.remove();
+          roomPanel.remove();
           renderer.destroy();
         };
       } catch (error) {

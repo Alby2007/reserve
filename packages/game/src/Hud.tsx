@@ -1,19 +1,12 @@
 import { formatMoney, GAME_SPEEDS } from '@reserve/sim';
 import { useSyncExternalStore } from 'react';
 
-import type { BuildTool, GameController } from './gameController';
+import type { GameController } from './gameController';
+import { TOOL_GROUPS } from './toolGroups';
 
 interface HudProps {
   controller: GameController;
 }
-
-const TOOLS: Array<{ id: BuildTool; label: string }> = [
-  { id: 'foundation', label: 'Foundation' },
-  { id: 'floor', label: 'Floor' },
-  { id: 'wall', label: 'Wall' },
-  { id: 'door', label: 'Door' },
-  { id: 'demolish', label: 'Demolish' },
-];
 
 function speedLabel(speed: number): string {
   return speed === 0 ? 'Pause' : `${speed}x`;
@@ -39,6 +32,7 @@ export function Hud({ controller }: HudProps) {
         <span>Day {snapshot.day}</span>
         <span>{snapshot.timeText}</span>
         <span className="cash-status">{formatMoney(snapshot.cashPence)}</span>
+        <span>Vault {formatMoney(snapshot.vaultCapacityPence)}</span>
         <span>Seed {snapshot.seed}</span>
         <div className="speed-controls" aria-label="Simulation speed">
           {GAME_SPEEDS.map((speed) => (
@@ -61,17 +55,25 @@ export function Hud({ controller }: HudProps) {
       </header>
 
       <footer className="tool-bar" aria-label="Construction tools">
-        {TOOLS.map((tool) => (
-          <button
-            aria-pressed={snapshot.tool === tool.id}
-            className={snapshot.tool === tool.id ? 'active' : ''}
-            key={tool.id}
-            onClick={() => controller.setTool(tool.id)}
-            type="button"
-          >
-            {tool.label}
-          </button>
+        {TOOL_GROUPS.map((group) => (
+          <div className="tool-group" key={group.label}>
+            <span>{group.label}</span>
+            {group.tools.map((tool) => (
+              <button
+                aria-pressed={snapshot.tool === tool.id}
+                className={snapshot.tool === tool.id ? 'active' : ''}
+                key={tool.id}
+                onClick={() => controller.setTool(tool.id)}
+                type="button"
+              >
+                {tool.label}
+              </button>
+            ))}
+          </div>
         ))}
+        {snapshot.tool.startsWith('item-') && snapshot.tool !== 'item-remove' && (
+          <span className="facing-status">Facing {snapshot.itemFacing} (R)</span>
+        )}
         <button
           aria-pressed={snapshot.highlightEnclosed}
           className={snapshot.highlightEnclosed ? 'active' : ''}

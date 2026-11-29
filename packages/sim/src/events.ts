@@ -26,8 +26,15 @@ export interface WorldTilesChangedEvent {
   tiles: TilePosition[];
 }
 
+export interface WorldItemsChangedEvent {
+  type: 'world.items-changed';
+  tick: number;
+  tiles: TilePosition[];
+}
+
 export type SimEvent =
   | CommandAcceptedEvent
   | CommandRejectedEvent
   | LedgerTransactionPostedEvent
-  | WorldTilesChangedEvent;
+  | WorldTilesChangedEvent
+  | WorldItemsChangedEvent;
