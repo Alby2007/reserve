@@ -1,0 +1,169 @@
+import { LEDGER_TRANSACTION_HISTORY_LIMIT } from './constants.js';
+import { isMoneyValue, toMoney, type Money } from './money.js';
+
+export const ACCOUNT_IDS = {
+  cash: 'cash',
+  shareCapital: 'share-capital',
+  miscellaneousExpense: 'miscellaneous-expense',
+} as const;
+
+export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
+
+export interface LedgerAccount {
+  type: AccountType;
+}
+
+export interface LedgerEntry {
+  accountId: string;
+  /** Positive is a debit; negative is a credit. */
+  amount: Money;
+}
+
+export interface LedgerTransaction {
+  id: string;
+  tick: number;
+  description: string;
+  entries: LedgerEntry[];
+}
+
+export interface LedgerState {
+  accounts: Record<string, LedgerAccount>;
+  balances: Record<string, Money>;
+  transactions: LedgerTransaction[];
+  nextTransactionNumber: number;
+}
+
+export type PostTransactionResult =
+  { ok: true; transaction: LedgerTransaction } | { ok: false; reason: string };
+
+const ZERO_PENCE = toMoney(0);
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
+const MIN_SAFE_BIGINT = BigInt(Number.MIN_SAFE_INTEGER);
+
+export function createInitialLedger(): LedgerState {
+  return {
+    accounts: {
+      [ACCOUNT_IDS.cash]: { type: 'asset' },
+      [ACCOUNT_IDS.shareCapital]: { type: 'equity' },
+      [ACCOUNT_IDS.miscellaneousExpense]: { type: 'expense' },
+    },
+    balances: {
+      [ACCOUNT_IDS.cash]: ZERO_PENCE,
+      [ACCOUNT_IDS.shareCapital]: ZERO_PENCE,
+      [ACCOUNT_IDS.miscellaneousExpense]: ZERO_PENCE,
+    },
+    transactions: [],
+    nextTransactionNumber: 1,
+  };
+}
+
+function balanceOf(ledger: LedgerState, accountId: string): Money {
+  return ledger.balances[accountId] ?? ZERO_PENCE;
+}
+
+function validateEntries(
+  ledger: LedgerState,
+  entries: readonly LedgerEntry[],
+): { ok: true; deltas: Map<string, bigint> } | { ok: false; reason: string } {
+  if (entries.length < 2) {
+    return { ok: false, reason: 'transaction must contain at least two entries' };
+  }
+
+  const deltas = new Map<string, bigint>();
+  let sum = 0n;
+
+  for (const entry of entries) {
+    if (!(entry.accountId in ledger.accounts)) {
+      return { ok: false, reason: `unknown account: ${entry.accountId}` };
+    }
+
+    if (!isMoneyValue(entry.amount)) {
+      return {
+        ok: false,
+        reason: `amount for ${entry.accountId} must be a safe integer number of pence`,
+      };
+    }
+
+    const amount = BigInt(entry.amount);
+    sum += amount;
+    deltas.set(entry.accountId, (deltas.get(entry.accountId) ?? 0n) + amount);
+  }
+
+  if (sum !== 0n) {
+    return { ok: false, reason: 'transaction entries do not sum to zero' };
+  }
+
+  return { ok: true, deltas };
+}
+
+/**
+ * Validates and atomically posts a double-entry transaction.
+ * Positive amounts are debits and negative amounts are credits.
+ */
+export function postTransaction(
+  ledger: LedgerState,
+  tick: number,
+  description: string,
+  entries: readonly LedgerEntry[],
+): PostTransactionResult {
+  if (!Number.isSafeInteger(tick) || tick < 0) {
+    return { ok: false, reason: 'transaction tick must be a non-negative safe integer' };
+  }
+
+  if (description.length === 0) {
+    return { ok: false, reason: 'transaction description must not be empty' };
+  }
+
+  if (
+    !Number.isSafeInteger(ledger.nextTransactionNumber) ||
+    ledger.nextTransactionNumber < 1 ||
+    ledger.nextTransactionNumber >= Number.MAX_SAFE_INTEGER
+  ) {
+    return { ok: false, reason: 'transaction number is outside the safe integer range' };
+  }
+
+  const validation = validateEntries(ledger, entries);
+  if (!validation.ok) {
+    return validation;
+  }
+
+  const nextBalances = new Map<string, Money>();
+
+  for (const [accountId, delta] of validation.deltas) {
+    const nextBalance = BigInt(balanceOf(ledger, accountId)) + delta;
+    if (nextBalance > MAX_SAFE_BIGINT || nextBalance < MIN_SAFE_BIGINT) {
+      return {
+        ok: false,
+        reason: `resulting balance for ${accountId} is not a safe integer`,
+      };
+    }
+
+    nextBalances.set(accountId, toMoney(Number(nextBalance)));
+  }
+
+  const nextCashBalance = nextBalances.get(ACCOUNT_IDS.cash);
+  if (nextCashBalance !== undefined && nextCashBalance < 0) {
+    return { ok: false, reason: 'transaction would make cash negative' };
+  }
+
+  for (const [accountId, balance] of nextBalances) {
+    ledger.balances[accountId] = balance;
+  }
+
+  const transaction: LedgerTransaction = {
+    id: `tx-${ledger.nextTransactionNumber}`,
+    tick,
+    description,
+    entries: entries.map((entry) => ({ accountId: entry.accountId, amount: entry.amount })),
+  };
+
+  ledger.nextTransactionNumber += 1;
+  ledger.transactions.push(transaction);
+
+  const excessTransactions = ledger.transactions.length - LEDGER_TRANSACTION_HISTORY_LIMIT;
+  if (excessTransactions > 0) {
+    ledger.transactions.splice(0, excessTransactions);
+  }
+
+  return { ok: true, transaction };
+}

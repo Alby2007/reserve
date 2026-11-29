@@ -1,0 +1,357 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  ACCOUNT_IDS,
+  applyCommand,
+  createInitialLedger,
+  createPrngState,
+  createWorld,
+  deserialise,
+  getCashBalance,
+  hashWorld,
+  LEDGER_TRANSACTION_HISTORY_LIMIT,
+  nextPrng,
+  postTransaction,
+  replay,
+  SAVE_VERSION,
+  serialise,
+  step,
+  toMoney,
+  worldTimeAtTick,
+  type Command,
+  type CommandLogEntry,
+  type World,
+} from '@reserve/sim';
+
+function spend(amount: number): Command {
+  return { type: 'debug.spend', amount };
+}
+
+function reorderKeys(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => reorderKeys(item));
+  }
+
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(
+      Object.keys(value)
+        .reverse()
+        .map((key) => [key, reorderKeys((value as Record<string, unknown>)[key])]),
+    );
+  }
+
+  return value;
+}
+
+function ledgerTotal(world: World): number {
+  return Object.values(world.ledger.balances).reduce((total, balance) => total + balance, 0);
+}
+
+function expectJsonSafe(value: unknown, path = 'world'): void {
+  if (value === undefined) {
+    throw new Error(`${path} contains undefined`);
+  }
+
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    throw new Error(`${path} contains a non-finite number`);
+  }
+
+  if (typeof value === 'object' && value !== null) {
+    expect(value).not.toBeInstanceOf(Map);
+    expect(value).not.toBeInstanceOf(Set);
+
+    if (!Array.isArray(value)) {
+      const prototype = Object.getPrototypeOf(value) as object | null;
+      expect(prototype === Object.prototype || prototype === null).toBe(true);
+    }
+
+    for (const [key, child] of Object.entries(value)) {
+      expectJsonSafe(child, `${path}.${key}`);
+    }
+  }
+}
+
+describe('time', () => {
+  it('starts on Day 1 at 08:00 and rolls over at midnight', () => {
+    expect(worldTimeAtTick(0)).toMatchObject({ day: 1, hour: 8, minute: 0 });
+    expect(worldTimeAtTick(60)).toMatchObject({ day: 1, hour: 9, minute: 0 });
+    expect(worldTimeAtTick(16 * 60)).toMatchObject({ day: 2, hour: 0, minute: 0 });
+  });
+});
+
+describe('ledger', () => {
+  it('posts opening capital through the ledger', () => {
+    const world = createWorld({ seed: 42 });
+
+    expect(getCashBalance(world)).toBe(10_000_000);
+    expect(world.ledger.transactions).toHaveLength(1);
+    expect(world.ledger.transactions[0]).toMatchObject({
+      tick: 0,
+      description: 'Opening capital',
+    });
+    expect(ledgerTotal(world)).toBe(0);
+  });
+
+  it('rejects an unbalanced transaction without mutating the ledger', () => {
+    const ledger = createInitialLedger();
+    const result = postTransaction(ledger, 0, 'Unbalanced', [
+      { accountId: ACCOUNT_IDS.cash, amount: toMoney(100) },
+      { accountId: ACCOUNT_IDS.shareCapital, amount: toMoney(-99) },
+    ]);
+
+    expect(result).toMatchObject({ ok: false, reason: 'transaction entries do not sum to zero' });
+    expect(ledger.balances[ACCOUNT_IDS.cash]).toBe(0);
+    expect(ledger.transactions).toHaveLength(0);
+  });
+
+  it('rejects a transaction that would make cash negative', () => {
+    const ledger = createInitialLedger();
+    const result = postTransaction(ledger, 0, 'Overdraw', [
+      { accountId: ACCOUNT_IDS.miscellaneousExpense, amount: toMoney(1) },
+      { accountId: ACCOUNT_IDS.cash, amount: toMoney(-1) },
+    ]);
+
+    expect(result).toMatchObject({ ok: false, reason: 'transaction would make cash negative' });
+    expect(ledger.balances[ACCOUNT_IDS.cash]).toBe(0);
+    expect(ledger.transactions).toHaveLength(0);
+  });
+
+  it('caps stored transaction history without changing balances', () => {
+    const world = createWorld({ seed: 42, startingCash: 2_000 });
+
+    for (let index = 0; index < LEDGER_TRANSACTION_HISTORY_LIMIT + 1; index += 1) {
+      applyCommand(world, spend(1));
+    }
+
+    expect(world.ledger.transactions).toHaveLength(LEDGER_TRANSACTION_HISTORY_LIMIT);
+    expect(getCashBalance(world)).toBe(999);
+    expect(ledgerTotal(world)).toBe(0);
+  });
+});
+
+describe('commands', () => {
+  it('accepts debug.spend and moves cash to miscellaneous expense', () => {
+    const world = createWorld({ seed: 42 });
+    const events = applyCommand(world, spend(125));
+
+    expect(getCashBalance(world)).toBe(9_999_875);
+    expect(world.ledger.balances[ACCOUNT_IDS.miscellaneousExpense]).toBe(125);
+    expect(events.map((event) => event.type)).toEqual([
+      'ledger.transaction-posted',
+      'command.accepted',
+    ]);
+    expect(ledgerTotal(world)).toBe(0);
+  });
+
+  it.each([0, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1])(
+    'rejects invalid or unsafe spend amount %s without mutation',
+    (amount) => {
+      const world = createWorld({ seed: 42 });
+      const before = hashWorld(world);
+      const events = applyCommand(world, spend(amount));
+
+      expect(events).toHaveLength(1);
+      expect(events[0]?.type).toBe('command.rejected');
+      expect(hashWorld(world)).toBe(before);
+    },
+  );
+
+  it('rejects overspending without mutation', () => {
+    const world = createWorld({ seed: 42, startingCash: 100 });
+    const before = hashWorld(world);
+    const events = applyCommand(world, spend(101));
+
+    expect(events[0]).toMatchObject({
+      type: 'command.rejected',
+      reason: 'transaction would make cash negative',
+    });
+    expect(hashWorld(world)).toBe(before);
+  });
+
+  it('rejects an unknown command without mutation', () => {
+    const world = createWorld({ seed: 42 });
+    const before = hashWorld(world);
+    const unknownCommand = { type: 'build.bank' } as unknown as Command;
+    const events = applyCommand(world, unknownCommand);
+
+    expect(events[0]).toMatchObject({
+      type: 'command.rejected',
+      reason: 'unknown command: build.bank',
+    });
+    expect(hashWorld(world)).toBe(before);
+  });
+});
+
+describe('world data shape', () => {
+  it('contains only plain JSON-safe data', () => {
+    const world = createWorld({ seed: 42 });
+    applyCommand(world, spend(1_234));
+    step(world);
+
+    expectJsonSafe(world);
+    expect(() => serialise(world)).not.toThrow();
+  });
+});
+
+describe('determinism and replay', () => {
+  it('same seed and commands give the same hash over 10,000 ticks', () => {
+    const commandLog: CommandLogEntry[] = [
+      { tick: 0, command: spend(1_000) },
+      { tick: 123, command: spend(2_000) },
+      { tick: 5_000, command: spend(3_000) },
+      { tick: 9_999, command: spend(4_000) },
+      { tick: 10_000, command: spend(5_000) },
+    ];
+
+    const first = replay({ seed: 42 }, commandLog, 10_000);
+    const second = replay({ seed: 42 }, commandLog, 10_000);
+
+    expect(second.hash).toBe(first.hash);
+    expect(second.world.tick).toBe(10_000);
+  });
+
+  it('different seeds produce different hashes', () => {
+    const first = replay({ seed: 42 }, [], 1_000);
+    const second = replay({ seed: 43 }, [], 1_000);
+
+    expect(second.hash).not.toBe(first.hash);
+  });
+
+  it('hash is stable regardless of object key order', () => {
+    const world = createWorld({ seed: 42 });
+    applyCommand(world, spend(1_234));
+    step(world);
+
+    const reordered = reorderKeys(world) as World;
+    expect(hashWorld(reordered)).toBe(hashWorld(world));
+  });
+
+  it('preserves the order of multiple paused commands at one tick', () => {
+    const sixMillion = { tick: 20, command: spend(6_000_000) };
+    const fiveMillion = { tick: 20, command: spend(5_000_000) };
+
+    const manual = createWorld({ seed: 42 });
+    while (manual.tick < 20) {
+      step(manual);
+    }
+    applyCommand(manual, sixMillion.command);
+    applyCommand(manual, fiveMillion.command);
+    while (manual.tick < 50) {
+      step(manual);
+    }
+
+    const replayed = replay({ seed: 42 }, [sixMillion, fiveMillion], 50);
+    const reversed = replay({ seed: 42 }, [fiveMillion, sixMillion], 50);
+
+    expect(replayed.hash).toBe(hashWorld(manual));
+    expect(getCashBalance(replayed.world)).toBe(4_000_000);
+    expect(getCashBalance(reversed.world)).toBe(5_000_000);
+    expect(reversed.hash).not.toBe(replayed.hash);
+  });
+
+  it('applies commands recorded at the final replay tick', () => {
+    const result = replay({ seed: 42 }, [{ tick: 10, command: spend(1_000) }], 10);
+
+    expect(result.world.tick).toBe(10);
+    expect(getCashBalance(result.world)).toBe(9_999_000);
+  });
+});
+
+describe('save format', () => {
+  function runPositions(
+    world: World,
+    commandLog: readonly CommandLogEntry[],
+    toTick: number,
+  ): void {
+    let commandIndex = 0;
+    const startTick = world.tick;
+
+    for (let position = startTick; position <= toTick; position += 1) {
+      while (commandLog[commandIndex]?.tick === world.tick) {
+        const entry = commandLog[commandIndex];
+        if (entry !== undefined) {
+          applyCommand(world, entry.command);
+        }
+        commandIndex += 1;
+      }
+
+      if (position < toTick) {
+        step(world);
+      }
+    }
+  }
+
+  it('save and load mid-run matches an uninterrupted run', () => {
+    const commandLog: CommandLogEntry[] = [
+      { tick: 10, command: spend(10_000) },
+      { tick: 500, command: spend(20_000) },
+      { tick: 750, command: spend(30_000) },
+      { tick: 1_000, command: spend(40_000) },
+    ];
+
+    const uninterrupted = replay({ seed: 42 }, commandLog, 1_000).world;
+
+    const interrupted = createWorld({ seed: 42 });
+    runPositions(
+      interrupted,
+      commandLog.filter((entry) => entry.tick <= 500),
+      500,
+    );
+
+    const restored = deserialise(serialise(interrupted));
+    runPositions(
+      restored,
+      commandLog.filter((entry) => entry.tick > 500),
+      1_000,
+    );
+
+    expect(hashWorld(restored)).toBe(hashWorld(uninterrupted));
+    expect(serialise(restored)).toBe(serialise(uninterrupted));
+  });
+
+  it('uses a versioned envelope and rejects unsupported versions', () => {
+    const world = createWorld({ seed: 42 });
+    const save = serialise(world);
+    const parsed = JSON.parse(save) as { version: number };
+
+    expect(parsed.version).toBe(SAVE_VERSION);
+    expect(() => deserialise(save.replace('"version":1', '"version":999'))).toThrow(
+      'unsupported save version',
+    );
+  });
+});
+
+describe('ledger invariants over deterministic random command sequences', () => {
+  it('always balances and never allows negative cash', () => {
+    for (let sequence = 1; sequence <= 10; sequence += 1) {
+      const world = createWorld({ seed: sequence });
+      const random = createPrngState(sequence);
+
+      for (let index = 0; index < 150; index += 1) {
+        const before = hashWorld(world);
+        const choice = nextPrng(random);
+        const magnitude = Math.floor(nextPrng(random) * 500_000) + 1;
+        const amount =
+          choice < 0.1 ? -magnitude : choice < 0.2 ? 0 : choice < 0.3 ? 20_000_000 : magnitude;
+        const events = applyCommand(world, spend(amount));
+        const rejected = events.some((event) => event.type === 'command.rejected');
+
+        if (rejected) {
+          expect(hashWorld(world)).toBe(before);
+        }
+
+        expect(getCashBalance(world)).toBeGreaterThanOrEqual(0);
+        expect(ledgerTotal(world)).toBe(0);
+
+        for (const transaction of world.ledger.transactions) {
+          const sum = transaction.entries.reduce((total, entry) => total + entry.amount, 0);
+          expect(sum).toBe(0);
+        }
+
+        if (index % 3 === 0) {
+          step(world);
+        }
+      }
+    }
+  });
+});
