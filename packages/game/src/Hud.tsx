@@ -1,45 +1,12 @@
 import { formatMoney, GAME_SPEEDS } from '@reserve/sim';
 import { useSyncExternalStore } from 'react';
 
-import type { BuildTool, GameController } from './gameController';
+import type { GameController } from './gameController';
+import { TOOL_GROUPS } from './toolGroups';
 
 interface HudProps {
   controller: GameController;
 }
-
-const TOOL_GROUPS: Array<{ label: string; tools: Array<{ id: BuildTool; label: string }> }> = [
-  {
-    label: 'Build',
-    tools: [
-      { id: 'foundation', label: 'Fnd' },
-      { id: 'floor', label: 'Floor' },
-      { id: 'wall', label: 'Wall' },
-      { id: 'door', label: 'Door' },
-      { id: 'vault-door', label: 'Vault dr' },
-      { id: 'demolish', label: 'Demol' },
-    ],
-  },
-  {
-    label: 'Rooms',
-    tools: [
-      { id: 'room-banking-hall', label: 'Hall' },
-      { id: 'room-vault', label: 'Vault' },
-      { id: 'room-office', label: 'Office' },
-      { id: 'room-clear', label: 'Clear' },
-    ],
-  },
-  {
-    label: 'Items',
-    tools: [
-      { id: 'item-teller-counter', label: 'Counter' },
-      { id: 'item-chair', label: 'Chair' },
-      { id: 'item-desk', label: 'Desk' },
-      { id: 'item-filing-cabinet', label: 'Cabinet' },
-      { id: 'item-safe', label: 'Safe' },
-      { id: 'item-remove', label: 'Remove' },
-    ],
-  },
-];
 
 function speedLabel(speed: number): string {
   return speed === 0 ? 'Pause' : `${speed}x`;

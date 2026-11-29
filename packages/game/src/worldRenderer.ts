@@ -5,12 +5,15 @@ import {
   tileIndex,
   type TilePosition,
   type World,
+  type RoomEvaluation,
+  type ItemFacing,
 } from '@reserve/sim';
 import { Application, Container, Graphics, Text } from 'pixi.js';
 
 import type { CameraState } from './camera';
 import { TILE_SIZE_PX } from './camera';
 import type { DeepReadonly } from './deepReadonly';
+import { ROOM_LABEL_FONT_SIZE_PX, roomLabelScaleForZoom } from './roomLabels';
 
 const COLOURS = {
   ground: 0x5f7f4c,
@@ -100,6 +103,9 @@ export class WorldRenderer {
   public setCamera(camera: CameraState): void {
     this.worldContainer.position.set(-camera.x * camera.zoom, -camera.y * camera.zoom);
     this.worldContainer.scale.set(camera.zoom);
+    for (const label of this.roomLabels.children) {
+      label.scale.set(roomLabelScaleForZoom(camera.zoom));
+    }
     if (camera.zoom !== this.gridZoom) {
       this.gridZoom = camera.zoom;
       this.redrawGrid();
@@ -181,7 +187,7 @@ export class WorldRenderer {
     }
   }
 
-  public redrawRooms(): void {
+  public redrawRooms(rooms: readonly RoomEvaluation[] = getRooms(this.world)): void {
     this.roomGraphics.clear();
     for (const child of this.roomLabels.removeChildren()) {
       child.destroy();
@@ -198,7 +204,7 @@ export class WorldRenderer {
       office: 'Office',
     };
 
-    for (const room of getRooms(this.world)) {
+    for (const room of rooms) {
       const colour = colours[room.roomType] ?? 0xffffff;
       for (const position of room.tiles) {
         this.roomGraphics
@@ -208,37 +214,85 @@ export class WorldRenderer {
             TILE_SIZE_PX - 4,
             TILE_SIZE_PX - 4,
           )
-          .fill({ color: colour, alpha: room.valid ? 0.22 : 0.15 })
-          .stroke({ color: room.valid ? 0x22c55e : 0xef4444, width: 1, alpha: 0.35 });
+          .fill({ color: colour, alpha: room.valid ? 0.22 : 0.3 })
+          .stroke({
+            color: room.valid ? 0x22c55e : 0xef4444,
+            width: room.valid ? 1 : 2,
+            alpha: room.valid ? 0.35 : 0.7,
+          });
       }
 
       const first = room.tiles[0];
       if (first !== undefined) {
         const label = new Text({
           text: `${names[room.roomType] ?? room.roomType} ${room.valid ? '✓' : '✗'}`,
-          style: { fill: room.valid ? 0xbbf7d0 : 0xfecaca, fontSize: 10, fontWeight: 'bold' },
+          style: {
+            fill: room.valid ? 0x22c55e : 0xef4444,
+            fontSize: ROOM_LABEL_FONT_SIZE_PX,
+            fontWeight: 'bold',
+          },
         });
-        label.position.set(first.x * TILE_SIZE_PX + 3, first.y * TILE_SIZE_PX + 2);
+        label.scale.set(
+          Number.isFinite(this.gridZoom) && this.gridZoom > 0
+            ? roomLabelScaleForZoom(this.gridZoom)
+            : 1,
+        );
+        label.position.set(first.x * TILE_SIZE_PX + 2, first.y * TILE_SIZE_PX + 1);
         this.roomLabels.addChild(label);
       }
     }
   }
 
-  public drawGhost(positions: readonly TilePosition[], ok: boolean): void {
+  public drawGhost(
+    positions: readonly TilePosition[],
+    ok: boolean,
+    facing: ItemFacing | null = null,
+  ): void {
     this.ghostGraphics.clear();
     const colour = ok ? COLOURS.validGhost : COLOURS.invalidGhost;
     for (const position of positions) {
       if (!isInBounds(this.world.grid, position.x, position.y)) {
         continue;
       }
+      const left = position.x * TILE_SIZE_PX;
+      const top = position.y * TILE_SIZE_PX;
       this.ghostGraphics
-        .rect(
-          position.x * TILE_SIZE_PX + 1,
-          position.y * TILE_SIZE_PX + 1,
-          TILE_SIZE_PX - 2,
-          TILE_SIZE_PX - 2,
-        )
+        .rect(left + 1, top + 1, TILE_SIZE_PX - 2, TILE_SIZE_PX - 2)
         .fill({ color: colour, alpha: 0.36 });
+
+      if (facing !== null) {
+        const centreX = left + TILE_SIZE_PX / 2;
+        const centreY = top + TILE_SIZE_PX / 2;
+        if (facing === 'north') {
+          this.ghostGraphics
+            .moveTo(centreX, top + 4)
+            .lineTo(centreX - 6, top + 14)
+            .lineTo(centreX + 6, top + 14)
+            .closePath()
+            .fill(0xfde047);
+        } else if (facing === 'south') {
+          this.ghostGraphics
+            .moveTo(centreX, top + TILE_SIZE_PX - 4)
+            .lineTo(centreX - 6, top + TILE_SIZE_PX - 14)
+            .lineTo(centreX + 6, top + TILE_SIZE_PX - 14)
+            .closePath()
+            .fill(0xfde047);
+        } else if (facing === 'east') {
+          this.ghostGraphics
+            .moveTo(left + TILE_SIZE_PX - 4, centreY)
+            .lineTo(left + TILE_SIZE_PX - 14, centreY - 6)
+            .lineTo(left + TILE_SIZE_PX - 14, centreY + 6)
+            .closePath()
+            .fill(0xfde047);
+        } else {
+          this.ghostGraphics
+            .moveTo(left + 4, centreY)
+            .lineTo(left + 14, centreY - 6)
+            .lineTo(left + 14, centreY + 6)
+            .closePath()
+            .fill(0xfde047);
+        }
+      }
     }
   }
 

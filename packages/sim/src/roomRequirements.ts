@@ -10,6 +10,11 @@ export interface RoomRequirementDefinition {
 export const ROOM_REQUIREMENT_DEFINITIONS: readonly RoomRequirementDefinition[] = [
   {
     roomType: 'all',
+    code: 'room-enclosed',
+    text: 'The room is enclosed; no wall or door is missing.',
+  },
+  {
+    roomType: 'all',
     code: 'fills-enclosed-area',
     text: 'The room fills its whole enclosed area.',
   },
@@ -17,7 +22,7 @@ export const ROOM_REQUIREMENT_DEFINITIONS: readonly RoomRequirementDefinition[] 
   {
     roomType: 'all',
     code: 'required-items-reachable',
-    text: 'Every required item is reachable from outside.',
+    text: 'At least one of each required item is reachable from outside.',
   },
   {
     roomType: 'banking-hall',
@@ -32,7 +37,7 @@ export const ROOM_REQUIREMENT_DEFINITIONS: readonly RoomRequirementDefinition[] 
   {
     roomType: 'banking-hall',
     code: 'counter-sides-inside',
-    text: 'Both sides of a teller counter are inside the room.',
+    text: 'Both sides of a teller counter are inside the room and reachable.',
   },
   {
     roomType: 'banking-hall',
@@ -50,6 +55,11 @@ export const ROOM_REQUIREMENT_DEFINITIONS: readonly RoomRequirementDefinition[] 
   { roomType: 'office', code: 'door-present', text: 'The room has a door.' },
   { roomType: 'office', code: 'desk-present', text: 'The room contains a desk.' },
   { roomType: 'office', code: 'chair-present', text: 'The room contains a chair.' },
+  {
+    roomType: 'office',
+    code: 'office-chair-next-to-desk',
+    text: 'A reachable chair is orthogonally next to a reachable desk.',
+  },
   {
     roomType: 'office',
     code: 'filing-cabinet-present',

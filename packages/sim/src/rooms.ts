@@ -9,7 +9,8 @@ import {
 } from './grid.js';
 import { toMoney, type Money } from './money.js';
 import { requirementDefinitionsFor } from './roomRequirements.js';
-import type { Item, ItemFacing, RoomType } from './world.js';
+import type { EnclosedArea } from './grid.js';
+import type { Item, ItemFacing, ItemType, RoomType } from './world.js';
 
 export interface RoomRequirementStatus {
   code: string;
@@ -28,6 +29,26 @@ export interface RoomEvaluation {
 type ReadableWorld = {
   grid: ReadableGridState;
   items: readonly Readonly<Item>[];
+};
+
+interface RoomAnalysisContext {
+  enclosedAreas: EnclosedArea[];
+  exterior: Set<string>;
+  reachable: Set<string>;
+}
+
+const REQUIRED_ITEM_TYPES: Record<RoomType, readonly ItemType[]> = {
+  'banking-hall': ['teller-counter', 'chair'],
+  vault: ['safe'],
+  office: ['desk', 'chair', 'filing-cabinet'],
+};
+
+const ITEM_TYPE_LABELS: Record<ItemType, string> = {
+  'teller-counter': 'teller counter',
+  chair: 'chair',
+  desk: 'desk',
+  'filing-cabinet': 'filing cabinet',
+  safe: 'safe',
 };
 
 function key(position: TilePosition): string {
@@ -144,6 +165,14 @@ function traversalKeys(world: ReadableWorld): Set<string> {
   return visited;
 }
 
+function createRoomAnalysisContext(world: ReadableWorld): RoomAnalysisContext {
+  return {
+    enclosedAreas: getEnclosedAreas(world),
+    exterior: exteriorOpenKeys(world),
+    reachable: traversalKeys(world),
+  };
+}
+
 function itemReachable(item: Item, reachable: Set<string>): boolean {
   if (item.type === 'chair') {
     return reachable.has(key(item));
@@ -213,25 +242,48 @@ function samePositions(first: readonly TilePosition[], second: readonly TilePosi
   return first.every((position) => secondKeys.has(key(position)));
 }
 
+function unreachableRequiredTypes(
+  roomType: RoomType,
+  itemsInRoom: readonly Item[],
+  reachable: Set<string>,
+): ItemType[] {
+  return REQUIRED_ITEM_TYPES[roomType].filter((itemType) => {
+    const instances = itemsInRoom.filter((item) => item.type === itemType);
+    return instances.length > 0 && !instances.some((item) => itemReachable(item, reachable));
+  });
+}
+
+function unreachableItemsText(itemTypes: readonly ItemType[]): string {
+  const labels = itemTypes.map((itemType) => ITEM_TYPE_LABELS[itemType]);
+  if (labels.length === 1) {
+    return `A required ${labels[0]} cannot be reached from outside.`;
+  }
+
+  return `Required items cannot be reached from outside: ${labels.join(', ')}.`;
+}
+
+function adjacent(first: TilePosition, second: TilePosition): boolean {
+  return Math.abs(first.x - second.x) + Math.abs(first.y - second.y) === 1;
+}
+
 function evaluateRoom(
   world: ReadableWorld,
   roomType: RoomType,
   tiles: TilePosition[],
+  context: RoomAnalysisContext,
 ): RoomEvaluation {
   const grid = world.grid;
   const roomKeys = new Set(tiles.map(key));
-  const enclosedAreas = getEnclosedAreas(world);
-  const containingArea = enclosedAreas.find((area) =>
+  const containingArea = context.enclosedAreas.find((area) =>
     area.tiles.some((position) => key(position) === key(tiles[0] ?? { x: -1, y: -1 })),
   );
-  const fillsArea = containingArea !== undefined && samePositions(tiles, containingArea.tiles);
+  const enclosed = containingArea !== undefined;
+  const fillsArea = enclosed && samePositions(tiles, containingArea.tiles);
   const floorTiles = containingArea?.tiles ?? tiles;
   const fullyFloored = floorTiles.every(
     (position) => grid.tiles[tileIndex(grid, position.x, position.y)]?.floor === 'indoor',
   );
   const doors = boundaryDoors(world, roomKeys);
-  const exterior = exteriorOpenKeys(world);
-  const reachable = traversalKeys(world);
   const itemsInRoom = world.items.filter((item) => roomKeys.has(key(item)));
   const plainDoors = doors.filter(
     (position) => grid.tiles[tileIndex(grid, position.x, position.y)]?.structure === 'door',
@@ -240,7 +292,7 @@ function evaluateRoom(
     (position) => grid.tiles[tileIndex(grid, position.x, position.y)]?.structure === 'vault-door',
   );
   const outsideDoors = doors.filter((position) =>
-    doorLeadsOutside(world, position, roomKeys, exterior),
+    doorLeadsOutside(world, position, roomKeys, context.exterior),
   );
   const counters = itemsInRoom.filter((item) => item.type === 'teller-counter');
   const counterArrangements = counters.map((counter) => {
@@ -251,10 +303,8 @@ function evaluateRoom(
     return {
       sidesInside: roomKeys.has(key(sides.customer)) && roomKeys.has(key(sides.staff)),
       chairOnStaff,
-      reachable:
-        reachable.has(key(sides.customer)) &&
-        reachable.has(key(sides.staff)) &&
-        itemReachable(counter, reachable),
+      sidesReachable:
+        context.reachable.has(key(sides.customer)) && context.reachable.has(key(sides.staff)),
     };
   });
   const officeItems = {
@@ -262,37 +312,36 @@ function evaluateRoom(
     chair: itemsInRoom.filter((item) => item.type === 'chair'),
     filingCabinet: itemsInRoom.filter((item) => item.type === 'filing-cabinet'),
   };
+  const reachableDesks = officeItems.desk.filter((item) => itemReachable(item, context.reachable));
+  const reachableChairs = officeItems.chair.filter((item) =>
+    itemReachable(item, context.reachable),
+  );
+  const officeSeating = reachableDesks.some((desk) =>
+    reachableChairs.some((chair) => adjacent(desk, chair)),
+  );
   const safes = itemsInRoom.filter((item) => item.type === 'safe');
-
-  let requiredItemsReachable: boolean;
-  if (roomType === 'banking-hall') {
-    requiredItemsReachable = counterArrangements.some(
-      (arrangement) => arrangement.sidesInside && arrangement.chairOnStaff && arrangement.reachable,
-    );
-  } else if (roomType === 'office') {
-    const required = [...officeItems.desk, ...officeItems.chair, ...officeItems.filingCabinet];
-    requiredItemsReachable =
-      officeItems.desk.length > 0 &&
-      officeItems.chair.length > 0 &&
-      officeItems.filingCabinet.length > 0 &&
-      required.every((item) => itemReachable(item, reachable));
-  } else {
-    requiredItemsReachable =
-      safes.length > 0 && safes.some((item) => itemReachable(item, reachable));
-  }
+  const unreachableTypes = unreachableRequiredTypes(roomType, itemsInRoom, context.reachable);
 
   const statusByCode: Record<string, boolean> = {
-    'fills-enclosed-area': fillsArea,
+    'room-enclosed': enclosed,
+    'fills-enclosed-area': !enclosed || fillsArea,
     'fully-floored': fullyFloored,
-    'required-items-reachable': requiredItemsReachable,
+    'required-items-reachable': unreachableTypes.length === 0,
     'plain-door-outside': plainDoors.some((position) =>
       outsideDoors.some((door) => key(door) === key(position)),
     ),
     'teller-counter-present': counters.length > 0,
-    'counter-sides-inside': counterArrangements.some((arrangement) => arrangement.sidesInside),
-    'counter-chair-staff-side': counterArrangements.some(
-      (arrangement) => arrangement.sidesInside && arrangement.chairOnStaff,
-    ),
+    'counter-sides-inside':
+      counters.length === 0 ||
+      counterArrangements.some(
+        (arrangement) => arrangement.sidesInside && arrangement.sidesReachable,
+      ),
+    'counter-chair-staff-side':
+      counters.length === 0 ||
+      counterArrangements.some(
+        (arrangement) =>
+          arrangement.sidesInside && arrangement.sidesReachable && arrangement.chairOnStaff,
+      ),
     'vault-door-present': vaultDoors.length > 0,
     'no-plain-door': plainDoors.length === 0,
     'no-door-outside': outsideDoors.length === 0,
@@ -301,13 +350,20 @@ function evaluateRoom(
     'desk-present': officeItems.desk.length > 0,
     'chair-present': officeItems.chair.length > 0,
     'filing-cabinet-present': officeItems.filingCabinet.length > 0,
+    'office-chair-next-to-desk': officeSeating,
   };
 
-  const requirements = requirementDefinitionsFor(roomType).map((definition) => ({
-    code: definition.code,
-    text: definition.text,
-    met: statusByCode[definition.code] ?? false,
-  }));
+  const requirements = requirementDefinitionsFor(roomType).map((definition) => {
+    const met = statusByCode[definition.code] ?? false;
+    return {
+      code: definition.code,
+      text:
+        definition.code === 'required-items-reachable' && !met
+          ? unreachableItemsText(unreachableTypes)
+          : definition.text,
+      met,
+    };
+  });
   const unmetRequirements = requirements
     .filter((requirement) => !requirement.met)
     .map(({ code, text }) => ({ code, text }));
@@ -321,8 +377,7 @@ function evaluateRoom(
   };
 }
 
-/** Derives connected same-type zoned tile groups and evaluates their requirements. */
-export function getRooms(world: ReadableWorld): RoomEvaluation[] {
+function deriveRooms(world: ReadableWorld, context: RoomAnalysisContext): RoomEvaluation[] {
   const grid = world.grid;
   const visited = new Array<boolean>(grid.tiles.length).fill(false);
   const rooms: RoomEvaluation[] = [];
@@ -357,25 +412,33 @@ export function getRooms(world: ReadableWorld): RoomEvaluation[] {
       }
 
       tiles.sort(compareTilePositions);
-      rooms.push(evaluateRoom(world, roomType, tiles));
+      rooms.push(evaluateRoom(world, roomType, tiles, context));
     }
   }
 
   return rooms;
 }
 
-/** Returns the displayed vault capacity: currently £100,000 per safe in each valid vault. */
+/** Derives connected same-type zoned tile groups and evaluates their requirements. */
+export function getRooms(world: ReadableWorld): RoomEvaluation[] {
+  return deriveRooms(world, createRoomAnalysisContext(world));
+}
+
+/** Returns the displayed vault capacity: £100,000 per reachable safe in each valid vault. */
 export function getVaultCapacity(world: ReadableWorld): Money {
+  const context = createRoomAnalysisContext(world);
+  const rooms = deriveRooms(world, context);
   let total = 0;
-  for (const room of getRooms(world)) {
+  for (const room of rooms) {
     if (room.roomType !== 'vault' || !room.valid) {
       continue;
     }
     const roomKeys = new Set(room.tiles.map(key));
-    const safeCount = world.items.filter(
-      (item) => item.type === 'safe' && roomKeys.has(key(item)),
+    const reachableSafeCount = world.items.filter(
+      (item) =>
+        item.type === 'safe' && roomKeys.has(key(item)) && itemReachable(item, context.reachable),
     ).length;
-    total += safeCount * VAULT_CAPACITY_PER_SAFE_PENCE;
+    total += reachableSafeCount * VAULT_CAPACITY_PER_SAFE_PENCE;
   }
 
   return toMoney(total);

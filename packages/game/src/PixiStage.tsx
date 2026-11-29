@@ -1,14 +1,18 @@
 import {
   formatMoney,
-  getRooms,
   isInBounds,
-  requirementDefinitionsFor,
   type Command,
+  type RoomEvaluation,
   type TilePosition,
 } from '@reserve/sim';
 import { useEffect, useRef } from 'react';
 
-import { commandForDrag, commandForHover, positionsForCommand } from './buildCommands';
+import {
+  commandForDrag,
+  commandForHover,
+  ghostFacingForCommand,
+  positionsForCommand,
+} from './buildCommands';
 import {
   cancelBuildInput,
   handleBuildPointerDown,
@@ -30,6 +34,7 @@ import {
 } from './camera';
 import { CameraKeyInput } from './cameraInput';
 import { clampCursorPreviewPosition } from './cursorPreview';
+import { roomPanelModel, roomPanelSide } from './roomPanelModel';
 import type { GameController } from './gameController';
 import { WorldRenderer } from './worldRenderer';
 
@@ -111,7 +116,11 @@ export function PixiStage({ controller }: PixiStageProps) {
 
         function showCommandPreview(command: Command, point: ScreenPoint): void {
           const quote = controller.quote(command);
-          renderer.drawGhost(positionsForCommand(command), quote.ok);
+          renderer.drawGhost(
+            positionsForCommand(command),
+            quote.ok,
+            ghostFacingForCommand(command),
+          );
           cursorPreview.textContent = quote.ok
             ? command.type === 'room.assign'
               ? 'Assign'
@@ -167,58 +176,50 @@ export function PixiStage({ controller }: PixiStageProps) {
         function updateRoomPanel(): void {
           const tool = controller.getSnapshot().tool;
           roomPanel.replaceChildren();
-          let title: string | null = null;
-          let rows: Array<{ met: boolean | null; text: string }> = [];
+          let hoveredRoom: RoomEvaluation | null = null;
 
-          if (tool === 'room-banking-hall' || tool === 'room-vault' || tool === 'room-office') {
-            const roomType = tool.replace('room-', '') as 'banking-hall' | 'vault' | 'office';
-            title = `${roomType === 'banking-hall' ? 'Banking hall' : roomType === 'vault' ? 'Vault' : 'Office'} requirements`;
-            rows = requirementDefinitionsFor(roomType).map((definition) => ({
-              met: null,
-              text: definition.text,
-            }));
-          } else if (
+          if (
             lastPointer !== null &&
             isInBounds(world.grid, lastPointer.tile.x, lastPointer.tile.y)
           ) {
             const pointerTile = lastPointer.tile;
             const tile = world.grid.tiles[pointerTile.y * world.grid.width + pointerTile.x];
             if (tile?.zone !== null && tile?.zone !== undefined) {
-              const room = getRooms(world).find((candidate) =>
-                candidate.tiles.some(
-                  (position) => position.x === pointerTile.x && position.y === pointerTile.y,
-                ),
-              );
-              if (room !== undefined) {
-                title = `${room.roomType === 'banking-hall' ? 'Banking hall' : room.roomType === 'vault' ? 'Vault' : 'Office'} ${room.valid ? 'valid' : 'invalid'}`;
-                rows = room.requirements.map((requirement) => ({
-                  met: requirement.met,
-                  text: requirement.text,
-                }));
-              }
+              hoveredRoom =
+                controller
+                  .getRoomEvaluations()
+                  .find(
+                    (candidate) =>
+                      candidate.roomType === tile.zone &&
+                      candidate.tiles.some(
+                        (position) => position.x === pointerTile.x && position.y === pointerTile.y,
+                      ),
+                  ) ?? null;
             }
           }
 
-          if (title === null) {
+          const model = roomPanelModel(tool, hoveredRoom);
+          if (model === null) {
             roomPanel.className = 'room-panel hidden';
             return;
           }
 
           const heading = document.createElement('strong');
-          heading.textContent = title;
+          heading.textContent = model.title;
           roomPanel.appendChild(heading);
           const list = document.createElement('ul');
-          for (const row of rows) {
+          for (const row of model.rows) {
             const item = document.createElement('li');
             item.className = row.met === null ? 'neutral' : row.met ? 'met' : 'unmet';
             item.textContent = `${row.met === null ? '•' : row.met ? '✓' : '×'} ${row.text}`;
             list.appendChild(item);
           }
           roomPanel.appendChild(list);
+          roomPanel.className = 'room-panel right';
           const side =
-            lastPointer !== null && lastPointer.point.x > stageHost.clientWidth / 2
-              ? 'left'
-              : 'right';
+            lastPointer === null
+              ? 'right'
+              : roomPanelSide(lastPointer.point.x, stageHost.clientWidth, roomPanel.offsetWidth);
           roomPanel.className = `room-panel ${side}`;
         }
 
@@ -257,6 +258,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             ),
             lastPointer.point,
           );
+          updateRoomPanel();
         }
 
         function applyBuildAction(
@@ -482,7 +484,7 @@ export function PixiStage({ controller }: PixiStageProps) {
           }
           if (tilesChanged) {
             renderer.redrawHighlight();
-            renderer.redrawRooms();
+            renderer.redrawRooms(controller.getRoomEvaluations());
             updateRoomPanel();
           }
         });

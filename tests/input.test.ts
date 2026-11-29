@@ -11,6 +11,7 @@ import {
   retargetBuildInput,
   type BuildInputState,
 } from '../packages/game/src/buildInput';
+import { commandForHover, ghostFacingForCommand } from '../packages/game/src/buildCommands';
 import { CameraKeyInput } from '../packages/game/src/cameraInput';
 import { clampCursorPreviewPosition } from '../packages/game/src/cursorPreview';
 import { GameController } from '../packages/game/src/gameController';
@@ -186,6 +187,23 @@ describe('camera key input', () => {
     expect(input.direction()).toEqual({ x: 0, y: 0 });
     expect(input.isPressed('d')).toBe(false);
     expect(input.isPressed('arrowup')).toBe(false);
+  });
+});
+
+describe('item facing preview input', () => {
+  it('updates the item placement ghost facing when R rotates the controller facing', () => {
+    const controller = new GameController(42);
+    expect(controller.getSnapshot().itemFacing).toBe('north');
+
+    controller.rotateItemFacing();
+    const command = commandForHover(
+      'item-safe',
+      { x: 4, y: 4 },
+      controller.getSnapshot().itemFacing,
+    );
+    expect(command).toMatchObject({ type: 'item.place', facing: 'east' });
+    expect(ghostFacingForCommand(command)).toBe('east');
+    expect(ghostFacingForCommand({ type: 'room.clear', x: 4, y: 4 })).toBe(null);
   });
 });
 

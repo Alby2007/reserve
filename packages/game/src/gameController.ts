@@ -5,6 +5,7 @@ import {
   DEFAULT_PLOT_WIDTH,
   DEFAULT_STARTING_CASH_PENCE,
   getCashBalance,
+  getRooms,
   getVaultCapacity,
   hashWorld,
   quoteCommand,
@@ -20,6 +21,7 @@ import {
   type World,
   type WorldConfig,
   type ItemFacing,
+  type RoomEvaluation,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
@@ -106,6 +108,8 @@ export class GameController {
   private highlightEnclosed = false;
   private itemFacing: ItemFacing = 'north';
   private lastMessage: string | null = null;
+  private roomEvaluations: readonly RoomEvaluation[] | null = null;
+  private cachedVaultCapacityPence: Money | null = null;
   private snapshot: HudSnapshot;
 
   public constructor(seed: number) {
@@ -133,6 +137,12 @@ export class GameController {
 
   public getWorld(): DeepReadonly<World> {
     return this.world;
+  }
+
+  /** Derived room data cached outside the mutable simulation world. */
+  public getRoomEvaluations(): readonly RoomEvaluation[] {
+    this.roomEvaluations ??= getRooms(this.world);
+    return this.roomEvaluations;
   }
 
   public start(): void {
@@ -196,6 +206,7 @@ export class GameController {
   public sendCommand(command: Command): SimEvent[] {
     this.commandLog.push({ tick: this.world.tick, command: cloneCommand(command) });
     const events = applyCommand(this.world, command);
+    this.invalidateDerivedWorldState(events);
     const rejection = events.find(
       (event): event is CommandRejectedEvent => event.type === 'command.rejected',
     );
@@ -246,12 +257,29 @@ export class GameController {
         events.push(...step(this.world));
       }
 
+      this.invalidateDerivedWorldState(events);
       this.emitEvents(events);
       this.notify();
     }
 
     this.animationFrameHandle = requestAnimationFrame(this.onFrame);
   };
+
+  private invalidateDerivedWorldState(events: readonly SimEvent[]): void {
+    if (
+      events.some(
+        (event) => event.type === 'world.tiles-changed' || event.type === 'world.items-changed',
+      )
+    ) {
+      this.roomEvaluations = null;
+      this.cachedVaultCapacityPence = null;
+    }
+  }
+
+  private vaultCapacityPence(): Money {
+    this.cachedVaultCapacityPence ??= getVaultCapacity(this.world);
+    return this.cachedVaultCapacityPence;
+  }
 
   private createSnapshot(): HudSnapshot {
     const time = worldTimeAtTick(this.world.tick);
@@ -260,7 +288,7 @@ export class GameController {
       day: time.day,
       timeText: formatClock(time),
       cashPence: getCashBalance(this.world),
-      vaultCapacityPence: getVaultCapacity(this.world),
+      vaultCapacityPence: this.vaultCapacityPence(),
       seed: this.world.seed,
       speed: this.speed,
       tool: this.tool,

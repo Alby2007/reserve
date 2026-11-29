@@ -36,7 +36,7 @@ work; that measurement is not part of the world and cannot influence the hash.
 The grid stores a flat row-major tile array. Each tile is plain data:
 
 - `floor`: `ground` or `indoor`;
-- `structure`: `none`, `wall`, or `door`;
+- `structure`: `none`, `wall`, `door`, or `vault-door`;
 - integer `bookValue` in pence;
 - `zone`: `null` or one of `banking-hall`, `vault`, `office`.
 
@@ -110,8 +110,10 @@ door placement next to an item is rejected.
 `debug.spend` remains in the simulation as a ledger exercise but is no longer exposed in the
 browser HUD.
 
-Accepted construction commands emit a ledger event, then `world.tiles-changed` with the changed
-tile positions, then `command.accepted`. Rejections emit only `command.rejected` with a reason.
+Accepted construction and room commands emit `world.tiles-changed` with the changed tile
+positions. Item placement and removal emit `world.items-changed`; demolition can emit both when
+it removes items. Ledger-bearing commands also emit a ledger event, and all accepted commands end
+with `command.accepted`. Rejections emit only `command.rejected` with a reason.
 `step(world)` advances exactly one tick and returns an event array. The array is currently empty
 because no time-driven systems exist yet.
 
@@ -159,19 +161,28 @@ derived, never stored as objects: `getRooms(world)` flood-fills connected same-t
 and evaluates each group. Requirement text and codes are data in
 `packages/sim/src/roomRequirements.ts`, shared by tests and UI.
 
-Every room must fill exactly one enclosed area, be fully floored, and have its required items
-reachable. Reachability is a deterministic breadth-first walk from the plot edge through plain
-doors, vault doors and non-blocking tiles. Chairs can be entered; for blocking items it is
-enough to arrive orthogonally next to them.
+Every room must be enclosed, fill exactly one enclosed area, be fully floored, and have its
+required items reachable. The enclosure and area-fill failures are distinct: a room open to the
+edge reports that a wall or door is missing, while `fills-enclosed-area` is reserved for an
+enclosed area that is only partly zoned. Reachability is a deterministic breadth-first walk
+from the plot edge through plain doors, vault doors and non-blocking tiles. Chairs can be
+entered; for blocking items it is enough to arrive orthogonally next to them. When several
+instances of a required item type exist, only one instance of that type needs to be reachable.
+If a present required type is completely unreachable, the requirement text names that item type;
+missing types are left to their explicit presence requirements.
 
 Banking halls require a plain door directly to exterior open ground and a teller counter whose
 customer and staff sides are inside the room and reachable, with a chair on the staff tile.
 Vaults require a vault door, no plain door, no door directly outside, and a reachable safe.
-Offices require a door, desk, chair and filing cabinet. `getVaultCapacity(world)` is display
-data only: £100,000 per safe inside each valid vault; it does not constrain cash.
+Offices require a door, desk, chair and filing cabinet, plus seating: a reachable chair
+orthogonally next to a reachable desk. `getVaultCapacity(world)` is display data only:
+£100,000 per reachable safe inside each valid vault; unreachable spare safes do not count and
+capacity does not constrain cash.
 
-Room evaluation returns every requirement with met/unmet status and a separate unmet list. This
-supports both validation and the browser checklist without duplicating requirement wording.
+`getRooms` computes enclosure, exterior-open and traversal flood fills once per call and shares
+them across every derived room. Room evaluation returns every requirement with met/unmet status
+and a separate unmet list. This supports both validation and the browser checklist without
+duplicating requirement wording.
 
 ## Enclosure
 
@@ -203,6 +214,7 @@ Current accounts are:
 
 - `cash` (`asset`);
 - `premises` (`asset`);
+- `equipment` (`asset`);
 - `share-capital` (`equity`);
 - `miscellaneous-expense` (`expense`);
 - `write-offs` (`expense`).
@@ -224,7 +236,8 @@ authoritative and are not reconstructed from the capped history.
 checks account types, balance/account correspondence, zero-sum account balances, transaction
 shape and balance, `tx-N` transaction ids, the next transaction number invariant, history cap,
 transaction ticks, PRNG range, grid dimensions, tile array length, tile values, non-negative
-cash, item bounds/ids/overlap, zone values, the premises/tile-book invariant, and the
+cash, item bounds/ids/overlap, item indoor-floor/structure placement, item-door adjacency,
+zone values, zones on structure tiles, the premises/tile-book invariant, and the
 equipment/item-book invariant. Unsupported versions and malformed saves throw errors. Save
 version 3 has no migration path because earlier versions were milestone saves only.
 
@@ -266,16 +279,25 @@ replay-export actions. React reads formatted
 snapshot values; it does not inspect or mutate ledger internals.
 
 The browser interface uses a slim status bar at the top and a grouped Build/Rooms/Items toolbar
-at the bottom compact enough for an 800 px-wide window. The canvas host is physically inset between those bars, so neither can cover plot
-tiles. HUD elements still use normal DOM pointer handling and never build underneath.
+at the bottom with full tool labels. The shell is a vertical flex layout: the toolbar may wrap
+to additional rows at 800 px, and the canvas host simply takes the remaining space, so neither
+bar can cover plot tiles. HUD elements still use normal DOM pointer handling and never build
+underneath.
 
 PixiJS rendering is isolated in `worldRenderer.ts`. The renderer receives the world through a
 deeply read-only TypeScript type. Tiles are small graphics objects inside one camera container.
 The renderer initially draws the finite plot once, then redraws only tiles reported by
-`world.tiles-changed` and redraws the small item/room overlays after tile or item events. Grid lines and enclosure/ghost overlays are separate graphics layers.
-Grid stroke width is adjusted in world units as zoom changes so the grid remains visible at
-small and large zooms. No map redraw is needed for ordinary time ticks because ticks do not
-alter tiles.
+`world.tiles-changed` and redraws the small item/room overlays after tile or item events. Grid
+lines and enclosure/ghost overlays are separate graphics layers. Room labels are counter-scaled
+so their glyphs remain at least 12 px tall on screen at the default zoom; invalid rooms use a
+strong red label, tint and border. Item placement ghosts include the current facing arrow. Grid
+stroke width is adjusted in world units as zoom changes so the grid remains visible at small and
+large zooms. No map redraw is needed for ordinary time ticks because ticks do not alter tiles.
+
+The controller keeps derived room evaluations and displayed vault capacity outside the world in
+a small cache. It invalidates that cache only when a forwarded event reports changed tiles or
+items, so ordinary ticks, camera movement, pointer movement, speed changes and toolbar changes
+reuse the previous analysis. Derived data is never stored in `World`.
 
 The camera transforms world pixels into screen pixels. WASD/arrow keys pan, middle or right
 drag pans, and wheel zooms around the cursor. `screenToTile` and zoom-at-cursor arithmetic are
@@ -302,5 +324,7 @@ and displays formatted cost/refund, free Assign/Clear text, or the rejection rea
 cursor. Long tooltip text wraps and its position is clamped inside the canvas. Keyboard pan or
 wheel zoom recomputes the tile under a still cursor before previewing or committing. Releasing a
 drag outside the canvas, including over either HUD bar, cancels rather than builds. Esc or
-right click cancels without issuing the command. Room requirement/checklist panels are
-pointer-transparent and placed opposite the cursor side of the canvas.
+right click cancels without issuing the command. Hovering an assigned room shows its live
+checklist even when a room tool is selected; away from assigned rooms, a selected room tool
+shows that room type's static requirements. Panels are pointer-transparent and placed on a side
+that remains horizontally clear of the cursor, including while a drag preview is active.

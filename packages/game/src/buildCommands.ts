@@ -129,3 +129,8 @@ export function positionsForCommand(command: Command): TilePosition[] {
 
   return [];
 }
+
+/** Returns the facing arrow shown for an item placement ghost, if any. */
+export function ghostFacingForCommand(command: Command): ItemFacing | null {
+  return command.type === 'item.place' ? command.facing : null;
+}

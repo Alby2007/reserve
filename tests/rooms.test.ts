@@ -308,6 +308,161 @@ describe('room assignment and validation', () => {
   });
 });
 
+describe('M2 reachability, capacity and enclosure regressions', () => {
+  function createPackedVaultWorld(): World {
+    const world = createWorld({ seed: 31, startingCash: 20_000_000 });
+    send(world, { type: 'build.foundation', x: 1, y: 1, width: 5, height: 5 });
+    send(world, { type: 'build.foundation', x: 5, y: 1, width: 5, height: 5 });
+    send(world, { type: 'build.door', x: 3, y: 5 });
+    send(world, { type: 'build.vault-door', x: 5, y: 3 });
+    const safePositions = [
+      { x: 6, y: 2 },
+      { x: 7, y: 2 },
+      { x: 8, y: 2 },
+      { x: 7, y: 3 },
+      { x: 8, y: 3 },
+      { x: 6, y: 4 },
+      { x: 7, y: 4 },
+      { x: 8, y: 4 },
+    ];
+    for (const position of safePositions) {
+      send(world, {
+        type: 'item.place',
+        itemType: 'safe',
+        x: position.x,
+        y: position.y,
+        facing: 'north',
+      });
+    }
+    send(world, { type: 'room.assign', x: 7, y: 3, roomType: 'vault' });
+    return world;
+  }
+
+  it('counts only reachable safes toward vault capacity', () => {
+    const world = createPackedVaultWorld();
+    const vault = room(world, 'vault');
+    expect(vault.valid).toBe(true);
+    expect(world.items.filter((item) => item.type === 'safe')).toHaveLength(8);
+    expect(getVaultCapacity(world)).toBe(30_000_000);
+  });
+
+  it('does not invalidate an office because a spare chair is unreachable', () => {
+    const world = createWorld({ seed: 32 });
+    send(world, { type: 'build.foundation', x: 11, y: 1, width: 7, height: 7 });
+    send(world, { type: 'build.door', x: 14, y: 7 });
+    send(world, { type: 'item.place', itemType: 'desk', x: 14, y: 3, facing: 'north' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 14, y: 4, facing: 'north' });
+    send(world, {
+      type: 'item.place',
+      itemType: 'filing-cabinet',
+      x: 16,
+      y: 3,
+      facing: 'north',
+    });
+    send(world, { type: 'item.place', itemType: 'chair', x: 12, y: 2, facing: 'north' });
+    send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 2, facing: 'north' });
+    send(world, { type: 'item.place', itemType: 'desk', x: 12, y: 3, facing: 'north' });
+    send(world, { type: 'room.assign', x: 14, y: 4, roomType: 'office' });
+
+    const office = room(world, 'office');
+    expect(office.valid).toBe(true);
+    expect(office.unmetRequirements.map((requirement) => requirement.code)).not.toContain(
+      'required-items-reachable',
+    );
+  });
+
+  it('requires a reachable office chair orthogonally next to a reachable desk', () => {
+    const world = createValidRoomWorld();
+    send(world, { type: 'item.remove', x: 12, y: 3 });
+    send(world, { type: 'item.place', itemType: 'chair', x: 12, y: 2, facing: 'north' });
+
+    const office = room(world, 'office');
+    const codes = office.unmetRequirements.map((requirement) => requirement.code);
+    expect(codes).toContain('office-chair-next-to-desk');
+    expect(codes).not.toContain('required-items-reachable');
+  });
+
+  it('does not report reachability or counter-side failures when the counter is missing', () => {
+    const world = createValidRoomWorld();
+    send(world, { type: 'item.remove', x: 3, y: 3 });
+    const codes = room(world, 'banking-hall').unmetRequirements.map(
+      (requirement) => requirement.code,
+    );
+    expect(codes).toContain('teller-counter-present');
+    expect(codes).not.toContain('required-items-reachable');
+    expect(codes).not.toContain('counter-sides-inside');
+  });
+
+  it('names unreachable required item types in the reachability message', () => {
+    const world = createValidRoomWorld();
+    const doorTile = world.grid.tiles[tileIndex(world.grid, 13, 5)];
+    if (doorTile !== undefined) {
+      doorTile.structure = 'wall';
+    }
+    const requirement = room(world, 'office').unmetRequirements.find(
+      (candidate) => candidate.code === 'required-items-reachable',
+    );
+    expect(requirement?.text).toContain('desk');
+    expect(requirement?.text).toContain('chair');
+    expect(requirement?.text).toContain('filing cabinet');
+  });
+
+  it('does not combine sides and seating from different counter arrangements', () => {
+    const world = createWorld({ seed: 33 });
+    send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
+    send(world, { type: 'build.door', x: 4, y: 7 });
+    send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 5, facing: 'east' });
+    send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 3, facing: 'east' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 3, facing: 'east' });
+    const blockingPositions = [
+      { x: 5, y: 2 },
+      { x: 5, y: 4 },
+      { x: 6, y: 3 },
+      { x: 3, y: 2 },
+      { x: 3, y: 4 },
+      { x: 2, y: 3 },
+    ];
+    for (const position of blockingPositions) {
+      send(world, {
+        type: 'item.place',
+        itemType: 'desk',
+        x: position.x,
+        y: position.y,
+        facing: 'north',
+      });
+    }
+    send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 6, facing: 'north' });
+    send(world, { type: 'room.assign', x: 4, y: 3, roomType: 'banking-hall' });
+
+    const hall = room(world, 'banking-hall');
+    const codes = hall.unmetRequirements.map((requirement) => requirement.code);
+    expect(codes).toContain('counter-chair-staff-side');
+    expect(codes).not.toContain('counter-sides-inside');
+    expect(codes).not.toContain('required-items-reachable');
+  });
+
+  it('distinguishes a missing enclosure from an enclosed area that is only partly zoned', () => {
+    const openWorld = createValidRoomWorld();
+    send(openWorld, { type: 'build.demolish', x: 13, y: 5, width: 1, height: 1 });
+    const openOffice = room(openWorld, 'office');
+    const openCodes = openOffice.unmetRequirements.map((requirement) => requirement.code);
+    expect(openCodes).toContain('room-enclosed');
+    expect(openCodes).not.toContain('fills-enclosed-area');
+    expect(
+      openOffice.unmetRequirements.find((requirement) => requirement.code === 'room-enclosed')
+        ?.text,
+    ).toContain('wall or door');
+
+    const partialWorld = createValidRoomWorld();
+    send(partialWorld, { type: 'build.demolish', x: 13, y: 2, width: 1, height: 1 });
+    const partialCodes = room(partialWorld, 'office').unmetRequirements.map(
+      (requirement) => requirement.code,
+    );
+    expect(partialCodes).toContain('fills-enclosed-area');
+    expect(partialCodes).not.toContain('room-enclosed');
+  });
+});
+
 describe('M2 persistence, replay and invariants', () => {
   it('round-trips a world with items and zones and rejects corrupt item/equipment saves', () => {
     const world = createValidRoomWorld();
@@ -354,6 +509,79 @@ describe('M2 persistence, replay and invariants', () => {
     const oldVersion = JSON.parse(serialise(world)) as { version: number };
     oldVersion.version = 2;
     expect(() => deserialise(JSON.stringify(oldVersion))).toThrow('unsupported save version: 2');
+  });
+
+  it('rejects saves with items or zones in structurally impossible positions', () => {
+    const world = createValidRoomWorld();
+
+    function saveWithTileMutation(
+      x: number,
+      y: number,
+      mutate: (tile: Record<string, unknown>) => void,
+      baseWorld: World = world,
+    ): string {
+      const save = JSON.parse(serialise(baseWorld)) as {
+        world: { grid: { tiles: Array<Record<string, unknown>> } };
+      };
+      const tile = save.world.grid.tiles[tileIndex(baseWorld.grid, x, y)];
+      expect(tile).toBeDefined();
+      if (tile !== undefined) {
+        mutate(tile);
+      }
+      return JSON.stringify(save);
+    }
+
+    const counter = world.items.find((item) => item.type === 'teller-counter');
+    expect(counter).toBeDefined();
+    if (counter === undefined) {
+      throw new Error('missing counter fixture');
+    }
+
+    expect(() =>
+      deserialise(
+        saveWithTileMutation(counter.x, counter.y, (tile) => {
+          tile['structure'] = 'wall';
+        }),
+      ),
+    ).toThrow('on a structure tile');
+    expect(() =>
+      deserialise(
+        saveWithTileMutation(counter.x, counter.y, (tile) => {
+          tile['floor'] = 'ground';
+        }),
+      ),
+    ).toThrow('not on indoor floor');
+    const unzonedWorld = createWorld({ seed: 33 });
+    send(unzonedWorld, { type: 'build.floor', x: 2, y: 2, width: 3, height: 3 });
+    send(unzonedWorld, { type: 'item.place', itemType: 'chair', x: 3, y: 3, facing: 'north' });
+    expect(() =>
+      deserialise(
+        saveWithTileMutation(
+          4,
+          3,
+          (tile) => {
+            tile['structure'] = 'door';
+          },
+          unzonedWorld,
+        ),
+      ),
+    ).toThrow('next to a door');
+
+    const zonedOpenTile = world.grid.tiles.findIndex(
+      (tile, index) =>
+        tile.zone !== null &&
+        !world.items.some((item) => item.x + item.y * world.grid.width === index),
+    );
+    expect(zonedOpenTile).toBeGreaterThanOrEqual(0);
+    const zonedX = zonedOpenTile % world.grid.width;
+    const zonedY = Math.floor(zonedOpenTile / world.grid.width);
+    expect(() =>
+      deserialise(
+        saveWithTileMutation(zonedX, zonedY, (tile) => {
+          tile['structure'] = 'wall';
+        }),
+      ),
+    ).toThrow('room zone on a structure tile');
   });
 
   it('replays item and room commands to the same hash', () => {

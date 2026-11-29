@@ -44,14 +44,18 @@ button[aria-pressed='true'] {
 
 .app-shell {
   position: relative;
+  display: flex;
   width: 100vw;
   height: 100vh;
+  flex-direction: column;
 }
 
 .pixi-stage {
-  position: absolute;
-  inset: 2.65rem 0 5.25rem;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
+  order: 0;
 }
 
 .pixi-stage canvas {
@@ -66,10 +70,9 @@ button[aria-pressed='true'] {
 
 .status-bar,
 .tool-bar {
-  position: absolute;
+  position: relative;
   z-index: 2;
-  right: 0;
-  left: 0;
+  flex-shrink: 0;
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -81,8 +84,8 @@ button[aria-pressed='true'] {
 }
 
 .status-bar {
-  top: 0;
   height: 2.65rem;
+  order: -1;
   border-bottom: 1px solid rgb(255 255 255 / 16%);
   font-size: 0.9rem;
 }
@@ -115,8 +118,8 @@ button[aria-pressed='true'] {
 }
 
 .tool-bar {
-  bottom: 0;
   min-height: 5.25rem;
+  order: 1;
   flex-wrap: wrap;
   justify-content: center;
   padding: 0.25rem 0.5rem;

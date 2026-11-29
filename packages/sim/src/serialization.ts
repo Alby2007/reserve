@@ -160,6 +160,12 @@ function normalizeWorld(value: unknown): World {
     };
   });
 
+  tiles.forEach((tile, index) => {
+    if (tile.zone !== null && tile.structure !== 'none') {
+      fail(`grid tile ${index} has a room zone on a structure tile`);
+    }
+  });
+
   if (!Array.isArray(value['items'])) {
     fail('world items must be an array');
   }
@@ -205,6 +211,32 @@ function normalizeWorld(value: unknown): World {
       fail(`multiple items occupy tile ${tileKey}`);
     }
     occupiedTiles.add(tileKey);
+
+    const itemTile = tiles[y * gridWidth + x];
+    if (itemTile === undefined) {
+      fail(`item ${index} is out of bounds`);
+    }
+    if (itemTile.structure !== 'none') {
+      fail(`item ${index} is on a structure tile`);
+    }
+    if (itemTile.floor !== 'indoor') {
+      fail(`item ${index} is not on indoor floor`);
+    }
+    const nextToDoor = [
+      { x, y: y - 1 },
+      { x: x + 1, y },
+      { x, y: y + 1 },
+      { x: x - 1, y },
+    ].some((position) => {
+      if (position.x < 0 || position.y < 0 || position.x >= gridWidth || position.y >= gridHeight) {
+        return false;
+      }
+      const structure = tiles[position.y * gridWidth + position.x]?.structure;
+      return structure === 'door' || structure === 'vault-door';
+    });
+    if (nextToDoor) {
+      fail(`item ${index} is next to a door`);
+    }
     if (!isMoneyValue(itemValue['bookValue']) || itemValue['bookValue'] < 0) {
       fail(`item ${index} book value must be a non-negative safe integer`);
     }
