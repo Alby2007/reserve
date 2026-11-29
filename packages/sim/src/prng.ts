@@ -4,12 +4,24 @@ export interface PrngState {
 
 const NON_ZERO_SEED_SUBSTITUTE = 0x6d2b79f5;
 
+function mixSeed(seed: number): number {
+  let value = seed >>> 0;
+
+  value ^= value >>> 16;
+  value = Math.imul(value, 0x7feb352d);
+  value ^= value >>> 15;
+  value = Math.imul(value, 0x846ca68b);
+  value ^= value >>> 16;
+
+  return value >>> 0;
+}
+
 export function createPrngState(seed: number): PrngState {
   if (!Number.isSafeInteger(seed)) {
     throw new Error('Seed must be a safe integer');
   }
 
-  const state = seed >>> 0;
+  const state = mixSeed(seed);
   return { state: state === 0 ? NON_ZERO_SEED_SUBSTITUTE : state };
 }
 

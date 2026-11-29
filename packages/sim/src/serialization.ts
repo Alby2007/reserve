@@ -4,6 +4,7 @@ import { isMoneyValue } from './money.js';
 import type { World } from './world.js';
 
 const ACCOUNT_TYPES = new Set<AccountType>(['asset', 'liability', 'equity', 'income', 'expense']);
+const TRANSACTION_ID_PATTERN = /^tx-([1-9]\d*)$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -32,6 +33,20 @@ function requireString(value: unknown, name: string): string {
   }
 
   return value;
+}
+
+function parseTransactionNumber(id: string): number {
+  const match = TRANSACTION_ID_PATTERN.exec(id);
+  if (match === null) {
+    fail(`transaction id must have the form tx-N: ${id}`);
+  }
+
+  const transactionNumber = Number(match[1]);
+  if (!Number.isSafeInteger(transactionNumber)) {
+    fail(`transaction id number must be a safe integer: ${id}`);
+  }
+
+  return transactionNumber;
 }
 
 function normalizeEntries(value: unknown): LedgerEntry[] {
@@ -111,6 +126,11 @@ function normalizeWorld(value: unknown): World {
     fail('ledger accounts and balances must have the same account ids');
   }
 
+  const balanceSum = balanceEntries.reduce((total, [, balance]) => total + BigInt(balance), 0n);
+  if (balanceSum !== 0n) {
+    fail('ledger account balances do not sum to zero');
+  }
+
   if (!Array.isArray(value['ledger']['transactions'])) {
     fail('ledger transactions must be an array');
   }
@@ -120,12 +140,16 @@ function normalizeWorld(value: unknown): World {
   }
 
   const transactionIds = new Set<string>();
+  let highestTransactionNumber = 0;
   const transactions = value['ledger']['transactions'].map((transaction): LedgerTransaction => {
     if (!isRecord(transaction)) {
       fail('ledger transaction must be an object');
     }
 
     const id = requireString(transaction['id'], 'transaction id');
+    const transactionNumber = parseTransactionNumber(id);
+    highestTransactionNumber = Math.max(highestTransactionNumber, transactionNumber);
+
     if (transactionIds.has(id)) {
       fail(`duplicate transaction id: ${id}`);
     }
@@ -153,6 +177,9 @@ function normalizeWorld(value: unknown): World {
     'next transaction number',
     1,
   );
+  if (nextTransactionNumber <= highestTransactionNumber) {
+    fail('next transaction number must be greater than every stored transaction number');
+  }
 
   const cashBalance = balanceEntries.find(([accountId]) => accountId === 'cash')?.[1];
   if (cashBalance === undefined || cashBalance < 0) {

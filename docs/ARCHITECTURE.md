@@ -27,7 +27,7 @@ work; that measurement is not part of the world and cannot influence the hash.
 
 `createWorld(config)` creates plain JSON-safe data:
 
-- `seed` and xorshift32 `prng.state`;
+- `seed` and mixed xorshift32 `prng.state`;
 - integer `tick`, where tick 0 is Day 1 at 08:00;
 - ledger account definitions, debit-positive balances, capped transaction history, and the
   next deterministic transaction number.
@@ -106,9 +106,10 @@ authoritative and are not reconstructed from the capped history.
 ```
 
 `deserialise(text)` validates the version and reconstructs a normalized plain-data world. It
-checks account types, balance/account correspondence, transaction shape and balance, history
-cap, transaction ticks, PRNG range, and the non-negative cash invariant. Unsupported versions
-and malformed saves throw errors.
+checks account types, balance/account correspondence, zero-sum account balances, transaction
+shape and balance, `tx-N` transaction ids, the next transaction number invariant, history cap,
+transaction ticks, PRNG range, and the non-negative cash invariant. Unsupported versions and
+malformed saves throw errors.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object
 keys, then hashes it with 64-bit FNV-1a. The hash is stable across object key insertion order

@@ -12,17 +12,3 @@ plots in busier areas. All branches share one balance sheet.
 The intended tone is light tycoon on top with believable banking underneath. The simulation
 should therefore remain legible and deterministic even when the presentation becomes more
 playful.
-
-## Milestone 0 scope
-
-M0 provides only the foundation:
-
-- deterministic time at one tick per in-game minute;
-- a seeded world and reproducible hashing/replay;
-- a double-entry ledger with opening capital;
-- one debug spending command;
-- a headless runner;
-- a browser shell with flat ground, a HUD, speed controls, and the debug spend control.
-
-Grid, camera, building, rooms, items, people, pathfinding, banking products, interest, art,
-audio, menus, and mobile support are deliberately out of scope.

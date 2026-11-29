@@ -71,6 +71,28 @@ function expectJsonSafe(value: unknown, path = 'world'): void {
   }
 }
 
+describe('prng', () => {
+  it('mixes small sequential seeds into uniformly distributed first values', () => {
+    let valuesBelowThreshold = 0;
+    let sum = 0;
+
+    for (let seed = 1; seed <= 1_000; seed += 1) {
+      const state = createPrngState(seed);
+      const firstValue = nextPrng(state);
+
+      sum += firstValue;
+      if (firstValue < 0.07) {
+        valuesBelowThreshold += 1;
+      }
+    }
+
+    expect(valuesBelowThreshold / 1_000).toBeGreaterThanOrEqual(0.04);
+    expect(valuesBelowThreshold / 1_000).toBeLessThanOrEqual(0.1);
+    expect(sum / 1_000).toBeGreaterThanOrEqual(0.45);
+    expect(sum / 1_000).toBeLessThanOrEqual(0.55);
+  });
+});
+
 describe('time', () => {
   it('starts on Day 1 at 08:00 and rolls over at midnight', () => {
     expect(worldTimeAtTick(0)).toMatchObject({ day: 1, hour: 8, minute: 0 });
@@ -258,6 +280,15 @@ describe('determinism and replay', () => {
 });
 
 describe('save format', () => {
+  function mutateSave(mutator: (world: World) => void): string {
+    const parsed = JSON.parse(serialise(createWorld({ seed: 42 }))) as {
+      version: number;
+      world: World;
+    };
+    mutator(parsed.world);
+    return JSON.stringify(parsed);
+  }
+
   function runPositions(
     world: World,
     commandLog: readonly CommandLogEntry[],
@@ -317,6 +348,40 @@ describe('save format', () => {
     expect(parsed.version).toBe(SAVE_VERSION);
     expect(() => deserialise(save.replace('"version":1', '"version":999'))).toThrow(
       'unsupported save version',
+    );
+  });
+
+  it('rejects account balances that do not sum to zero', () => {
+    const save = mutateSave((world) => {
+      const cashBalance = world.ledger.balances[ACCOUNT_IDS.cash];
+      if (cashBalance === undefined) {
+        throw new Error('test save is missing its cash balance');
+      }
+      world.ledger.balances[ACCOUNT_IDS.cash] = toMoney(cashBalance + 1);
+    });
+
+    expect(() => deserialise(save)).toThrow('ledger account balances do not sum to zero');
+  });
+
+  it('rejects a transaction id that does not have the form tx-N', () => {
+    const save = mutateSave((world) => {
+      const transaction = world.ledger.transactions[0];
+      if (transaction === undefined) {
+        throw new Error('test save is missing its opening transaction');
+      }
+      transaction.id = 'opening-transaction';
+    });
+
+    expect(() => deserialise(save)).toThrow('transaction id must have the form tx-N');
+  });
+
+  it('rejects a next transaction number that is not greater than every stored number', () => {
+    const save = mutateSave((world) => {
+      world.ledger.nextTransactionNumber = 1;
+    });
+
+    expect(() => deserialise(save)).toThrow(
+      'next transaction number must be greater than every stored transaction number',
     );
   });
 });
