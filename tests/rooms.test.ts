@@ -232,6 +232,15 @@ describe('room assignment and validation', () => {
     },
   );
 
+  it('fails only the chair line when only the staff-side chair is removed', () => {
+    const world = createValidRoomWorld();
+    send(world, { type: 'item.remove', x: 2, y: 3 });
+    const result = room(world, 'banking-hall');
+    const codes = result.unmetRequirements.map((requirement) => requirement.code);
+    expect(codes).toContain('counter-chair-staff-side');
+    expect(codes).not.toContain('counter-sides-inside');
+  });
+
   it('reports missing doors, outdoor access, flooring and reachability clearly', () => {
     const hallWorld = createValidRoomWorld();
     send(hallWorld, { type: 'build.demolish', x: 3, y: 5, width: 1, height: 1 });
@@ -445,8 +454,9 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
 
     const hall = room(world, 'banking-hall');
     const codes = hall.unmetRequirements.map((requirement) => requirement.code);
+    expect(hall.valid).toBe(false);
     expect(codes).not.toContain('counter-chair-staff-side');
-    expect(codes).toContain('counter-sides-inside');
+    expect(codes).not.toContain('counter-sides-inside');
     expect(codes).not.toContain('required-items-reachable');
   });
 

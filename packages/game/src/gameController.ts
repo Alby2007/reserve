@@ -29,7 +29,7 @@ import {
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
-import { calculateTimestepAdvance } from './fixedTimestep';
+import { calculateTimestepAdvance, effectiveGameSpeed } from './fixedTimestep';
 
 export type BuildTool =
   | 'foundation'
@@ -273,8 +273,7 @@ export class GameController {
 
     const time = worldTimeAtTick(this.world.tick);
     const anyoneOnPlot = this.world.staff.some((staff) => staff.x >= 0 && staff.y >= 0);
-    const overnight = (time.minuteOfDay >= 1020 || time.minuteOfDay < 510) && !anyoneOnPlot;
-    const effectiveSpeed = overnight ? this.speed * 8 : this.speed;
+    const effectiveSpeed = effectiveGameSpeed(time.day, time.minuteOfDay, this.speed, anyoneOnPlot);
     const advance = calculateTimestepAdvance(elapsedMs, effectiveSpeed, this.accumulatorMs);
     this.accumulatorMs = advance.accumulatorMs;
 

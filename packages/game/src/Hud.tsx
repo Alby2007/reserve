@@ -1,7 +1,8 @@
-import { formatMoney, GAME_SPEEDS } from '@reserve/sim';
+import { formatMoney, GAME_SPEEDS, TELLER_DAILY_WAGE_PENCE, toMoney } from '@reserve/sim';
 import { useState, useSyncExternalStore } from 'react';
 
 import type { GameController } from './gameController';
+import { formatStaffStatus } from './staffText';
 import { TOOL_GROUPS } from './toolGroups';
 
 interface HudProps {
@@ -69,7 +70,7 @@ export function Hud({ controller }: HudProps) {
               Hire teller
             </button>
           </div>
-          <p>Daily wage �80.00</p>
+          <p>Daily wage {formatMoney(toMoney(TELLER_DAILY_WAGE_PENCE))}</p>
           {snapshot.staff.length === 0 ? (
             <p>No staff hired.</p>
           ) : (
@@ -77,7 +78,7 @@ export function Hud({ controller }: HudProps) {
               {snapshot.staff.map((staff) => (
                 <li key={staff.id}>
                   <span>
-                    {staff.name} � {staff.status}
+                    {staff.name} — {formatStaffStatus(staff.status)}
                   </span>
                   <button type="button" onClick={() => controller.fireStaff(staff.id)}>
                     Fire

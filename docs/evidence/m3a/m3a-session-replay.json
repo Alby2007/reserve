@@ -8,7 +8,7 @@
   },
   "commandLog": [
     {
-      "tick": 34,
+      "tick": 11,
       "command": {
         "type": "build.foundation",
         "x": 1,
@@ -18,7 +18,7 @@
       }
     },
     {
-      "tick": 35,
+      "tick": 12,
       "command": {
         "type": "build.door",
         "x": 6,
@@ -26,7 +26,7 @@
       }
     },
     {
-      "tick": 36,
+      "tick": 13,
       "command": {
         "type": "item.place",
         "itemType": "teller-counter",
@@ -36,7 +36,7 @@
       }
     },
     {
-      "tick": 36,
+      "tick": 13,
       "command": {
         "type": "item.place",
         "itemType": "teller-counter",
@@ -46,7 +46,7 @@
       }
     },
     {
-      "tick": 37,
+      "tick": 14,
       "command": {
         "type": "item.place",
         "itemType": "chair",
@@ -56,7 +56,7 @@
       }
     },
     {
-      "tick": 37,
+      "tick": 14,
       "command": {
         "type": "item.place",
         "itemType": "chair",
@@ -66,7 +66,7 @@
       }
     },
     {
-      "tick": 38,
+      "tick": 15,
       "command": {
         "type": "room.assign",
         "x": 3,
@@ -75,21 +75,21 @@
       }
     },
     {
-      "tick": 39,
+      "tick": 16,
       "command": {
         "type": "staff.hire",
         "role": "teller"
       }
     },
     {
-      "tick": 39,
+      "tick": 16,
       "command": {
         "type": "staff.hire",
         "role": "teller"
       }
     },
     {
-      "tick": 3148,
+      "tick": 1526,
       "command": {
         "type": "build.demolish",
         "x": 6,
@@ -99,7 +99,7 @@
       }
     },
     {
-      "tick": 3151,
+      "tick": 1528,
       "command": {
         "type": "build.wall",
         "from": {
@@ -113,6 +113,6 @@
       }
     }
   ],
-  "finalTick": 3193,
-  "finalHash": "01abdb379d8cfd4d"
+  "finalTick": 1571,
+  "finalHash": "99b4baf53f75bf7e"
 }

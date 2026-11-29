@@ -34,7 +34,10 @@ import {
 } from './camera';
 import { CameraKeyInput } from './cameraInput';
 import { clampCursorPreviewPosition } from './cursorPreview';
+import { pointerReleaseTargetsCanvas } from './pointerTarget';
+import { combinePersonAndCommandPreview } from './previewText';
 import { roomPanelModel, roomPanelSide } from './roomPanelModel';
+import { formatStaffStatus } from './staffText';
 import { watchStageResize } from './stageResize';
 import type { GameController } from './gameController';
 import { WorldRenderer } from './worldRenderer';
@@ -115,14 +118,18 @@ export function PixiStage({ controller }: PixiStageProps) {
           cursorPreview.className = 'cursor-preview hidden';
         }
 
-        function showCommandPreview(command: Command, point: ScreenPoint): void {
+        function showCommandPreview(
+          command: Command,
+          point: ScreenPoint,
+          personText?: string,
+        ): void {
           const quote = controller.quote(command);
           renderer.drawGhost(
             positionsForCommand(command),
             quote.ok,
             ghostFacingForCommand(command),
           );
-          cursorPreview.textContent = quote.ok
+          const commandText = quote.ok
             ? command.type === 'room.assign'
               ? 'Assign'
               : command.type === 'room.clear'
@@ -131,6 +138,7 @@ export function PixiStage({ controller }: PixiStageProps) {
                   ? `Cost ${formatMoney(quote.cost)}`
                   : `Refund ${formatMoney(quote.refund)}`
             : quote.reason;
+          cursorPreview.textContent = combinePersonAndCommandPreview(personText, commandText);
           cursorPreview.className = quote.ok
             ? 'cursor-preview preview-valid'
             : 'cursor-preview preview-invalid';
@@ -242,23 +250,10 @@ export function PixiStage({ controller }: PixiStageProps) {
           }
 
           const hoveredStaff = staffAtPointer();
-          if (hoveredStaff !== null && hoveredStaff !== undefined) {
-            renderer.clearGhost();
-            cursorPreview.textContent = `${hoveredStaff.name} � ${hoveredStaff.status}`;
-            cursorPreview.className = 'cursor-preview preview-valid';
-            cursorPreview.style.transform = `translate(${Math.round(lastPointer.point.x + 14)}px, ${Math.round(lastPointer.point.y + 14)}px)`;
-            const previewRect = cursorPreview.getBoundingClientRect();
-            const position = clampCursorPreviewPosition(
-              lastPointer.point,
-              stageHost.clientWidth,
-              stageHost.clientHeight,
-              previewRect.width,
-              previewRect.height,
-            );
-            cursorPreview.style.transform = `translate(${Math.round(position.x)}px, ${Math.round(position.y)}px)`;
-            updateRoomPanel();
-            return;
-          }
+          const personText =
+            hoveredStaff === null || hoveredStaff === undefined
+              ? undefined
+              : `${hoveredStaff.name} — ${formatStaffStatus(hoveredStaff.status)}`;
           showCommandPreview(
             commandForHover(
               controller.getSnapshot().tool,
@@ -266,6 +261,7 @@ export function PixiStage({ controller }: PixiStageProps) {
               controller.getSnapshot().itemFacing,
             ),
             lastPointer.point,
+            personText,
           );
           updateRoomPanel();
         }
@@ -283,6 +279,12 @@ export function PixiStage({ controller }: PixiStageProps) {
               controller.getSnapshot().itemFacing,
             ),
             lastPointer.point,
+            (() => {
+              const hoveredStaff = staffAtPointer();
+              return hoveredStaff === null || hoveredStaff === undefined
+                ? undefined
+                : `${hoveredStaff.name} — ${formatStaffStatus(hoveredStaff.status)}`;
+            })(),
           );
           updateRoomPanel();
         }
@@ -380,7 +382,12 @@ export function PixiStage({ controller }: PixiStageProps) {
           const snapshot = pointerSnapshot(event);
           lastPointer = snapshot;
 
-          if (!pointInViewport(snapshot.point, stageHost.clientWidth, stageHost.clientHeight)) {
+          if (
+            !pointerReleaseTargetsCanvas(event.clientX, event.clientY, renderer.canvas, (x, y) =>
+              document.elementFromPoint(x, y),
+            ) ||
+            !pointInViewport(snapshot.point, stageHost.clientWidth, stageHost.clientHeight)
+          ) {
             cancelActiveBuild();
             panDrag = null;
             refreshHoverPreview();

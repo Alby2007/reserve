@@ -334,14 +334,10 @@ function evaluateRoom(
     'counter-sides-inside':
       counters.length === 0 ||
       counterArrangements.some(
-        (arrangement) =>
-          arrangement.sidesInside && arrangement.sidesReachable && arrangement.chairOnStaff,
+        (arrangement) => arrangement.sidesInside && arrangement.sidesReachable,
       ),
     'counter-chair-staff-side':
-      counters.length === 0 ||
-      counterArrangements.some(
-        (arrangement) => arrangement.sidesInside && arrangement.chairOnStaff,
-      ),
+      counters.length === 0 || counterArrangements.some((arrangement) => arrangement.chairOnStaff),
     'vault-door-present': vaultDoors.length > 0,
     'no-plain-door': plainDoors.length === 0,
     'no-door-outside': outsideDoors.length === 0,

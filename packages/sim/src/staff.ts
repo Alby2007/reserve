@@ -8,7 +8,7 @@ import type { SimEvent } from './events.js';
 import type { TilePosition } from './grid.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import { toMoney } from './money.js';
-import { findPath, reachableMovementTiles } from './movement.js';
+import { findPath, findPathToPositions, reachableMovementTiles } from './movement.js';
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
 import { worldTimeAtTick } from './time.js';
@@ -26,18 +26,7 @@ interface StaffDerived {
   revision: number;
   counters: UsableCounter[];
 }
-interface EntryFailure {
-  revision: number;
-  chairId: string;
-}
-interface MovementFailure {
-  revision: number;
-  targetX: number;
-  targetY: number;
-}
 const derivedCache = new WeakMap<World, StaffDerived>();
-const entryFailureCache = new WeakMap<World, Map<string, EntryFailure>>();
-const movementFailureCache = new WeakMap<World, Map<string, MovementFailure>>();
 
 function key(position: TilePosition): string {
   return `${position.x},${position.y}`;
@@ -104,19 +93,32 @@ export function getUsableCounters(world: World): readonly UsableCounter[] {
 }
 
 export function getStaffedCounterCount(world: World): number {
-  return world.staff.filter((staff) => staff.counterId !== null && !staff.fired).length;
+  return world.staff.filter((staff) => staff.counterId !== null && staff.status === 'at-counter')
+    .length;
 }
 
-function assignCounters(world: World): void {
+export function reconcileStaffCounters(world: World): void {
   const counters = derive(world).counters;
-  const tellers = world.staff
-    .filter((staff) => !staff.fired)
-    .sort((a, b) => numberFromId(a.id) - numberFromId(b.id));
+  const usableIds = new Set(counters.map(({ counter }) => counter.id));
+  const day = currentDay(world);
+  const eligible = (staff: StaffMember): boolean =>
+    !staff.fired && staff.paidDay === day && staff.role === 'teller';
+
   for (const staff of world.staff) {
-    if (staff.fired) staff.counterId = null;
+    if (!eligible(staff) || (staff.counterId !== null && !usableIds.has(staff.counterId))) {
+      staff.counterId = null;
+    }
   }
-  tellers.forEach((staff, index) => {
-    staff.counterId = counters[index]?.counter.id ?? null;
+
+  const held = new Set(
+    world.staff.map((staff) => staff.counterId).filter((id): id is string => id !== null),
+  );
+  const freeCounters = counters.filter(({ counter }) => !held.has(counter.id));
+  const unassigned = world.staff
+    .filter((staff) => eligible(staff) && staff.counterId === null)
+    .sort((a, b) => numberFromId(a.id) - numberFromId(b.id));
+  unassigned.forEach((staff, index) => {
+    staff.counterId = freeCounters[index]?.counter.id ?? null;
   });
 }
 
@@ -127,7 +129,7 @@ function payTeller(world: World, staff: StaffMember, events: SimEvent[]): void {
   ]);
   if (result.ok) {
     staff.paidDay = currentDay(world);
-    staff.status = staff.counterId === null ? 'no-counter' : 'walking-in';
+    staff.status = 'walking-in';
     events.push({
       type: 'ledger.transaction-posted',
       tick: world.tick,
@@ -156,46 +158,22 @@ function resetPath(staff: StaffMember): void {
   staff.pathLayoutRevision = -1;
 }
 
-function movementFailures(world: World): Map<string, MovementFailure> {
-  let failures = movementFailureCache.get(world);
-  if (failures === undefined) {
-    failures = new Map();
-    movementFailureCache.set(world, failures);
-  }
-  return failures;
-}
-
 function moveToward(world: World, staff: StaffMember, target: TilePosition): boolean {
   if (staff.x === target.x && staff.y === target.y) {
     resetPath(staff);
     return true;
   }
-  const failures = movementFailures(world);
-  const failure = failures.get(staff.id);
-  if (
-    failure?.revision === world.layoutRevision &&
-    failure.targetX === target.x &&
-    failure.targetY === target.y
-  ) {
-    return false;
-  }
   const sameTarget = staff.pathTargetX === target.x && staff.pathTargetY === target.y;
-  if (!sameTarget || staff.pathLayoutRevision !== world.layoutRevision) {
+  if (!sameTarget || staff.pathLayoutRevision !== world.layoutRevision || staff.path.length === 0) {
     const path = findPath(world, staff, target);
     staff.pathTargetX = target.x;
     staff.pathTargetY = target.y;
     staff.pathLayoutRevision = world.layoutRevision;
     if (path === null) {
       staff.path = [];
-      failures.set(staff.id, {
-        revision: world.layoutRevision,
-        targetX: target.x,
-        targetY: target.y,
-      });
       return false;
     }
     staff.path = path;
-    failures.delete(staff.id);
   }
   const next = staff.path.shift();
   if (next === undefined) return staff.x === target.x && staff.y === target.y;
@@ -206,34 +184,60 @@ function moveToward(world: World, staff: StaffMember, target: TilePosition): boo
   return arrived;
 }
 
-function exitTarget(world: World): TilePosition | null {
-  const y = world.grid.height - 1;
-  for (let x = 0; x < world.grid.width; x += 1) {
-    const tile = world.grid.tiles[y * world.grid.width + x];
-    const blocking = world.items.some(
-      (item) => item.type !== 'chair' && item.x === x && item.y === y,
-    );
-    if (tile?.structure !== 'wall' && !blocking) return { x, y };
+function bottomEdgePassable(world: World, position: TilePosition): boolean {
+  const tile = world.grid.tiles[position.y * world.grid.width + position.x];
+  const blocking = world.items.some(
+    (item) => item.type !== 'chair' && item.x === position.x && item.y === position.y,
+  );
+  return tile?.structure !== 'wall' && !blocking;
+}
+
+function shortestEntry(
+  world: World,
+  chair: TilePosition,
+): { start: TilePosition; path: TilePosition[] } | null {
+  let best: { start: TilePosition; path: TilePosition[] } | null = null;
+  for (const start of bottomGoals(world)) {
+    if (!bottomEdgePassable(world, start)) continue;
+    const path = findPath(world, start, chair);
+    if (path !== null && (best === null || path.length < best.path.length)) {
+      best = { start, path };
+    }
   }
-  return null;
+  return best;
 }
 
 function moveOut(world: World, staff: StaffMember): void {
   if (!onPlot(staff)) return;
   if (staff.leavingSinceTick === null) staff.leavingSinceTick = world.tick;
-  const target = exitTarget(world);
-  if (target !== null) moveToward(world, staff, target);
-  const trapped =
-    target === null ||
-    (staff.pathTargetX === target.x &&
-      staff.pathTargetY === target.y &&
-      movementFailures(world).get(staff.id)?.revision === world.layoutRevision);
-  if (trapped && world.tick - staff.leavingSinceTick >= EXIT_TIMEOUT_TICKS) {
+  if (staff.y === world.grid.height - 1) {
     staff.x = OFF_PLOT.x;
     staff.y = OFF_PLOT.y;
     resetPath(staff);
     return;
   }
+
+  const storedBottomTarget =
+    staff.pathTargetY === world.grid.height - 1 &&
+    staff.pathTargetX !== null &&
+    staff.pathLayoutRevision === world.layoutRevision &&
+    staff.path.length > 0;
+  let target: TilePosition | null = storedBottomTarget
+    ? { x: staff.pathTargetX as number, y: world.grid.height - 1 }
+    : null;
+  if (target === null) {
+    const path = findPathToPositions(world, staff, bottomGoals(world));
+    if (path === null) {
+      if (world.tick - staff.leavingSinceTick >= EXIT_TIMEOUT_TICKS) {
+        staff.x = OFF_PLOT.x;
+        staff.y = OFF_PLOT.y;
+        resetPath(staff);
+      }
+      return;
+    }
+    target = path[path.length - 1] ?? null;
+  }
+  if (target !== null) moveToward(world, staff, target);
   if (staff.y === world.grid.height - 1) {
     staff.x = OFF_PLOT.x;
     staff.y = OFF_PLOT.y;
@@ -245,7 +249,6 @@ function moveOut(world: World, staff: StaffMember): void {
 export function processStaffTick(world: World): SimEvent[] {
   if (world.staff.length === 0) return [];
   const events: SimEvent[] = [];
-  assignCounters(world);
   const minute = minuteOfDay(world);
   const day = currentDay(world);
 
@@ -265,26 +268,37 @@ export function processStaffTick(world: World): SimEvent[] {
     }
   }
 
+  reconcileStaffCounters(world);
+
   for (const staff of [...world.staff]) {
+    const paidToday = staff.paidDay === day;
+    const canWork = inShift(world) && paidToday && !staff.fired;
+    const counter = derive(world).counters.find(
+      (candidate) => candidate.counter.id === staff.counterId,
+    );
+
     if (staff.status === 'leaving' || staff.fired) {
-      staff.status = 'leaving';
-      moveOut(world, staff);
-      if (!onPlot(staff)) {
-        if (staff.fired) world.staff = world.staff.filter((candidate) => candidate.id !== staff.id);
-        else staff.status = 'off-shift';
+      const canReturn = canWork && counter !== undefined && !staff.fired;
+      if (!canReturn) {
+        staff.status = 'leaving';
+        moveOut(world, staff);
+        if (!onPlot(staff)) {
+          if (staff.fired)
+            world.staff = world.staff.filter((candidate) => candidate.id !== staff.id);
+          else staff.status = 'off-shift';
+        }
+        continue;
       }
-      continue;
+      staff.leavingSinceTick = null;
     }
-    if (!inShift(world) || staff.paidDay !== day) {
+
+    if (!canWork) {
       if (onPlot(staff)) {
         staff.status = 'leaving';
         staff.leavingSinceTick = world.tick;
       }
       continue;
     }
-    const counter = derive(world).counters.find(
-      (candidate) => candidate.counter.id === staff.counterId,
-    );
     if (counter === undefined) {
       if (onPlot(staff)) {
         staff.status = 'leaving';
@@ -293,34 +307,15 @@ export function processStaffTick(world: World): SimEvent[] {
       continue;
     }
     if (!onPlot(staff)) {
-      let failures = entryFailureCache.get(world);
-      if (failures === undefined) {
-        failures = new Map();
-        entryFailureCache.set(world, failures);
-      }
-      const failure = failures.get(staff.id);
-      const knownFailure =
-        failure?.revision === world.layoutRevision && failure.chairId === counter.chair.id;
-      if (!knownFailure) {
-        let entered = false;
-        for (const start of bottomGoals(world)) {
-          const path = findPath(world, start, counter.chair);
-          if (path !== null) {
-            staff.x = start.x;
-            staff.y = start.y;
-            staff.path = path;
-            staff.pathTargetX = counter.chair.x;
-            staff.pathTargetY = counter.chair.y;
-            staff.pathLayoutRevision = world.layoutRevision;
-            staff.status = 'walking-in';
-            failures.delete(staff.id);
-            entered = true;
-            break;
-          }
-        }
-        if (!entered) {
-          failures.set(staff.id, { revision: world.layoutRevision, chairId: counter.chair.id });
-        }
+      const entry = shortestEntry(world, counter.chair);
+      if (entry !== null) {
+        staff.x = entry.start.x;
+        staff.y = entry.start.y;
+        staff.path = entry.path;
+        staff.pathTargetX = counter.chair.x;
+        staff.pathTargetY = counter.chair.y;
+        staff.pathLayoutRevision = world.layoutRevision;
+        staff.status = 'walking-in';
       }
       continue;
     }
@@ -331,11 +326,14 @@ export function processStaffTick(world: World): SimEvent[] {
 }
 
 export function createTeller(world: World): StaffMember {
-  const index = Math.floor(nextPrng(world.prng) * NAMES.length) % NAMES.length;
+  const usedNames = new Set(world.staff.map((staff) => staff.name));
+  const choices = NAMES.filter((name) => !usedNames.has(name));
+  const pool = choices.length > 0 ? choices : NAMES;
+  const index = Math.floor(nextPrng(world.prng) * pool.length) % pool.length;
   return {
     id: `staff-${world.nextStaffNumber}`,
     role: 'teller',
-    name: NAMES[index] ?? 'Alice',
+    name: pool[index] ?? 'Alice',
     x: OFF_PLOT.x,
     y: OFF_PLOT.y,
     status: 'off-shift',
@@ -352,7 +350,7 @@ export function createTeller(world: World): StaffMember {
 
 export function payHiredTellerIfNeeded(world: World, staff: StaffMember): SimEvent[] {
   const events: SimEvent[] = [];
-  assignCounters(world);
   if (inShift(world)) payTeller(world, staff, events);
+  reconcileStaffCounters(world);
   return events;
 }

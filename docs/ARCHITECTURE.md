@@ -172,7 +172,9 @@ If a present required type is completely unreachable, the requirement text names
 missing types are left to their explicit presence requirements.
 
 Banking halls require a plain door directly to exterior open ground and a teller counter whose
-customer and staff sides are inside the room and reachable, with a chair on the staff tile.
+customer and staff sides are inside the room and reachable, with a chair on the staff tile. The
+checklist evaluates side placement/reachability and chair placement as separate lines, but validity
+requires one single counter arrangement to satisfy all counter conditions together.
 Vaults require a vault door, no plain door, no door directly outside, and a reachable safe.
 Offices require a door, desk, chair and filing cabinet, plus seating: a reachable chair
 orthogonally next to a reachable desk. `getVaultCapacity(world)` is display data only:
@@ -201,34 +203,34 @@ The result is never stored in the world. It is recomputed when rendering or vali
 ## Staff and movement
 
 The world stores plain-data tellers, the next staff number, and a layout revision. A teller has
-an id, deterministic PRNG-chosen name, position (`-1,-1` when off plot), status, assigned counter
+an id, deterministic PRNG-chosen unique name (while unused names remain), position (`-1,-1` when off plot), status, assigned counter
 id, payment day, remaining path, path target/revision, leaving timestamp and fired flag. Storing
 the remaining path is deliberate so saving mid-walk and reloading continues exactly like an
 uninterrupted run. `SAVE_VERSION` 4 validates those fields; no migration exists.
 
 Movement is deterministic 4-direction breadth-first search, one tile per tick. Walls and
 non-chair items block; doors, vault doors, floor, ground and chairs are passable, and people may
-share tiles. Paths are not recomputed every tick: a staff member follows its stored path and only
-repaths when the target or layout revision changes. Failed entry and movement lookups are cached outside the world by layout revision. Room/counter derivation for staffing is kept
+share tiles. Paths are not recomputed every tick while they remain usable: a staff member follows its stored path and only
+repaths when the target or layout revision changes. Failed lookups are retried deterministically rather than stored in process-only caches, so save/reload behaviour depends only on `World`. Room/counter derivation for staffing is kept
 in a `WeakMap` cache outside the world, keyed by the layout revision, so ticks without layout
 changes do not rederive rooms or reachability. Derived data remains outside `World`.
 
 At 08:30 each hired teller is paid the placeholder £80 wage through the `wages` expense account.
-If payment fails the teller stays home unpaid and an event is emitted. Paid tellers are assigned
-to usable counters in stable staff/counter id order. A usable counter belongs to a valid banking
+If payment fails the teller stays home unpaid and an event is emitted. Only tellers paid for the current day
+and not fired hold counters. A teller keeps a counter while it stays usable; only unassigned tellers receive free counters, in staff id order. A usable counter belongs to a valid banking
 hall, has a staff-side chair, and has both sides inside the room and reachable. Tellers enter
-through the first reachable bottom-edge tile, walk to their chair, leave at 17:00, and return on
+through the bottom-edge tile with the shortest path to their chair, walk to it, leave at 17:00 by the bottom-edge tile with the shortest outbound path, and return on
 later shifts. Tellers without counters wait off plot; losing a counter causes reassignment or
-leaving. Leavers with no route are removed from the plot after 30 in-game minutes. Hiring during
+leaving, and a teller leaving for that reason turns back as soon as a counter is free during the shift. Leavers with no route are removed from the plot after 30 in-game minutes. Hiring during
 the shift pays immediately when possible; firing starts immediate departure without refund.
 Construction or item placement on a person is rejected with `someone is standing there`, while
 demolition and item removal remain allowed.
 
 The browser draws tellers as distinct circles, interpolating visually between tile positions
 without changing simulation state. The staff panel is closed by default and lists wage, names,
-statuses, and hire/fire controls. The status bar shows staffed counters out of usable counters.
+statuses, and hire/fire controls. The status bar shows counters with seated tellers out of usable counters.
 At 1x the browser advances 5 ticks per second (10 at 2x and 20 at 4x). Between 17:00 and 08:30,
-when nobody is on the plot, the loop multiplies the selected speed by eight; pause still pauses.
+when nobody is on the plot, the loop multiplies the selected speed by eight, except before the first shift on Day 1; pause still pauses.
 
 ## Ledger
 

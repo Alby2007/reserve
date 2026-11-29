@@ -13,7 +13,7 @@ import type { CommandRejectedEvent, SimEvent } from './events.js';
 import { getEnclosedAreas, isInBounds, tileIndex, type TilePosition } from './grid.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
 import { formatMoney, isMoneyValue, toMoney, type Money } from './money.js';
-import { createTeller, payHiredTellerIfNeeded } from './staff.js';
+import { createTeller, payHiredTellerIfNeeded, reconcileStaffCounters } from './staff.js';
 import {
   getCashBalance,
   type FloorKind,
@@ -1119,6 +1119,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
 
   if (plan.mutations.length > 0 || plan.itemPlacements.length > 0 || removeIds.size > 0)
     world.layoutRevision += 1;
+  reconcileStaffCounters(world);
 
   const events: SimEvent[] = [];
   if (result !== null && result.ok) {

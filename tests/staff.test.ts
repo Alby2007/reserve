@@ -44,6 +44,27 @@ function bankWorld(seed = 9): World {
   return world;
 }
 
+function twoCounterWorld(seed = 9): World {
+  const world = bankWorld(seed);
+  send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 2, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 2, facing: 'east' });
+  return world;
+}
+
+function verifySaveReloadEveryTick(createScenario: () => World, ticksToSave: number): void {
+  for (let saveTick = 0; saveTick <= ticksToSave; saveTick += 1) {
+    const original = createScenario();
+    ticks(original, saveTick);
+    const restored = deserialise(serialise(original));
+    expect(hashWorld(restored)).toBe(hashWorld(original));
+    for (let index = 0; index < 35; index += 1) {
+      step(original);
+      step(restored);
+    }
+    expect(hashWorld(restored)).toBe(hashWorld(original));
+  }
+}
+
 function ticks(world: World, count: number) {
   const events = [];
   for (let index = 0; index < count; index += 1) events.push(...step(world));
@@ -92,11 +113,12 @@ describe('teller commands, shifts and wages', () => {
     expect(getCashBalance(world)).toBe(cashBefore - TELLER_DAILY_WAGE_PENCE);
     expect(world.staff[0]?.status).toBe('walking-in');
     expect(world.staff[0]?.x).toBeGreaterThanOrEqual(0);
-    expect(getStaffedCounterCount(world)).toBe(1);
+    expect(getStaffedCounterCount(world)).toBe(0);
 
     ticks(world, 35);
     expect(world.staff[0]?.status).toBe('at-counter');
     expect(world.staff[0]?.counterId).toBe('item-1');
+    expect(getStaffedCounterCount(world)).toBe(1);
     expect(getUsableCounters(world)).toHaveLength(1);
 
     while (world.tick < 1020) step(world);
@@ -278,6 +300,102 @@ describe('teller commands, shifts and wages', () => {
     send(manual, { type: 'staff.hire', role: 'teller' });
     ticks(manual, 100);
     expect(result.hash).toBe(hashWorld(manual));
+  });
+
+  it('uses the shortest bottom-edge entry and exit tiles', () => {
+    const world = bankWorld();
+    send(world, { type: 'staff.hire', role: 'teller' });
+    ticks(world, 30);
+    expect(world.staff[0]).toMatchObject({ x: 4, y: 29 });
+    while (world.tick < 540) step(world);
+    expect(world.staff[0]?.pathTargetX).toBe(4);
+    expect(world.staff[0]?.pathTargetY).toBe(29);
+  });
+
+  it('keeps stable assignments and assigns only paid tellers in id order', () => {
+    const world = twoCounterWorld();
+    send(world, { type: 'staff.hire', role: 'teller' });
+    send(world, { type: 'staff.hire', role: 'teller' });
+    ticks(world, 30);
+    expect(world.staff[0]?.counterId).toBe('item-1');
+    expect(world.staff[1]?.counterId).toBe('item-3');
+    ticks(world, 10);
+    expect(world.staff[0]?.counterId).toBe('item-1');
+    expect(world.staff[1]?.counterId).toBe('item-3');
+
+    const poor = twoCounterWorld(10);
+    send(poor, { type: 'debug.spend', amount: getCashBalance(poor) - TELLER_DAILY_WAGE_PENCE });
+    send(poor, { type: 'staff.hire', role: 'teller' });
+    send(poor, { type: 'staff.hire', role: 'teller' });
+    ticks(poor, 30);
+    expect(poor.staff[0]?.counterId).toBe('item-1');
+    expect(poor.staff[1]?.counterId).toBeNull();
+  });
+
+  it('turns a leaving teller back when a counter becomes free during the shift', () => {
+    const world = bankWorld();
+    send(world, { type: 'staff.hire', role: 'teller' });
+    ticks(world, 60);
+    send(world, { type: 'item.remove', x: 3, y: 4 });
+    ticks(world, 2);
+    expect(world.staff[0]?.status).toBe('leaving');
+    send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' });
+    ticks(world, 2);
+    expect(world.staff[0]?.status).not.toBe('leaving');
+    expect(world.staff[0]?.counterId).toBe('item-1');
+  });
+
+  it('serializes immediately after an assigned counter is removed', () => {
+    const world = bankWorld();
+    send(world, { type: 'staff.hire', role: 'teller' });
+    ticks(world, 60);
+    expect(world.staff[0]?.counterId).toBe('item-1');
+    send(world, { type: 'item.remove', x: 4, y: 4 });
+    expect(world.staff[0]?.counterId).toBeNull();
+    const restored = deserialise(serialise(world));
+    expect(hashWorld(restored)).toBe(hashWorld(world));
+    step(world);
+    step(restored);
+    expect(hashWorld(restored)).toBe(hashWorld(world));
+  });
+
+  it('chooses unique names while unused names remain', () => {
+    const world = bankWorld();
+    for (let index = 0; index < 8; index += 1) send(world, { type: 'staff.hire', role: 'teller' });
+    expect(new Set(world.staff.map((staff) => staff.name)).size).toBe(8);
+  });
+
+  it('matches after saving and reloading at every tick while walking', () => {
+    verifySaveReloadEveryTick(() => {
+      const world = bankWorld();
+      send(world, { type: 'staff.hire', role: 'teller' });
+      return world;
+    }, 45);
+  });
+
+  it('matches after saving and reloading at every tick while trapped', () => {
+    verifySaveReloadEveryTick(() => {
+      const world = bankWorld(13);
+      send(world, { type: 'staff.hire', role: 'teller' });
+      ticks(world, 60);
+      send(world, { type: 'item.remove', x: 3, y: 4 });
+      step(world);
+      const door = world.grid.tiles[tileIndex(world.grid, 4, 7)];
+      if (door !== undefined) door.structure = 'wall';
+      world.layoutRevision += 1;
+      return world;
+    }, 35);
+  });
+
+  it('matches after saving and reloading at every tick while reassigned', () => {
+    verifySaveReloadEveryTick(() => {
+      const world = twoCounterWorld(14);
+      send(world, { type: 'staff.hire', role: 'teller' });
+      ticks(world, 60);
+      expect(world.staff[0]?.counterId).toBe('item-1');
+      send(world, { type: 'item.remove', x: 4, y: 4 });
+      return world;
+    }, 35);
   });
 
   it('keeps people off blocking tiles and the ledger balanced across mixed deterministic commands and ticks', () => {

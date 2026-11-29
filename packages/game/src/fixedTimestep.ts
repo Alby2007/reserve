@@ -20,6 +20,18 @@ function assertValidInputs(elapsedMs: number, speed: number, accumulatorMs: numb
   }
 }
 
+/** Applies the overnight accelerator, except before the first shift has ever started. */
+export function effectiveGameSpeed(
+  day: number,
+  minuteOfDay: number,
+  selectedSpeed: number,
+  anyoneOnPlot: boolean,
+): number {
+  if (selectedSpeed === 0 || anyoneOnPlot) return selectedSpeed;
+  const overnight = minuteOfDay >= 1020 || (day > 1 && minuteOfDay < 510);
+  return overnight ? selectedSpeed * 8 : selectedSpeed;
+}
+
 /**
  * Converts real elapsed time into fixed simulation ticks.
  * When a stall would create more than MAX_CATCH_UP_TICKS ticks, the excess is discarded

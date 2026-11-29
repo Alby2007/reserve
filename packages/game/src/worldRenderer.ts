@@ -13,6 +13,7 @@ import { Application, Container, Graphics, Text } from 'pixi.js';
 import type { CameraState } from './camera';
 import { TILE_SIZE_PX } from './camera';
 import type { DeepReadonly } from './deepReadonly';
+import { advancePersonMotion, type PersonMotion } from './peopleMotion';
 import { ROOM_LABEL_FONT_SIZE_PX, roomLabelScaleForZoom } from './roomLabels';
 
 const COLOURS = {
@@ -46,10 +47,7 @@ export class WorldRenderer {
   private readonly tileGraphics: Graphics[] = [];
   private highlightEnclosed = false;
   private gridZoom = Number.NaN;
-  private readonly peopleTransitions = new Map<
-    string,
-    { fromX: number; fromY: number; toX: number; toY: number }
-  >();
+  private readonly peopleTransitions = new Map<string, PersonMotion>();
 
   private constructor(app: Application, world: DeepReadonly<World>) {
     this.app = app;
@@ -203,16 +201,13 @@ export class WorldRenderer {
     for (const staff of this.world.staff) {
       if (staff.x < 0 || staff.y < 0) continue;
       seen.add(staff.id);
-      let transition = this.peopleTransitions.get(staff.id);
-      if (transition === undefined) {
-        transition = { fromX: staff.x, fromY: staff.y, toX: staff.x, toY: staff.y };
-        this.peopleTransitions.set(staff.id, transition);
-      } else if (transition.toX !== staff.x || transition.toY !== staff.y) {
-        transition.fromX = transition.toX;
-        transition.fromY = transition.toY;
-        transition.toX = staff.x;
-        transition.toY = staff.y;
-      }
+      const transition = advancePersonMotion(
+        this.peopleTransitions.get(staff.id),
+        this.world.tick,
+        staff.x,
+        staff.y,
+      );
+      this.peopleTransitions.set(staff.id, transition);
       const amount = Math.max(0, Math.min(1, progress));
       const drawX = transition.fromX + (transition.toX - transition.fromX) * amount;
       const drawY = transition.fromY + (transition.toY - transition.fromY) * amount;
