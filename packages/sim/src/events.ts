@@ -1,0 +1,21 @@
+export interface CommandAcceptedEvent {
+  type: 'command.accepted';
+  tick: number;
+  commandType: string;
+}
+
+export interface CommandRejectedEvent {
+  type: 'command.rejected';
+  tick: number;
+  commandType: string;
+  reason: string;
+}
+
+export interface LedgerTransactionPostedEvent {
+  type: 'ledger.transaction-posted';
+  tick: number;
+  transactionId: string;
+  description: string;
+}
+
+export type SimEvent = CommandAcceptedEvent | CommandRejectedEvent | LedgerTransactionPostedEvent;

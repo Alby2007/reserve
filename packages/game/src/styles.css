@@ -1,0 +1,132 @@
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  color: #f4f1e8;
+  background: #66795a;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+.app-shell {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+}
+
+.pixi-stage,
+.pixi-stage canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hud {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  width: 19rem;
+  padding: 1rem;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 0.75rem;
+  background: rgb(27 32 29 / 88%);
+  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 24%);
+}
+
+.hud h1 {
+  margin: 0 0 0.75rem;
+  font-size: 1.35rem;
+  letter-spacing: 0.03em;
+}
+
+.status-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.35rem 1rem;
+  margin: 0 0 1rem;
+}
+
+.status-grid dt {
+  color: #bec9b7;
+  font-weight: 600;
+}
+
+.status-grid dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.speed-controls {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+button {
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 0.45rem;
+  padding: 0.4rem 0.55rem;
+  color: #f4f1e8;
+  background: #344137;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #405044;
+}
+
+button.active,
+button[aria-pressed='true'] {
+  color: #172019;
+  background: #d8c26a;
+}
+
+.spend-controls label {
+  display: block;
+  margin-bottom: 0.4rem;
+  color: #bec9b7;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.spend-input-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.4rem;
+}
+
+.spend-input-row input {
+  min-width: 0;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 0.45rem;
+  padding: 0.4rem 0.55rem;
+  color: #f4f1e8;
+  background: #172019;
+}
+
+.hud p[role='status'] {
+  margin: 0.8rem 0 0;
+  color: #f0d78c;
+  font-size: 0.9rem;
+}

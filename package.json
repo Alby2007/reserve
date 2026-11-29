@@ -1,0 +1,31 @@
+{
+  "name": "reserve",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.29.0",
+  "engines": {
+    "node": ">=24.0.0",
+    "pnpm": ">=11.0.0"
+  },
+  "scripts": {
+    "build": "pnpm --filter @reserve/sim build && pnpm --filter @reserve/game build",
+    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "dev": "pnpm --filter @reserve/game dev",
+    "format": "prettier --write .",
+    "lint": "eslint . && prettier --check .",
+    "sim": "pnpm --silent --filter @reserve/sim build && node scripts/sim-runner.ts",
+    "test": "vitest run",
+    "typecheck": "pnpm --filter @reserve/sim typecheck && pnpm --filter @reserve/game typecheck && tsc -p tsconfig.tools.json --noEmit"
+  },
+  "devDependencies": {
+    "@reserve/sim": "workspace:*",
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.11",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

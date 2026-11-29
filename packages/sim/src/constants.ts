@@ -1,0 +1,16 @@
+export const MINUTES_PER_TICK = 1;
+export const TICKS_PER_SECOND_AT_1X = 10;
+export const FIXED_TIMESTEP_MS = 1_000 / TICKS_PER_SECOND_AT_1X;
+export const MAX_CATCH_UP_TICKS = 50;
+
+export const GAME_SPEEDS = [0, 1, 2, 4] as const;
+export type GameSpeed = (typeof GAME_SPEEDS)[number];
+
+export const START_OF_DAY_MINUTES = 8 * 60;
+export const MINUTES_PER_HOUR = 60;
+export const HOURS_PER_DAY = 24;
+export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
+
+export const DEFAULT_STARTING_CASH_PENCE = 10_000_000;
+export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
+export const SAVE_VERSION = 1;
