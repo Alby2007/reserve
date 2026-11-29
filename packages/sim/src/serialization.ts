@@ -6,11 +6,24 @@ import {
   type LedgerTransaction,
 } from './ledger.js';
 import { isMoneyValue } from './money.js';
-import type { FloorKind, StructureKind, Tile, World } from './world.js';
+import type {
+  FloorKind,
+  Item,
+  ItemFacing,
+  ItemType,
+  RoomType,
+  StructureKind,
+  Tile,
+  World,
+} from './world.js';
 
 const ACCOUNT_TYPES = new Set<AccountType>(['asset', 'liability', 'equity', 'income', 'expense']);
 const FLOOR_KINDS = new Set<FloorKind>(['ground', 'indoor']);
-const STRUCTURE_KINDS = new Set<StructureKind>(['none', 'wall', 'door']);
+const STRUCTURE_KINDS = new Set<StructureKind>(['none', 'wall', 'door', 'vault-door']);
+const ROOM_TYPES = new Set<RoomType>(['banking-hall', 'vault', 'office']);
+const ITEM_TYPES = new Set<ItemType>(['teller-counter', 'chair', 'desk', 'filing-cabinet', 'safe']);
+const ITEM_FACINGS = new Set<ItemFacing>(['north', 'east', 'south', 'west']);
+const ITEM_ID_PATTERN = /^item-([1-9]\d*)$/;
 const TRANSACTION_ID_PATTERN = /^tx-([1-9]\d*)$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -134,12 +147,82 @@ function normalizeWorld(value: unknown): World {
       fail(`grid tile ${index} book value must be a non-negative safe integer`);
     }
 
+    const zone = tileValue['zone'];
+    if (zone !== null && (typeof zone !== 'string' || !ROOM_TYPES.has(zone as RoomType))) {
+      fail(`grid tile ${index} has an unknown room zone`);
+    }
+
     return {
       floor: tileValue['floor'] as FloorKind,
       structure: tileValue['structure'] as StructureKind,
       bookValue: tileValue['bookValue'],
+      zone: zone as RoomType | null,
     };
   });
+
+  if (!Array.isArray(value['items'])) {
+    fail('world items must be an array');
+  }
+
+  const itemIds = new Set<string>();
+  const occupiedTiles = new Set<string>();
+  let highestItemNumber = 0;
+  const items = value['items'].map((itemValue, index): Item => {
+    if (!isRecord(itemValue)) {
+      fail(`item ${index} must be an object`);
+    }
+    const id = requireString(itemValue['id'], `item ${index} id`);
+    const idMatch = ITEM_ID_PATTERN.exec(id);
+    if (idMatch === null) {
+      fail(`item id must have the form item-N: ${id}`);
+    }
+    const itemNumber = Number(idMatch[1]);
+    if (!Number.isSafeInteger(itemNumber)) {
+      fail(`item id number must be a safe integer: ${id}`);
+    }
+    highestItemNumber = Math.max(highestItemNumber, itemNumber);
+    if (itemIds.has(id)) {
+      fail(`duplicate item id: ${id}`);
+    }
+    itemIds.add(id);
+
+    if (typeof itemValue['type'] !== 'string' || !ITEM_TYPES.has(itemValue['type'] as ItemType)) {
+      fail(`item ${index} has an unknown type`);
+    }
+    if (
+      typeof itemValue['facing'] !== 'string' ||
+      !ITEM_FACINGS.has(itemValue['facing'] as ItemFacing)
+    ) {
+      fail(`item ${index} has an unknown facing`);
+    }
+    const x = requireSafeInteger(itemValue['x'], `item ${index} x`);
+    const y = requireSafeInteger(itemValue['y'], `item ${index} y`);
+    if (x >= gridWidth || y >= gridHeight) {
+      fail(`item ${index} is out of bounds`);
+    }
+    const tileKey = `${x},${y}`;
+    if (occupiedTiles.has(tileKey)) {
+      fail(`multiple items occupy tile ${tileKey}`);
+    }
+    occupiedTiles.add(tileKey);
+    if (!isMoneyValue(itemValue['bookValue']) || itemValue['bookValue'] < 0) {
+      fail(`item ${index} book value must be a non-negative safe integer`);
+    }
+
+    return {
+      id,
+      type: itemValue['type'] as ItemType,
+      x,
+      y,
+      facing: itemValue['facing'] as ItemFacing,
+      bookValue: itemValue['bookValue'],
+    };
+  });
+
+  const nextItemNumber = requireSafeInteger(value['nextItemNumber'], 'next item number', 1);
+  if (nextItemNumber <= highestItemNumber) {
+    fail('next item number must be greater than every stored item number');
+  }
 
   if (!isRecord(value['ledger'])) {
     fail('world ledger must be an object');
@@ -246,11 +329,24 @@ function normalizeWorld(value: unknown): World {
     fail('premises balance does not equal the sum of tile book values');
   }
 
+  const equipmentBalance = balanceEntries.find(
+    ([accountId]) => accountId === ACCOUNT_IDS.equipment,
+  )?.[1];
+  if (equipmentBalance === undefined) {
+    fail('equipment balance must exist');
+  }
+  const itemBookSum = items.reduce((total, item) => total + BigInt(item.bookValue), 0n);
+  if (BigInt(equipmentBalance) !== itemBookSum) {
+    fail('equipment balance does not equal the sum of item book values');
+  }
+
   return {
     seed,
     tick,
     prng: { state: prngState },
     grid: { width: gridWidth, height: gridHeight, tiles },
+    items,
+    nextItemNumber,
     ledger: {
       accounts: Object.fromEntries(accountEntries),
       balances: Object.fromEntries(balanceEntries),

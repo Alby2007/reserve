@@ -8,11 +8,24 @@ import { toMoney, type Money } from './money.js';
 import { createPrngState, type PrngState } from './prng.js';
 
 export type FloorKind = 'ground' | 'indoor';
-export type StructureKind = 'none' | 'wall' | 'door';
+export type StructureKind = 'none' | 'wall' | 'door' | 'vault-door';
+export type RoomType = 'banking-hall' | 'vault' | 'office';
+export type ItemType = 'teller-counter' | 'chair' | 'desk' | 'filing-cabinet' | 'safe';
+export type ItemFacing = 'north' | 'east' | 'south' | 'west';
 
 export interface Tile {
   floor: FloorKind;
   structure: StructureKind;
+  bookValue: Money;
+  zone: RoomType | null;
+}
+
+export interface Item {
+  id: string;
+  type: ItemType;
+  x: number;
+  y: number;
+  facing: ItemFacing;
   bookValue: Money;
 }
 
@@ -34,6 +47,8 @@ export interface World {
   tick: number;
   prng: PrngState;
   grid: GridState;
+  items: Item[];
+  nextItemNumber: number;
   ledger: LedgerState;
 }
 
@@ -46,7 +61,7 @@ function requireDimension(value: number, name: string): number {
 }
 
 function createTile(): Tile {
-  return { floor: 'ground', structure: 'none', bookValue: toMoney(0) };
+  return { floor: 'ground', structure: 'none', bookValue: toMoney(0), zone: null };
 }
 
 export function createWorld(config: WorldConfig): World {
@@ -84,6 +99,8 @@ export function createWorld(config: WorldConfig): World {
       height,
       tiles: Array.from({ length: width * height }, createTile),
     },
+    items: [],
+    nextItemNumber: 1,
     ledger,
   };
 }

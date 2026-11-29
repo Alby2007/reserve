@@ -1,8 +1,11 @@
 export {
+  CHAIR_COST_PENCE,
   DEFAULT_PLOT_HEIGHT,
   DEFAULT_PLOT_WIDTH,
   DEFAULT_STARTING_CASH_PENCE,
+  DESK_COST_PENCE,
   DOOR_COST_PREMIUM_PENCE,
+  FILING_CABINET_COST_PENCE,
   FIXED_TIMESTEP_MS,
   FLOOR_COST_PENCE,
   GAME_SPEEDS,
@@ -12,9 +15,13 @@ export {
   MINUTES_PER_DAY,
   MINUTES_PER_HOUR,
   MINUTES_PER_TICK,
+  SAFE_COST_PENCE,
   SAVE_VERSION,
   START_OF_DAY_MINUTES,
+  TELLER_COUNTER_COST_PENCE,
   TICKS_PER_SECOND_AT_1X,
+  VAULT_CAPACITY_PER_SAFE_PENCE,
+  VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
 } from './constants.js';
 export type { GameSpeed } from './constants.js';
@@ -44,25 +51,46 @@ export type {
   LedgerTransactionPostedEvent,
   SimEvent,
   WorldTilesChangedEvent,
+  WorldItemsChangedEvent,
 } from './events.js';
 
 export { applyCommand, quoteCommand } from './commands.js';
 export type {
   BuildDemolishCommand,
   BuildDoorCommand,
+  BuildVaultDoorCommand,
   BuildFloorCommand,
   BuildFoundationCommand,
   BuildWallCommand,
   Command,
   CommandQuote,
   DebugSpendCommand,
+  ItemPlaceCommand,
+  ItemRemoveCommand,
+  RoomAssignCommand,
+  RoomClearCommand,
 } from './commands.js';
 
 export { compareTilePositions, getEnclosedAreas, isInBounds, tileIndex } from './grid.js';
 export type { EnclosedArea, ReadableGridState, TilePosition } from './grid.js';
 
 export { createWorld, getCashBalance } from './world.js';
-export type { FloorKind, GridState, StructureKind, Tile, World, WorldConfig } from './world.js';
+export { getRooms, getVaultCapacity } from './rooms.js';
+export { ROOM_REQUIREMENT_DEFINITIONS, requirementDefinitionsFor } from './roomRequirements.js';
+export type {
+  FloorKind,
+  GridState,
+  Item,
+  ItemFacing,
+  ItemType,
+  RoomType,
+  StructureKind,
+  Tile,
+  World,
+  WorldConfig,
+} from './world.js';
+export type { RoomEvaluation, RoomRequirementStatus } from './rooms.js';
+export type { RoomRequirementDefinition } from './roomRequirements.js';
 
 export { step } from './step.js';
 

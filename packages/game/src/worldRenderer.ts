@@ -1,11 +1,12 @@
 import {
   getEnclosedAreas,
+  getRooms,
   isInBounds,
   tileIndex,
   type TilePosition,
   type World,
 } from '@reserve/sim';
-import { Application, Container, Graphics } from 'pixi.js';
+import { Application, Container, Graphics, Text } from 'pixi.js';
 
 import type { CameraState } from './camera';
 import { TILE_SIZE_PX } from './camera';
@@ -16,6 +17,10 @@ const COLOURS = {
   indoor: 0x8f826d,
   wall: 0x3f4650,
   door: 0xa6632a,
+  vaultDoor: 0x6d28d9,
+  hall: 0x38bdf8,
+  vault: 0xfacc15,
+  office: 0x34d399,
   grid: 0x2f3d2d,
   enclosed: 0x4fc3f7,
   validGhost: 0x44d66d,
@@ -28,6 +33,9 @@ export class WorldRenderer {
   private readonly world: DeepReadonly<World>;
   private readonly worldContainer = new Container();
   private readonly tileContainer = new Container();
+  private readonly roomGraphics = new Graphics();
+  private readonly roomLabels = new Container();
+  private readonly itemContainer = new Container();
   private readonly gridGraphics = new Graphics();
   private readonly highlightGraphics = new Graphics();
   private readonly ghostGraphics = new Graphics();
@@ -39,6 +47,9 @@ export class WorldRenderer {
     this.app = app;
     this.world = world;
     this.worldContainer.addChild(this.tileContainer);
+    this.worldContainer.addChild(this.roomGraphics);
+    this.worldContainer.addChild(this.itemContainer);
+    this.worldContainer.addChild(this.roomLabels);
     this.worldContainer.addChild(this.gridGraphics);
     this.worldContainer.addChild(this.highlightGraphics);
     this.worldContainer.addChild(this.ghostGraphics);
@@ -56,6 +67,8 @@ export class WorldRenderer {
     for (let index = 0; index < this.tileGraphics.length; index += 1) {
       this.drawTile(index);
     }
+    this.redrawItems();
+    this.redrawRooms();
   }
 
   public static async create(
@@ -130,6 +143,87 @@ export class WorldRenderer {
     }
   }
 
+  public redrawItems(): void {
+    for (const child of this.itemContainer.removeChildren()) {
+      child.destroy();
+    }
+
+    for (const item of this.world.items) {
+      const graphics = new Graphics();
+      graphics.position.set(item.x * TILE_SIZE_PX, item.y * TILE_SIZE_PX);
+      if (item.type === 'teller-counter') {
+        graphics.rect(4, 10, 24, 12).fill(0x7c4a21);
+        graphics.rect(4, 10, 24, 3).fill(0xd6a65a);
+        if (item.facing === 'north') {
+          graphics.moveTo(16, 2).lineTo(10, 9).lineTo(22, 9).closePath().fill(0xfde047);
+        } else if (item.facing === 'south') {
+          graphics.moveTo(16, 30).lineTo(10, 23).lineTo(22, 23).closePath().fill(0xfde047);
+        } else if (item.facing === 'east') {
+          graphics.moveTo(30, 16).lineTo(23, 10).lineTo(23, 22).closePath().fill(0xfde047);
+        } else {
+          graphics.moveTo(2, 16).lineTo(9, 10).lineTo(9, 22).closePath().fill(0xfde047);
+        }
+      } else if (item.type === 'chair') {
+        graphics.circle(16, 16, 8).fill(0x67e8f9);
+        graphics.circle(16, 16, 4).fill(0x155e75);
+      } else if (item.type === 'desk') {
+        graphics.rect(4, 6, 24, 20).fill(0x8b5a2b);
+        graphics.rect(7, 9, 18, 4).fill(0xd7b98a);
+      } else if (item.type === 'filing-cabinet') {
+        graphics.rect(8, 4, 16, 24).fill(0x94a3b8);
+        graphics.rect(11, 9, 10, 2).fill(0x334155);
+        graphics.rect(11, 17, 10, 2).fill(0x334155);
+      } else {
+        graphics.rect(5, 5, 22, 22).fill(0x1f2937);
+        graphics.circle(16, 16, 5).fill(0xfacc15);
+      }
+      this.itemContainer.addChild(graphics);
+    }
+  }
+
+  public redrawRooms(): void {
+    this.roomGraphics.clear();
+    for (const child of this.roomLabels.removeChildren()) {
+      child.destroy();
+    }
+
+    const colours: Record<string, number> = {
+      'banking-hall': COLOURS.hall,
+      vault: COLOURS.vault,
+      office: COLOURS.office,
+    };
+    const names: Record<string, string> = {
+      'banking-hall': 'Hall',
+      vault: 'Vault',
+      office: 'Office',
+    };
+
+    for (const room of getRooms(this.world)) {
+      const colour = colours[room.roomType] ?? 0xffffff;
+      for (const position of room.tiles) {
+        this.roomGraphics
+          .rect(
+            position.x * TILE_SIZE_PX + 2,
+            position.y * TILE_SIZE_PX + 2,
+            TILE_SIZE_PX - 4,
+            TILE_SIZE_PX - 4,
+          )
+          .fill({ color: colour, alpha: room.valid ? 0.22 : 0.15 })
+          .stroke({ color: room.valid ? 0x22c55e : 0xef4444, width: 1, alpha: 0.35 });
+      }
+
+      const first = room.tiles[0];
+      if (first !== undefined) {
+        const label = new Text({
+          text: `${names[room.roomType] ?? room.roomType} ${room.valid ? '✓' : '✗'}`,
+          style: { fill: room.valid ? 0xbbf7d0 : 0xfecaca, fontSize: 10, fontWeight: 'bold' },
+        });
+        label.position.set(first.x * TILE_SIZE_PX + 3, first.y * TILE_SIZE_PX + 2);
+        this.roomLabels.addChild(label);
+      }
+    }
+  }
+
   public drawGhost(positions: readonly TilePosition[], ok: boolean): void {
     this.ghostGraphics.clear();
     const colour = ok ? COLOURS.validGhost : COLOURS.invalidGhost;
@@ -168,10 +262,16 @@ export class WorldRenderer {
       colour = COLOURS.wall;
     } else if (tile.structure === 'door') {
       colour = COLOURS.door;
+    } else if (tile.structure === 'vault-door') {
+      colour = COLOURS.vaultDoor;
     }
 
     graphics.clear();
     graphics.rect(0, 0, TILE_SIZE_PX, TILE_SIZE_PX).fill(colour);
+    if (tile.structure === 'vault-door') {
+      graphics.rect(7, 7, 18, 18).fill(0x312e81);
+      graphics.rect(9, 14, 14, 4).fill(0xfacc15);
+    }
   }
 
   private redrawGrid(): void {

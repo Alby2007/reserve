@@ -1,4 +1,4 @@
-import type { Command, TilePosition } from '@reserve/sim';
+import type { Command, ItemFacing, TilePosition } from '@reserve/sim';
 
 import type { BuildTool } from './gameController';
 
@@ -13,7 +13,12 @@ export function normaliseRectangle(start: TilePosition, end: TilePosition) {
   };
 }
 
-export function commandForDrag(tool: BuildTool, start: TilePosition, end: TilePosition): Command {
+export function commandForDrag(
+  tool: BuildTool,
+  start: TilePosition,
+  end: TilePosition,
+  facing: ItemFacing = 'north',
+): Command {
   if (tool === 'foundation') {
     return { type: 'build.foundation', ...normaliseRectangle(start, end) };
   }
@@ -28,6 +33,33 @@ export function commandForDrag(tool: BuildTool, start: TilePosition, end: TilePo
   if (tool === 'door') {
     return { type: 'build.door', x: end.x, y: end.y };
   }
+  if (tool === 'vault-door') {
+    return { type: 'build.vault-door', x: end.x, y: end.y };
+  }
+  if (tool === 'room-banking-hall' || tool === 'room-vault' || tool === 'room-office') {
+    return {
+      type: 'room.assign',
+      x: end.x,
+      y: end.y,
+      roomType: tool.replace('room-', '') as 'banking-hall' | 'vault' | 'office',
+    };
+  }
+  if (tool === 'room-clear') {
+    return { type: 'room.clear', x: end.x, y: end.y };
+  }
+  if (tool === 'item-remove') {
+    return { type: 'item.remove', x: end.x, y: end.y };
+  }
+  if (tool.startsWith('item-')) {
+    return {
+      type: 'item.place',
+      itemType: tool.replace('item-', '') as
+        'teller-counter' | 'chair' | 'desk' | 'filing-cabinet' | 'safe',
+      x: end.x,
+      y: end.y,
+      facing,
+    };
+  }
 
   const deltaX = Math.abs(end.x - start.x);
   const deltaY = Math.abs(end.y - start.y);
@@ -39,16 +71,27 @@ export function commandForDrag(tool: BuildTool, start: TilePosition, end: TilePo
 }
 
 /** A one-tile hover command; foundations use their minimum meaningful size. */
-export function commandForHover(tool: BuildTool, tile: TilePosition): Command {
+export function commandForHover(
+  tool: BuildTool,
+  tile: TilePosition,
+  facing: ItemFacing = 'north',
+): Command {
   if (tool === 'foundation') {
     return { type: 'build.foundation', x: tile.x, y: tile.y, width: 3, height: 3 };
   }
 
-  return commandForDrag(tool, tile, tile);
+  return commandForDrag(tool, tile, tile, facing);
 }
 
 export function positionsForCommand(command: Command): TilePosition[] {
-  if (command.type === 'build.door') {
+  if (
+    command.type === 'build.door' ||
+    command.type === 'build.vault-door' ||
+    command.type === 'item.place' ||
+    command.type === 'item.remove' ||
+    command.type === 'room.assign' ||
+    command.type === 'room.clear'
+  ) {
     return [{ x: command.x, y: command.y }];
   }
 

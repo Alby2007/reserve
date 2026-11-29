@@ -1,0 +1,178 @@
+{
+  "saveVersion": 3,
+  "config": {
+    "seed": 42,
+    "startingCash": 10000000,
+    "width": 40,
+    "height": 30
+  },
+  "commandLog": [
+    {
+      "tick": 24,
+      "command": {
+        "type": "build.foundation",
+        "x": 13,
+        "y": 2,
+        "width": 6,
+        "height": 6
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "build.foundation",
+        "x": 18,
+        "y": 2,
+        "width": 6,
+        "height": 6
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "build.foundation",
+        "x": 25,
+        "y": 2,
+        "width": 6,
+        "height": 6
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "build.door",
+        "x": 15,
+        "y": 7
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "build.vault-door",
+        "x": 18,
+        "y": 4
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "build.door",
+        "x": 28,
+        "y": 7
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "item.place",
+        "itemType": "teller-counter",
+        "x": 15,
+        "y": 4,
+        "facing": "east"
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "item.place",
+        "itemType": "chair",
+        "x": 14,
+        "y": 4,
+        "facing": "east"
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "item.place",
+        "itemType": "safe",
+        "x": 20,
+        "y": 4,
+        "facing": "east"
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "item.place",
+        "itemType": "desk",
+        "x": 28,
+        "y": 4,
+        "facing": "east"
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "item.place",
+        "itemType": "chair",
+        "x": 27,
+        "y": 4,
+        "facing": "east"
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "item.place",
+        "itemType": "filing-cabinet",
+        "x": 29,
+        "y": 4,
+        "facing": "east"
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "room.assign",
+        "x": 15,
+        "y": 4,
+        "roomType": "banking-hall"
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "room.assign",
+        "x": 20,
+        "y": 4,
+        "roomType": "vault"
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "room.assign",
+        "x": 28,
+        "y": 4,
+        "roomType": "office"
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "item.remove",
+        "x": 15,
+        "y": 4
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "build.door",
+        "x": 20,
+        "y": 7
+      }
+    },
+    {
+      "tick": 24,
+      "command": {
+        "type": "item.remove",
+        "x": 28,
+        "y": 4
+      }
+    }
+  ],
+  "finalTick": 24,
+  "finalHash": "f69730c757ebfb73"
+}

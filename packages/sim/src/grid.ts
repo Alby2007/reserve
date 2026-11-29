@@ -106,7 +106,7 @@ export function getEnclosedAreas(world: { grid: ReadableGridState }): EnclosedAr
         for (const neighbour of neighbours(grid, position)) {
           const neighbourIndex = tileIndex(grid, neighbour.x, neighbour.y);
           const tile = grid.tiles[neighbourIndex];
-          if (tile?.structure === 'door') {
+          if (tile?.structure === 'door' || tile?.structure === 'vault-door') {
             adjoiningDoorKeys.add(positionKey(neighbour));
           }
           if (isOpen(tile) && !visited[neighbourIndex]) {

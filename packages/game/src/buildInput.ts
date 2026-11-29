@@ -152,6 +152,35 @@ export function handleBuildPointerUp(
   };
 }
 
+export function retargetBuildInput(
+  state: BuildInputState,
+  tile: TilePosition,
+  width: number,
+  height: number,
+): { state: BuildInputState; action: BuildInputAction } {
+  if (state.phase !== 'dragging' || state.drag === null) {
+    return { state, action: { type: 'none' } };
+  }
+
+  const drag = {
+    start: state.drag.start,
+    current: clampTile(tile, width, height),
+  };
+  if (drag.current.x === state.drag.current.x && drag.current.y === state.drag.current.y) {
+    return { state, action: { type: 'none' } };
+  }
+
+  return { state: { phase: 'dragging', drag }, action: { type: 'update', drag } };
+}
+
+export function pointInViewport(
+  point: { x: number; y: number },
+  width: number,
+  height: number,
+): boolean {
+  return point.x >= 0 && point.y >= 0 && point.x < width && point.y < height;
+}
+
 export function cancelBuildInput(state: BuildInputState): {
   state: BuildInputState;
   action: BuildInputAction;

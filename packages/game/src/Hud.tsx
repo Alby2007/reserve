@@ -7,12 +7,38 @@ interface HudProps {
   controller: GameController;
 }
 
-const TOOLS: Array<{ id: BuildTool; label: string }> = [
-  { id: 'foundation', label: 'Foundation' },
-  { id: 'floor', label: 'Floor' },
-  { id: 'wall', label: 'Wall' },
-  { id: 'door', label: 'Door' },
-  { id: 'demolish', label: 'Demolish' },
+const TOOL_GROUPS: Array<{ label: string; tools: Array<{ id: BuildTool; label: string }> }> = [
+  {
+    label: 'Build',
+    tools: [
+      { id: 'foundation', label: 'Fnd' },
+      { id: 'floor', label: 'Floor' },
+      { id: 'wall', label: 'Wall' },
+      { id: 'door', label: 'Door' },
+      { id: 'vault-door', label: 'Vault dr' },
+      { id: 'demolish', label: 'Demol' },
+    ],
+  },
+  {
+    label: 'Rooms',
+    tools: [
+      { id: 'room-banking-hall', label: 'Hall' },
+      { id: 'room-vault', label: 'Vault' },
+      { id: 'room-office', label: 'Office' },
+      { id: 'room-clear', label: 'Clear' },
+    ],
+  },
+  {
+    label: 'Items',
+    tools: [
+      { id: 'item-teller-counter', label: 'Counter' },
+      { id: 'item-chair', label: 'Chair' },
+      { id: 'item-desk', label: 'Desk' },
+      { id: 'item-filing-cabinet', label: 'Cabinet' },
+      { id: 'item-safe', label: 'Safe' },
+      { id: 'item-remove', label: 'Remove' },
+    ],
+  },
 ];
 
 function speedLabel(speed: number): string {
@@ -39,6 +65,7 @@ export function Hud({ controller }: HudProps) {
         <span>Day {snapshot.day}</span>
         <span>{snapshot.timeText}</span>
         <span className="cash-status">{formatMoney(snapshot.cashPence)}</span>
+        <span>Vault {formatMoney(snapshot.vaultCapacityPence)}</span>
         <span>Seed {snapshot.seed}</span>
         <div className="speed-controls" aria-label="Simulation speed">
           {GAME_SPEEDS.map((speed) => (
@@ -61,17 +88,25 @@ export function Hud({ controller }: HudProps) {
       </header>
 
       <footer className="tool-bar" aria-label="Construction tools">
-        {TOOLS.map((tool) => (
-          <button
-            aria-pressed={snapshot.tool === tool.id}
-            className={snapshot.tool === tool.id ? 'active' : ''}
-            key={tool.id}
-            onClick={() => controller.setTool(tool.id)}
-            type="button"
-          >
-            {tool.label}
-          </button>
+        {TOOL_GROUPS.map((group) => (
+          <div className="tool-group" key={group.label}>
+            <span>{group.label}</span>
+            {group.tools.map((tool) => (
+              <button
+                aria-pressed={snapshot.tool === tool.id}
+                className={snapshot.tool === tool.id ? 'active' : ''}
+                key={tool.id}
+                onClick={() => controller.setTool(tool.id)}
+                type="button"
+              >
+                {tool.label}
+              </button>
+            ))}
+          </div>
         ))}
+        {snapshot.tool.startsWith('item-') && snapshot.tool !== 'item-remove' && (
+          <span className="facing-status">Facing {snapshot.itemFacing} (R)</span>
+        )}
         <button
           aria-pressed={snapshot.highlightEnclosed}
           className={snapshot.highlightEnclosed ? 'active' : ''}

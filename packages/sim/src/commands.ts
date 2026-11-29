@@ -1,9 +1,28 @@
-import { DOOR_COST_PREMIUM_PENCE, FLOOR_COST_PENCE, WALL_COST_PENCE } from './constants.js';
+import {
+  CHAIR_COST_PENCE,
+  DESK_COST_PENCE,
+  DOOR_COST_PREMIUM_PENCE,
+  FILING_CABINET_COST_PENCE,
+  FLOOR_COST_PENCE,
+  SAFE_COST_PENCE,
+  TELLER_COUNTER_COST_PENCE,
+  VAULT_DOOR_COST_PREMIUM_PENCE,
+  WALL_COST_PENCE,
+} from './constants.js';
 import type { CommandRejectedEvent, SimEvent } from './events.js';
-import { isInBounds, tileIndex, type TilePosition } from './grid.js';
+import { getEnclosedAreas, isInBounds, tileIndex, type TilePosition } from './grid.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
 import { formatMoney, isMoneyValue, toMoney, type Money } from './money.js';
-import { getCashBalance, type FloorKind, type StructureKind, type World } from './world.js';
+import {
+  getCashBalance,
+  type FloorKind,
+  type Item,
+  type ItemFacing,
+  type ItemType,
+  type RoomType,
+  type StructureKind,
+  type World,
+} from './world.js';
 
 export interface DebugSpendCommand {
   type: 'debug.spend';
@@ -46,13 +65,51 @@ export interface BuildDemolishCommand {
   height: number;
 }
 
+export interface BuildVaultDoorCommand {
+  type: 'build.vault-door';
+  x: number;
+  y: number;
+}
+
+export interface ItemPlaceCommand {
+  type: 'item.place';
+  itemType: ItemType;
+  x: number;
+  y: number;
+  facing: ItemFacing;
+}
+
+export interface ItemRemoveCommand {
+  type: 'item.remove';
+  x: number;
+  y: number;
+}
+
+export interface RoomAssignCommand {
+  type: 'room.assign';
+  x: number;
+  y: number;
+  roomType: RoomType;
+}
+
+export interface RoomClearCommand {
+  type: 'room.clear';
+  x: number;
+  y: number;
+}
+
 export type Command =
   | DebugSpendCommand
   | BuildFoundationCommand
   | BuildFloorCommand
   | BuildWallCommand
   | BuildDoorCommand
-  | BuildDemolishCommand;
+  | BuildVaultDoorCommand
+  | BuildDemolishCommand
+  | ItemPlaceCommand
+  | ItemRemoveCommand
+  | RoomAssignCommand
+  | RoomClearCommand;
 
 export type CommandQuote =
   | { ok: true; cost: Money; refund: Money; affectedTiles: TilePosition[] }
@@ -62,6 +119,7 @@ interface TileMutation extends TilePosition {
   floor: FloorKind;
   structure: StructureKind;
   bookValue: Money;
+  zone: RoomType | null;
 }
 
 type CommandPlan =
@@ -73,6 +131,8 @@ type CommandPlan =
       refund: Money;
       affectedTiles: TilePosition[];
       mutations: TileMutation[];
+      itemPlacements: Item[];
+      itemRemovalIds: string[];
       entries: LedgerEntry[];
     }
   | { ok: false; commandType: string; reason: string };
@@ -124,7 +184,12 @@ function mutationAt(
   mutations: Map<string, TileMutation>,
   x: number,
   y: number,
-): { tileFloor: FloorKind; tileStructure: StructureKind; bookValue: Money } {
+): {
+  tileFloor: FloorKind;
+  tileStructure: StructureKind;
+  bookValue: Money;
+  zone: RoomType | null;
+} {
   const key = `${x},${y}`;
   const existing = mutations.get(key);
   if (existing !== undefined) {
@@ -132,6 +197,7 @@ function mutationAt(
       tileFloor: existing.floor,
       tileStructure: existing.structure,
       bookValue: existing.bookValue,
+      zone: existing.zone,
     };
   }
 
@@ -140,6 +206,7 @@ function mutationAt(
     tileFloor: tile?.floor ?? 'ground',
     tileStructure: tile?.structure ?? 'none',
     bookValue: tile?.bookValue ?? toMoney(0),
+    zone: tile?.zone ?? null,
   };
 }
 
@@ -151,6 +218,7 @@ function recordMutation(
   floor: FloorKind,
   structure: StructureKind,
   addedBookValue: number,
+  zone?: RoomType | null,
 ): void {
   const current = mutationAt(world, mutations, x, y);
   mutations.set(`${x},${y}`, {
@@ -159,6 +227,7 @@ function recordMutation(
     floor,
     structure,
     bookValue: toMoney(current.bookValue + addedBookValue),
+    zone: zone === undefined ? current.zone : zone,
   });
 }
 
@@ -199,11 +268,37 @@ function finishConstructionPlan(
     refund: toMoney(0),
     affectedTiles: changed.map(({ x, y }) => ({ x, y })),
     mutations: changed,
+    itemPlacements: [],
+    itemRemovalIds: [],
     entries: [
       { accountId: ACCOUNT_IDS.premises, amount: cost },
       { accountId: ACCOUNT_IDS.cash, amount: toMoney(0 - cost) },
     ],
   };
+}
+
+const ITEM_COSTS: Record<ItemType, number> = {
+  'teller-counter': TELLER_COUNTER_COST_PENCE,
+  chair: CHAIR_COST_PENCE,
+  desk: DESK_COST_PENCE,
+  'filing-cabinet': FILING_CABINET_COST_PENCE,
+  safe: SAFE_COST_PENCE,
+};
+
+const ITEM_TYPES = new Set<ItemType>(['teller-counter', 'chair', 'desk', 'filing-cabinet', 'safe']);
+const FACINGS = new Set<ItemFacing>(['north', 'east', 'south', 'west']);
+const ROOM_TYPES = new Set<RoomType>(['banking-hall', 'vault', 'office']);
+
+function itemAt(world: World, x: number, y: number): Item | undefined {
+  return world.items.find((item) => item.x === x && item.y === y);
+}
+
+function itemNear(world: World, x: number, y: number): boolean {
+  return world.items.some((item) => Math.abs(item.x - x) + Math.abs(item.y - y) === 1);
+}
+
+function isDoorLike(structure: StructureKind): boolean {
+  return structure === 'door' || structure === 'vault-door';
 }
 
 function planDebugSpend(world: World, command: DebugSpendCommand): CommandPlan {
@@ -234,6 +329,8 @@ function planDebugSpend(world: World, command: DebugSpendCommand): CommandPlan {
     refund: toMoney(0),
     affectedTiles: [],
     mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [],
     entries: [
       { accountId: ACCOUNT_IDS.miscellaneousExpense, amount },
       { accountId: ACCOUNT_IDS.cash, amount: toMoney(0 - amount) },
@@ -251,6 +348,17 @@ function planFoundation(world: World, command: BuildFoundationCommand): CommandP
   }
   if (!rectangleIsInBounds(world, command.x, command.y, command.width, command.height)) {
     return { ok: false, commandType, reason: 'foundation rectangle is out of bounds' };
+  }
+  if (
+    world.items.some(
+      (item) =>
+        item.x >= command.x &&
+        item.y >= command.y &&
+        item.x < command.x + command.width &&
+        item.y < command.y + command.height,
+    )
+  ) {
+    return { ok: false, commandType, reason: 'foundation rectangle contains an item' };
   }
 
   const mutations = new Map<string, TileMutation>();
@@ -270,7 +378,7 @@ function planFoundation(world: World, command: BuildFoundationCommand): CommandP
         y === command.y + command.height - 1;
 
       if (perimeter && tile.structure === 'none') {
-        recordMutation(world, mutations, x, y, tile.floor, 'wall', WALL_COST_PENCE);
+        recordMutation(world, mutations, x, y, tile.floor, 'wall', WALL_COST_PENCE, null);
         cost += WALL_COST_PENCE;
       } else if (!perimeter && tile.structure === 'none' && tile.floor === 'ground') {
         recordMutation(world, mutations, x, y, 'indoor', 'none', FLOOR_COST_PENCE);
@@ -363,10 +471,23 @@ function planWall(world: World, command: BuildWallCommand): CommandPlan {
     }
   }
 
+  if (positions.some((position) => itemAt(world, position.x, position.y) !== undefined)) {
+    return { ok: false, commandType, reason: 'wall line contains an item' };
+  }
+
   for (const position of positions) {
     const tile = world.grid.tiles[tileIndex(world.grid, position.x, position.y)];
     if (tile?.structure === 'none') {
-      recordMutation(world, mutations, position.x, position.y, tile.floor, 'wall', WALL_COST_PENCE);
+      recordMutation(
+        world,
+        mutations,
+        position.x,
+        position.y,
+        tile.floor,
+        'wall',
+        WALL_COST_PENCE,
+        null,
+      );
       cost += WALL_COST_PENCE;
     }
   }
@@ -390,24 +511,42 @@ function structureAt(world: World, x: number, y: number): StructureKind {
 }
 
 function isSupportStructure(structure: StructureKind): boolean {
-  return structure === 'wall' || structure === 'door';
+  return structure === 'wall' || isDoorLike(structure);
 }
 
-function planDoor(world: World, command: BuildDoorCommand): CommandPlan {
+function planDoorLike(
+  world: World,
+  command: BuildDoorCommand | BuildVaultDoorCommand,
+): CommandPlan {
   const commandType = command.type;
+  const vault = command.type === 'build.vault-door';
+  const label = vault ? 'vault door' : 'door';
+  const structure: StructureKind = vault ? 'vault-door' : 'door';
+  const premium = vault ? VAULT_DOOR_COST_PREMIUM_PENCE : DOOR_COST_PREMIUM_PENCE;
+
   if (!isNonNegativeSafeInteger(command.x) || !isNonNegativeSafeInteger(command.y)) {
-    return { ok: false, commandType, reason: 'door position must be a non-negative integer tile' };
+    return {
+      ok: false,
+      commandType,
+      reason: `${label} position must be a non-negative integer tile`,
+    };
   }
   if (!isInBounds(world.grid, command.x, command.y)) {
-    return { ok: false, commandType, reason: 'door position is out of bounds' };
+    return { ok: false, commandType, reason: `${label} position is out of bounds` };
   }
 
   const tile = world.grid.tiles[tileIndex(world.grid, command.x, command.y)];
-  if (tile?.structure === 'door') {
+  if (tile?.structure === structure) {
+    return { ok: false, commandType, reason: `tile already holds a ${label}` };
+  }
+  if (isDoorLike(tile?.structure ?? 'none')) {
     return { ok: false, commandType, reason: 'tile already holds a door' };
   }
   if (tile?.structure !== 'wall') {
-    return { ok: false, commandType, reason: 'doors can only be placed on wall tiles' };
+    return { ok: false, commandType, reason: `${label}s can only be placed on wall tiles` };
+  }
+  if (itemNear(world, command.x, command.y)) {
+    return { ok: false, commandType, reason: `${label}s cannot be placed next to an item` };
   }
 
   const north = structureAt(world, command.x, command.y - 1);
@@ -429,28 +568,20 @@ function planDoor(world: World, command: BuildDoorCommand): CommandPlan {
     return {
       ok: false,
       commandType,
-      reason: 'door requires wall or door neighbours on two opposite sides only',
+      reason: `${label} requires wall or door neighbours on two opposite sides only`,
     };
   }
 
   const mutations = new Map<string, TileMutation>();
-  recordMutation(
-    world,
-    mutations,
-    command.x,
-    command.y,
-    tile.floor,
-    'door',
-    DOOR_COST_PREMIUM_PENCE,
-  );
+  recordMutation(world, mutations, command.x, command.y, tile.floor, structure, premium, null);
 
   return finishConstructionPlan(
     world,
     commandType,
-    'Build door',
-    DOOR_COST_PREMIUM_PENCE,
+    vault ? 'Build vault door' : 'Build door',
+    premium,
     mutations,
-    'door would not change any tiles',
+    `${label} would not change any tiles`,
   );
 }
 
@@ -464,7 +595,15 @@ function planDemolish(world: World, command: BuildDemolishCommand): CommandPlan 
   }
 
   const mutations = new Map<string, TileMutation>();
-  let removedBookValue = 0;
+  const removedItems = world.items.filter(
+    (item) =>
+      item.x >= command.x &&
+      item.y >= command.y &&
+      item.x < command.x + command.width &&
+      item.y < command.y + command.height,
+  );
+  let removedTileBookValue = 0;
+  let removedItemBookValue = 0;
 
   for (let y = command.y; y < command.y + command.height; y += 1) {
     for (let x = command.x; x < command.x + command.width; x += 1) {
@@ -473,30 +612,42 @@ function planDemolish(world: World, command: BuildDemolishCommand): CommandPlan 
         return { ok: false, commandType, reason: 'demolition rectangle is out of bounds' };
       }
 
-      if (tile.floor !== 'ground' || tile.structure !== 'none' || tile.bookValue !== 0) {
-        removedBookValue += tile.bookValue;
+      const hasItem = removedItems.some((item) => item.x === x && item.y === y);
+      if (
+        tile.floor !== 'ground' ||
+        tile.structure !== 'none' ||
+        tile.bookValue !== 0 ||
+        tile.zone !== null ||
+        hasItem
+      ) {
+        removedTileBookValue += tile.bookValue;
         mutations.set(`${x},${y}`, {
           x,
           y,
           floor: 'ground',
           structure: 'none',
           bookValue: toMoney(0),
+          zone: null,
         });
       }
     }
   }
 
+  for (const item of removedItems) {
+    removedItemBookValue += item.bookValue;
+  }
+
   const changed = [...mutations.values()].sort(
     (first, second) => first.y - second.y || first.x - second.x,
   );
-  if (changed.length === 0) {
+  if (changed.length === 0 && removedItems.length === 0) {
     return { ok: false, commandType, reason: 'demolition would not change any tiles' };
   }
+  const removedBookValue = removedTileBookValue + removedItemBookValue;
   if (!Number.isSafeInteger(removedBookValue) || removedBookValue < 0) {
     return { ok: false, commandType, reason: 'removed book value must be a safe integer' };
   }
 
-  const removed = toMoney(removedBookValue);
   const refund = toMoney(Math.floor(removedBookValue / 2));
   const writeOff = toMoney(removedBookValue - refund);
 
@@ -508,12 +659,229 @@ function planDemolish(world: World, command: BuildDemolishCommand): CommandPlan 
     refund,
     affectedTiles: changed.map(({ x, y }) => ({ x, y })),
     mutations: changed,
+    itemPlacements: [],
+    itemRemovalIds: removedItems.map((item) => item.id),
     entries: [
       { accountId: ACCOUNT_IDS.cash, amount: refund },
-      { accountId: ACCOUNT_IDS.premises, amount: toMoney(0 - removed) },
+      { accountId: ACCOUNT_IDS.premises, amount: toMoney(0 - toMoney(removedTileBookValue)) },
+      { accountId: ACCOUNT_IDS.equipment, amount: toMoney(0 - toMoney(removedItemBookValue)) },
       { accountId: ACCOUNT_IDS.writeOffs, amount: writeOff },
     ],
   };
+}
+
+function planItemPlace(world: World, command: ItemPlaceCommand): CommandPlan {
+  const commandType = command.type;
+  if (!ITEM_TYPES.has(command.itemType) || !FACINGS.has(command.facing)) {
+    return { ok: false, commandType, reason: 'unknown item type or facing' };
+  }
+  if (!isNonNegativeSafeInteger(command.x) || !isNonNegativeSafeInteger(command.y)) {
+    return { ok: false, commandType, reason: 'item position must be a non-negative integer tile' };
+  }
+  if (!isInBounds(world.grid, command.x, command.y)) {
+    return { ok: false, commandType, reason: 'item position is out of bounds' };
+  }
+
+  const tile = world.grid.tiles[tileIndex(world.grid, command.x, command.y)];
+  if (tile?.floor !== 'indoor' || tile.structure !== 'none') {
+    return { ok: false, commandType, reason: 'items can only be placed on open indoor floor' };
+  }
+  if (itemAt(world, command.x, command.y) !== undefined) {
+    return { ok: false, commandType, reason: 'tile already holds an item' };
+  }
+  if (
+    [
+      { x: command.x, y: command.y - 1 },
+      { x: command.x + 1, y: command.y },
+      { x: command.x, y: command.y + 1 },
+      { x: command.x - 1, y: command.y },
+    ].some((position) => isDoorLike(structureAt(world, position.x, position.y)))
+  ) {
+    return { ok: false, commandType, reason: 'items cannot be placed next to a door' };
+  }
+
+  const costValue = ITEM_COSTS[command.itemType];
+  const cash = getCashBalance(world);
+  if (costValue > cash) {
+    return {
+      ok: false,
+      commandType,
+      reason: `insufficient cash: cost is ${formatMoney(toMoney(costValue))} but only ${formatMoney(toMoney(cash))} is available`,
+    };
+  }
+
+  const cost = toMoney(costValue);
+  const item: Item = {
+    id: `item-${world.nextItemNumber}`,
+    type: command.itemType,
+    x: command.x,
+    y: command.y,
+    facing: command.facing,
+    bookValue: cost,
+  };
+
+  return {
+    ok: true,
+    commandType,
+    description: `Place ${command.itemType}`,
+    cost,
+    refund: toMoney(0),
+    affectedTiles: [{ x: command.x, y: command.y }],
+    mutations: [],
+    itemPlacements: [item],
+    itemRemovalIds: [],
+    entries: [
+      { accountId: ACCOUNT_IDS.equipment, amount: cost },
+      { accountId: ACCOUNT_IDS.cash, amount: toMoney(0 - cost) },
+    ],
+  };
+}
+
+function planItemRemove(world: World, command: ItemRemoveCommand): CommandPlan {
+  const commandType = command.type;
+  if (!isNonNegativeSafeInteger(command.x) || !isNonNegativeSafeInteger(command.y)) {
+    return { ok: false, commandType, reason: 'item position must be a non-negative integer tile' };
+  }
+  if (!isInBounds(world.grid, command.x, command.y)) {
+    return { ok: false, commandType, reason: 'item position is out of bounds' };
+  }
+
+  const item = itemAt(world, command.x, command.y);
+  if (item === undefined) {
+    return { ok: false, commandType, reason: 'tile does not hold an item' };
+  }
+
+  const refund = toMoney(Math.floor(item.bookValue / 2));
+  const writeOff = toMoney(item.bookValue - refund);
+  return {
+    ok: true,
+    commandType,
+    description: `Remove ${item.type}`,
+    cost: toMoney(0),
+    refund,
+    affectedTiles: [{ x: command.x, y: command.y }],
+    mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [item.id],
+    entries: [
+      { accountId: ACCOUNT_IDS.cash, amount: refund },
+      { accountId: ACCOUNT_IDS.equipment, amount: toMoney(0 - item.bookValue) },
+      { accountId: ACCOUNT_IDS.writeOffs, amount: writeOff },
+    ],
+  };
+}
+
+function tileZoneMutation(
+  world: World,
+  position: TilePosition,
+  zone: RoomType | null,
+): TileMutation | null {
+  const tile = world.grid.tiles[tileIndex(world.grid, position.x, position.y)];
+  if (tile === undefined || tile.zone === zone) {
+    return null;
+  }
+  return {
+    x: position.x,
+    y: position.y,
+    floor: tile.floor,
+    structure: tile.structure,
+    bookValue: tile.bookValue,
+    zone,
+  };
+}
+
+function freeRoomPlan(
+  commandType: string,
+  description: string,
+  mutations: TileMutation[],
+): CommandPlan {
+  return {
+    ok: true,
+    commandType,
+    description,
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: mutations.map(({ x, y }) => ({ x, y })),
+    mutations,
+    itemPlacements: [],
+    itemRemovalIds: [],
+    entries: [],
+  };
+}
+
+function planRoomAssign(world: World, command: RoomAssignCommand): CommandPlan {
+  const commandType = command.type;
+  if (!ROOM_TYPES.has(command.roomType)) {
+    return { ok: false, commandType, reason: 'unknown room type' };
+  }
+  if (!isNonNegativeSafeInteger(command.x) || !isNonNegativeSafeInteger(command.y)) {
+    return { ok: false, commandType, reason: 'room position must be a non-negative integer tile' };
+  }
+  if (!isInBounds(world.grid, command.x, command.y)) {
+    return { ok: false, commandType, reason: 'room position is out of bounds' };
+  }
+
+  const area = getEnclosedAreas(world).find((candidate) =>
+    candidate.tiles.some((position) => position.x === command.x && position.y === command.y),
+  );
+  if (area === undefined) {
+    return { ok: false, commandType, reason: 'tile is not inside an enclosed area' };
+  }
+
+  const mutations = area.tiles
+    .map((position) => tileZoneMutation(world, position, command.roomType))
+    .filter((mutation): mutation is TileMutation => mutation !== null);
+  return freeRoomPlan(commandType, `Assign ${command.roomType}`, mutations);
+}
+
+function planRoomClear(world: World, command: RoomClearCommand): CommandPlan {
+  const commandType = command.type;
+  if (!isNonNegativeSafeInteger(command.x) || !isNonNegativeSafeInteger(command.y)) {
+    return { ok: false, commandType, reason: 'room position must be a non-negative integer tile' };
+  }
+  if (!isInBounds(world.grid, command.x, command.y)) {
+    return { ok: false, commandType, reason: 'room position is out of bounds' };
+  }
+
+  const start = world.grid.tiles[tileIndex(world.grid, command.x, command.y)];
+  const roomType = start?.zone;
+  if (roomType === null || roomType === undefined) {
+    return { ok: false, commandType, reason: 'tile is not assigned to a room' };
+  }
+
+  const tiles: TilePosition[] = [];
+  const visited = new Set<string>([`${command.x},${command.y}`]);
+  const queue = [{ x: command.x, y: command.y }];
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    const position = queue[cursor];
+    if (position === undefined) {
+      continue;
+    }
+    tiles.push(position);
+    for (const neighbour of [
+      { x: position.x, y: position.y - 1 },
+      { x: position.x + 1, y: position.y },
+      { x: position.x, y: position.y + 1 },
+      { x: position.x - 1, y: position.y },
+    ]) {
+      if (!isInBounds(world.grid, neighbour.x, neighbour.y)) {
+        continue;
+      }
+      const neighbourKey = `${neighbour.x},${neighbour.y}`;
+      if (
+        !visited.has(neighbourKey) &&
+        world.grid.tiles[tileIndex(world.grid, neighbour.x, neighbour.y)]?.zone === roomType
+      ) {
+        visited.add(neighbourKey);
+        queue.push(neighbour);
+      }
+    }
+  }
+
+  const mutations = tiles
+    .map((position) => tileZoneMutation(world, position, null))
+    .filter((mutation): mutation is TileMutation => mutation !== null);
+  return freeRoomPlan(commandType, 'Clear room', mutations);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -563,7 +931,37 @@ function planCommand(world: World, command: unknown): CommandPlan {
       if (!('x' in command) || !('y' in command)) {
         return malformed(commandType);
       }
-      return planDoor(world, command as unknown as BuildDoorCommand);
+      return planDoorLike(world, command as unknown as BuildDoorCommand);
+    case 'build.vault-door':
+      if (!('x' in command) || !('y' in command)) {
+        return malformed(commandType);
+      }
+      return planDoorLike(world, command as unknown as BuildVaultDoorCommand);
+    case 'item.place':
+      if (
+        !('itemType' in command) ||
+        !('x' in command) ||
+        !('y' in command) ||
+        !('facing' in command)
+      ) {
+        return malformed(commandType);
+      }
+      return planItemPlace(world, command as unknown as ItemPlaceCommand);
+    case 'item.remove':
+      if (!('x' in command) || !('y' in command)) {
+        return malformed(commandType);
+      }
+      return planItemRemove(world, command as unknown as ItemRemoveCommand);
+    case 'room.assign':
+      if (!('x' in command) || !('y' in command) || !('roomType' in command)) {
+        return malformed(commandType);
+      }
+      return planRoomAssign(world, command as unknown as RoomAssignCommand);
+    case 'room.clear':
+      if (!('x' in command) || !('y' in command)) {
+        return malformed(commandType);
+      }
+      return planRoomClear(world, command as unknown as RoomClearCommand);
     case 'build.demolish':
       if (!hasRectangleShape(command)) {
         return malformed(commandType);
@@ -594,10 +992,18 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     return [rejection(world, plan.commandType, plan.reason)];
   }
 
-  const result = postTransaction(world.ledger, world.tick, plan.description, plan.entries);
-  if (!result.ok) {
+  const result =
+    plan.entries.length === 0
+      ? null
+      : postTransaction(world.ledger, world.tick, plan.description, plan.entries);
+  if (result !== null && !result.ok) {
     return [rejection(world, plan.commandType, result.reason)];
   }
+
+  const removeIds = new Set(plan.itemRemovalIds);
+  const removedItemPositions = world.items
+    .filter((item) => removeIds.has(item.id))
+    .map((item) => ({ x: item.x, y: item.y }));
 
   for (const mutation of plan.mutations) {
     const tile = world.grid.tiles[tileIndex(world.grid, mutation.x, mutation.y)];
@@ -605,23 +1011,44 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
       tile.floor = mutation.floor;
       tile.structure = mutation.structure;
       tile.bookValue = mutation.bookValue;
+      tile.zone = mutation.zone;
     }
   }
 
-  const events: SimEvent[] = [
-    {
+  if (removeIds.size > 0) {
+    world.items = world.items.filter((item) => !removeIds.has(item.id));
+  }
+  for (const item of plan.itemPlacements) {
+    world.items.push({ ...item });
+    world.nextItemNumber += 1;
+  }
+
+  const events: SimEvent[] = [];
+  if (result !== null && result.ok) {
+    events.push({
       type: 'ledger.transaction-posted',
       tick: world.tick,
       transactionId: result.transaction.id,
       description: result.transaction.description,
-    },
-  ];
+    });
+  }
 
   if (plan.affectedTiles.length > 0) {
     events.push({
       type: 'world.tiles-changed',
       tick: world.tick,
       tiles: plan.affectedTiles.map((position) => ({ ...position })),
+    });
+  }
+
+  if (plan.itemPlacements.length > 0 || removedItemPositions.length > 0) {
+    events.push({
+      type: 'world.items-changed',
+      tick: world.tick,
+      tiles: [
+        ...removedItemPositions,
+        ...plan.itemPlacements.map((item) => ({ x: item.x, y: item.y })),
+      ],
     });
   }
 
