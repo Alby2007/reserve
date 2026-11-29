@@ -1,7 +1,10 @@
 {
   "saveVersion": 2,
   "config": {
-    "seed": 42
+    "seed": 42,
+    "startingCash": 10000000,
+    "width": 40,
+    "height": 30
   },
   "commandLog": [
     {

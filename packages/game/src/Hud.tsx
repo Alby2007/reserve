@@ -9,6 +9,7 @@ interface HudProps {
 
 const TOOLS: Array<{ id: BuildTool; label: string }> = [
   { id: 'foundation', label: 'Foundation' },
+  { id: 'floor', label: 'Floor' },
   { id: 'wall', label: 'Wall' },
   { id: 'door', label: 'Door' },
   { id: 'demolish', label: 'Demolish' },
@@ -32,35 +33,34 @@ export function Hud({ controller }: HudProps) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
 
   return (
-    <aside className="hud" aria-label="Bank status">
-      <h1>Reserve</h1>
+    <>
+      <header className="status-bar" aria-label="Bank status">
+        <h1>Reserve</h1>
+        <span>Day {snapshot.day}</span>
+        <span>{snapshot.timeText}</span>
+        <span className="cash-status">{formatMoney(snapshot.cashPence)}</span>
+        <span>Seed {snapshot.seed}</span>
+        <div className="speed-controls" aria-label="Simulation speed">
+          {GAME_SPEEDS.map((speed) => (
+            <button
+              aria-pressed={snapshot.speed === speed}
+              className={snapshot.speed === speed ? 'active' : ''}
+              key={speed}
+              onClick={() => controller.setSpeed(speed)}
+              type="button"
+            >
+              {speedLabel(speed)}
+            </button>
+          ))}
+        </div>
+        {snapshot.lastMessage !== null && (
+          <span className="status-message" role="status">
+            {snapshot.lastMessage}
+          </span>
+        )}
+      </header>
 
-      <dl className="status-grid">
-        <dt>Day</dt>
-        <dd>{snapshot.day}</dd>
-        <dt>Time</dt>
-        <dd>{snapshot.timeText}</dd>
-        <dt>Cash</dt>
-        <dd>{formatMoney(snapshot.cashPence)}</dd>
-        <dt>Seed</dt>
-        <dd>{snapshot.seed}</dd>
-      </dl>
-
-      <div className="speed-controls" aria-label="Simulation speed">
-        {GAME_SPEEDS.map((speed) => (
-          <button
-            aria-pressed={snapshot.speed === speed}
-            className={snapshot.speed === speed ? 'active' : ''}
-            key={speed}
-            onClick={() => controller.setSpeed(speed)}
-            type="button"
-          >
-            {speedLabel(speed)}
-          </button>
-        ))}
-      </div>
-
-      <div className="toolbar" aria-label="Construction tools">
+      <footer className="tool-bar" aria-label="Construction tools">
         {TOOLS.map((tool) => (
           <button
             aria-pressed={snapshot.tool === tool.id}
@@ -72,29 +72,18 @@ export function Hud({ controller }: HudProps) {
             {tool.label}
           </button>
         ))}
-      </div>
-
-      <button
-        aria-pressed={snapshot.highlightEnclosed}
-        className={snapshot.highlightEnclosed ? 'active wide-control' : 'wide-control'}
-        onClick={() => controller.toggleEnclosureHighlight()}
-        type="button"
-      >
-        Highlight indoor areas
-      </button>
-
-      <button className="wide-control" onClick={() => downloadReplay(controller)} type="button">
-        Export replay
-      </button>
-
-      {snapshot.preview !== null && (
-        <p className={snapshot.preview.ok ? 'preview-valid' : 'preview-invalid'} role="status">
-          {snapshot.preview.text}
-        </p>
-      )}
-      {snapshot.preview === null && snapshot.lastMessage !== null && (
-        <p role="status">{snapshot.lastMessage}</p>
-      )}
-    </aside>
+        <button
+          aria-pressed={snapshot.highlightEnclosed}
+          className={snapshot.highlightEnclosed ? 'active' : ''}
+          onClick={() => controller.toggleEnclosureHighlight()}
+          type="button"
+        >
+          Indoor
+        </button>
+        <button onClick={() => downloadReplay(controller)} type="button">
+          Export replay
+        </button>
+      </footer>
+    </>
   );
 }

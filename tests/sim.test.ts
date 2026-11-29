@@ -185,7 +185,7 @@ describe('commands', () => {
 
     expect(events[0]).toMatchObject({
       type: 'command.rejected',
-      reason: 'insufficient cash: cost is 101 pence but only 100 is available',
+      reason: 'insufficient cash: cost is £1.01 but only £1.00 is available',
     });
     expect(hashWorld(world)).toBe(before);
   });

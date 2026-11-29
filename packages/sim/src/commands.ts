@@ -2,7 +2,7 @@ import { DOOR_COST_PREMIUM_PENCE, FLOOR_COST_PENCE, WALL_COST_PENCE } from './co
 import type { CommandRejectedEvent, SimEvent } from './events.js';
 import { isInBounds, tileIndex, type TilePosition } from './grid.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
-import { isMoneyValue, toMoney, type Money } from './money.js';
+import { formatMoney, isMoneyValue, toMoney, type Money } from './money.js';
 import { getCashBalance, type FloorKind, type StructureKind, type World } from './world.js';
 
 export interface DebugSpendCommand {
@@ -12,6 +12,14 @@ export interface DebugSpendCommand {
 
 export interface BuildFoundationCommand {
   type: 'build.foundation';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface BuildFloorCommand {
+  type: 'build.floor';
   x: number;
   y: number;
   width: number;
@@ -41,6 +49,7 @@ export interface BuildDemolishCommand {
 export type Command =
   | DebugSpendCommand
   | BuildFoundationCommand
+  | BuildFloorCommand
   | BuildWallCommand
   | BuildDoorCommand
   | BuildDemolishCommand;
@@ -177,7 +186,7 @@ function finishConstructionPlan(
     return {
       ok: false,
       commandType,
-      reason: `insufficient cash: cost is ${costValue} pence but only ${cash} is available`,
+      reason: `insufficient cash: cost is ${formatMoney(toMoney(costValue))} but only ${formatMoney(toMoney(cash))} is available`,
     };
   }
 
@@ -212,7 +221,7 @@ function planDebugSpend(world: World, command: DebugSpendCommand): CommandPlan {
     return {
       ok: false,
       commandType,
-      reason: `insufficient cash: cost is ${command.amount} pence but only ${cash} is available`,
+      reason: `insufficient cash: cost is ${formatMoney(toMoney(command.amount))} but only ${formatMoney(toMoney(cash))} is available`,
     };
   }
 
@@ -277,6 +286,42 @@ function planFoundation(world: World, command: BuildFoundationCommand): CommandP
     cost,
     mutations,
     'foundation would not change any tiles',
+  );
+}
+
+function planFloor(world: World, command: BuildFloorCommand): CommandPlan {
+  const commandType = command.type;
+  if (!isPositiveSafeInteger(command.width) || !isPositiveSafeInteger(command.height)) {
+    return { ok: false, commandType, reason: 'floor dimensions must be positive integers' };
+  }
+  if (!rectangleIsInBounds(world, command.x, command.y, command.width, command.height)) {
+    return { ok: false, commandType, reason: 'floor rectangle is out of bounds' };
+  }
+
+  const mutations = new Map<string, TileMutation>();
+  let cost = 0;
+
+  for (let y = command.y; y < command.y + command.height; y += 1) {
+    for (let x = command.x; x < command.x + command.width; x += 1) {
+      const tile = world.grid.tiles[tileIndex(world.grid, x, y)];
+      if (tile === undefined) {
+        return { ok: false, commandType, reason: 'floor rectangle is out of bounds' };
+      }
+
+      if (tile.floor === 'ground' && tile.structure === 'none') {
+        recordMutation(world, mutations, x, y, 'indoor', 'none', FLOOR_COST_PENCE);
+        cost += FLOOR_COST_PENCE;
+      }
+    }
+  }
+
+  return finishConstructionPlan(
+    world,
+    commandType,
+    'Build floor',
+    cost,
+    mutations,
+    'floor rectangle would not change any tiles',
   );
 }
 
@@ -471,29 +516,65 @@ function planDemolish(world: World, command: BuildDemolishCommand): CommandPlan 
   };
 }
 
-function planCommand(world: World, command: Command): CommandPlan {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function malformed(commandType: string): CommandPlan {
+  return { ok: false, commandType, reason: `malformed command: ${commandType}` };
+}
+
+function hasRectangleShape(command: Record<string, unknown>): boolean {
+  return 'x' in command && 'y' in command && 'width' in command && 'height' in command;
+}
+
+function hasPositionShape(value: unknown): boolean {
+  return isRecord(value) && 'x' in value && 'y' in value;
+}
+
+function planCommand(world: World, command: unknown): CommandPlan {
   const commandType = commandTypeOf(command);
-  if (typeof command !== 'object' || command === null) {
+  if (!isRecord(command) || typeof command['type'] !== 'string') {
     return { ok: false, commandType, reason: `unknown command: ${commandType}` };
   }
 
-  switch (command.type) {
+  switch (command['type']) {
     case 'debug.spend':
-      return planDebugSpend(world, command);
+      if (!('amount' in command)) {
+        return malformed(commandType);
+      }
+      return planDebugSpend(world, command as unknown as DebugSpendCommand);
     case 'build.foundation':
-      return planFoundation(world, command);
+      if (!hasRectangleShape(command)) {
+        return malformed(commandType);
+      }
+      return planFoundation(world, command as unknown as BuildFoundationCommand);
+    case 'build.floor':
+      if (!hasRectangleShape(command)) {
+        return malformed(commandType);
+      }
+      return planFloor(world, command as unknown as BuildFloorCommand);
     case 'build.wall':
-      return planWall(world, command);
+      if (!hasPositionShape(command['from']) || !hasPositionShape(command['to'])) {
+        return malformed(commandType);
+      }
+      return planWall(world, command as unknown as BuildWallCommand);
     case 'build.door':
-      return planDoor(world, command);
+      if (!('x' in command) || !('y' in command)) {
+        return malformed(commandType);
+      }
+      return planDoor(world, command as unknown as BuildDoorCommand);
     case 'build.demolish':
-      return planDemolish(world, command);
+      if (!hasRectangleShape(command)) {
+        return malformed(commandType);
+      }
+      return planDemolish(world, command as unknown as BuildDemolishCommand);
     default:
       return { ok: false, commandType, reason: `unknown command: ${commandType}` };
   }
 }
 
-export function quoteCommand(world: World, command: Command): CommandQuote {
+export function quoteCommand(world: World, command: unknown): CommandQuote {
   const plan = planCommand(world, command);
   if (!plan.ok) {
     return { ok: false, reason: plan.reason };
@@ -507,7 +588,7 @@ export function quoteCommand(world: World, command: Command): CommandQuote {
   };
 }
 
-export function applyCommand(world: World, command: Command): SimEvent[] {
+export function applyCommand(world: World, command: unknown): SimEvent[] {
   const plan = planCommand(world, command);
   if (!plan.ok) {
     return [rejection(world, plan.commandType, plan.reason)];

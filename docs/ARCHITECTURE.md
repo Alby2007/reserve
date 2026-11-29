@@ -69,8 +69,9 @@ and unit-tested.
 ## Commands, planning, and events
 
 `applyCommand(world, command)` validates and applies one command at the world's current tick.
-Commands are atomic: validation and ledger posting finish before tile mutation, and rejected
-commands leave the world unchanged.
+The runtime input is treated as untrusted data: malformed shapes, missing nested positions, and
+unknown types produce ordinary rejections rather than throwing. Commands are atomic: validation
+and ledger posting finish before tile mutation, and rejected commands leave the world unchanged.
 
 `quoteCommand(world, command)` and `applyCommand` share the same command-planning function. A
 quote returns the cost, refund, affected tiles, or rejection reason without mutating the world.
@@ -82,6 +83,8 @@ Construction commands are:
 - `build.foundation {x, y, width, height}` — minimum 3 x 3. Perimeter tiles become walls and
   open interior tiles receive indoor floor. Existing walls and doors are retained and are not
   charged again. Existing interior walls also remain, so they can divide a larger building.
+- `build.floor {x, y, width, height}` — adds indoor floor to every unfloored tile without a
+  structure in the rectangle. Existing floor and structural tiles are skipped.
 - `build.wall {from, to}` — an inclusive horizontal or vertical line. Tiles that already hold
   a wall or door are skipped.
 - `build.door {x, y}` — replaces a wall tile only when wall or door neighbours exist on two
@@ -191,8 +194,9 @@ while stepping forward would silently drop those commands.
 
 The game controller records every command it sends, including rejected commands, because those
 commands are part of the exact input sequence. Export replay writes JSON containing the initial
-world config, command log, final tick, save version, and final hash. The headless runner checks
-that file with:
+resolved world config (seed, starting cash, width, and height), command log, final tick, save
+version, and final hash. The headless runner validates those resolved config fields and checks
+the file with:
 
 ```sh
 pnpm sim --replay <file>
@@ -205,21 +209,40 @@ The runner exits nonzero when the replayed hash differs.
 The React HUD uses an external-store-style snapshot exposed by `GameController`. The controller
 owns the mutable world privately, runs the fixed-timestep loop, forwards events from `step` and
 `applyCommand`, records the replay log, exposes read-only world access to the renderer, and
-provides speed, toolbar, highlight, preview, and replay-export actions. React reads formatted
+provides speed, toolbar, highlight, quoting, and replay-export actions. React reads formatted
 snapshot values; it does not inspect or mutate ledger internals.
 
-PixiJS owns the full-window canvas. Tiles are small graphics objects inside one camera
-container. The renderer initially draws the finite plot once, then redraws only tiles reported
-by `world.tiles-changed`. Grid lines and enclosure/ghost overlays are separate graphics layers.
-No map redraw is needed for ordinary time ticks because ticks do not alter tiles.
+The browser interface uses a slim status bar at the top and a construction toolbar at the
+bottom. The canvas host is physically inset between those bars, so neither can cover plot
+tiles. HUD elements still use normal DOM pointer handling and never build underneath.
+
+PixiJS rendering is isolated in `worldRenderer.ts`. The renderer receives the world through a
+deeply read-only TypeScript type. Tiles are small graphics objects inside one camera container.
+The renderer initially draws the finite plot once, then redraws only tiles reported by
+`world.tiles-changed`. Grid lines and enclosure/ghost overlays are separate graphics layers.
+Grid stroke width is adjusted in world units as zoom changes so the grid remains visible at
+small and large zooms. No map redraw is needed for ordinary time ticks because ticks do not
+alter tiles.
 
 The camera transforms world pixels into screen pixels. WASD/arrow keys pan, middle or right
 drag pans, and wheel zooms around the cursor. `screenToTile` and zoom-at-cursor arithmetic are
-pure, exported, and unit-tested. The camera starts fitted to the plot and is clamped to useful
-pan/zoom limits.
+pure, exported, and unit-tested. Held-key state is isolated in `cameraInput.ts` and cleared on
+window blur or page concealment so a key released while unfocused cannot keep panning. The
+camera starts fitted between the HUD bars and uses zoom-dependent pan margins, allowing every
+tile to be panned within the visible canvas at every zoom.
 
-Construction input is drag-based for foundation, wall, and demolition, and click-based for the
-single-tile door tool. During a drag the shell constructs the candidate command, asks the sim
-for a quote, draws a green or red ghost, and displays cost/refund or the rejection reason. Esc
-or right click cancels without issuing the command. Hud elements sit above the canvas and use
-normal DOM pointer handling, so clicking them never builds underneath.
+Construction input is split into pure command geometry (`buildCommands.ts`) and a pure pointer
+state machine (`buildInput.ts`); `PixiStage.tsx` only wires those pieces to renderer and DOM
+events. Foundation, floor, wall, and demolition use drags, while door is a click placement. A
+left press that starts outside the plot is ignored; tile clamping applies only after a valid
+on-plot drag has started. The state machine inspects the `buttons` bitmask so a right-button
+chord during a left drag cancels even when it arrives as `pointermove`. Releasing the buttons
+in either order cannot commit the cancelled drag. Mouse move/up input is tracked at window
+level instead of relying on pointer capture, because headless and native browser drag behaviour
+can otherwise drop capture mid-drag; non-mouse pointers may still use capture. `pointercancel`
+and unexpected lost pointer capture also cancel. These cases are unit-tested.
+
+Every tool has a hover preview before the mouse button is pressed. During hover or drag the
+shell constructs the candidate command, asks the sim for a quote, draws a green or red ghost,
+and displays formatted cost/refund or the rejection reason near the cursor. Esc or right click
+cancels without issuing the command.

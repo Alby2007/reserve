@@ -18,6 +18,7 @@ import {
   WALL_COST_PENCE,
   type BuildDemolishCommand,
   type BuildDoorCommand,
+  type BuildFloorCommand,
   type BuildFoundationCommand,
   type BuildWallCommand,
   type Command,
@@ -26,6 +27,10 @@ import {
 
 function foundation(x: number, y: number, width: number, height: number): BuildFoundationCommand {
   return { type: 'build.foundation', x, y, width, height };
+}
+
+function floorArea(x: number, y: number, width: number, height: number): BuildFloorCommand {
+  return { type: 'build.floor', x, y, width, height };
 }
 
 function wall(x1: number, y1: number, x2: number, y2: number): BuildWallCommand {
@@ -187,6 +192,40 @@ describe('construction commands', () => {
     expectPremisesInvariant(world);
     expect(ledgerTotal(world)).toBe(0);
   });
+
+  it('builds floor only on unfloored tiles without structures', () => {
+    const world = createWorld({ seed: 42, width: 10, height: 10 });
+    expectAccepted(world, wall(2, 2, 2, 2));
+
+    const quote = quoteCommand(world, floorArea(2, 2, 3, 2));
+    expect(quote).toMatchObject({ ok: true, cost: 5 * 20_000, refund: 0 });
+    if (quote.ok) {
+      expect(quote.affectedTiles).toHaveLength(5);
+    }
+    expectAccepted(world, floorArea(2, 2, 3, 2));
+
+    expect(tileAt(world, 2, 2)).toMatchObject({ floor: 'ground', structure: 'wall' });
+    expect(tileAt(world, 3, 2)).toMatchObject({ floor: 'indoor', structure: 'none' });
+    expect(tileAt(world, 4, 3)).toMatchObject({ floor: 'indoor', structure: 'none' });
+    expectPremisesInvariant(world);
+    expect(ledgerTotal(world)).toBe(0);
+  });
+
+  it('repairs a demolished interior wall floor and restores a fully floored enclosure', () => {
+    const world = createWorld({ seed: 42, width: 9, height: 9 });
+    expectAccepted(world, foundation(1, 1, 6, 6));
+    expectAccepted(world, wall(4, 2, 4, 5));
+    expect(getEnclosedAreas(world).every((area) => area.allFloored)).toBe(true);
+
+    expectAccepted(world, demolish(4, 2, 1, 4));
+    expect(getEnclosedAreas(world)).toHaveLength(1);
+    expect(getEnclosedAreas(world)[0]?.allFloored).toBe(false);
+
+    expectAccepted(world, floorArea(4, 2, 1, 4));
+    expect(getEnclosedAreas(world)).toHaveLength(1);
+    expect(getEnclosedAreas(world)[0]?.allFloored).toBe(true);
+    expectPremisesInvariant(world);
+  });
 });
 
 describe('construction rejection and quoting', () => {
@@ -243,6 +282,30 @@ describe('construction rejection and quoting', () => {
     }
     expect(applyCommand(world, command)[0]?.type).toBe('command.rejected');
     expect(hashWorld(world)).toBe(before);
+  });
+
+  it('rejects malformed commands instead of throwing', () => {
+    const world = createWorld({ seed: 42, width: 10, height: 10 });
+    const before = hashWorld(world);
+    const malformed = { type: 'build.wall' };
+
+    const quote = quoteCommand(world, malformed);
+    const events = applyCommand(world, malformed);
+
+    expect(quote).toEqual({ ok: false, reason: 'malformed command: build.wall' });
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ type: 'command.rejected' });
+    expect(hashWorld(world)).toBe(before);
+  });
+
+  it('formats insufficient-cash rejections as pounds', () => {
+    const world = createWorld({ seed: 42, startingCash: 100, width: 10, height: 10 });
+    const quote = quoteCommand(world, wall(1, 1, 1, 1));
+
+    expect(quote.ok).toBe(false);
+    if (!quote.ok) {
+      expect(quote.reason).toBe('insufficient cash: cost is £500.00 but only £1.00 is available');
+    }
   });
 
   it('quote cost, refund, and affected tiles match the applied result', () => {

@@ -1,4 +1,10 @@
-import type { GridState, Tile } from './world.js';
+import type { Tile } from './world.js';
+
+export type ReadableGridState = {
+  readonly width: number;
+  readonly height: number;
+  readonly tiles: readonly Readonly<Tile>[];
+};
 
 export interface TilePosition {
   x: number;
@@ -11,11 +17,11 @@ export interface EnclosedArea {
   adjoiningDoors: TilePosition[];
 }
 
-export function tileIndex(grid: GridState, x: number, y: number): number {
+export function tileIndex(grid: ReadableGridState, x: number, y: number): number {
   return y * grid.width + x;
 }
 
-export function isInBounds(grid: GridState, x: number, y: number): boolean {
+export function isInBounds(grid: ReadableGridState, x: number, y: number): boolean {
   return x >= 0 && y >= 0 && x < grid.width && y < grid.height;
 }
 
@@ -27,7 +33,7 @@ function positionKey(position: TilePosition): string {
   return `${position.x},${position.y}`;
 }
 
-function neighbours(grid: GridState, position: TilePosition): TilePosition[] {
+function neighbours(grid: ReadableGridState, position: TilePosition): TilePosition[] {
   return [
     { x: position.x, y: position.y - 1 },
     { x: position.x - 1, y: position.y },
@@ -41,7 +47,7 @@ function isOpen(tile: Tile | undefined): boolean {
 }
 
 /** Returns derived enclosed areas in deterministic row-major order. */
-export function getEnclosedAreas(world: { grid: GridState }): EnclosedArea[] {
+export function getEnclosedAreas(world: { grid: ReadableGridState }): EnclosedArea[] {
   const grid = world.grid;
   const outside = new Array<boolean>(grid.tiles.length).fill(false);
   const queue: TilePosition[] = [];

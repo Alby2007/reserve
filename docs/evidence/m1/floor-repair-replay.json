@@ -1,0 +1,57 @@
+{
+  "saveVersion": 2,
+  "config": {
+    "seed": 42,
+    "startingCash": 10000000,
+    "width": 40,
+    "height": 30
+  },
+  "commandLog": [
+    {
+      "tick": 1115,
+      "command": {
+        "type": "build.foundation",
+        "x": 5,
+        "y": 5,
+        "width": 6,
+        "height": 6
+      }
+    },
+    {
+      "tick": 1115,
+      "command": {
+        "type": "build.wall",
+        "from": {
+          "x": 8,
+          "y": 6
+        },
+        "to": {
+          "x": 8,
+          "y": 9
+        }
+      }
+    },
+    {
+      "tick": 1115,
+      "command": {
+        "type": "build.demolish",
+        "x": 8,
+        "y": 6,
+        "width": 1,
+        "height": 4
+      }
+    },
+    {
+      "tick": 1115,
+      "command": {
+        "type": "build.floor",
+        "x": 8,
+        "y": 6,
+        "width": 1,
+        "height": 4
+      }
+    }
+  ],
+  "finalTick": 1844,
+  "finalHash": "cfcae089948cbe13"
+}

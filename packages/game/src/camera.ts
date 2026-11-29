@@ -56,13 +56,14 @@ export function clampCamera(
   viewportWidth: number,
   viewportHeight: number,
 ): CameraState {
-  const marginPx = TILE_SIZE_PX * 4;
   const visibleWidth = viewportWidth / camera.zoom;
   const visibleHeight = viewportHeight / camera.zoom;
-  const minX = -marginPx;
-  const minY = -marginPx;
-  const maxX = plotWidthPx + marginPx - visibleWidth;
-  const maxY = plotHeightPx + marginPx - visibleHeight;
+  const marginX = Math.max(TILE_SIZE_PX * 4, visibleWidth / 2);
+  const marginY = Math.max(TILE_SIZE_PX * 4, visibleHeight / 2);
+  const minX = -marginX;
+  const minY = -marginY;
+  const maxX = plotWidthPx + marginX - visibleWidth;
+  const maxY = plotHeightPx + marginY - visibleHeight;
 
   return {
     x: maxX < minX ? (plotWidthPx - visibleWidth) / 2 : Math.min(maxX, Math.max(minX, camera.x)),

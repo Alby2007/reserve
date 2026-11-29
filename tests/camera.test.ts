@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  clampCamera,
   fitCameraToPlot,
   screenToTile,
   screenToWorld,
@@ -42,5 +43,19 @@ describe('camera tile conversion', () => {
     expect(camera.x).toBeLessThan(0);
     expect(camera.y).toBeLessThan(0);
     expect(screenToTile({ x: 640, y: 360 }, camera)).toEqual({ x: 20, y: 15 });
+  });
+
+  it('does not lock horizontal or vertical panning at the fitted zoom', () => {
+    const fitted = fitCameraToPlot(40 * TILE_SIZE_PX, 30 * TILE_SIZE_PX, 1280, 620);
+    const moved = clampCamera(
+      { x: fitted.x + 120, y: fitted.y + 80, zoom: fitted.zoom },
+      40 * TILE_SIZE_PX,
+      30 * TILE_SIZE_PX,
+      1280,
+      620,
+    );
+
+    expect(moved.x).toBeCloseTo(fitted.x + 120);
+    expect(moved.y).toBeCloseTo(fitted.y + 80);
   });
 });

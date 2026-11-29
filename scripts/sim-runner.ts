@@ -116,8 +116,21 @@ function readReplayFile(path: string): ReplayFile {
   if (parsed['saveVersion'] !== SAVE_VERSION) {
     throw new Error(`Replay save version must be ${SAVE_VERSION}`);
   }
-  if (!isRecord(parsed['config']) || !Number.isSafeInteger(parsed['config']['seed'])) {
-    throw new Error('Replay config must be an object with an integer seed');
+  if (!isRecord(parsed['config'])) {
+    throw new Error('Replay config must be an object');
+  }
+  const config = parsed['config'];
+  if (!Number.isSafeInteger(config['seed'])) {
+    throw new Error('Replay config seed must be an integer');
+  }
+  if (!Number.isSafeInteger(config['startingCash']) || (config['startingCash'] as number) < 0) {
+    throw new Error('Replay config startingCash must be a non-negative integer');
+  }
+  if (!Number.isSafeInteger(config['width']) || (config['width'] as number) < 1) {
+    throw new Error('Replay config width must be a positive integer');
+  }
+  if (!Number.isSafeInteger(config['height']) || (config['height'] as number) < 1) {
+    throw new Error('Replay config height must be a positive integer');
   }
   if (!Array.isArray(parsed['commandLog'])) {
     throw new Error('Replay command log must be an array');
@@ -132,7 +145,7 @@ function readReplayFile(path: string): ReplayFile {
 
   return {
     saveVersion: SAVE_VERSION,
-    config: parsed['config'] as unknown as WorldConfig,
+    config: config as unknown as WorldConfig,
     commandLog: parsed['commandLog'] as CommandLogEntry[],
     finalTick: finalTick as number,
     finalHash: parsed['finalHash'],

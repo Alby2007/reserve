@@ -1,7 +1,9 @@
 import {
   applyCommand,
   createWorld,
-  formatMoney,
+  DEFAULT_PLOT_HEIGHT,
+  DEFAULT_PLOT_WIDTH,
+  DEFAULT_STARTING_CASH_PENCE,
   getCashBalance,
   hashWorld,
   quoteCommand,
@@ -18,14 +20,10 @@ import {
   type WorldConfig,
 } from '@reserve/sim';
 
+import type { DeepReadonly } from './deepReadonly';
 import { calculateTimestepAdvance } from './fixedTimestep';
 
-export type BuildTool = 'foundation' | 'wall' | 'door' | 'demolish';
-
-export interface PreviewSnapshot {
-  ok: boolean;
-  text: string;
-}
+export type BuildTool = 'foundation' | 'floor' | 'wall' | 'door' | 'demolish';
 
 export interface HudSnapshot {
   day: number;
@@ -35,7 +33,6 @@ export interface HudSnapshot {
   speed: GameSpeed;
   tool: BuildTool;
   highlightEnclosed: boolean;
-  preview: PreviewSnapshot | null;
   lastMessage: string | null;
 }
 
@@ -51,6 +48,8 @@ function commandLabel(command: Command): string {
   switch (command.type) {
     case 'build.foundation':
       return 'Foundation';
+    case 'build.floor':
+      return 'Floor';
     case 'build.wall':
       return 'Wall';
     case 'build.door':
@@ -72,14 +71,19 @@ export class GameController {
   private lastTimestampMs: number | null = null;
   private accumulatorMs = 0;
   private speed: GameSpeed = 1;
+  private resumeSpeed: 1 | 2 | 4 = 1;
   private tool: BuildTool = 'foundation';
   private highlightEnclosed = false;
-  private preview: PreviewSnapshot | null = null;
   private lastMessage: string | null = null;
   private snapshot: HudSnapshot;
 
   public constructor(seed: number) {
-    this.config = { seed };
+    this.config = {
+      seed,
+      startingCash: DEFAULT_STARTING_CASH_PENCE,
+      width: DEFAULT_PLOT_WIDTH,
+      height: DEFAULT_PLOT_HEIGHT,
+    };
     this.world = createWorld(this.config);
     this.snapshot = this.createSnapshot();
   }
@@ -96,7 +100,7 @@ export class GameController {
 
   public readonly getSnapshot = (): HudSnapshot => this.snapshot;
 
-  public getWorld(): Readonly<World> {
+  public getWorld(): DeepReadonly<World> {
     return this.world;
   }
 
@@ -124,11 +128,14 @@ export class GameController {
     }
 
     this.speed = speed;
+    if (speed !== 0) {
+      this.resumeSpeed = speed;
+    }
     this.notify();
   }
 
   public togglePause(): void {
-    this.setSpeed(this.speed === 0 ? 1 : 0);
+    this.setSpeed(this.speed === 0 ? this.resumeSpeed : 0);
   }
 
   public setTool(tool: BuildTool): void {
@@ -137,7 +144,6 @@ export class GameController {
     }
 
     this.tool = tool;
-    this.preview = null;
     this.notify();
   }
 
@@ -148,28 +154,6 @@ export class GameController {
 
   public quote(command: Command) {
     return quoteCommand(this.world, command);
-  }
-
-  public setPreview(command: Command | null): void {
-    if (command === null) {
-      if (this.preview !== null) {
-        this.preview = null;
-        this.notify();
-      }
-      return;
-    }
-
-    const quote = quoteCommand(this.world, command);
-    this.preview = quote.ok
-      ? {
-          ok: true,
-          text:
-            quote.cost > 0
-              ? `Cost ${formatMoney(quote.cost)}`
-              : `Refund ${formatMoney(quote.refund)}`,
-        }
-      : { ok: false, text: quote.reason };
-    this.notify();
   }
 
   public sendCommand(command: Command): SimEvent[] {
@@ -183,7 +167,6 @@ export class GameController {
       rejection === undefined
         ? `${commandLabel(command)} accepted`
         : `Rejected: ${rejection.reason}`;
-    this.preview = null;
     this.emitEvents(events);
     this.notify();
     return events;
@@ -244,7 +227,6 @@ export class GameController {
       speed: this.speed,
       tool: this.tool,
       highlightEnclosed: this.highlightEnclosed,
-      preview: this.preview,
       lastMessage: this.lastMessage,
     };
   }

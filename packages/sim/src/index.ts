@@ -50,6 +50,7 @@ export { applyCommand, quoteCommand } from './commands.js';
 export type {
   BuildDemolishCommand,
   BuildDoorCommand,
+  BuildFloorCommand,
   BuildFoundationCommand,
   BuildWallCommand,
   Command,
@@ -58,7 +59,7 @@ export type {
 } from './commands.js';
 
 export { compareTilePositions, getEnclosedAreas, isInBounds, tileIndex } from './grid.js';
-export type { EnclosedArea, TilePosition } from './grid.js';
+export type { EnclosedArea, ReadableGridState, TilePosition } from './grid.js';
 
 export { createWorld, getCashBalance } from './world.js';
 export type { FloorKind, GridState, StructureKind, Tile, World, WorldConfig } from './world.js';
