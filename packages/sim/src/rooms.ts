@@ -337,11 +337,7 @@ function evaluateRoom(
         (arrangement) => arrangement.sidesInside && arrangement.sidesReachable,
       ),
     'counter-chair-staff-side':
-      counters.length === 0 ||
-      counterArrangements.some(
-        (arrangement) =>
-          arrangement.sidesInside && arrangement.sidesReachable && arrangement.chairOnStaff,
-      ),
+      counters.length === 0 || counterArrangements.some((arrangement) => arrangement.chairOnStaff),
     'vault-door-present': vaultDoors.length > 0,
     'no-plain-door': plainDoors.length === 0,
     'no-door-outside': outsideDoors.length === 0,
@@ -353,25 +349,47 @@ function evaluateRoom(
     'office-chair-next-to-desk': officeSeating,
   };
 
-  const requirements = requirementDefinitionsFor(roomType).map((definition) => {
-    const met = statusByCode[definition.code] ?? false;
-    return {
-      code: definition.code,
-      text:
-        definition.code === 'required-items-reachable' && !met
-          ? unreachableItemsText(unreachableTypes)
-          : definition.text,
-      met,
-    };
-  });
+  const requiredTypesPresent = REQUIRED_ITEM_TYPES[roomType].some((itemType) =>
+    itemsInRoom.some((item) => item.type === itemType),
+  );
+  const requirements = requirementDefinitionsFor(roomType)
+    .filter((definition) => {
+      if (definition.code === 'fills-enclosed-area') return enclosed;
+      if (definition.code === 'required-items-reachable') return requiredTypesPresent;
+      if (
+        (definition.code === 'counter-sides-inside' ||
+          definition.code === 'counter-chair-staff-side') &&
+        counters.length === 0
+      ) {
+        return false;
+      }
+      return true;
+    })
+    .map((definition) => {
+      const met = statusByCode[definition.code] ?? false;
+      return {
+        code: definition.code,
+        text:
+          definition.code === 'required-items-reachable' && !met
+            ? unreachableItemsText(unreachableTypes)
+            : definition.text,
+        met,
+      };
+    });
   const unmetRequirements = requirements
     .filter((requirement) => !requirement.met)
     .map(({ code, text }) => ({ code, text }));
+  const counterComplete =
+    roomType !== 'banking-hall' ||
+    counterArrangements.some(
+      (arrangement) =>
+        arrangement.sidesInside && arrangement.sidesReachable && arrangement.chairOnStaff,
+    );
 
   return {
     roomType,
     tiles: tiles.map((position) => ({ ...position })),
-    valid: unmetRequirements.length === 0,
+    valid: unmetRequirements.length === 0 && counterComplete,
     requirements,
     unmetRequirements,
   };

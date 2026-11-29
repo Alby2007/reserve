@@ -55,7 +55,7 @@ objects of those types may be used inside a function as long as they never enter
 
 ## Time and speed
 
-One tick is one in-game minute. At 1x the browser attempts ten ticks per second. Available
+One tick is one in-game minute. At 1x the browser attempts five ticks per second. Available
 speeds are pause (`0`), `1`, `2`, and `4`. These constants are exported from
 `packages/sim/src/constants.ts` so the headless core, browser loop, tests, and documentation
 use one source of truth.
@@ -64,7 +64,7 @@ Pause is a shell/loop concern rather than world state. Construction commands do 
 wall-clock time to be running, so building works while paused.
 
 The browser uses a fixed-timestep accumulator. Real elapsed milliseconds are scaled by speed,
-converted into 100 ms ticks at 1x, and the remainder is retained. Catch-up is capped at 50
+converted into 200 ms ticks at 1x, and the remainder is retained. Catch-up is capped at 50
 ticks. If a background tab or stall exceeds that cap, excess time is discarded rather than
 causing a long fast-forward when the tab becomes visible. `calculateTimestepAdvance` is pure
 and unit-tested.
@@ -114,8 +114,8 @@ Accepted construction and room commands emit `world.tiles-changed` with the chan
 positions. Item placement and removal emit `world.items-changed`; demolition can emit both when
 it removes items. Ledger-bearing commands also emit a ledger event, and all accepted commands end
 with `command.accepted`. Rejections emit only `command.rejected` with a reason.
-`step(world)` advances exactly one tick and returns an event array. The array is currently empty
-because no time-driven systems exist yet.
+`step(world)` advances exactly one tick and returns time-driven events. Staff wages can post
+ledger events and unpaid-wage events during a step.
 
 ## Construction money
 
@@ -172,7 +172,9 @@ If a present required type is completely unreachable, the requirement text names
 missing types are left to their explicit presence requirements.
 
 Banking halls require a plain door directly to exterior open ground and a teller counter whose
-customer and staff sides are inside the room and reachable, with a chair on the staff tile.
+customer and staff sides are inside the room and reachable, with a chair on the staff tile. The
+checklist evaluates side placement/reachability and chair placement as separate lines, but validity
+requires one single counter arrangement to satisfy all counter conditions together.
 Vaults require a vault door, no plain door, no door directly outside, and a reachable safe.
 Offices require a door, desk, chair and filing cabinet, plus seating: a reachable chair
 orthogonally next to a reachable desk. `getVaultCapacity(world)` is display data only:
@@ -197,6 +199,38 @@ For each area the query returns:
 - adjoining door positions in deterministic order.
 
 The result is never stored in the world. It is recomputed when rendering or validation needs it.
+
+## Staff and movement
+
+The world stores plain-data tellers, the next staff number, and a layout revision. A teller has
+an id, deterministic PRNG-chosen unique name (while unused names remain), position (`-1,-1` when off plot), status, assigned counter
+id, payment day, remaining path, path target/revision, leaving timestamp and fired flag. Storing
+the remaining path is deliberate so saving mid-walk and reloading continues exactly like an
+uninterrupted run. `SAVE_VERSION` 4 validates those fields; no migration exists.
+
+Movement is deterministic 4-direction breadth-first search, one tile per tick. Walls and
+non-chair items block; doors, vault doors, floor, ground and chairs are passable, and people may
+share tiles. Paths are not recomputed every tick while they remain usable: a staff member follows its stored path and only
+repaths when the target or layout revision changes. Failed lookups are retried deterministically rather than stored in process-only caches, so save/reload behaviour depends only on `World`. Room/counter derivation for staffing is kept
+in a `WeakMap` cache outside the world, keyed by the layout revision, so ticks without layout
+changes do not rederive rooms or reachability. Derived data remains outside `World`.
+
+At 08:30 each hired teller is paid the placeholder £80 wage through the `wages` expense account.
+If payment fails the teller stays home unpaid and an event is emitted. Only tellers paid for the current day
+and not fired hold counters. A teller keeps a counter while it stays usable; only unassigned tellers receive free counters, in staff id order. A usable counter belongs to a valid banking
+hall, has a staff-side chair, and has both sides inside the room and reachable. Tellers enter
+through the bottom-edge tile with the shortest path to their chair, walk to it, leave at 17:00 by the bottom-edge tile with the shortest outbound path, and return on
+later shifts. Tellers without counters wait off plot; losing a counter causes reassignment or
+leaving, and a teller leaving for that reason turns back as soon as a counter is free during the shift. Leavers with no route are removed from the plot after 30 in-game minutes. Hiring during
+the shift pays immediately when possible; firing starts immediate departure without refund.
+Construction or item placement on a person is rejected with `someone is standing there`, while
+demolition and item removal remain allowed.
+
+The browser draws tellers as distinct circles, interpolating visually between tile positions
+without changing simulation state. The staff panel is closed by default and lists wage, names,
+statuses, and hire/fire controls. The status bar shows counters with seated tellers out of usable counters.
+At 1x the browser advances 5 ticks per second (10 at 2x and 20 at 4x). Between 17:00 and 08:30,
+when nobody is on the plot, the loop multiplies the selected speed by eight, except before the first shift on Day 1; pause still pauses.
 
 ## Ledger
 
@@ -239,7 +273,7 @@ transaction ticks, PRNG range, grid dimensions, tile array length, tile values, 
 cash, item bounds/ids/overlap, item indoor-floor/structure placement, item-door adjacency,
 zone values, zones on structure tiles, the premises/tile-book invariant, and the
 equipment/item-book invariant. Unsupported versions and malformed saves throw errors. Save
-version 3 has no migration path because earlier versions were milestone saves only.
+version 4 has no migration path because earlier versions were milestone saves only.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object
 keys, then hashes it with 64-bit FNV-1a. The hash is stable across object key insertion order

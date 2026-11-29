@@ -138,8 +138,8 @@ button[aria-pressed='true'] {
   background: rgb(20 25 22 / 92%);
   font-size: 0.8rem;
   line-height: 1.2;
+  white-space: pre-line;
   pointer-events: none;
-  white-space: normal;
   overflow-wrap: anywhere;
 }
 
@@ -228,4 +228,59 @@ button[aria-pressed='true'] {
 
 .room-panel li.neutral {
   color: #d1d5db;
+}
+
+.staff-panel {
+  position: absolute;
+  z-index: 3;
+  top: 3rem;
+  right: 0.5rem;
+  width: 17rem;
+  padding: 0.75rem;
+  border: 1px solid rgb(255 255 255 / 20%);
+  background: rgb(15 23 18 / 95%);
+  color: #e5e7eb;
+}
+
+.staff-panel-heading,
+.staff-panel li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.staff-panel ul {
+  padding-left: 0;
+  list-style: none;
+}
+
+@media (max-width: 900px) {
+  .status-bar {
+    height: auto;
+    min-height: 2.65rem;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.55rem;
+    padding: 0.25rem 0.55rem;
+    font-size: 0.82rem;
+  }
+
+  .status-bar h1 {
+    font-size: 1rem;
+  }
+
+  .status-bar button {
+    padding: 0.2rem 0.42rem;
+    font-size: 0.78rem;
+  }
+
+  .speed-controls {
+    gap: 0.2rem;
+    margin-left: 0;
+  }
+
+  .status-message {
+    flex-basis: 100%;
+    order: 10;
+  }
 }

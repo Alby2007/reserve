@@ -18,8 +18,8 @@ describe('fixed timestep calculation', () => {
   });
 
   it('carries fractional elapsed time in the accumulator', () => {
-    const first = calculateTimestepAdvance(40, 1, 0);
-    const second = calculateTimestepAdvance(70, 1, first.accumulatorMs);
+    const first = calculateTimestepAdvance(80, 1, 0);
+    const second = calculateTimestepAdvance(130, 1, first.accumulatorMs);
 
     expect(first.ticks).toBe(0);
     expect(second.ticks).toBe(1);
@@ -27,8 +27,8 @@ describe('fixed timestep calculation', () => {
   });
 
   it('scales elapsed time at 2x and 4x', () => {
-    expect(calculateTimestepAdvance(50, 2, 0).ticks).toBe(1);
-    expect(calculateTimestepAdvance(25, 4, 0).ticks).toBe(1);
+    expect(calculateTimestepAdvance(100, 2, 0).ticks).toBe(1);
+    expect(calculateTimestepAdvance(50, 4, 0).ticks).toBe(1);
   });
 
   it('does not accumulate elapsed time while paused', () => {
@@ -47,7 +47,7 @@ describe('fixed timestep calculation', () => {
     const advance = calculateTimestepAdvance(60_000, 4, 0);
 
     expect(advance.ticks).toBe(MAX_CATCH_UP_TICKS);
-    expect(advance.droppedTicks).toBe(2_350);
+    expect(advance.droppedTicks).toBe(1_150);
     expect(advance.accumulatorMs).toBe(0);
   });
 

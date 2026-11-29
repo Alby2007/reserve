@@ -13,6 +13,7 @@ import { Application, Container, Graphics, Text } from 'pixi.js';
 import type { CameraState } from './camera';
 import { TILE_SIZE_PX } from './camera';
 import type { DeepReadonly } from './deepReadonly';
+import { advancePersonMotion, type PersonMotion } from './peopleMotion';
 import { ROOM_LABEL_FONT_SIZE_PX, roomLabelScaleForZoom } from './roomLabels';
 
 const COLOURS = {
@@ -39,12 +40,14 @@ export class WorldRenderer {
   private readonly roomGraphics = new Graphics();
   private readonly roomLabels = new Container();
   private readonly itemContainer = new Container();
+  private readonly peopleContainer = new Container();
   private readonly gridGraphics = new Graphics();
   private readonly highlightGraphics = new Graphics();
   private readonly ghostGraphics = new Graphics();
   private readonly tileGraphics: Graphics[] = [];
   private highlightEnclosed = false;
   private gridZoom = Number.NaN;
+  private readonly peopleTransitions = new Map<string, PersonMotion>();
 
   private constructor(app: Application, world: DeepReadonly<World>) {
     this.app = app;
@@ -52,6 +55,7 @@ export class WorldRenderer {
     this.worldContainer.addChild(this.tileContainer);
     this.worldContainer.addChild(this.roomGraphics);
     this.worldContainer.addChild(this.itemContainer);
+    this.worldContainer.addChild(this.peopleContainer);
     this.worldContainer.addChild(this.roomLabels);
     this.worldContainer.addChild(this.gridGraphics);
     this.worldContainer.addChild(this.highlightGraphics);
@@ -86,6 +90,10 @@ export class WorldRenderer {
     });
     host.appendChild(app.canvas);
     return new WorldRenderer(app, world);
+  }
+
+  public resize(): void {
+    this.app.resize();
   }
 
   public get canvas(): HTMLCanvasElement {
@@ -184,6 +192,33 @@ export class WorldRenderer {
         graphics.circle(16, 16, 5).fill(0xfacc15);
       }
       this.itemContainer.addChild(graphics);
+    }
+  }
+
+  public redrawPeople(progress = 1): void {
+    this.peopleContainer.removeChildren().forEach((child) => child.destroy());
+    const seen = new Set<string>();
+    for (const staff of this.world.staff) {
+      if (staff.x < 0 || staff.y < 0) continue;
+      seen.add(staff.id);
+      const transition = advancePersonMotion(
+        this.peopleTransitions.get(staff.id),
+        this.world.tick,
+        staff.x,
+        staff.y,
+      );
+      this.peopleTransitions.set(staff.id, transition);
+      const amount = Math.max(0, Math.min(1, progress));
+      const drawX = transition.fromX + (transition.toX - transition.fromX) * amount;
+      const drawY = transition.fromY + (transition.toY - transition.fromY) * amount;
+      const graphics = new Graphics();
+      graphics.circle(16, 16, 9).fill(0x2563eb).stroke({ color: 0xffffff, width: 2 });
+      graphics.circle(13, 14, 2).fill(0xffffff);
+      graphics.position.set(drawX * TILE_SIZE_PX, drawY * TILE_SIZE_PX);
+      this.peopleContainer.addChild(graphics);
+    }
+    for (const id of [...this.peopleTransitions.keys()]) {
+      if (!seen.has(id)) this.peopleTransitions.delete(id);
     }
   }
 

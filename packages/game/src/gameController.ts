@@ -4,8 +4,11 @@ import {
   DEFAULT_PLOT_HEIGHT,
   DEFAULT_PLOT_WIDTH,
   DEFAULT_STARTING_CASH_PENCE,
+  FIXED_TIMESTEP_MS,
   getCashBalance,
   getRooms,
+  getStaffedCounterCount,
+  getUsableCounters,
   getVaultCapacity,
   hashWorld,
   quoteCommand,
@@ -22,10 +25,11 @@ import {
   type WorldConfig,
   type ItemFacing,
   type RoomEvaluation,
+  type StaffMember,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
-import { calculateTimestepAdvance } from './fixedTimestep';
+import { calculateTimestepAdvance, effectiveGameSpeed } from './fixedTimestep';
 
 export type BuildTool =
   | 'foundation'
@@ -56,6 +60,9 @@ export interface HudSnapshot {
   highlightEnclosed: boolean;
   itemFacing: ItemFacing;
   lastMessage: string | null;
+  staff: Array<Pick<StaffMember, 'id' | 'name' | 'status'>>;
+  staffedCounters: number;
+  usableCounters: number;
 }
 
 function formatClock(time: { hour: number; minute: number }): string {
@@ -90,6 +97,10 @@ function commandLabel(command: Command): string {
       return 'Demolition';
     case 'debug.spend':
       return 'Debug spend';
+    case 'staff.hire':
+      return 'Hire teller';
+    case 'staff.fire':
+      return 'Fire teller';
   }
 }
 
@@ -199,6 +210,18 @@ export class GameController {
     this.notify();
   }
 
+  public hireTeller(): SimEvent[] {
+    return this.sendCommand({ type: 'staff.hire', role: 'teller' });
+  }
+
+  public fireStaff(staffId: string): SimEvent[] {
+    return this.sendCommand({ type: 'staff.fire', staffId });
+  }
+
+  public getTickProgress(): number {
+    return Math.min(1, this.accumulatorMs / FIXED_TIMESTEP_MS);
+  }
+
   public quote(command: Command) {
     return quoteCommand(this.world, command);
   }
@@ -248,7 +271,10 @@ export class GameController {
     const elapsedMs = this.lastTimestampMs === null ? 0 : timestampMs - this.lastTimestampMs;
     this.lastTimestampMs = timestampMs;
 
-    const advance = calculateTimestepAdvance(elapsedMs, this.speed, this.accumulatorMs);
+    const time = worldTimeAtTick(this.world.tick);
+    const anyoneOnPlot = this.world.staff.some((staff) => staff.x >= 0 && staff.y >= 0);
+    const effectiveSpeed = effectiveGameSpeed(time.day, time.minuteOfDay, this.speed, anyoneOnPlot);
+    const advance = calculateTimestepAdvance(elapsedMs, effectiveSpeed, this.accumulatorMs);
     this.accumulatorMs = advance.accumulatorMs;
 
     if (advance.ticks > 0) {
@@ -295,6 +321,13 @@ export class GameController {
       highlightEnclosed: this.highlightEnclosed,
       itemFacing: this.itemFacing,
       lastMessage: this.lastMessage,
+      staff: this.world.staff.map((staff) => ({
+        id: staff.id,
+        name: staff.name,
+        status: staff.status,
+      })),
+      staffedCounters: getStaffedCounterCount(this.world),
+      usableCounters: getUsableCounters(this.world).length,
     };
   }
 

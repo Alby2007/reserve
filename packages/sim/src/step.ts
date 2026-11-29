@@ -1,4 +1,5 @@
 import type { SimEvent } from './events.js';
+import { processStaffTick } from './staff.js';
 import type { World } from './world.js';
 
 export function step(world: World): SimEvent[] {
@@ -8,5 +9,5 @@ export function step(world: World): SimEvent[] {
 
   world.tick += 1;
 
-  return [];
+  return processStaffTick(world);
 }

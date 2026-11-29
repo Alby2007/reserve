@@ -32,9 +32,17 @@ export interface WorldItemsChangedEvent {
   tiles: TilePosition[];
 }
 
+export interface StaffUnpaidEvent {
+  type: 'staff.unpaid';
+  tick: number;
+  staffId: string;
+  staffName: string;
+}
+
 export type SimEvent =
   | CommandAcceptedEvent
   | CommandRejectedEvent
   | LedgerTransactionPostedEvent
   | WorldTilesChangedEvent
-  | WorldItemsChangedEvent;
+  | WorldItemsChangedEvent
+  | StaffUnpaidEvent;
