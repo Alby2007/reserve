@@ -13,4 +13,10 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 10_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
+
+export const DEFAULT_PLOT_WIDTH = 40;
+export const DEFAULT_PLOT_HEIGHT = 30;
+export const FLOOR_COST_PENCE = 20_000;
+export const WALL_COST_PENCE = 50_000;
+export const DOOR_COST_PREMIUM_PENCE = 150_000;
