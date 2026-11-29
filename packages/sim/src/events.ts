@@ -1,3 +1,5 @@
+import type { TilePosition } from './grid.js';
+
 export interface CommandAcceptedEvent {
   type: 'command.accepted';
   tick: number;
@@ -18,4 +20,14 @@ export interface LedgerTransactionPostedEvent {
   description: string;
 }
 
-export type SimEvent = CommandAcceptedEvent | CommandRejectedEvent | LedgerTransactionPostedEvent;
+export interface WorldTilesChangedEvent {
+  type: 'world.tiles-changed';
+  tick: number;
+  tiles: TilePosition[];
+}
+
+export type SimEvent =
+  | CommandAcceptedEvent
+  | CommandRejectedEvent
+  | LedgerTransactionPostedEvent
+  | WorldTilesChangedEvent;

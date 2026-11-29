@@ -17,79 +17,19 @@ body {
     'Segoe UI',
     sans-serif;
   color: #f4f1e8;
-  background: #66795a;
-}
-
-button,
-input {
-  font: inherit;
-}
-
-.app-shell {
-  position: relative;
-  width: 100vw;
-  height: 100vh;
-}
-
-.pixi-stage,
-.pixi-stage canvas {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.hud {
-  position: absolute;
-  top: 1rem;
-  left: 1rem;
-  width: 19rem;
-  padding: 1rem;
-  border: 1px solid rgb(255 255 255 / 22%);
-  border-radius: 0.75rem;
-  background: rgb(27 32 29 / 88%);
-  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 24%);
-}
-
-.hud h1 {
-  margin: 0 0 0.75rem;
-  font-size: 1.35rem;
-  letter-spacing: 0.03em;
-}
-
-.status-grid {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.35rem 1rem;
-  margin: 0 0 1rem;
-}
-
-.status-grid dt {
-  color: #bec9b7;
-  font-weight: 600;
-}
-
-.status-grid dd {
-  margin: 0;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.speed-controls {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.4rem;
-  margin-bottom: 1rem;
+  background: #22311f;
 }
 
 button {
   border: 1px solid rgb(255 255 255 / 20%);
-  border-radius: 0.45rem;
-  padding: 0.4rem 0.55rem;
+  border-radius: 0.4rem;
+  padding: 0.28rem 0.55rem;
   color: #f4f1e8;
   background: #344137;
   cursor: pointer;
+  font: inherit;
+  font-size: 0.86rem;
+  white-space: nowrap;
 }
 
 button:hover {
@@ -102,31 +42,108 @@ button[aria-pressed='true'] {
   background: #d8c26a;
 }
 
-.spend-controls label {
+.app-shell {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+}
+
+.pixi-stage {
+  position: absolute;
+  inset: 2.65rem 0 3.4rem;
+  overflow: hidden;
+}
+
+.pixi-stage canvas {
+  position: absolute;
+  inset: 0;
   display: block;
-  margin-bottom: 0.4rem;
-  color: #bec9b7;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.status-bar,
+.tool-bar {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0 0.8rem;
+  background: rgb(27 32 29 / 96%);
+  box-shadow: 0 0.25rem 0.8rem rgb(0 0 0 / 22%);
+  pointer-events: auto;
+}
+
+.status-bar {
+  top: 0;
+  height: 2.65rem;
+  border-bottom: 1px solid rgb(255 255 255 / 16%);
   font-size: 0.9rem;
-  font-weight: 600;
 }
 
-.spend-input-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.4rem;
+.status-bar h1 {
+  margin: 0 0.4rem 0 0;
+  font-size: 1.1rem;
+  letter-spacing: 0.03em;
 }
 
-.spend-input-row input {
-  min-width: 0;
-  border: 1px solid rgb(255 255 255 / 20%);
-  border-radius: 0.45rem;
-  padding: 0.4rem 0.55rem;
-  color: #f4f1e8;
-  background: #172019;
+.status-bar span {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.hud p[role='status'] {
-  margin: 0.8rem 0 0;
+.cash-status {
+  font-weight: 700;
+}
+
+.speed-controls {
+  display: flex;
+  gap: 0.3rem;
+  margin-left: 0.4rem;
+}
+
+.status-message {
+  overflow: hidden;
   color: #f0d78c;
-  font-size: 0.9rem;
+  text-overflow: ellipsis;
+}
+
+.tool-bar {
+  bottom: 0;
+  height: 3.4rem;
+  justify-content: center;
+  border-top: 1px solid rgb(255 255 255 / 16%);
+}
+
+.cursor-preview {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  max-width: 18rem;
+  padding: 0.25rem 0.45rem;
+  border-radius: 0.35rem;
+  background: rgb(20 25 22 / 92%);
+  font-size: 0.8rem;
+  line-height: 1.2;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.cursor-preview.hidden {
+  display: none;
+}
+
+.cursor-preview.preview-valid {
+  color: #86efac;
+}
+
+.cursor-preview.preview-invalid {
+  color: #fca5a5;
 }

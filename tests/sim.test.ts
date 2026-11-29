@@ -185,7 +185,7 @@ describe('commands', () => {
 
     expect(events[0]).toMatchObject({
       type: 'command.rejected',
-      reason: 'transaction would make cash negative',
+      reason: 'insufficient cash: cost is £1.01 but only £1.00 is available',
     });
     expect(hashWorld(world)).toBe(before);
   });
@@ -346,7 +346,7 @@ describe('save format', () => {
     const parsed = JSON.parse(save) as { version: number };
 
     expect(parsed.version).toBe(SAVE_VERSION);
-    expect(() => deserialise(save.replace('"version":1', '"version":999'))).toThrow(
+    expect(() => deserialise(save.replace(`"version":${SAVE_VERSION}`, '"version":999'))).toThrow(
       'unsupported save version',
     );
   });
@@ -389,7 +389,7 @@ describe('save format', () => {
 describe('ledger invariants over deterministic random command sequences', () => {
   it('always balances and never allows negative cash', () => {
     for (let sequence = 1; sequence <= 10; sequence += 1) {
-      const world = createWorld({ seed: sequence });
+      const world = createWorld({ seed: sequence, width: 4, height: 3 });
       const random = createPrngState(sequence);
 
       for (let index = 0; index < 150; index += 1) {

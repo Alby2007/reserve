@@ -1,20 +1,42 @@
+import { readFileSync } from 'node:fs';
+
 import {
   createWorld,
   formatMoney,
   formatWorldTime,
   getCashBalance,
   hashWorld,
+  replay,
+  SAVE_VERSION,
   step,
   worldTimeAtTick,
+  type CommandLogEntry,
+  type WorldConfig,
 } from '@reserve/sim';
 
-interface CliOptions {
+interface RunOptions {
+  mode: 'run';
   seed: number;
   ticks: number;
 }
 
+interface ReplayOptions {
+  mode: 'replay';
+  file: string;
+}
+
+type CliOptions = RunOptions | ReplayOptions;
+
+interface ReplayFile {
+  saveVersion: number;
+  config: WorldConfig;
+  commandLog: CommandLogEntry[];
+  finalTick: number;
+  finalHash: string;
+}
+
 function usage(): string {
-  return 'Usage: pnpm sim --seed <integer> --ticks <integer>';
+  return 'Usage: pnpm sim --seed <integer> --ticks <integer> OR pnpm sim --replay <file>';
 }
 
 function parseInteger(value: string, flag: string): number {
@@ -29,6 +51,7 @@ function parseInteger(value: string, flag: string): number {
 function parseArgs(args: readonly string[]): CliOptions {
   let seed: number | undefined;
   let ticks: number | undefined;
+  let replayFile: string | undefined;
 
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
@@ -38,7 +61,7 @@ function parseArgs(args: readonly string[]): CliOptions {
       process.exit(0);
     }
 
-    if (arg !== '--seed' && arg !== '--ticks') {
+    if (arg !== '--seed' && arg !== '--ticks' && arg !== '--replay') {
       throw new Error(`Unknown argument: ${String(arg)}`);
     }
 
@@ -49,18 +72,84 @@ function parseArgs(args: readonly string[]): CliOptions {
 
     if (arg === '--seed') {
       seed = parseInteger(value, '--seed');
-    } else {
+    } else if (arg === '--ticks') {
       ticks = parseInteger(value, '--ticks');
+    } else {
+      replayFile = value;
     }
 
     index += 1;
+  }
+
+  if (replayFile !== undefined) {
+    if (seed !== undefined || ticks !== undefined) {
+      throw new Error('--replay cannot be combined with --seed or --ticks');
+    }
+    return { mode: 'replay', file: replayFile };
   }
 
   if (seed === undefined || ticks === undefined) {
     throw new Error(usage());
   }
 
-  return { seed, ticks };
+  return { mode: 'run', seed, ticks };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function readReplayFile(path: string): ReplayFile {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, 'utf8')) as unknown;
+  } catch (error) {
+    throw new Error(
+      `Could not read replay file: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
+
+  if (!isRecord(parsed)) {
+    throw new Error('Replay file must contain an object');
+  }
+  if (parsed['saveVersion'] !== SAVE_VERSION) {
+    throw new Error(`Replay save version must be ${SAVE_VERSION}`);
+  }
+  if (!isRecord(parsed['config'])) {
+    throw new Error('Replay config must be an object');
+  }
+  const config = parsed['config'];
+  if (!Number.isSafeInteger(config['seed'])) {
+    throw new Error('Replay config seed must be an integer');
+  }
+  if (!Number.isSafeInteger(config['startingCash']) || (config['startingCash'] as number) < 0) {
+    throw new Error('Replay config startingCash must be a non-negative integer');
+  }
+  if (!Number.isSafeInteger(config['width']) || (config['width'] as number) < 1) {
+    throw new Error('Replay config width must be a positive integer');
+  }
+  if (!Number.isSafeInteger(config['height']) || (config['height'] as number) < 1) {
+    throw new Error('Replay config height must be a positive integer');
+  }
+  if (!Array.isArray(parsed['commandLog'])) {
+    throw new Error('Replay command log must be an array');
+  }
+  const finalTick = parsed['finalTick'];
+  if (!Number.isSafeInteger(finalTick) || (finalTick as number) < 0) {
+    throw new Error('Replay final tick must be a non-negative safe integer');
+  }
+  if (typeof parsed['finalHash'] !== 'string' || parsed['finalHash'].length === 0) {
+    throw new Error('Replay final hash must be a non-empty string');
+  }
+
+  return {
+    saveVersion: SAVE_VERSION,
+    config: config as unknown as WorldConfig,
+    commandLog: parsed['commandLog'] as CommandLogEntry[],
+    finalTick: finalTick as number,
+    finalHash: parsed['finalHash'],
+  };
 }
 
 function formatDuration(milliseconds: number): string {
@@ -71,24 +160,42 @@ function formatDuration(milliseconds: number): string {
   return `${(milliseconds / 1_000).toFixed(2)} s`;
 }
 
-try {
-  const options = parseArgs(process.argv.slice(2));
-
-  // Wall-clock measurement is deliberately kept in this runner, outside packages/sim.
-  const started = process.hrtime.bigint();
-  const world = createWorld({ seed: options.seed });
-
-  for (let tick = 0; tick < options.ticks; tick += 1) {
-    step(world);
-  }
-
-  const durationMilliseconds = Number(process.hrtime.bigint() - started) / 1_000_000;
+function printWorldSummary(
+  world: ReturnType<typeof createWorld>,
+  durationMilliseconds: number,
+): void {
   const time = worldTimeAtTick(world.tick);
-
   console.log(`Final time: ${formatWorldTime(time)}`);
   console.log(`Cash: ${formatMoney(getCashBalance(world))}`);
   console.log(`State hash: ${hashWorld(world)}`);
   console.log(`Run duration: ${formatDuration(durationMilliseconds)}`);
+}
+
+try {
+  const options = parseArgs(process.argv.slice(2));
+  const started = process.hrtime.bigint();
+
+  if (options.mode === 'run') {
+    // Wall-clock measurement is deliberately kept in this runner, outside packages/sim.
+    const world = createWorld({ seed: options.seed });
+
+    for (let tick = 0; tick < options.ticks; tick += 1) {
+      step(world);
+    }
+
+    printWorldSummary(world, Number(process.hrtime.bigint() - started) / 1_000_000);
+  } else {
+    const replayFile = readReplayFile(options.file);
+    const result = replay(replayFile.config, replayFile.commandLog, replayFile.finalTick);
+    const durationMilliseconds = Number(process.hrtime.bigint() - started) / 1_000_000;
+
+    printWorldSummary(result.world, durationMilliseconds);
+    console.log(`Expected replay hash: ${replayFile.finalHash}`);
+    if (result.hash !== replayFile.finalHash) {
+      throw new Error(`Replay hash mismatch: expected ${replayFile.finalHash}, got ${result.hash}`);
+    }
+    console.log('Replay verified: hashes match');
+  }
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);

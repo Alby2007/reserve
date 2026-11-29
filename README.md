@@ -1,8 +1,8 @@
 # Reserve
 
 Reserve is a 2D top-down bank management game inspired by Prison Architect. This repository
-currently contains the M0 foundation: a deterministic simulation core, a thin browser shell,
-a headless runner, tests, and CI.
+contains a deterministic simulation core, instant tile-based construction, a thin browser shell,
+replay verification, tests, and CI.
 
 ## Requirements
 

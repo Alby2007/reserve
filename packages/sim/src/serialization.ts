@@ -1,9 +1,16 @@
 import { LEDGER_TRANSACTION_HISTORY_LIMIT, SAVE_VERSION } from './constants.js';
-import type { AccountType, LedgerEntry, LedgerTransaction } from './ledger.js';
+import {
+  ACCOUNT_IDS,
+  type AccountType,
+  type LedgerEntry,
+  type LedgerTransaction,
+} from './ledger.js';
 import { isMoneyValue } from './money.js';
-import type { World } from './world.js';
+import type { FloorKind, StructureKind, Tile, World } from './world.js';
 
 const ACCOUNT_TYPES = new Set<AccountType>(['asset', 'liability', 'equity', 'income', 'expense']);
+const FLOOR_KINDS = new Set<FloorKind>(['ground', 'indoor']);
+const STRUCTURE_KINDS = new Set<StructureKind>(['none', 'wall', 'door']);
 const TRANSACTION_ID_PATTERN = /^tx-([1-9]\d*)$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -91,6 +98,48 @@ function normalizeWorld(value: unknown): World {
   if (prngState > 0xffffffff) {
     fail('world prng state must fit in an unsigned 32-bit integer');
   }
+
+  if (!isRecord(value['grid'])) {
+    fail('world grid must be an object');
+  }
+
+  const gridWidth = requireSafeInteger(value['grid']['width'], 'grid width', 1);
+  const gridHeight = requireSafeInteger(value['grid']['height'], 'grid height', 1);
+  const gridArea = gridWidth * gridHeight;
+  if (!Number.isSafeInteger(gridArea)) {
+    fail('grid area must be a safe integer');
+  }
+  if (!Array.isArray(value['grid']['tiles']) || value['grid']['tiles'].length !== gridArea) {
+    fail('grid tiles length must equal width times height');
+  }
+
+  const tiles = value['grid']['tiles'].map((tileValue, index): Tile => {
+    if (!isRecord(tileValue)) {
+      fail(`grid tile ${index} must be an object`);
+    }
+
+    if (
+      typeof tileValue['floor'] !== 'string' ||
+      !FLOOR_KINDS.has(tileValue['floor'] as FloorKind)
+    ) {
+      fail(`grid tile ${index} has an unknown floor`);
+    }
+    if (
+      typeof tileValue['structure'] !== 'string' ||
+      !STRUCTURE_KINDS.has(tileValue['structure'] as StructureKind)
+    ) {
+      fail(`grid tile ${index} has an unknown structure`);
+    }
+    if (!isMoneyValue(tileValue['bookValue']) || tileValue['bookValue'] < 0) {
+      fail(`grid tile ${index} book value must be a non-negative safe integer`);
+    }
+
+    return {
+      floor: tileValue['floor'] as FloorKind,
+      structure: tileValue['structure'] as StructureKind,
+      bookValue: tileValue['bookValue'],
+    };
+  });
 
   if (!isRecord(value['ledger'])) {
     fail('world ledger must be an object');
@@ -186,10 +235,22 @@ function normalizeWorld(value: unknown): World {
     fail('cash balance must exist and must not be negative');
   }
 
+  const premisesBalance = balanceEntries.find(
+    ([accountId]) => accountId === ACCOUNT_IDS.premises,
+  )?.[1];
+  if (premisesBalance === undefined) {
+    fail('premises balance must exist');
+  }
+  const tileBookSum = tiles.reduce((total, tile) => total + BigInt(tile['bookValue']), 0n);
+  if (BigInt(premisesBalance) !== tileBookSum) {
+    fail('premises balance does not equal the sum of tile book values');
+  }
+
   return {
     seed,
     tick,
     prng: { state: prngState },
+    grid: { width: gridWidth, height: gridHeight, tiles },
     ledger: {
       accounts: Object.fromEntries(accountEntries),
       balances: Object.fromEntries(balanceEntries),

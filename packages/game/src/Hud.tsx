@@ -1,71 +1,89 @@
 import { formatMoney, GAME_SPEEDS } from '@reserve/sim';
-import { useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useSyncExternalStore } from 'react';
 
-import type { GameController } from './gameController';
+import type { BuildTool, GameController } from './gameController';
 
 interface HudProps {
   controller: GameController;
 }
 
+const TOOLS: Array<{ id: BuildTool; label: string }> = [
+  { id: 'foundation', label: 'Foundation' },
+  { id: 'floor', label: 'Floor' },
+  { id: 'wall', label: 'Wall' },
+  { id: 'door', label: 'Door' },
+  { id: 'demolish', label: 'Demolish' },
+];
+
 function speedLabel(speed: number): string {
   return speed === 0 ? 'Pause' : `${speed}x`;
 }
 
+function downloadReplay(controller: GameController): void {
+  const blob = new Blob([controller.exportReplay()], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `reserve-replay-tick-${controller.getWorld().tick}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export function Hud({ controller }: HudProps) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  const [amountInput, setAmountInput] = useState('100000');
-
-  const submitSpend = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-    controller.spend(Number(amountInput));
-  };
 
   return (
-    <aside className="hud" aria-label="Bank status">
-      <h1>Reserve</h1>
+    <>
+      <header className="status-bar" aria-label="Bank status">
+        <h1>Reserve</h1>
+        <span>Day {snapshot.day}</span>
+        <span>{snapshot.timeText}</span>
+        <span className="cash-status">{formatMoney(snapshot.cashPence)}</span>
+        <span>Seed {snapshot.seed}</span>
+        <div className="speed-controls" aria-label="Simulation speed">
+          {GAME_SPEEDS.map((speed) => (
+            <button
+              aria-pressed={snapshot.speed === speed}
+              className={snapshot.speed === speed ? 'active' : ''}
+              key={speed}
+              onClick={() => controller.setSpeed(speed)}
+              type="button"
+            >
+              {speedLabel(speed)}
+            </button>
+          ))}
+        </div>
+        {snapshot.lastMessage !== null && (
+          <span className="status-message" role="status">
+            {snapshot.lastMessage}
+          </span>
+        )}
+      </header>
 
-      <dl className="status-grid">
-        <dt>Day</dt>
-        <dd>{snapshot.day}</dd>
-        <dt>Time</dt>
-        <dd>{snapshot.timeText}</dd>
-        <dt>Cash</dt>
-        <dd>{formatMoney(snapshot.cashPence)}</dd>
-        <dt>Seed</dt>
-        <dd>{snapshot.seed}</dd>
-      </dl>
-
-      <div className="speed-controls" aria-label="Simulation speed">
-        {GAME_SPEEDS.map((speed) => (
+      <footer className="tool-bar" aria-label="Construction tools">
+        {TOOLS.map((tool) => (
           <button
-            aria-pressed={snapshot.speed === speed}
-            className={snapshot.speed === speed ? 'active' : ''}
-            key={speed}
-            onClick={() => controller.setSpeed(speed)}
+            aria-pressed={snapshot.tool === tool.id}
+            className={snapshot.tool === tool.id ? 'active' : ''}
+            key={tool.id}
+            onClick={() => controller.setTool(tool.id)}
             type="button"
           >
-            {speedLabel(speed)}
+            {tool.label}
           </button>
         ))}
-      </div>
-
-      <form className="spend-controls" onSubmit={submitSpend}>
-        <label htmlFor="debug-spend-amount">Debug spend (pence)</label>
-        <div className="spend-input-row">
-          <input
-            id="debug-spend-amount"
-            inputMode="numeric"
-            min="1"
-            onChange={(event) => setAmountInput(event.target.value)}
-            step="1"
-            type="number"
-            value={amountInput}
-          />
-          <button type="submit">Spend</button>
-        </div>
-      </form>
-
-      {snapshot.lastMessage !== null && <p role="status">{snapshot.lastMessage}</p>}
-    </aside>
+        <button
+          aria-pressed={snapshot.highlightEnclosed}
+          className={snapshot.highlightEnclosed ? 'active' : ''}
+          onClick={() => controller.toggleEnclosureHighlight()}
+          type="button"
+        >
+          Indoor
+        </button>
+        <button onClick={() => downloadReplay(controller)} type="button">
+          Export replay
+        </button>
+      </footer>
+    </>
   );
 }

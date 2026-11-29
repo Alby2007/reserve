@@ -1,7 +1,44 @@
-import { Application } from 'pixi.js';
+import { formatMoney, isInBounds, type Command, type TilePosition } from '@reserve/sim';
 import { useEffect, useRef } from 'react';
 
-export function PixiStage() {
+import { commandForDrag, commandForHover, positionsForCommand } from './buildCommands';
+import {
+  cancelBuildInput,
+  handleBuildPointerDown,
+  handleBuildPointerMove,
+  handleBuildPointerUp,
+  initialBuildInputState,
+  type BuildDragState,
+  type BuildInputState,
+} from './buildInput';
+import {
+  clampCamera,
+  fitCameraToPlot,
+  screenToTile,
+  zoomAtCursor,
+  type CameraState,
+  type ScreenPoint,
+} from './camera';
+import { CameraKeyInput } from './cameraInput';
+import type { GameController } from './gameController';
+import { WorldRenderer } from './worldRenderer';
+
+interface PixiStageProps {
+  controller: GameController;
+}
+
+interface PanDrag {
+  pointerId: number;
+  x: number;
+  y: number;
+}
+
+interface PointerSnapshot {
+  point: ScreenPoint;
+  tile: TilePosition;
+}
+
+export function PixiStage({ controller }: PixiStageProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -9,26 +46,357 @@ export function PixiStage() {
     if (host === null) {
       return;
     }
+    const stageHost = host;
 
     let destroyed = false;
-    let initialised = false;
-    const app = new Application();
+    let cleanupStage: (() => void) | null = null;
 
     const initialise = async (): Promise<void> => {
       try {
-        await app.init({
-          antialias: false,
-          backgroundColor: 0x66795a,
-          resizeTo: host,
-        });
-        initialised = true;
-
+        const world = controller.getWorld();
+        const renderer = await WorldRenderer.create(host, world);
         if (destroyed) {
-          app.destroy(true, true);
+          renderer.destroy();
           return;
         }
 
-        host.appendChild(app.canvas);
+        let camera: CameraState = { x: 0, y: 0, zoom: 1 };
+        let cameraFrame = 0;
+        let buildInputState: BuildInputState = initialBuildInputState;
+        let activeDrag: BuildDragState | null = null;
+        let panDrag: PanDrag | null = null;
+        let lastPointer: PointerSnapshot | null = null;
+        const cameraKeys = new CameraKeyInput();
+        const cursorPreview = document.createElement('div');
+        cursorPreview.className = 'cursor-preview hidden';
+        stageHost.appendChild(cursorPreview);
+
+        function applyCamera(): void {
+          camera = clampCamera(
+            camera,
+            renderer.plotWidthPx,
+            renderer.plotHeightPx,
+            stageHost.clientWidth,
+            stageHost.clientHeight,
+          );
+          renderer.setCamera(camera);
+        }
+
+        function canvasPoint(event: MouseEvent | PointerEvent | WheelEvent): ScreenPoint {
+          const rect = renderer.canvas.getBoundingClientRect();
+          return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+        }
+
+        function pointerSnapshot(event: PointerEvent): PointerSnapshot {
+          const point = canvasPoint(event);
+          return { point, tile: screenToTile(point, camera) };
+        }
+
+        function hideCursorPreview(): void {
+          cursorPreview.className = 'cursor-preview hidden';
+        }
+
+        function showCommandPreview(command: Command, point: ScreenPoint): void {
+          const quote = controller.quote(command);
+          renderer.drawGhost(positionsForCommand(command), quote.ok);
+          cursorPreview.textContent = quote.ok
+            ? quote.cost > 0
+              ? `Cost ${formatMoney(quote.cost)}`
+              : `Refund ${formatMoney(quote.refund)}`
+            : quote.reason;
+          cursorPreview.className = quote.ok
+            ? 'cursor-preview preview-valid'
+            : 'cursor-preview preview-invalid';
+          cursorPreview.style.transform = `translate(${Math.round(point.x + 14)}px, ${Math.round(point.y + 14)}px)`;
+        }
+
+        function clearPreview(): void {
+          renderer.clearGhost();
+          hideCursorPreview();
+        }
+
+        function refreshHoverPreview(): void {
+          if (activeDrag !== null || lastPointer === null) {
+            return;
+          }
+
+          if (!isInBounds(world.grid, lastPointer.tile.x, lastPointer.tile.y)) {
+            clearPreview();
+            return;
+          }
+
+          showCommandPreview(
+            commandForHover(controller.getSnapshot().tool, lastPointer.tile),
+            lastPointer.point,
+          );
+        }
+
+        function showDragPreview(drag: BuildDragState): void {
+          if (lastPointer === null) {
+            return;
+          }
+
+          showCommandPreview(
+            commandForDrag(controller.getSnapshot().tool, drag.start, drag.current),
+            lastPointer.point,
+          );
+        }
+
+        function applyBuildAction(
+          action: ReturnType<typeof handleBuildPointerDown>['action'],
+        ): void {
+          if (action.type === 'start' || action.type === 'update') {
+            activeDrag = action.drag;
+            showDragPreview(action.drag);
+            return;
+          }
+
+          if (action.type === 'commit') {
+            const command = commandForDrag(
+              controller.getSnapshot().tool,
+              action.drag.start,
+              action.drag.current,
+            );
+            activeDrag = null;
+            clearPreview();
+            controller.sendCommand(command);
+            return;
+          }
+
+          if (action.type === 'cancel') {
+            activeDrag = null;
+            clearPreview();
+          }
+        }
+
+        function cancelActiveBuild(): void {
+          const result = cancelBuildInput(buildInputState);
+          buildInputState = result.state;
+          applyBuildAction(result.action);
+          refreshHoverPreview();
+        }
+
+        function onPointerDown(event: PointerEvent): void {
+          const snapshot = pointerSnapshot(event);
+          lastPointer = snapshot;
+          const result = handleBuildPointerDown(
+            buildInputState,
+            { button: event.button, buttons: event.buttons, tile: snapshot.tile },
+            world.grid.width,
+            world.grid.height,
+          );
+          buildInputState = result.state;
+          applyBuildAction(result.action);
+
+          if (result.action.type === 'start') {
+            if (event.pointerType !== 'mouse') {
+              renderer.canvas.setPointerCapture(event.pointerId);
+            }
+            return;
+          }
+
+          if (result.action.type === 'cancel' && result.action.suppressPan) {
+            return;
+          }
+
+          if ((event.button === 1 || event.button === 2) && buildInputState.phase === 'idle') {
+            panDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+            if (event.pointerType !== 'mouse') {
+              renderer.canvas.setPointerCapture(event.pointerId);
+            }
+          }
+        }
+
+        function onPointerMove(event: PointerEvent): void {
+          const snapshot = pointerSnapshot(event);
+          lastPointer = snapshot;
+
+          if (panDrag !== null && panDrag.pointerId === event.pointerId) {
+            camera.x -= (event.clientX - panDrag.x) / camera.zoom;
+            camera.y -= (event.clientY - panDrag.y) / camera.zoom;
+            panDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+            applyCamera();
+          }
+
+          const result = handleBuildPointerMove(
+            buildInputState,
+            { button: event.button, buttons: event.buttons, tile: snapshot.tile },
+            world.grid.width,
+            world.grid.height,
+          );
+          buildInputState = result.state;
+          applyBuildAction(result.action);
+          refreshHoverPreview();
+        }
+
+        function onPointerUp(event: PointerEvent): void {
+          const snapshot = pointerSnapshot(event);
+          lastPointer = snapshot;
+          const result = handleBuildPointerUp(buildInputState, {
+            button: event.button,
+            buttons: event.buttons,
+            tile: snapshot.tile,
+          });
+          buildInputState = result.state;
+          applyBuildAction(result.action);
+
+          if (panDrag?.pointerId === event.pointerId) {
+            panDrag = null;
+          }
+          refreshHoverPreview();
+        }
+
+        function onPointerCancel(): void {
+          cancelActiveBuild();
+          panDrag = null;
+        }
+
+        function onLostPointerCapture(event: PointerEvent): void {
+          if (buildInputState.phase === 'dragging' || panDrag?.pointerId === event.pointerId) {
+            cancelActiveBuild();
+            panDrag = null;
+          }
+        }
+
+        function onPointerLeave(): void {
+          lastPointer = null;
+          if (activeDrag === null) {
+            clearPreview();
+          }
+        }
+
+        function onWheel(event: WheelEvent): void {
+          event.preventDefault();
+          const factor = event.deltaY < 0 ? 1.16 : 1 / 1.16;
+          camera = zoomAtCursor(camera, canvasPoint(event), factor);
+          applyCamera();
+          if (activeDrag !== null) {
+            showDragPreview(activeDrag);
+          } else {
+            refreshHoverPreview();
+          }
+        }
+
+        let lastCameraFrameTime: number | null = null;
+        function updateCamera(timestamp: number): void {
+          const elapsed =
+            lastCameraFrameTime === null ? 0 : (timestamp - lastCameraFrameTime) / 1000;
+          lastCameraFrameTime = timestamp;
+          const direction = cameraKeys.direction();
+
+          if (direction.x !== 0 || direction.y !== 0) {
+            const length = Math.hypot(direction.x, direction.y);
+            const speedPxPerSecond = 560 / camera.zoom;
+            camera.x += (direction.x / length) * speedPxPerSecond * elapsed;
+            camera.y += (direction.y / length) * speedPxPerSecond * elapsed;
+            applyCamera();
+          }
+
+          cameraFrame = requestAnimationFrame(updateCamera);
+        }
+
+        function onKeyDown(event: KeyboardEvent): void {
+          const key = event.key.toLowerCase();
+          if (key === 'escape') {
+            cancelActiveBuild();
+            return;
+          }
+
+          if (cameraKeys.keyDown(key)) {
+            event.preventDefault();
+          }
+        }
+
+        function onKeyUp(event: KeyboardEvent): void {
+          cameraKeys.keyUp(event.key);
+        }
+
+        function clearHeldKeys(): void {
+          cameraKeys.blur();
+        }
+
+        function onVisibilityChange(): void {
+          if (document.hidden) {
+            clearHeldKeys();
+          }
+        }
+
+        function onContextMenu(event: MouseEvent): void {
+          event.preventDefault();
+        }
+
+        function onResize(): void {
+          applyCamera();
+        }
+
+        camera = fitCameraToPlot(
+          renderer.plotWidthPx,
+          renderer.plotHeightPx,
+          stageHost.clientWidth,
+          stageHost.clientHeight,
+        );
+        applyCamera();
+        renderer.setHighlightEnclosed(controller.getSnapshot().highlightEnclosed);
+        renderer.redrawHighlight();
+
+        const unsubscribeEvents = controller.subscribeEvents((events) => {
+          let tilesChanged = false;
+          for (const event of events) {
+            if (event.type !== 'world.tiles-changed') {
+              continue;
+            }
+            renderer.redrawTiles(event.tiles);
+            tilesChanged = true;
+          }
+          if (tilesChanged) {
+            renderer.redrawHighlight();
+          }
+        });
+
+        const unsubscribeState = controller.subscribe(() => {
+          renderer.setHighlightEnclosed(controller.getSnapshot().highlightEnclosed);
+          if (activeDrag !== null) {
+            showDragPreview(activeDrag);
+          } else {
+            refreshHoverPreview();
+          }
+        });
+
+        renderer.canvas.addEventListener('pointerdown', onPointerDown);
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointerup', onPointerUp);
+        window.addEventListener('pointercancel', onPointerCancel);
+        renderer.canvas.addEventListener('lostpointercapture', onLostPointerCapture);
+        renderer.canvas.addEventListener('pointerleave', onPointerLeave);
+        renderer.canvas.addEventListener('wheel', onWheel, { passive: false });
+        renderer.canvas.addEventListener('contextmenu', onContextMenu);
+        window.addEventListener('keydown', onKeyDown);
+        window.addEventListener('keyup', onKeyUp);
+        window.addEventListener('blur', clearHeldKeys);
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        window.addEventListener('resize', onResize);
+        cameraFrame = requestAnimationFrame(updateCamera);
+
+        cleanupStage = () => {
+          unsubscribeEvents();
+          unsubscribeState();
+          cancelAnimationFrame(cameraFrame);
+          renderer.canvas.removeEventListener('pointerdown', onPointerDown);
+          window.removeEventListener('pointermove', onPointerMove);
+          window.removeEventListener('pointerup', onPointerUp);
+          window.removeEventListener('pointercancel', onPointerCancel);
+          renderer.canvas.removeEventListener('lostpointercapture', onLostPointerCapture);
+          renderer.canvas.removeEventListener('pointerleave', onPointerLeave);
+          renderer.canvas.removeEventListener('wheel', onWheel);
+          renderer.canvas.removeEventListener('contextmenu', onContextMenu);
+          window.removeEventListener('keydown', onKeyDown);
+          window.removeEventListener('keyup', onKeyUp);
+          window.removeEventListener('blur', clearHeldKeys);
+          document.removeEventListener('visibilitychange', onVisibilityChange);
+          window.removeEventListener('resize', onResize);
+          cursorPreview.remove();
+          renderer.destroy();
+        };
       } catch (error) {
         console.error('Failed to initialise PixiJS', error);
       }
@@ -38,11 +406,10 @@ export function PixiStage() {
 
     return () => {
       destroyed = true;
-      if (initialised) {
-        app.destroy(true, true);
-      }
+      cleanupStage?.();
+      cleanupStage = null;
     };
-  }, []);
+  }, [controller]);
 
-  return <div className="pixi-stage" ref={hostRef} aria-label="Empty bank plot" />;
+  return <div className="pixi-stage" ref={hostRef} aria-label="Bank building plot" />;
 }

@@ -1,6 +1,10 @@
 export {
+  DEFAULT_PLOT_HEIGHT,
+  DEFAULT_PLOT_WIDTH,
   DEFAULT_STARTING_CASH_PENCE,
+  DOOR_COST_PREMIUM_PENCE,
   FIXED_TIMESTEP_MS,
+  FLOOR_COST_PENCE,
   GAME_SPEEDS,
   HOURS_PER_DAY,
   LEDGER_TRANSACTION_HISTORY_LIMIT,
@@ -11,6 +15,7 @@ export {
   SAVE_VERSION,
   START_OF_DAY_MINUTES,
   TICKS_PER_SECOND_AT_1X,
+  WALL_COST_PENCE,
 } from './constants.js';
 export type { GameSpeed } from './constants.js';
 
@@ -38,13 +43,26 @@ export type {
   CommandRejectedEvent,
   LedgerTransactionPostedEvent,
   SimEvent,
+  WorldTilesChangedEvent,
 } from './events.js';
 
-export { applyCommand } from './commands.js';
-export type { Command, DebugSpendCommand } from './commands.js';
+export { applyCommand, quoteCommand } from './commands.js';
+export type {
+  BuildDemolishCommand,
+  BuildDoorCommand,
+  BuildFloorCommand,
+  BuildFoundationCommand,
+  BuildWallCommand,
+  Command,
+  CommandQuote,
+  DebugSpendCommand,
+} from './commands.js';
+
+export { compareTilePositions, getEnclosedAreas, isInBounds, tileIndex } from './grid.js';
+export type { EnclosedArea, ReadableGridState, TilePosition } from './grid.js';
 
 export { createWorld, getCashBalance } from './world.js';
-export type { World, WorldConfig } from './world.js';
+export type { FloorKind, GridState, StructureKind, Tile, World, WorldConfig } from './world.js';
 
 export { step } from './step.js';
 

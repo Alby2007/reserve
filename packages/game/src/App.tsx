@@ -14,9 +14,27 @@ export function App() {
     return () => controller.stop();
   }, [controller]);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === ' ') {
+        controller.togglePause();
+        event.preventDefault();
+      } else if (event.key === '1') {
+        controller.setSpeed(1);
+      } else if (event.key === '2') {
+        controller.setSpeed(2);
+      } else if (event.key === '3') {
+        controller.setSpeed(4);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [controller]);
+
   return (
     <main className="app-shell">
-      <PixiStage />
+      <PixiStage controller={controller} />
       <Hud controller={controller} />
     </main>
   );
