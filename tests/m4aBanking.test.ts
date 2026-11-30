@@ -96,7 +96,7 @@ function createOpenBankWorld(): World {
   return world;
 }
 
-function makeApplicant(amount: number): World['customers'][number] {
+function makeApplicant(amount: number): World['branches'][number]['customers'][number] {
   return {
     id: 'customer-1',
     x: 4,
@@ -127,7 +127,10 @@ function makeApplicant(amount: number): World['customers'][number] {
   };
 }
 
-function serveApplicant(world: World, amount = 10_000): World['customers'][number] {
+function serveApplicant(
+  world: World,
+  amount = 10_000,
+): World['branches'][number]['customers'][number] {
   const customer = makeApplicant(amount);
   world.branches[0].customers.push(customer);
   world.nextCustomerNumber = 2;
@@ -419,11 +422,11 @@ describe('M4a vault capacity enforcement and derived capacity', () => {
   it('does not share capacity cache entries between worlds at the same layout revision', () => {
     const first = createValidRoomWorld();
     const second = createValidRoomWorld();
-    expect(first.layoutRevision).toBe(second.layoutRevision);
+    expect(first.branches[0].layoutRevision).toBe(second.branches[0].layoutRevision);
 
     send(first, { type: 'item.place', itemType: 'safe', x: 6, y: 2, facing: 'north' });
     send(second, { type: 'item.place', itemType: 'chair', x: 6, y: 2, facing: 'north' });
-    expect(first.layoutRevision).toBe(second.layoutRevision);
+    expect(first.branches[0].layoutRevision).toBe(second.branches[0].layoutRevision);
 
     moveReservesToVault(first, 15_000_000);
     moveReservesToVault(second, 15_000_000);

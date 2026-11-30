@@ -158,7 +158,7 @@ describe('construction commands', () => {
     expectAccepted(world, foundation(5, 1, 5, 5));
 
     expect(tileAt(world, 5, 2).bookValue).toBe(WALL_COST_PENCE);
-    expect(getEnclosedAreas(world)).toHaveLength(2);
+    expect(getEnclosedAreas(world.branches[0])).toHaveLength(2);
     expectPremisesInvariant(world);
   });
 
@@ -168,7 +168,7 @@ describe('construction commands', () => {
     expectAccepted(world, wall(4, 2, 4, 4));
 
     expect(tileAt(world, 4, 2).structure).toBe('wall');
-    expect(getEnclosedAreas(world)).toHaveLength(2);
+    expect(getEnclosedAreas(world.branches[0])).toHaveLength(2);
     expectPremisesInvariant(world);
   });
 
@@ -215,15 +215,15 @@ describe('construction commands', () => {
     const world = createWorld({ seed: 42, width: 9, height: 9 });
     expectAccepted(world, foundation(1, 1, 6, 6));
     expectAccepted(world, wall(4, 2, 4, 5));
-    expect(getEnclosedAreas(world).every((area) => area.allFloored)).toBe(true);
+    expect(getEnclosedAreas(world.branches[0]).every((area) => area.allFloored)).toBe(true);
 
     expectAccepted(world, demolish(4, 2, 1, 4));
-    expect(getEnclosedAreas(world)).toHaveLength(1);
-    expect(getEnclosedAreas(world)[0]?.allFloored).toBe(false);
+    expect(getEnclosedAreas(world.branches[0])).toHaveLength(1);
+    expect(getEnclosedAreas(world.branches[0])[0]?.allFloored).toBe(false);
 
     expectAccepted(world, floorArea(4, 2, 1, 4));
-    expect(getEnclosedAreas(world)).toHaveLength(1);
-    expect(getEnclosedAreas(world)[0]?.allFloored).toBe(true);
+    expect(getEnclosedAreas(world.branches[0])).toHaveLength(1);
+    expect(getEnclosedAreas(world.branches[0])[0]?.allFloored).toBe(true);
     expectPremisesInvariant(world);
   });
 });
@@ -341,7 +341,7 @@ describe('enclosure queries', () => {
     expectAccepted(world, foundation(1, 1, 6, 6));
     expectAccepted(world, door(3, 6));
 
-    const areas = getEnclosedAreas(world);
+    const areas = getEnclosedAreas(world.branches[0]);
     expect(areas).toHaveLength(1);
     expect(areas[0]?.tiles).toHaveLength(16);
     expect(areas[0]?.allFloored).toBe(true);
@@ -353,7 +353,7 @@ describe('enclosure queries', () => {
     expectAccepted(world, foundation(1, 1, 6, 6));
     expectAccepted(world, demolish(3, 1, 1, 1));
 
-    expect(getEnclosedAreas(world)).toEqual([]);
+    expect(getEnclosedAreas(world.branches[0])).toEqual([]);
   });
 
   it('treats diagonal wall corners as sealed because areas are 4-connected', () => {
@@ -367,7 +367,7 @@ describe('enclosure queries', () => {
       setWallDirect(world, position.x, position.y);
     }
 
-    const areas = getEnclosedAreas(world);
+    const areas = getEnclosedAreas(world.branches[0]);
     expect(areas).toHaveLength(1);
     expect(areas[0]?.tiles).toEqual([{ x: 2, y: 2 }]);
     expect(areas[0]?.allFloored).toBe(false);
@@ -378,7 +378,7 @@ describe('enclosure queries', () => {
     expectAccepted(world, foundation(1, 1, 5, 5));
     expectAccepted(world, foundation(5, 1, 5, 5));
 
-    const areas = getEnclosedAreas(world);
+    const areas = getEnclosedAreas(world.branches[0]);
     expect(areas).toHaveLength(2);
     expect(areas[0]?.tiles[0]).toEqual({ x: 2, y: 2 });
     expect(areas[1]?.tiles[0]).toEqual({ x: 6, y: 2 });
@@ -389,14 +389,14 @@ describe('enclosure queries', () => {
     expectAccepted(world, foundation(1, 1, 7, 5));
     expectAccepted(world, wall(4, 2, 4, 4));
 
-    const areas = getEnclosedAreas(world);
+    const areas = getEnclosedAreas(world.branches[0]);
     expect(areas).toHaveLength(2);
     expect(areas.every((area) => area.allFloored)).toBe(true);
   });
 
   it('never treats open edge tiles as enclosed', () => {
     const world = createWorld({ seed: 42, width: 5, height: 5 });
-    expect(getEnclosedAreas(world)).toEqual([]);
+    expect(getEnclosedAreas(world.branches[0])).toEqual([]);
   });
 
   it('returns areas, tiles, and doors in deterministic order', () => {
@@ -406,7 +406,7 @@ describe('enclosure queries', () => {
     expectAccepted(world, door(3, 5));
     expectAccepted(world, door(7, 5));
 
-    const areas = getEnclosedAreas(world);
+    const areas = getEnclosedAreas(world.branches[0]);
     for (const area of areas) {
       const sortedTiles = [...area.tiles].sort((a, b) => a.y - b.y || a.x - b.x);
       expect(area.tiles).toEqual(sortedTiles);
@@ -439,7 +439,7 @@ describe('building saves and invariants', () => {
   it('rejects a save whose grid tile array length is wrong', () => {
     const world = createWorld({ seed: 42, width: 4, height: 3 });
     const save = mutateSave(world, (saved) => {
-      saved.grid.tiles.pop();
+      saved.branches[0].grid.tiles.pop();
     });
 
     expect(() => deserialise(save)).toThrow('grid tiles length must equal width times height');
@@ -448,7 +448,7 @@ describe('building saves and invariants', () => {
   it('rejects a save with invalid tile values', () => {
     const world = createWorld({ seed: 42, width: 4, height: 3 });
     const save = mutateSave(world, (saved) => {
-      const tile = saved.grid.tiles[0];
+      const tile = saved.branches[0].grid.tiles[0];
       if (tile !== undefined) {
         tile.structure = 'tower' as never;
       }

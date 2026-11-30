@@ -74,8 +74,8 @@ function ticks(world: World, count: number) {
 describe('movement pathfinding', () => {
   it('paths deterministically through doors and chairs while walls and blocking items block', () => {
     const world = bankWorld();
-    const first = findPath(world, { x: 4, y: 29 }, { x: 3, y: 4 });
-    const second = findPath(world, { x: 4, y: 29 }, { x: 3, y: 4 });
+    const first = findPath(world.branches[0], { x: 4, y: 29 }, { x: 3, y: 4 });
+    const second = findPath(world.branches[0], { x: 4, y: 29 }, { x: 3, y: 4 });
     expect(first).not.toBeNull();
     expect(first).toEqual(second);
     expect(first?.[first.length - 1]).toEqual({ x: 3, y: 4 });
@@ -83,9 +83,9 @@ describe('movement pathfinding', () => {
     expect(first?.some((position) => position.x === 4 && position.y === 4)).toBe(false);
 
     const blocked = bankWorld();
-    const door = blocked.grid.tiles[tileIndex(blocked.grid, 4, 7)];
+    const door = blocked.branches[0].grid.tiles[tileIndex(blocked.branches[0].grid, 4, 7)];
     if (door !== undefined) door.structure = 'wall';
-    expect(findPath(blocked, { x: 4, y: 29 }, { x: 3, y: 4 })).toBeNull();
+    expect(findPath(blocked.branches[0], { x: 4, y: 29 }, { x: 3, y: 4 })).toBeNull();
   });
 });
 
@@ -113,13 +113,13 @@ describe('teller commands, shifts and wages', () => {
     expect(getCashBalance(world)).toBe(cashBefore - TELLER_DAILY_WAGE_PENCE);
     expect(world.branches[0].staff[0]?.status).toBe('walking-in');
     expect(world.branches[0].staff[0]?.x).toBeGreaterThanOrEqual(0);
-    expect(getStaffedCounterCount(world)).toBe(0);
+    expect(getStaffedCounterCount(world.branches[0])).toBe(0);
 
     ticks(world, 35);
     expect(world.branches[0].staff[0]?.status).toBe('at-counter');
     expect(world.branches[0].staff[0]?.counterId).toBe('item-1');
-    expect(getStaffedCounterCount(world)).toBe(1);
-    expect(getUsableCounters(world)).toHaveLength(1);
+    expect(getStaffedCounterCount(world.branches[0])).toBe(1);
+    expect(getUsableCounters(world.branches[0])).toHaveLength(1);
 
     while (world.tick < 1020) step(world);
     ticks(world, 40);
@@ -142,8 +142,8 @@ describe('teller commands, shifts and wages', () => {
     send(poor, { type: 'staff.hire', role: 'teller' });
     const events = ticks(poor, 30 - poor.tick);
     expect(events.some((event) => event.type === 'staff.unpaid')).toBe(true);
-    expect(poor.staff[0]?.status).toBe('unpaid');
-    expect(poor.staff[0]?.x).toBe(-1);
+    expect(poor.branches[0].staff[0]?.status).toBe('unpaid');
+    expect(poor.branches[0].staff[0]?.x).toBe(-1);
   });
 
   it('fires a teller, who leaves without refund and is then removed', () => {
@@ -182,12 +182,12 @@ describe('teller commands, shifts and wages', () => {
     const trapped = bankWorld(13);
     send(trapped, { type: 'staff.hire', role: 'teller' });
     ticks(trapped, 60);
-    const door = trapped.grid.tiles[tileIndex(trapped.grid, 4, 7)];
+    const door = trapped.branches[0].grid.tiles[tileIndex(trapped.branches[0].grid, 4, 7)];
     if (door !== undefined) door.structure = 'wall';
-    trapped.layoutRevision += 1;
+    trapped.branches[0].layoutRevision += 1;
     while (trapped.tick < 1020) step(trapped);
     ticks(trapped, 31);
-    expect(trapped.staff[0]?.x).toBe(-1);
+    expect(trapped.branches[0].staff[0]?.x).toBe(-1);
   });
 
   it('save and reload mid-walk continues exactly like an uninterrupted run', () => {
@@ -208,7 +208,10 @@ describe('teller commands, shifts and wages', () => {
     const world = bankWorld();
     send(world, { type: 'staff.hire', role: 'teller' });
     let steps = 0;
-    while (!(world.branches[0].staff[0]?.x === 4 && world.branches[0].staff[0]?.y === 5) && steps < 200) {
+    while (
+      !(world.branches[0].staff[0]?.x === 4 && world.branches[0].staff[0]?.y === 5) &&
+      steps < 200
+    ) {
       step(world);
       steps += 1;
     }
@@ -250,9 +253,9 @@ describe('teller commands, shifts and wages', () => {
     send(world, { type: 'staff.fire', staffId: 'staff-1' });
     send(world, { type: 'staff.hire', role: 'teller' });
     step(world);
-    expect(world.branches[0].staff.some((staff) => staff.id === 'staff-2' && staff.counterId !== null)).toBe(
-      true,
-    );
+    expect(
+      world.branches[0].staff.some((staff) => staff.id === 'staff-2' && staff.counterId !== null),
+    ).toBe(true);
   });
 
   it('rejects a save with a teller inside a wall or blocking item', () => {
@@ -260,7 +263,7 @@ describe('teller commands, shifts and wages', () => {
     send(world, { type: 'staff.hire', role: 'teller' });
     ticks(world, 60);
     const save = JSON.parse(serialise(world)) as {
-      world: { staff: Array<{ x: number; y: number }> };
+      world: { branches: [{ staff: Array<{ x: number; y: number }> }] };
     };
     save.world.branches[0].staff[0]!.x = 1;
     save.world.branches[0].staff[0]!.y = 1;
@@ -328,8 +331,8 @@ describe('teller commands, shifts and wages', () => {
     send(poor, { type: 'staff.hire', role: 'teller' });
     send(poor, { type: 'staff.hire', role: 'teller' });
     ticks(poor, 30);
-    expect(poor.staff[0]?.counterId).toBe('item-1');
-    expect(poor.staff[1]?.counterId).toBeNull();
+    expect(poor.branches[0].staff[0]?.counterId).toBe('item-1');
+    expect(poor.branches[0].staff[1]?.counterId).toBeNull();
   });
 
   it('turns a leaving teller back when a counter becomes free during the shift', () => {
@@ -413,7 +416,8 @@ describe('teller commands, shifts and wages', () => {
       ticks(world, 7);
       for (const staff of world.branches[0].staff) {
         if (staff.x >= 0 && staff.y >= 0) {
-          const tile = world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, staff.x, staff.y)];
+          const tile =
+            world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, staff.x, staff.y)];
           expect(tile?.structure).not.toBe('wall');
           const item = world.branches[0].items.find(
             (candidate) => candidate.x === staff.x && candidate.y === staff.y,

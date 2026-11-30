@@ -56,7 +56,9 @@ function addAccount(world: World, id: string, balance: number): void {
   world.savingsAccounts.push({ id, balance: toMoney(balance), interestRemainder: 0 });
 }
 
-function customer(overrides: Partial<World['customers'][number]>): World['customers'][number] {
+function customer(
+  overrides: Partial<World['branches'][number]['customers'][number]>,
+): World['branches'][number]['customers'][number] {
   return {
     id: 'customer-1',
     x: 5,
@@ -102,7 +104,7 @@ function staffedAtCounter(world: World): void {
   }
 }
 
-function serve(world: World, visiting: World['customers'][number]): void {
+function serve(world: World, visiting: World['branches'][number]['customers'][number]): void {
   staffedAtCounter(world);
   world.branches[0].customers.push(visiting);
   world.nextCustomerNumber = 2;
@@ -128,7 +130,7 @@ describe('M4a rate-driven visits', () => {
     send(high, { type: 'savings.set-rate', rateBps: 1_000 });
     let sawFirstDeposit = false;
     ticks(high, 570, () => {
-      for (const visiting of high.customers) {
+      for (const visiting of high.branches[0].customers) {
         if (visiting.visitType !== 'applicant') continue;
         sawFirstDeposit = true;
         expect(visiting.transactionAmount).toBeGreaterThanOrEqual(10_000);

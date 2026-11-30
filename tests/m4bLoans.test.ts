@@ -53,7 +53,7 @@ function createLoanBankWorld(startingCash = 30_000_000): World {
 describe('M4b loan desks', () => {
   it('detects a usable loan desk in a valid office with chairs front and rear', () => {
     const world = createLoanBankWorld();
-    const desks = getUsableLoanDesks(world);
+    const desks = getUsableLoanDesks(world.branches[0]);
     expect(desks).toHaveLength(1);
     expect(desks[0]?.desk.x).toBe(13);
     expect(desks[0]?.frontChair.y).toBe(2);
@@ -63,11 +63,11 @@ describe('M4b loan desks', () => {
   it('is not usable without a chair in front or behind', () => {
     const world = createLoanBankWorld();
     send(world, { type: 'item.remove', x: 13, y: 2 });
-    expect(getUsableLoanDesks(world)).toHaveLength(0);
+    expect(getUsableLoanDesks(world.branches[0])).toHaveLength(0);
     const desk = world.branches[0].items.find((item) => item.type === 'desk');
     expect(desk).toBeDefined();
     if (desk === undefined) return;
-    const status = loanDeskStatus(world, desk);
+    const status = loanDeskStatus(world.branches[0], desk);
     expect(status.usable).toBe(false);
     expect(status.reasons).toContain('no chair in front of the desk');
   });
@@ -79,7 +79,7 @@ describe('M4b loan desks', () => {
     const desk = world.branches[0].items.find((item) => item.type === 'desk');
     expect(desk).toBeDefined();
     if (desk === undefined) return;
-    const status = loanDeskStatus(world, desk);
+    const status = loanDeskStatus(world.branches[0], desk);
     expect(status.usable).toBe(false);
     expect(status.reasons).toContain('not in an office');
   });
@@ -171,7 +171,9 @@ describe('M4b loan applicants', () => {
     for (let tick = 0; tick < 1440 * 2; tick += 1) step(world);
     const loanArrived = world.loanFiguresToday.arrived + world.loanFiguresYesterday.arrived;
     expect(loanArrived).toBeGreaterThan(0);
-    const loanVisits = world.branches[0].customers.filter((customer) => customer.visitType === 'loan');
+    const loanVisits = world.branches[0].customers.filter(
+      (customer) => customer.visitType === 'loan',
+    );
     void loanVisits;
     // savings arrived figure never counts loan applicants
     const savingsArrived =
@@ -200,9 +202,11 @@ describe('M4b loan applicants', () => {
     const world = createOpenLoanWorld();
     stepToTick(world, world.tick + 500);
     const parsed = JSON.parse(serialise(world)) as {
-      world: { customers: Array<Record<string, unknown>> };
+      world: { branches: [{ customers: Array<Record<string, unknown>> }] };
     };
-    const loan = parsed.world.branches[0].customers.find((customer) => customer['visitType'] === 'loan');
+    const loan = parsed.world.branches[0].customers.find(
+      (customer) => customer['visitType'] === 'loan',
+    );
     if (loan !== undefined) {
       loan['transactionType'] = 'deposit';
       expect(() => deserialise(JSON.stringify(parsed))).toThrow(/loan visit/);

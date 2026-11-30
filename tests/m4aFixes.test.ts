@@ -64,7 +64,7 @@ function makeCustomer(
   y: number,
   counterId: string,
   queueOrdinal: number,
-): World['customers'][number] {
+): World['branches'][number]['customers'][number] {
   return {
     id,
     x,
@@ -126,10 +126,10 @@ describe('M4a carry-over fixes', () => {
     const open = createWorld({ seed: 21, width: 6, height: 6 });
     send(open, { type: 'build.floor', x: 2, y: 2, width: 1, height: 1 });
     send(open, { type: 'build.floor', x: 4, y: 4, width: 1, height: 1 });
-    expect(enclosed.layoutRevision).toBe(open.layoutRevision);
+    expect(enclosed.branches[0].layoutRevision).toBe(open.branches[0].layoutRevision);
 
-    expect(findPath(enclosed, { x: 2, y: 5 }, { x: 2, y: 2 }, 'customer')).toBeNull();
-    expect(findPath(open, { x: 2, y: 5 }, { x: 2, y: 2 }, 'customer')).not.toBeNull();
+    expect(findPath(enclosed.branches[0], { x: 2, y: 5 }, { x: 2, y: 2 }, 'customer')).toBeNull();
+    expect(findPath(open.branches[0], { x: 2, y: 5 }, { x: 2, y: 2 }, 'customer')).not.toBeNull();
   });
 
   it('places panel tops eight pixels below the measured header bottom', () => {

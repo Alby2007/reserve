@@ -76,18 +76,21 @@ describe('customers and queues', () => {
       const tile = world.branches[0].grid.tiles[2 * 5 + x];
       if (tile !== undefined) tile.structure = x === 2 ? 'vault-door' : 'wall';
     }
-    expect(findPath(world, { x: 2, y: 4 }, { x: 2, y: 0 }, 'staff')).not.toBeNull();
-    expect(findPath(world, { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer')).toBeNull();
+    expect(findPath(world.branches[0], { x: 2, y: 4 }, { x: 2, y: 0 }, 'staff')).not.toBeNull();
+    expect(findPath(world.branches[0], { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer')).toBeNull();
   });
 
   it('does not count a bank unreachable from the street as usable', () => {
     const world = bankWorld();
     for (let x = 0; x < world.branches[0].grid.width; x += 1) {
-      const tile = world.branches[0].grid.tiles[(world.branches[0].grid.height - 1) * world.branches[0].grid.width + x];
+      const tile =
+        world.branches[0].grid.tiles[
+          (world.branches[0].grid.height - 1) * world.branches[0].grid.width + x
+        ];
       if (tile !== undefined) tile.structure = 'wall';
     }
     world.branches[0].layoutRevision += 1;
-    expect(getUsableCounters(world)).toHaveLength(0);
+    expect(getUsableCounters(world.branches[0])).toHaveLength(0);
   });
 
   it('rejects firing an already fired teller without mutation', () => {

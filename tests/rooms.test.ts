@@ -60,7 +60,7 @@ function createValidRoomWorld(): World {
 }
 
 function room(world: World, roomType: RoomType) {
-  const result = getRooms(world).find((candidate) => candidate.roomType === roomType);
+  const result = getRooms(world.branches[0]).find((candidate) => candidate.roomType === roomType);
   expect(result).toBeDefined();
   if (result === undefined) {
     throw new Error('missing room');
@@ -71,7 +71,7 @@ function room(world: World, roomType: RoomType) {
 describe('M2 valid room fixtures', () => {
   it('creates one valid banking hall, vault and office with vault capacity', () => {
     const world = createValidRoomWorld();
-    const rooms = getRooms(world);
+    const rooms = getRooms(world.branches[0]);
     console.log(
       JSON.stringify(
         rooms.map(({ roomType, valid, unmetRequirements }) => ({
@@ -84,7 +84,7 @@ describe('M2 valid room fixtures', () => {
     expect(room(world, 'banking-hall').valid).toBe(true);
     expect(room(world, 'vault').valid).toBe(true);
     expect(room(world, 'office').valid).toBe(true);
-    expect(getVaultCapacity(world)).toBe(10_000_000);
+    expect(getVaultCapacity(world.branches[0])).toBe(10_000_000);
   });
 });
 
@@ -177,7 +177,9 @@ describe('item commands', () => {
     const before = getCashBalance(world);
     send(world, { type: 'build.vault-door', x: 3, y: 5 });
     expect(getCashBalance(world)).toBe(before - 1_000_000);
-    expect(world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, 3, 5)]?.structure).toBe('vault-door');
+    expect(world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, 3, 5)]?.structure).toBe(
+      'vault-door',
+    );
     expectRejected(world, { type: 'build.vault-door', x: 3, y: 5 });
     expectRejected(world, { type: 'build.vault-door', x: 1, y: 1 });
   });
@@ -262,7 +264,8 @@ describe('room assignment and validation', () => {
     );
 
     const blockedWorld = createValidRoomWorld();
-    const doorTile = blockedWorld.grid.tiles[tileIndex(blockedWorld.grid, 13, 5)];
+    const doorTile =
+      blockedWorld.branches[0].grid.tiles[tileIndex(blockedWorld.branches[0].grid, 13, 5)];
     if (doorTile !== undefined) {
       doorTile.structure = 'wall';
     }
@@ -306,14 +309,14 @@ describe('room assignment and validation', () => {
     send(world, { type: 'build.door', x: 3, y: 5 });
     send(world, { type: 'room.assign', x: 2, y: 2, roomType: 'office' });
     send(world, { type: 'room.assign', x: 7, y: 2, roomType: 'office' });
-    expect(getRooms(world)).toHaveLength(2);
+    expect(getRooms(world.branches[0])).toHaveLength(2);
 
     send(world, { type: 'build.demolish', x: 5, y: 2, width: 1, height: 3 });
-    expect(getRooms(world).every((candidate) => !candidate.valid)).toBe(true);
+    expect(getRooms(world.branches[0]).every((candidate) => !candidate.valid)).toBe(true);
     send(world, { type: 'build.floor', x: 5, y: 2, width: 1, height: 3 });
     send(world, { type: 'room.assign', x: 2, y: 2, roomType: 'office' });
-    expect(getRooms(world)).toHaveLength(1);
-    expect(getRooms(world)[0]?.tiles).toHaveLength(21);
+    expect(getRooms(world.branches[0])).toHaveLength(1);
+    expect(getRooms(world.branches[0])[0]?.tiles).toHaveLength(21);
   });
 });
 
@@ -352,7 +355,7 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
     const vault = room(world, 'vault');
     expect(vault.valid).toBe(true);
     expect(world.branches[0].items.filter((item) => item.type === 'safe')).toHaveLength(8);
-    expect(getVaultCapacity(world)).toBe(30_000_000);
+    expect(getVaultCapacity(world.branches[0])).toBe(30_000_000);
   });
 
   it('does not invalidate an office because a spare chair is unreachable', () => {
@@ -490,10 +493,10 @@ describe('M2 persistence, replay and invariants', () => {
     const world = createValidRoomWorld();
     const loaded = deserialise(serialise(world));
     expect(hashWorld(loaded)).toBe(hashWorld(world));
-    expect(loaded.items).toHaveLength(world.branches[0].items.length);
+    expect(loaded.branches[0].items).toHaveLength(world.branches[0].items.length);
 
     const overlapping = JSON.parse(serialise(world)) as {
-      world: { items: Array<Record<string, unknown>> };
+      world: { branches: [{ items: Array<Record<string, unknown>> }] };
     };
     overlapping.world.branches[0].items[1] = { ...overlapping.world.branches[0].items[0] };
     expect(() => deserialise(JSON.stringify(overlapping))).toThrow('Invalid save');
@@ -510,7 +513,7 @@ describe('M2 persistence, replay and invariants', () => {
     );
 
     const overlapOnly = JSON.parse(serialise(world)) as {
-      world: { items: Array<Record<string, unknown>> };
+      world: { branches: [{ items: Array<Record<string, unknown>> }] };
     };
     overlapOnly.world.branches[0].items[1] = {
       ...overlapOnly.world.branches[0].items[1],
@@ -520,7 +523,7 @@ describe('M2 persistence, replay and invariants', () => {
     expect(() => deserialise(JSON.stringify(overlapOnly))).toThrow('multiple items occupy tile');
 
     const badZone = JSON.parse(serialise(world)) as {
-      world: { grid: { tiles: Array<Record<string, unknown>> } };
+      world: { branches: [{ grid: { tiles: Array<Record<string, unknown>> } }] };
     };
     const zonedIndex = world.branches[0].grid.tiles.findIndex((tile) => tile.zone !== null);
     if (badZone.world.branches[0].grid.tiles[zonedIndex] !== undefined) {
@@ -543,9 +546,9 @@ describe('M2 persistence, replay and invariants', () => {
       baseWorld: World = world,
     ): string {
       const save = JSON.parse(serialise(baseWorld)) as {
-        world: { grid: { tiles: Array<Record<string, unknown>> } };
+        world: { branches: [{ grid: { tiles: Array<Record<string, unknown>> } }] };
       };
-      const tile = save.world.branches[0].grid.tiles[tileIndex(baseWorld.grid, x, y)];
+      const tile = save.world.branches[0].grid.tiles[tileIndex(baseWorld.branches[0].grid, x, y)];
       expect(tile).toBeDefined();
       if (tile !== undefined) {
         mutate(tile);
@@ -592,7 +595,9 @@ describe('M2 persistence, replay and invariants', () => {
     const zonedOpenTile = world.branches[0].grid.tiles.findIndex(
       (tile, index) =>
         tile.zone !== null &&
-        !world.branches[0].items.some((item) => item.x + item.y * world.branches[0].grid.width === index),
+        !world.branches[0].items.some(
+          (item) => item.x + item.y * world.branches[0].grid.width === index,
+        ),
     );
     expect(zonedOpenTile).toBeGreaterThanOrEqual(0);
     const zonedX = zonedOpenTile % world.branches[0].grid.width;
