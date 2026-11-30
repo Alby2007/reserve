@@ -23,10 +23,20 @@ function send(world: World, command: Command) {
 function bankWorld(seed = 9): World {
   const world = createWorld({ seed });
   send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
+  send(world, { type: 'build.foundation', x: 7, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.foundation', x: 14, y: 1, width: 5, height: 5 });
   send(world, { type: 'build.door', x: 4, y: 7 });
+  send(world, { type: 'build.vault-door', x: 7, y: 4 });
+  send(world, { type: 'build.door', x: 16, y: 5 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
   send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' });
   send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall' });
+  send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 16, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 17, y: 3, facing: 'north' });
+  send(world, { type: 'room.assign', x: 9, y: 3, roomType: 'vault' });
+  send(world, { type: 'room.assign', x: 16, y: 3, roomType: 'office' });
   send(world, { type: 'staff.hire', role: 'teller' });
   return world;
 }
@@ -60,6 +70,7 @@ describe('M3b changes while people are on site', () => {
         (customer) => customer.x < 8 && customer.y < 8 && customer.status === 'leaving',
       ),
     ).toBe(true);
+    ticks(world, 12);
     expect(world.customerFiguresToday.gaveUp).toBeGreaterThan(beforeGaveUp);
   });
 
@@ -124,7 +135,7 @@ function twoCounterWorld(seed = 9): World {
       x: 3,
       y: 2,
       status: 'at-counter',
-      counterId: 'item-3',
+      counterId: 'item-7',
       paidDay: 1,
     });
   }
@@ -219,19 +230,19 @@ describe('M3b queue behaviour', () => {
   it('moves customers to the back of a new queue and serves only the first person', () => {
     const world = twoCounterWorld();
     const moved = makeCustomer('customer-1', 5, 2, 'item-1', { queueOrdinal: 1 });
-    const alreadyQueued = makeCustomer('customer-2', 5, 2, 'item-3', { queueOrdinal: 2 });
+    const alreadyQueued = makeCustomer('customer-2', 5, 2, 'item-7', { queueOrdinal: 2 });
     world.customers.push(moved, alreadyQueued);
     world.nextCustomerNumber = 3;
     world.nextCustomerQueueNumber = 3;
     send(world, { type: 'item.remove', x: 4, y: 4 });
-    expect(moved.counterId).toBe('item-3');
+    expect(moved.counterId).toBe('item-7');
     expect(moved.queueOrdinal).toBeNull();
     step(world);
     expect(alreadyQueued.status).toBe('being-served');
     expect(moved.status).not.toBe('being-served');
     expect(
       world.customers.filter(
-        (customer) => customer.counterId === 'item-3' && customer.status === 'being-served',
+        (customer) => customer.counterId === 'item-7' && customer.status === 'being-served',
       ),
     ).toHaveLength(1);
   });
@@ -325,7 +336,7 @@ describe('M3b service, patience and closing regressions', () => {
     customer.serviceDurationTicks = 8;
     customer.patienceRemainingTicks = 17;
     send(world, { type: 'item.remove', x: 4, y: 4 });
-    expect(customer.counterId).toBe('item-3');
+    expect(customer.counterId).toBe('item-7');
     expect(customer.serviceStartedTick).toBeNull();
     expect(customer.serviceDurationTicks).toBeNull();
     expect(customer.patienceRemainingTicks).toBe(17);
@@ -338,13 +349,13 @@ describe('M3b service, patience and closing regressions', () => {
   it('keeps queue order when a counter is lost mid-queue', () => {
     const world = controlledCustomerWorld();
     const moved = world.customers[0];
-    const existing = makeCustomer('customer-3', 5, 2, 'item-3', { queueOrdinal: 3 });
+    const existing = makeCustomer('customer-3', 5, 2, 'item-7', { queueOrdinal: 3 });
     world.customers.push(existing);
     world.nextCustomerNumber = 4;
     world.nextCustomerQueueNumber = 4;
     if (moved !== undefined) moved.patienceRemainingTicks = 13;
     send(world, { type: 'item.remove', x: 4, y: 4 });
-    expect(moved?.counterId).toBe('item-3');
+    expect(moved?.counterId).toBe('item-7');
     expect(moved?.queueOrdinal).toBeNull();
     expect(moved?.patienceRemainingTicks).toBe(13);
   });
@@ -528,8 +539,11 @@ describe('M3b invalid-tile and boundary regressions', () => {
         probe.state = state;
         const arrival = nextPrng(probe);
         nextPrng(probe);
+        nextPrng(probe);
         const patience = nextPrng(probe);
-        if (arrival < 0.14 && (longest ? patience >= 15 / 16 : patience < 1 / 16)) return state;
+        if (arrival < 15 / 570 && (longest ? patience >= 15 / 16 : patience < 1 / 16)) {
+          return state;
+        }
       }
       throw new Error('no deterministic PRNG state found');
     }

@@ -26,7 +26,11 @@ export {
   VAULT_CAPACITY_PER_SAFE_PENCE,
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
-  CUSTOMER_BASE_ARRIVAL_CHANCE,
+  CUSTOMER_ARRIVAL_WEIGHTED_MINUTES,
+  APPLICANT_BASE_DAILY_VISITS,
+  APPLICANT_MIN_RATE_MULTIPLIER,
+  APPLICANT_MAX_RATE_MULTIPLIER,
+  HOLDER_DAILY_VISIT_CHANCE,
   CUSTOMER_ARRIVAL_START_MINUTE,
   CUSTOMER_ARRIVAL_END_MINUTE,
   CUSTOMER_PEAK_START_MINUTE,
@@ -129,7 +133,12 @@ export {
 export type { MovementAccess } from './movement.js';
 export { getStaffedCounterCount, getUsableCounters } from './staff.js';
 export type { UsableCounter } from './staff.js';
-export { getAccountCapacity, getSavingsAccountMaximum, hasUsableVault } from './banking.js';
+export {
+  getAccountCapacity,
+  getSavingsAccountMaximum,
+  hasUsableVault,
+  holderTransaction,
+} from './banking.js';
 
 export { canonicalJson, hashWorld } from './hash.js';
 

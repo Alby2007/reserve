@@ -1,7 +1,11 @@
 import {
   CUSTOMER_ARRIVAL_END_MINUTE,
   CUSTOMER_ARRIVAL_START_MINUTE,
-  CUSTOMER_BASE_ARRIVAL_CHANCE,
+  CUSTOMER_ARRIVAL_WEIGHTED_MINUTES,
+  APPLICANT_BASE_DAILY_VISITS,
+  APPLICANT_MIN_RATE_MULTIPLIER,
+  APPLICANT_MAX_RATE_MULTIPLIER,
+  HOLDER_DAILY_VISIT_CHANCE,
   CUSTOMER_ENTRY_EXTRA_STEPS,
   CUSTOMER_MIN_PATIENCE_TICKS,
   CUSTOMER_MIN_SERVICE_TICKS,
@@ -13,7 +17,13 @@ import {
   EXIT_TIMEOUT_TICKS,
   SHIFT_END_MINUTE,
 } from './constants.js';
-import { applicantAmount, completeCustomerTransaction } from './banking.js';
+import {
+  applicantAmount,
+  completeCustomerTransaction,
+  getSavingsAccountMaximum,
+  hasUsableVault,
+  holderTransaction,
+} from './banking.js';
 import type { TilePosition } from './grid.js';
 import {
   customerTileWalkable,
@@ -289,12 +299,32 @@ function updateDailyRollover(world: World): void {
   world.customerFiguresToday = emptyCustomerDailyFigures();
 }
 
-function spawnArrival(world: World): void {
-  const minute = worldTimeAtTick(world.tick).minuteOfDay;
-  if (minute < CUSTOMER_ARRIVAL_START_MINUTE || minute >= CUSTOMER_ARRIVAL_END_MINUTE) return;
-  const peak = minute >= CUSTOMER_PEAK_START_MINUTE && minute < CUSTOMER_PEAK_END_MINUTE;
-  const chance = CUSTOMER_BASE_ARRIVAL_CHANCE * (peak ? 2 : 1);
-  if (nextPrng(world.prng) >= chance) return;
+interface VisitSpec {
+  visitType: Customer['visitType'];
+  accountId: string | null;
+  transactionType: Customer['transactionType'];
+  transactionAmount: Customer['transactionAmount'];
+}
+
+function applicantsInside(world: World): number {
+  return world.customers.filter(
+    (customer) => customer.visitType === 'applicant' && !customer.served,
+  ).length;
+}
+
+function applicantRateMultiplier(world: World): number {
+  const unclamped = world.savingsRateBps / 200;
+  return Math.min(
+    APPLICANT_MAX_RATE_MULTIPLIER,
+    Math.max(APPLICANT_MIN_RATE_MULTIPLIER, unclamped),
+  );
+}
+
+function applicantHasRoom(world: World): boolean {
+  return world.savingsAccounts.length + applicantsInside(world) < getSavingsAccountMaximum(world);
+}
+
+function spawnVisit(world: World, visit: VisitSpec): void {
   const usable = getUsableCounters(world);
   if (usable.length === 0) return;
   const staffed = staffedCounters(world);
@@ -342,10 +372,10 @@ function spawnArrival(world: World): void {
     serviceStartedTick: null,
     serviceDurationTicks: null,
     served: false,
-    visitType: 'applicant',
-    accountId: null,
-    transactionType: 'open',
-    transactionAmount: applicantAmount(world),
+    visitType: visit.visitType,
+    accountId: visit.accountId,
+    transactionType: visit.transactionType,
+    transactionAmount: visit.transactionAmount,
     path,
     pathTargetX: chosen.first.x,
     pathTargetY: chosen.first.y,
@@ -360,6 +390,42 @@ function spawnArrival(world: World): void {
   world.nextCustomerNumber += 1;
   world.customers.push(customer);
   world.customerFiguresToday.arrived += 1;
+}
+
+function spawnArrivals(world: World): void {
+  const minute = worldTimeAtTick(world.tick).minuteOfDay;
+  if (minute < CUSTOMER_ARRIVAL_START_MINUTE || minute >= CUSTOMER_ARRIVAL_END_MINUTE) return;
+  const peak = minute >= CUSTOMER_PEAK_START_MINUTE && minute < CUSTOMER_PEAK_END_MINUTE;
+  const timeMultiplier = peak ? 2 : 1;
+
+  const applicantExpected = APPLICANT_BASE_DAILY_VISITS * applicantRateMultiplier(world);
+  const applicantChance = (applicantExpected / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) * timeMultiplier;
+  if (nextPrng(world.prng) < applicantChance) {
+    if (hasUsableVault(world) && applicantHasRoom(world)) {
+      spawnVisit(world, {
+        visitType: 'applicant',
+        accountId: null,
+        transactionType: 'open',
+        transactionAmount: applicantAmount(world),
+      });
+    } else {
+      world.customerFiguresToday.accountsLost += 1;
+    }
+  }
+
+  const holderChance =
+    (HOLDER_DAILY_VISIT_CHANCE / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) * timeMultiplier;
+  for (const account of [...world.savingsAccounts]) {
+    if (world.customers.some((customer) => customer.accountId === account.id)) continue;
+    if (nextPrng(world.prng) >= holderChance) continue;
+    const transaction = holderTransaction(world, account.balance);
+    spawnVisit(world, {
+      visitType: 'holder',
+      accountId: account.id,
+      transactionType: transaction.type,
+      transactionAmount: transaction.amount,
+    });
+  }
 }
 
 function updateAssignments(world: World): void {
@@ -532,7 +598,7 @@ export function processCustomersTick(world: World): void {
     }
     world.customers = world.customers.filter((customer) => onPlot(customer));
   }
-  spawnArrival(world);
+  spawnArrivals(world);
 }
 
 export function getQueuingCustomerCount(world: World): number {

@@ -20,10 +20,20 @@ function send(world: World, command: Command) {
 function bankWorld(seed = 9): World {
   const world = createWorld({ seed });
   send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
+  send(world, { type: 'build.foundation', x: 7, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.foundation', x: 14, y: 1, width: 5, height: 5 });
   send(world, { type: 'build.door', x: 4, y: 7 });
+  send(world, { type: 'build.vault-door', x: 7, y: 4 });
+  send(world, { type: 'build.door', x: 16, y: 5 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
   send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' });
   send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall' });
+  send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 16, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 17, y: 3, facing: 'north' });
+  send(world, { type: 'room.assign', x: 9, y: 3, roomType: 'vault' });
+  send(world, { type: 'room.assign', x: 16, y: 3, roomType: 'office' });
   send(world, { type: 'staff.hire', role: 'teller' });
   return world;
 }
@@ -36,8 +46,8 @@ describe('customers and queues', () => {
     const world = bankWorld();
     ticks(world, 570);
     const figures = world.customerFiguresToday;
-    expect(figures.arrived).toBeGreaterThan(40);
-    expect(figures.arrived).toBeLessThan(130);
+    expect(figures.arrived).toBeGreaterThan(5);
+    expect(figures.arrived).toBeLessThan(30);
     expect(figures.served).toBeGreaterThan(0);
     const onSite = world.customers.length;
     expect(figures.arrived).toBe(
