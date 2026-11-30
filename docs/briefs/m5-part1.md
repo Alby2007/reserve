@@ -5,9 +5,9 @@
 - [x] Brief recorded on `m5-part1`.
 - [x] Section 1: planned design recorded in `docs/DESIGN.md`.
 - [x] Section 2: fixed behaviour-record scenarios added; expected record generated from unchanged code; draft PR opened.
-- [ ] Section 3: branches introduced without visible behaviour changes.
-- [ ] Verification complete: behaviour record unchanged, `pnpm check`, `pnpm build`, CI, and default stress run.
-- [ ] PR marked ready.
+- [x] Section 3: branches introduced without visible behaviour changes.
+- [x] Verification complete: behaviour record unchanged, `pnpm check`, `pnpm build`, CI, and default stress run.
+- [x] PR marked ready.
 
 ## Brief
 

@@ -119,6 +119,10 @@ door placement next to an item is rejected.
 `debug.spend` remains in the simulation as a ledger exercise but is no longer exposed in the
 browser HUD.
 
+Accepted construction and item commands retain the existing `world.tiles-changed` and
+`world.items-changed` event names and payloads; they do not yet identify a branch because only
+`branch-1` is visible or commandable through the player interface in this milestone part.
+
 Accepted construction and room commands emit `world.tiles-changed` with the changed tile
 positions. Item placement and removal emit `world.items-changed`; demolition can emit both when
 it removes items. Ledger-bearing commands also emit a ledger event, and all accepted commands end
