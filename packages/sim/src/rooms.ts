@@ -8,6 +8,7 @@ import {
   type TilePosition,
 } from './grid.js';
 import { toMoney, type Money } from './money.js';
+import { reachableMovementTiles } from './movement.js';
 import { requirementDefinitionsFor } from './roomRequirements.js';
 import type { EnclosedArea } from './grid.js';
 import type { Item, ItemFacing, ItemType, RoomType } from './world.js';
@@ -35,6 +36,7 @@ interface RoomAnalysisContext {
   enclosedAreas: EnclosedArea[];
   exterior: Set<string>;
   reachable: Set<string>;
+  customerReachable: Set<string>;
 }
 
 const REQUIRED_ITEM_TYPES: Record<RoomType, readonly ItemType[]> = {
@@ -165,6 +167,7 @@ function createRoomAnalysisContext(world: ReadableWorld): RoomAnalysisContext {
     enclosedAreas: getEnclosedAreas(world),
     exterior: exteriorOpenKeys(world),
     reachable: traversalKeys(world),
+    customerReachable: reachableMovementTiles(world, 'customer'),
   };
 }
 
@@ -299,7 +302,8 @@ function evaluateRoom(
       sidesInside: roomKeys.has(key(sides.customer)) && roomKeys.has(key(sides.staff)),
       chairOnStaff,
       sidesReachable:
-        context.reachable.has(key(sides.customer)) && context.reachable.has(key(sides.staff)),
+        context.customerReachable.has(key(sides.customer)) &&
+        context.reachable.has(key(sides.staff)),
     };
   });
   const officeItems = {

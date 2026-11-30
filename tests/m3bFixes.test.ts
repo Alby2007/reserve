@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { applyCommand, createWorld, serialise, step, type Command, type World } from '@reserve/sim';
+import {
+  applyCommand,
+  createWorld,
+  findPath,
+  getRooms,
+  getUsableCounters,
+  serialise,
+  step,
+  type Command,
+  type World,
+} from '@reserve/sim';
 
 function send(world: World, command: Command) {
   const events = applyCommand(world, command);
@@ -209,5 +219,38 @@ describe('M3b queue behaviour', () => {
     customer.serviceDurationTicks = 1;
     step(world);
     expect(world.customerFiguresToday.totalWaitMinutes).toBe(1);
+  });
+});
+
+describe('M3b customer walkable space', () => {
+  it('lets customers cross indoor floor laid outdoors', () => {
+    const world = createWorld({ seed: 4, width: 5, height: 5 });
+    const tile = world.grid.tiles[3 * 5 + 2];
+    if (tile !== undefined) tile.floor = 'indoor';
+    const path = findPath(world, { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer');
+    expect(path).not.toBeNull();
+    expect(path?.some((position) => position.x === 2 && position.y === 3)).toBe(true);
+  });
+
+  it('blocks indoor floor inside an enclosed area that is not a banking hall', () => {
+    const world = createWorld({ seed: 4 });
+    send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
+    send(world, { type: 'build.door', x: 4, y: 7 });
+    expect(findPath(world, { x: 4, y: 29 }, { x: 4, y: 4 }, 'staff')).not.toBeNull();
+    expect(findPath(world, { x: 4, y: 29 }, { x: 4, y: 4 }, 'customer')).toBeNull();
+  });
+
+  it('fails counter reachability when customers can only arrive through a vault door', () => {
+    const world = bankWorld();
+    const door = world.grid.tiles[7 * world.grid.width + 4];
+    if (door !== undefined) door.structure = 'vault-door';
+    world.layoutRevision += 1;
+    const hall = getRooms(world).find((room) => room.roomType === 'banking-hall');
+    expect(hall).toBeDefined();
+    expect(hall?.valid).toBe(false);
+    expect(
+      hall?.requirements.find((requirement) => requirement.code === 'counter-sides-inside')?.met,
+    ).toBe(false);
+    expect(getUsableCounters(world)).toHaveLength(0);
   });
 });
