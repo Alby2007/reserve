@@ -18,7 +18,20 @@ export type MovementAccess = 'staff' | 'customer' | 'customer-exit';
 export type MovementWorld = {
   grid: ReadableGridState;
   items: readonly Readonly<Item>[];
+  layoutRevision?: number;
 };
+
+type EnclosedAreas = ReturnType<typeof getEnclosedAreas>;
+const enclosedAreaCache = new WeakMap<object, { revision: number; areas: EnclosedAreas }>();
+
+function enclosedAreas(world: MovementWorld): EnclosedAreas {
+  if (typeof world.layoutRevision !== 'number') return getEnclosedAreas(world);
+  const cached = enclosedAreaCache.get(world);
+  if (cached?.revision === world.layoutRevision) return cached.areas;
+  const areas = getEnclosedAreas(world);
+  enclosedAreaCache.set(world, { revision: world.layoutRevision, areas });
+  return areas;
+}
 
 function key(x: number, y: number): string {
   return `${x},${y}`;
@@ -46,7 +59,7 @@ function blockingItems(world: MovementWorld, access: MovementAccess): Set<string
     for (const side of counterStaffSides(world)) blocked.add(side);
     // Indoor floor enclosed in an area with no banking-hall zoning is not public
     // circulation space. Indoor floor outdoors remains walkable.
-    for (const area of getEnclosedAreas(world)) {
+    for (const area of enclosedAreas(world)) {
       const isBankingHallArea = area.tiles.some(
         (position) =>
           world.grid.tiles[tileIndex(world.grid, position.x, position.y)]?.zone === 'banking-hall',

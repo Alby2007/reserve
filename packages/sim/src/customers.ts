@@ -379,7 +379,6 @@ function updateAssignments(world: World): void {
       customer.unstaffedSinceTick = null;
       customer.status = 'walking-in';
       customer.queueRouteFailedSinceTick = null;
-      assignQueueOrdinal(world, customer);
       resetPath(customer);
     } else {
       if (customer.unstaffedSinceTick === null) customer.unstaffedSinceTick = world.tick;

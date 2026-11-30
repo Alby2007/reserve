@@ -1,5 +1,5 @@
 import { formatMoney, GAME_SPEEDS, TELLER_DAILY_WAGE_PENCE, toMoney } from '@reserve/sim';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { GameController } from './gameController';
 import { formatStaffStatus } from './staffText';
@@ -27,10 +27,26 @@ export function Hud({ controller }: HudProps) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [staffOpen, setStaffOpen] = useState(false);
   const [todayOpen, setTodayOpen] = useState(false);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const [panelTop, setPanelTop] = useState('3rem');
+
+  useEffect(() => {
+    const header = headerRef.current;
+    if (header === null) return;
+    const update = () => setPanelTop(`${header.getBoundingClientRect().bottom + 8}px`);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(header);
+    window.addEventListener('resize', update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, []);
 
   return (
     <>
-      <header className="status-bar" aria-label="Bank status">
+      <header ref={headerRef} className="status-bar" aria-label="Bank status">
         <h1>Reserve</h1>
         <span>Day {snapshot.day}</span>
         <span>{snapshot.timeText}</span>
@@ -70,7 +86,7 @@ export function Hud({ controller }: HudProps) {
       </header>
 
       {staffOpen && (
-        <aside className="staff-panel" aria-label="Staff">
+        <aside className="staff-panel" style={{ top: panelTop }} aria-label="Staff">
           <div className="staff-panel-heading">
             <strong>Staff</strong>
             <button type="button" onClick={() => controller.hireTeller()}>
@@ -100,7 +116,7 @@ export function Hud({ controller }: HudProps) {
       )}
 
       {todayOpen && (
-        <aside className="staff-panel today-panel" aria-label="Today">
+        <aside className="staff-panel today-panel" style={{ top: panelTop }} aria-label="Today">
           <strong>Today / Yesterday</strong>
           <ul>
             <li>
