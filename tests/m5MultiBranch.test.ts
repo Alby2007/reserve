@@ -7,7 +7,6 @@ import {
   createWorld,
   deserialise,
   getAccountCapacity,
-  getBranchCashBalance,
   getVaultCashBalance,
   getVaultCashCapacity,
   hashWorld,

@@ -592,7 +592,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     staff,
     customers,
     layoutRevision,
-    pendingCashOrderPence: pendingCashOrderPence as Money,
+    pendingCashOrderPence,
     highestItemNumber,
     highestStaffNumber,
     highestCustomerNumber,

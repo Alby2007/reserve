@@ -177,7 +177,7 @@ function sortedNumbers(values: Record<string, number>): Record<string, number> {
 }
 
 function figures(values: object): Record<string, number> {
-  return sortedNumbers({ ...values } as Record<string, number>);
+  return sortedNumbers({ ...values });
 }
 
 function snapshot(

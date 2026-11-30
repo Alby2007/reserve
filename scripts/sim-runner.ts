@@ -5,6 +5,7 @@ import {
   formatMoney,
   formatWorldTime,
   getCashBalance,
+  getVaultCashBalance,
   hashWorld,
   replay,
   SAVE_VERSION,
@@ -169,6 +170,11 @@ function printWorldSummary(
   const time = worldTimeAtTick(world.tick);
   console.log(`Final time: ${formatWorldTime(time)}`);
   console.log(`Cash: ${formatMoney(getCashBalance(world))}`);
+  for (const branch of world.branches) {
+    console.log(
+      `${branch.id} vault cash: ${formatMoney(getVaultCashBalance(world, branch))}; pending order: ${formatMoney(branch.pendingCashOrderPence)}`,
+    );
+  }
   console.log(`State hash: ${hashWorld(world)}`);
   console.log(`Run duration: ${formatDuration(durationMilliseconds)}`);
 }

@@ -120,6 +120,7 @@ export type { EnclosedArea, ReadableGridState, TilePosition } from './grid.js';
 export {
   addTestBranch,
   createWorld,
+  getBranchCashBalance,
   getCashBalance,
   getDepositsBalance,
   getReservesBalance,

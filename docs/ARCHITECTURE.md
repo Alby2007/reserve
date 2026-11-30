@@ -49,8 +49,8 @@ config. Every branch owns its finite plot, item array, staff list, customer list
 revision. The bank owns the next deterministic item, staff and customer numbers. Items are
 plain 1 x 1 data with id, type, position, facing and integer book value. Movement, room,
 staff and customer logic is branch-scoped; `step()` processes branches in list order while
-the tick, PRNG, ledger, cash order, rates, savings accounts, loans and daily figures remain
-bank-wide.
+the tick, PRNG, ledger, rates, savings accounts, loans and daily figures remain bank-wide.
+Vault cash and pending cash orders are branch state.
 
 The world API mutates the world in place. This is deliberate: a management game can run for a
 large number of ticks, and copying the complete world every tick would create avoidable work.
@@ -248,7 +248,8 @@ when nobody is on the plot, the loop multiplies the selected speed by eight, exc
 
 ## Customers and queues
 
-`SAVE_VERSION` 9 adds lending state on top of version 8, which added plain-data customers, banking state, the next customer/queue/account
+`SAVE_VERSION` 11 stores one vault cash ledger account and one pending cash order per branch. Earlier
+version 9 added lending state on top of version 8, which added plain-data customers, banking state, the next customer/queue/account
 numbers, pending cash orders, interest remainders, and today/yesterday customer figures.
 Customers store position, status, assigned counter, arrival tick, queue ordinal, waiting and
 patience, service timing, visit type, account reference, transaction type and amount, remaining
@@ -337,7 +338,7 @@ single decision point, so a later milestone can let the player override some out
 amount (£1,000–£15,000 in whole hundreds), term (28, 56 or 84 days) and risk (low 45%, medium
 30%, high 25%) from the seeded generator. Strictness is checked first (strict approves low only,
 normal low and medium, loose everything), then the reserve rule: central bank reserves minus any
-pending cash order minus the loan amount must not fall below the minimum reserve. Approved loans
+pending cash orders minus the loan amount must not fall below the minimum reserve. Approved loans
 post a double-entry transfer from `central-bank-reserves` to the `loans` asset account at the
 current rate, fixed for that loan; the application is recorded (day, amount, term, risk, rate,
 result, reason) in a log capped at the latest 200.
@@ -391,8 +392,9 @@ history. The deposits liability must equal the sum of savings account balances e
 ## Banking and savings
 
 The world stores the savings rate, optional player account limit, savings accounts with integer
-balance and per-account interest remainder, the next account number, one pending cash order,
-and the reserve interest remainder. The savings rate starts at 2%, can be commanded from 0% to
+balance and per-account interest remainder, the next account number, and the reserve interest
+remainder. Each branch stores its pending cash order. Each branch also has exactly one
+`cash-<branch-id>` vault asset account in the bank-wide ledger. The savings rate starts at 2%, can be commanded from 0% to
 10% in 0.25% steps, and the rival rate is fixed at 2%. The account limit is `null` by default;
 lowering it never closes existing accounts.
 
@@ -487,7 +489,7 @@ The React HUD uses an external-store-style snapshot exposed by `GameController`.
 owns the mutable world privately, runs the fixed-timestep loop, forwards events from `step` and
 `applyCommand`, records the replay log, exposes read-only world access to the renderer, and
 provides speed, grouped toolbar, item rotation, highlight, quoting, banking status and
-replay-export actions. The header shows reserves and vault cash out of capacity. The Bank panel
+replay-export actions. The header shows reserves and branch-1 vault cash out of branch-1 capacity. The Bank panel
 shows savings and rival rates, accounts and capacity, deposits, player equity in the banking
 operation, warnings, account-limit controls, and whole-pound cash orders. React reads formatted
 snapshot values and changes banking state only through simulation commands; it does not inspect

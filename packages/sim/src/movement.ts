@@ -24,10 +24,6 @@ export type MovementWorld = {
 
 type MovementInput = MovementWorld;
 
-function movementBranch(input: MovementInput): MovementWorld {
-  return input;
-}
-
 export interface MovementOptions {
   /** Tile keys passable despite item blocking (never overrides walls or vault doors). */
   extraPassable?: ReadonlySet<string>;
@@ -117,7 +113,7 @@ export function movementPassable(
   access: MovementAccess = 'staff',
   _options?: MovementOptions,
 ): boolean {
-  const world = movementBranch(input);
+  const world = input;
   if (!isInBounds(world.grid, x, y)) return false;
   const tile = world.grid.tiles[tileIndex(world.grid, x, y)];
   if (tile?.structure === 'wall') return false;
@@ -146,7 +142,7 @@ export function findPathToPositions(
   access: MovementAccess = 'staff',
   options?: MovementOptions,
 ): TilePosition[] | null {
-  const world = movementBranch(input);
+  const world = input;
   const blocked = blockingItems(world, access, options);
   if (goals.some((goal) => goal.x === start.x && goal.y === start.y)) return [];
   if (!movementPassable(world, start.x, start.y, blocked, access)) return null;
@@ -188,7 +184,7 @@ export function reachableMovementTiles(
   access: MovementAccess = 'staff',
   options?: MovementOptions,
 ): Set<string> {
-  const world = movementBranch(input);
+  const world = input;
   const blocked = blockingItems(world, access, options);
   const visited = new Set<string>();
   const queue: TilePosition[] = [];
@@ -221,7 +217,7 @@ export function distancesFromPositions(
   access: MovementAccess = 'staff',
   options?: MovementOptions,
 ): Map<string, number> {
-  const world = movementBranch(input);
+  const world = input;
   const blocked = blockingItems(world, access, options);
   const distances = new Map<string, number>();
   const queue: TilePosition[] = [];
@@ -258,7 +254,7 @@ export function customerTileWalkable(
   loanApplicant = false,
   options?: MovementOptions,
 ): boolean {
-  const world = movementBranch(input);
+  const world = input;
   const access: MovementAccess = loanApplicant
     ? leaving
       ? 'loan-applicant-exit'

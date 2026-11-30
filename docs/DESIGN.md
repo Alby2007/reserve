@@ -22,11 +22,14 @@ fixed 2% rival rate. Interest uses exact integer pence with remainders and posts
 the day that has just ended. The bank's money is reserves plus vault cash minus savers'
 deposits.
 
-Vault cash is physical cash available for withdrawals. Each reachable safe in a valid vault
-holds £100,000. Cash above capacity moves back to reserves. Ordering cash uses reserves and is
-delivered at the next 08:00, subject to remaining reserves and free vault space; one order is
-pending at a time and can be replaced or cancelled. Wages and construction spend reserves first
-and vault cash second, while refunds go to reserves.
+Vault cash is physical cash available for withdrawals in one branch. Each branch has its own
+vault cash account, and each reachable safe in a valid vault in that branch holds �100,000. Cash
+above that branch's capacity moves back to reserves. Ordering cash uses reserves and is delivered
+at the next 08:00 in branch list order, subject to remaining reserves and free space in that
+branch's vault; one order per branch is pending at a time and can be replaced or cancelled.
+Deposits enter the customer's branch vault, and withdrawals and closures are paid only from that
+vault. Wages and construction spend reserves first and the relevant branch's vault cash second;
+debug spending uses reserves then vaults in branch list order, while refunds go to reserves.
 
 Savings accounts need filing capacity: 100 accounts per filing cabinet in a valid office, up to
 the town limit of 2,000 and any player-set limit. Applicants are attracted by the savings rate
@@ -84,6 +87,28 @@ This section records the intended multi-branch design direction. None of it is i
 - The player designs branches, can reuse a saved layout, and can hire a branch manager for daily
   running. All branches keep running while the player views one.
 - No final win screen. Licence levels (local, town, regional) are the goals.
+
+### Agreed county design, not built
+
+Names and numbers are placeholders. None of this is implemented in the current milestone.
+
+- The start screen is a county map. Ashcombe is the start town (about 2,000 people, a market
+  town with a bit of everything); Saltby-on-Sea has about 5,000 retired people with many savers
+  and little borrowing; Stourton Mills has about 6,000 working people who want loans and are
+  riskier; Hartwell Park has about 3,000 wealthy residents, mortgages and fussy customers;
+  Kingsford city has about 40,000 people, needs a regional licence, and has big money and big
+  rivals.
+- Towns differ so branches can do different jobs: one town's deposits can fund another's loans,
+  with cash moved by van.
+- Each town's people are a fixed pool split between the player and the rival Castlegate Building
+  Society. Each day a few switch based on rates, queue times and trust. Visitors come from the
+  player's share.
+- Start flow: see the county, click Ashcombe, see its people, the rival's share and two plots �
+  a small, pricey High Street plot with more passers-by, or a big, cheap, quieter edge-of-town
+  plot � then pick one and build.
+- Locked towns stay visible and show the licence needed.
+- First version: only Ashcombe playable, the other towns shown, shared population, one simple
+  rival and two plots. Second branches come later.
 
 ### Proposed, may change
 
