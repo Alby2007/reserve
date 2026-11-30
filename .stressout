@@ -1,0 +1,4 @@
+$ pnpm --silent --filter @reserve/sim build && node scripts/stress.ts
+stress: seeds 1..12, chaos 2 days + long 60 days per seed, time limit 10 min
+seed 1: chaos 2880 ticks (18 served), long 86400 ticks (2404 served, 108 approved, 28 repaid, 3 defaulted), 43.9s
+seed 2: chaos 2880 ticks (21 served), long 86400 ticks (2297 served, 100 approved, 20 repaid, 4 defaulted), 35.2s

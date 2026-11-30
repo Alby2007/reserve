@@ -23,7 +23,7 @@ the day that has just ended. The bank's money is reserves plus vault cash minus 
 deposits.
 
 Vault cash is physical cash available for withdrawals in one branch. Each branch has its own
-vault cash account, and each reachable safe in a valid vault in that branch holds �100,000. Cash
+vault cash account, and each reachable safe in a valid vault in that branch holds £100,000. Cash
 above that branch's capacity moves back to reserves. Ordering cash uses reserves and is delivered
 at the next 08:00 in branch list order, subject to remaining reserves and free space in that
 branch's vault; one order per branch is pending at a time and can be replaced or cancelled.
@@ -103,9 +103,9 @@ Names and numbers are placeholders. None of this is implemented in the current m
 - Each town's people are a fixed pool split between the player and the rival Castlegate Building
   Society. Each day a few switch based on rates, queue times and trust. Visitors come from the
   player's share.
-- Start flow: see the county, click Ashcombe, see its people, the rival's share and two plots �
+- Start flow: see the county, click Ashcombe, see its people, the rival's share and two plots —
   a small, pricey High Street plot with more passers-by, or a big, cheap, quieter edge-of-town
-  plot � then pick one and build.
+  plot — then pick one and build.
 - Locked towns stay visible and show the licence needed.
 - First version: only Ashcombe playable, the other towns shown, shared population, one simple
   rival and two plots. Second branches come later.
