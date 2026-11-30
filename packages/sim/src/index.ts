@@ -136,6 +136,7 @@ export type { UsableCounter } from './staff.js';
 export {
   getAccountCapacity,
   getSavingsAccountMaximum,
+  getVaultCashCapacity,
   hasUsableVault,
   holderTransaction,
 } from './banking.js';

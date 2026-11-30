@@ -81,6 +81,10 @@ export function getAccountCapacity(world: World): number {
   return deriveBanking(world).accountCapacity;
 }
 
+export function getVaultCashCapacity(world: World): Money {
+  return deriveBanking(world).vaultCapacity;
+}
+
 export function getSavingsAccountMaximum(world: World): number {
   const playerLimit = world.savingsAccountLimit ?? Number.MAX_SAFE_INTEGER;
   return Math.min(getAccountCapacity(world), playerLimit, TOWN_ACCOUNT_LIMIT);

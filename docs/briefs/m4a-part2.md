@@ -126,3 +126,5 @@ anything fragile.
   `pnpm check` passes with 200 tests.
 - Section 4 rate-driven applicant and holder visits implemented and tested; `pnpm check`
   passes with 212 tests.
+- Section 5 strict savings save validation and invariant coverage added; tests pass
+  locally with 216 tests. Documentation, final build, performance measurement and PR remain.

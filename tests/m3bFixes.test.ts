@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACCOUNT_IDS,
   applyCommand,
   createWorld,
   createPrngState,
   findPath,
   getRooms,
   getUsableCounters,
+  getVaultCashCapacity,
   deserialise,
   hashWorld,
   serialise,
@@ -454,6 +456,9 @@ describe('M3b persistence and random invariants', () => {
       { type: 'room.clear', x: 4, y: 4 },
       { type: 'staff.hire', role: 'teller' },
       { type: 'staff.fire', staffId: 'staff-1' },
+      { type: 'cash.order', amount: 10_000 },
+      { type: 'savings.set-rate', rateBps: 500 },
+      { type: 'savings.set-account-limit', limit: 100 },
       { type: 'item.remove', x: 4, y: 4 },
     ] as Command[];
 
@@ -467,6 +472,12 @@ describe('M3b persistence and random invariants', () => {
         0n,
       );
       expect(balanceSum).toBe(0n);
+      const deposits = world.savingsAccounts.reduce((total, account) => total + account.balance, 0);
+      expect((world.ledger.balances[ACCOUNT_IDS.deposits] ?? 0) + deposits).toBe(0);
+      expect(world.ledger.balances[ACCOUNT_IDS.cash]).toBeLessThanOrEqual(
+        getVaultCashCapacity(world),
+      );
+      expect(world.savingsAccounts.every((account) => account.balance >= 0)).toBe(true);
       const activeCustomers = world.customers.filter((customer) => customer.status !== 'leaving');
       const figures = world.customerFiguresToday;
       expect(figures.arrived).toBe(

@@ -384,6 +384,113 @@ describe('save format', () => {
       'next transaction number must be greater than every stored transaction number',
     );
   });
+
+  it('rejects missing or invalid savings fields', () => {
+    const missingAccounts = mutateSave((world) => {
+      delete (world as Partial<World>).savingsAccounts;
+    });
+    expect(() => deserialise(missingAccounts)).toThrow('world state is invalid');
+
+    const negativeRate = mutateSave((world) => {
+      world.savingsRateBps = -25;
+    });
+    expect(() => deserialise(negativeRate)).toThrow('world state is invalid');
+
+    const badAccount = mutateSave((world) => {
+      world.savingsAccounts.push({
+        id: 'not-an-account',
+        balance: toMoney(-1),
+        interestRemainder: 0,
+      });
+    });
+    expect(() => deserialise(badAccount)).toThrow('world state is invalid');
+  });
+
+  it('rejects savings balances that do not match the deposits ledger', () => {
+    const save = mutateSave((world) => {
+      world.savingsAccounts.push({
+        id: 'account-1',
+        balance: toMoney(1_000),
+        interestRemainder: 0,
+      });
+      world.nextSavingsAccountNumber = 2;
+      world.ledger.balances[ACCOUNT_IDS.cash] = toMoney(
+        (world.ledger.balances[ACCOUNT_IDS.cash] ?? 0) + 1_000,
+      );
+      world.ledger.balances[ACCOUNT_IDS.shareCapital] = toMoney(
+        (world.ledger.balances[ACCOUNT_IDS.shareCapital] ?? 0) - 1_000,
+      );
+    });
+    expect(() => deserialise(save)).toThrow('world state is invalid');
+  });
+
+  function savedCustomer(accountId: string | null): World['customers'][number] {
+    return {
+      id: 'customer-1',
+      x: 0,
+      y: 0,
+      status: 'walking-in',
+      counterId: null,
+      arrivedTick: 0,
+      queueOrdinal: null,
+      waitedTicks: 0,
+      patienceRemainingTicks: 20,
+      serviceStartedTick: null,
+      serviceDurationTicks: null,
+      served: false,
+      visitType: 'holder',
+      accountId,
+      transactionType: 'deposit',
+      transactionAmount: toMoney(2_000),
+      path: [],
+      pathTargetX: null,
+      pathTargetY: null,
+      pathLayoutRevision: -1,
+      routeFailedLayoutRevision: -1,
+      routeFailedTargetX: null,
+      routeFailedTargetY: null,
+      leavingSinceTick: null,
+      unstaffedSinceTick: null,
+      queueRouteFailedSinceTick: null,
+    };
+  }
+
+  it('rejects missing and duplicate customer account references', () => {
+    const missing = mutateSave((world) => {
+      world.nextCustomerNumber = 3;
+      world.customers.push(savedCustomer('account-1'));
+    });
+    expect(() => deserialise(missing)).toThrow('world state is invalid');
+
+    const duplicate = mutateSave((world) => {
+      world.savingsAccounts.push({
+        id: 'account-1',
+        balance: toMoney(1_000),
+        interestRemainder: 0,
+      });
+      world.nextSavingsAccountNumber = 2;
+      world.ledger.balances[ACCOUNT_IDS.deposits] = toMoney(-1_000);
+      world.ledger.balances[ACCOUNT_IDS.reserves] = toMoney(
+        (world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0) + 1_000,
+      );
+      world.nextCustomerNumber = 3;
+      world.customers.push(savedCustomer('account-1'), {
+        ...savedCustomer('account-1'),
+        id: 'customer-2',
+      });
+    });
+    expect(() => deserialise(duplicate)).toThrow('world state is invalid');
+  });
+
+  it('rejects vault cash above capacity', () => {
+    const save = mutateSave((world) => {
+      world.ledger.balances[ACCOUNT_IDS.cash] = toMoney(1_000);
+      world.ledger.balances[ACCOUNT_IDS.shareCapital] = toMoney(
+        (world.ledger.balances[ACCOUNT_IDS.shareCapital] ?? 0) - 1_000,
+      );
+    });
+    expect(() => deserialise(save)).toThrow('world state is invalid');
+  });
 });
 
 describe('ledger invariants over deterministic random command sequences', () => {
