@@ -84,7 +84,11 @@ button[aria-pressed='true'] {
 }
 
 .status-bar {
-  height: 2.65rem;
+  height: auto;
+  min-height: 2.65rem;
+  flex-wrap: wrap;
+  row-gap: 0.2rem;
+  padding-block: 0.2rem;
   order: -1;
   border-bottom: 1px solid rgb(255 255 255 / 16%);
   font-size: 0.9rem;
@@ -235,7 +239,7 @@ button[aria-pressed='true'] {
   z-index: 3;
   top: 3rem;
   right: 0.5rem;
-  width: 17rem;
+  width: min(17rem, calc(50vw - 1rem));
   padding: 0.75rem;
   border: 1px solid rgb(255 255 255 / 20%);
   background: rgb(15 23 18 / 95%);
@@ -283,4 +287,9 @@ button[aria-pressed='true'] {
     flex-basis: 100%;
     order: 10;
   }
+}
+
+.today-panel {
+  right: auto;
+  left: 0.5rem;
 }

@@ -206,7 +206,7 @@ The world stores plain-data tellers, the next staff number, and a layout revisio
 an id, deterministic PRNG-chosen unique name (while unused names remain), position (`-1,-1` when off plot), status, assigned counter
 id, payment day, remaining path, path target/revision, leaving timestamp and fired flag. Storing
 the remaining path is deliberate so saving mid-walk and reloading continues exactly like an
-uninterrupted run. `SAVE_VERSION` 4 validates those fields; no migration exists.
+uninterrupted run. Staff fields are validated as part of the current save format; no migration exists.
 
 Movement is deterministic 4-direction breadth-first search, one tile per tick. Walls and
 non-chair items block; doors, vault doors, floor, ground and chairs are passable, and people may
@@ -234,11 +234,11 @@ when nobody is on the plot, the loop multiplies the selected speed by eight, exc
 
 ## Customers and queues
 
-`SAVE_VERSION` 5 adds plain-data customers, the next customer number, and today/yesterday customer figures. Customers store position, status, assigned counter, arrival and queue ticks, patience, active service timing, remaining path and target/layout revision, route-failure revision/target, and leaving/unstaffed timestamps. The route-failure fields are deliberate world data so a blocked person does not search every tick and save/reload remains exact. No migration exists.
+`SAVE_VERSION` 6 adds plain-data customers, the next customer and queue numbers, and today/yesterday customer figures. Customers store position, status, assigned counter, arrival tick, queue ordinal, accumulated waiting and remaining patience, active service timing, remaining path and target/layout revision, route-failure revision/target, and leaving/unstaffed timestamps. The route-failure fields are deliberate world data so a blocked person does not search every tick and save/reload remains exact. No migration exists.
 
-Customer movement uses the same deterministic one-tile BFS as staff with role-dependent access. Staff may pass vault doors and chairs; customers treat vault doors, chairs, counter staff-side tiles, and indoor floor outside banking halls as blocked. Reachability used for rooms and counters is from the bottom-edge street. Counter customer sides must be customer-reachable and staff sides staff-reachable. Entry distances use one reverse multi-source flood fill from the target rather than one search per bottom tile.
+Customer movement uses the same deterministic one-tile BFS as staff with role-dependent access. Staff may pass vault doors and chairs; customers treat vault doors, chairs, counter staff-side tiles, and indoor floor enclosed outside banking-hall areas as blocked; indoor floor outdoors is walkable. Reachability used for rooms and counters is from the bottom-edge street. Counter customer sides must be customer-reachable and staff sides staff-reachable. Entry distances use one reverse multi-source flood fill from the target rather than one search per bottom tile.
 
-Arrival draws occur from 09:00 to 16:30 at placeholder rates averaging about 80 per day, doubled from 12:00 to 14:00. Customers pick the staffed counter with fewest queued or heading customers, ties by counter id. Queue positions run straight outward from the customer side while valid; overflow shares the last tile. Service takes 4�10 minutes and queue patience 15�30 minutes. Counter loss reassigns customers immediately; without any staffed counter they wait 10 minutes. Unserved customers leave at 17:00 and trapped leavers vanish after 30 minutes.
+Arrival draws occur from 09:00 to 16:30 at placeholder rates averaging about 80 per day, doubled from 12:00 to 14:00. Customers pick the staffed counter with fewest queued or heading customers, ties by counter id. Queue positions run straight outward from the customer side while valid and stop before the first unwalkable tile; overflow shares the last tile. Service takes 4–10 minutes and queue patience 15–30 minutes. Waiting and remaining patience are accumulated explicitly, so interrupted service does not count as waiting and moved customers keep their remaining patience. Counter loss reassigns customers immediately to the back of another queue; without any staffed counter they wait 10 minutes. Unserved customers leave at 17:00 and trapped leavers vanish after 30 minutes. Leaving customers ignore room and staff-side restrictions, but not walls, vault doors or blocking items.
 
 Daily figures stored in the world are arrived, served, gave up, unserved at closing, turned away, total wait and average wait. The browser shows customers as orange pooled circles with stack counts, customer hover state, served/gave-up/queuing status, and a Today panel comparing current and previous figures. Overnight acceleration now waits for customers as well as staff.
 
@@ -273,7 +273,7 @@ authoritative and are not reconstructed from the capped history.
 `serialise(world)` writes a versioned JSON envelope:
 
 ```json
-{ "version": 3, "world": { "...": "..." } }
+{ "version": 6, "world": { "...": "..." } }
 ```
 
 `deserialise(text)` validates the version and reconstructs a normalized plain-data world. It
@@ -283,7 +283,7 @@ transaction ticks, PRNG range, grid dimensions, tile array length, tile values, 
 cash, item bounds/ids/overlap, item indoor-floor/structure placement, item-door adjacency,
 zone values, zones on structure tiles, the premises/tile-book invariant, and the
 equipment/item-book invariant. Unsupported versions and malformed saves throw errors. Save
-version 4 has no migration path because earlier versions were milestone saves only.
+version 6 has no migration path because earlier versions were milestone saves only.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object
 keys, then hashes it with 64-bit FNV-1a. The hash is stable across object key insertion order

@@ -14,7 +14,13 @@ import {
   SHIFT_END_MINUTE,
 } from './constants.js';
 import type { TilePosition } from './grid.js';
-import { distancesFromPositions, findPath, findPathToPositions } from './movement.js';
+import {
+  customerTileWalkable,
+  distancesFromPositions,
+  findPath,
+  findPathToPositions,
+  type MovementAccess,
+} from './movement.js';
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
 import { getUsableCounters } from './staff.js';
@@ -68,7 +74,12 @@ function clearRouteFailure(customer: Customer): void {
   customer.routeFailedTargetY = null;
 }
 
-function moveToward(world: World, customer: Customer, target: TilePosition): boolean {
+function moveToward(
+  world: World,
+  customer: Customer,
+  target: TilePosition,
+  access: MovementAccess = 'customer',
+): boolean {
   if (customer.x === target.x && customer.y === target.y) {
     resetPath(customer);
     return true;
@@ -80,7 +91,7 @@ function moveToward(world: World, customer: Customer, target: TilePosition): boo
     customer.path.length === 0
   ) {
     if (routeFailureMatches(customer, world, target)) return false;
-    const path = findPath(world, customer, target, 'customer');
+    const path = findPath(world, customer, target, access);
     customer.pathTargetX = target.x;
     customer.pathTargetY = target.y;
     customer.pathLayoutRevision = world.layoutRevision;
@@ -121,7 +132,7 @@ function moveOut(world: World, customer: Customer): void {
   if (target === null) {
     let path: TilePosition[] | null = null;
     if (!routeFailureMatches(customer, world, null)) {
-      path = findPathToPositions(world, customer, bottomGoals(world), 'customer');
+      path = findPathToPositions(world, customer, bottomGoals(world), 'customer-exit');
       if (path === null) recordRouteFailure(customer, world, null);
       else clearRouteFailure(customer);
     }
@@ -135,7 +146,7 @@ function moveOut(world: World, customer: Customer): void {
     }
     target = path[path.length - 1] ?? null;
   }
-  if (target !== null) moveToward(world, customer, target);
+  if (target !== null) moveToward(world, customer, target, 'customer-exit');
   if (customer.y === world.grid.height - 1) {
     customer.x = -1;
     customer.y = -1;
@@ -185,12 +196,10 @@ function counterInfoUncached(world: World, counterId: string): CounterInfo | nul
   for (let step = 0; step < Math.max(world.grid.width, world.grid.height); step += 1) {
     const position = { x: first.x + direction.x * step, y: first.y + direction.y * step };
     if (!roomKeys.has(key(position))) break;
-    const tile = world.grid.tiles[position.y * world.grid.width + position.x];
-    if (tile?.structure !== 'none') break;
-    if (world.items.some((item) => item.x === position.x && item.y === position.y)) break;
+    if (!customerTileWalkable(world, position.x, position.y, false)) break;
     queueTiles.push(position);
   }
-  if (queueTiles.length === 0) queueTiles.push(first);
+  if (queueTiles.length === 0) return null;
   return { counterId, counter: usable.counter, first, direction, queueTiles };
 }
 
@@ -228,8 +237,8 @@ function orderedQueueCustomers(world: World, counterId: string): Customer[] {
   return world.customers
     .filter((customer) => customer.counterId === counterId && customer.status !== 'leaving')
     .sort((a, b) => {
-      const aq = a.queueJoinedTick ?? Number.MAX_SAFE_INTEGER;
-      const bq = b.queueJoinedTick ?? Number.MAX_SAFE_INTEGER;
+      const aq = a.queueOrdinal ?? Number.MAX_SAFE_INTEGER;
+      const bq = b.queueOrdinal ?? Number.MAX_SAFE_INTEGER;
       if (aq !== bq) return aq - bq;
       if (a.arrivedTick !== b.arrivedTick) return a.arrivedTick - b.arrivedTick;
       return numberFromId(a.id) - numberFromId(b.id);
@@ -240,26 +249,34 @@ function queuePosition(info: CounterInfo, index: number): TilePosition {
   return info.queueTiles[Math.min(index, info.queueTiles.length - 1)] ?? info.first;
 }
 
+function assignQueueOrdinal(world: World, customer: Customer): void {
+  customer.queueOrdinal = world.nextCustomerQueueNumber;
+  world.nextCustomerQueueNumber += 1;
+}
+
+function interruptService(customer: Customer): void {
+  customer.serviceStartedTick = null;
+  customer.serviceDurationTicks = null;
+  if (customer.status === 'being-served') customer.status = 'queuing';
+}
+
 function beginLeaving(customer: Customer, world: World): void {
   if (customer.status === 'leaving') return;
   customer.status = 'leaving';
   customer.counterId = null;
-  customer.serviceStartedTick = null;
-  customer.serviceDurationTicks = null;
+  interruptService(customer);
   customer.leavingSinceTick = world.tick;
   customer.unstaffedSinceTick = null;
+  customer.queueRouteFailedSinceTick = null;
   resetPath(customer);
 }
 
 function completeService(world: World, customer: Customer): void {
   customer.served = true;
   world.customerFiguresToday.served += 1;
-  if (customer.queueJoinedTick !== null && customer.serviceStartedTick !== null) {
-    const wait = customer.serviceStartedTick - customer.queueJoinedTick;
-    world.customerFiguresToday.totalWaitMinutes += wait;
-    world.customerFiguresToday.averageWaitMinutes =
-      world.customerFiguresToday.totalWaitMinutes / world.customerFiguresToday.served;
-  }
+  world.customerFiguresToday.totalWaitMinutes += customer.waitedTicks;
+  world.customerFiguresToday.averageWaitMinutes =
+    world.customerFiguresToday.totalWaitMinutes / world.customerFiguresToday.served;
   beginLeaving(customer, world);
 }
 
@@ -316,8 +333,9 @@ function spawnArrival(world: World): void {
     status: 'walking-in',
     counterId: chosen.counterId,
     arrivedTick: world.tick,
-    queueJoinedTick: null,
-    patienceTicks:
+    queueOrdinal: null,
+    waitedTicks: 0,
+    patienceRemainingTicks:
       CUSTOMER_MIN_PATIENCE_TICKS + Math.floor(nextPrng(world.prng) * CUSTOMER_PATIENCE_SPAN_TICKS),
     serviceStartedTick: null,
     serviceDurationTicks: null,
@@ -331,31 +349,37 @@ function spawnArrival(world: World): void {
     routeFailedTargetY: null,
     leavingSinceTick: null,
     unstaffedSinceTick: null,
+    queueRouteFailedSinceTick: null,
   };
   world.nextCustomerNumber += 1;
   world.customers.push(customer);
   world.customerFiguresToday.arrived += 1;
 }
+
 function updateAssignments(world: World): void {
   const staffed = staffedCounters(world);
   const staffedIds = new Set(staffed.map((counter) => counter.counterId));
-  for (const customer of world.customers) {
+  const candidates = [...world.customers].sort((a, b) => {
+    const aq = a.queueOrdinal ?? Number.MAX_SAFE_INTEGER;
+    const bq = b.queueOrdinal ?? Number.MAX_SAFE_INTEGER;
+    if (aq !== bq) return aq - bq;
+    return numberFromId(a.id) - numberFromId(b.id);
+  });
+  for (const customer of candidates) {
     if (customer.status === 'leaving') continue;
     if (customer.counterId !== null && staffedIds.has(customer.counterId)) {
       customer.unstaffedSinceTick = null;
       continue;
     }
-    if (customer.serviceStartedTick !== null) {
-      customer.serviceStartedTick = null;
-      customer.serviceDurationTicks = null;
-      if (customer.status === 'being-served') customer.status = 'queuing';
-    }
+    interruptService(customer);
     customer.counterId = null;
     const next = chooseCounter(world, staffed);
     if (next !== null) {
       customer.counterId = next.counterId;
       customer.unstaffedSinceTick = null;
-      if (customer.status !== 'walking-in') customer.status = 'queuing';
+      customer.status = 'walking-in';
+      customer.queueRouteFailedSinceTick = null;
+      assignQueueOrdinal(world, customer);
       resetPath(customer);
     } else {
       if (customer.unstaffedSinceTick === null) customer.unstaffedSinceTick = world.tick;
@@ -367,35 +391,78 @@ function updateAssignments(world: World): void {
   }
 }
 
+function updateWaitingAndPatience(world: World): void {
+  for (const customer of world.customers) {
+    if (customer.status !== 'queuing' || customer.serviceStartedTick !== null) continue;
+    customer.waitedTicks += 1;
+    customer.patienceRemainingTicks -= 1;
+    if (customer.patienceRemainingTicks <= 0) {
+      world.customerFiguresToday.gaveUp += 1;
+      beginLeaving(customer, world);
+    }
+  }
+}
+
 function updateQueuesAndService(world: World): void {
-  for (const info of staffedCounters(world)) {
+  const staffed = staffedCounters(world);
+  const staffedIds = new Set(staffed.map((counter) => counter.counterId));
+
+  // Service is valid only for the customer first in the order at the first queue tile.
+  for (const customer of world.customers) {
+    if (customer.status !== 'being-served' || customer.counterId === null) continue;
+    if (!staffedIds.has(customer.counterId)) {
+      interruptService(customer);
+      continue;
+    }
+    const customers = orderedQueueCustomers(world, customer.counterId);
+    const info = staffed.find((counter) => counter.counterId === customer.counterId);
+    const firstPosition = info === undefined ? null : queuePosition(info, 0);
+    if (
+      customers[0]?.id !== customer.id ||
+      firstPosition === null ||
+      customer.x !== firstPosition.x ||
+      customer.y !== firstPosition.y
+    ) {
+      interruptService(customer);
+    }
+  }
+
+  for (const info of staffed) {
     const customers = orderedQueueCustomers(world, info.counterId);
     customers.forEach((customer, index) => {
-      if (customer.status === 'walking-in' || customer.status === 'queuing') {
-        const target = queuePosition(info, index);
-        moveToward(world, customer, target);
-        if (customer.x === target.x && customer.y === target.y) {
-          if (customer.queueJoinedTick === null) customer.queueJoinedTick = world.tick;
-          customer.status = 'queuing';
-        } else if (customer.queueJoinedTick === null) {
-          customer.status = 'walking-in';
+      if (customer.status !== 'walking-in' && customer.status !== 'queuing') return;
+      const target = queuePosition(info, index);
+      moveToward(world, customer, target);
+      if (customer.x === target.x && customer.y === target.y) {
+        if (customer.queueOrdinal === null) assignQueueOrdinal(world, customer);
+        customer.status = 'queuing';
+        customer.queueRouteFailedSinceTick = null;
+      } else {
+        if (customer.queueOrdinal === null) customer.status = 'walking-in';
+        if (routeFailureMatches(customer, world, target)) {
+          if (customer.queueRouteFailedSinceTick === null) {
+            customer.queueRouteFailedSinceTick = world.tick;
+          }
+          if (world.tick - customer.queueRouteFailedSinceTick >= CUSTOMER_UNSTAFFED_WAIT_TICKS) {
+            world.customerFiguresToday.gaveUp += 1;
+            beginLeaving(customer, world);
+          }
+        } else {
+          customer.queueRouteFailedSinceTick = null;
         }
       }
     });
 
-    const first = customers[0];
+    const orderedAfterMovement = orderedQueueCustomers(world, info.counterId);
+    const first = orderedAfterMovement[0];
     if (first === undefined || first.status === 'leaving') continue;
     const firstPosition = queuePosition(info, 0);
     const atFirst = first.x === firstPosition.x && first.y === firstPosition.y;
     if (!atFirst) {
-      if (first.serviceStartedTick !== null) {
-        first.serviceStartedTick = null;
-        first.serviceDurationTicks = null;
-        first.status = 'queuing';
-      }
+      interruptService(first);
       continue;
     }
-    if (first.queueJoinedTick === null) first.queueJoinedTick = world.tick;
+    if (first.queueOrdinal === null) assignQueueOrdinal(world, first);
     if (first.serviceStartedTick === null) {
       first.serviceStartedTick = world.tick;
       first.serviceDurationTicks =
@@ -410,24 +477,40 @@ function updateQueuesAndService(world: World): void {
     }
   }
 }
-function updatePatienceAndClosing(world: World): void {
+
+function updateClosing(world: World): void {
   const minute = worldTimeAtTick(world.tick).minuteOfDay;
+  if (minute < SHIFT_END_MINUTE) return;
   for (const customer of world.customers) {
-    if (customer.status === 'leaving') continue;
-    if (
-      customer.queueJoinedTick !== null &&
-      customer.serviceStartedTick === null &&
-      world.tick - customer.queueJoinedTick >= customer.patienceTicks
-    ) {
-      world.customerFiguresToday.gaveUp += 1;
-      beginLeaving(customer, world);
-      continue;
-    }
-    if (minute >= SHIFT_END_MINUTE && !customer.served) {
+    if (customer.status !== 'leaving' && !customer.served) {
       world.customerFiguresToday.unservedAtClosing += 1;
       beginLeaving(customer, world);
     }
   }
+}
+
+/** Reconciles customer references and positions immediately after a layout-changing command. */
+export function reconcileCustomersAfterLayoutChange(world: World): void {
+  for (const customer of world.customers) {
+    if (
+      customer.counterId !== null &&
+      !world.items.some((item) => item.id === customer.counterId && item.type === 'teller-counter')
+    ) {
+      customer.counterId = null;
+      interruptService(customer);
+      resetPath(customer);
+    }
+    if (
+      customer.status !== 'leaving' &&
+      customer.x >= 0 &&
+      customer.y >= 0 &&
+      !customerTileWalkable(world, customer.x, customer.y, false)
+    ) {
+      if (!customer.served) world.customerFiguresToday.gaveUp += 1;
+      beginLeaving(customer, world);
+    }
+  }
+  updateAssignments(world);
 }
 
 /** Advances customer arrivals, queues, service, patience and movement by one tick. */
@@ -435,8 +518,9 @@ export function processCustomersTick(world: World): void {
   updateDailyRollover(world);
   if (world.customers.length > 0) {
     updateAssignments(world);
+    updateWaitingAndPatience(world);
+    updateClosing(world);
     updateQueuesAndService(world);
-    updatePatienceAndClosing(world);
     for (const customer of [...world.customers]) {
       if (customer.status === 'leaving' && onPlot(customer)) moveOut(world, customer);
     }

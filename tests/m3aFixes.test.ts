@@ -53,13 +53,13 @@ describe('staff display text', () => {
 
 describe('source encoding', () => {
   it('contains no replacement characters in source files', () => {
-    const roots = ['packages', 'scripts', 'tests'];
+    const roots = ['packages', 'scripts', 'tests', 'docs'];
     const files: string[] = [];
     const walk = (directory: string): void => {
       for (const entry of readdirSync(directory)) {
         const path = join(directory, entry);
         if (statSync(path).isDirectory()) walk(path);
-        else if (/\.(ts|tsx|css|json)$/.test(path)) files.push(path);
+        else if (/\.(ts|tsx|css|json|md)$/.test(path)) files.push(path);
       }
     };
     for (const root of roots) walk(root);

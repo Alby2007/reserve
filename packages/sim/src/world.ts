@@ -58,8 +58,9 @@ export interface Customer {
   status: CustomerStatus;
   counterId: string | null;
   arrivedTick: number;
-  queueJoinedTick: number | null;
-  patienceTicks: number;
+  queueOrdinal: number | null;
+  waitedTicks: number;
+  patienceRemainingTicks: number;
   serviceStartedTick: number | null;
   serviceDurationTicks: number | null;
   served: boolean;
@@ -72,6 +73,7 @@ export interface Customer {
   routeFailedTargetY: number | null;
   leavingSinceTick: number | null;
   unstaffedSinceTick: number | null;
+  queueRouteFailedSinceTick: number | null;
 }
 
 export interface CustomerDailyFigures {
@@ -108,6 +110,7 @@ export interface World {
   nextStaffNumber: number;
   customers: Customer[];
   nextCustomerNumber: number;
+  nextCustomerQueueNumber: number;
   customerFiguresToday: CustomerDailyFigures;
   customerFiguresYesterday: CustomerDailyFigures;
   layoutRevision: number;
@@ -167,6 +170,7 @@ export function createWorld(config: WorldConfig): World {
     nextStaffNumber: 1,
     customers: [],
     nextCustomerNumber: 1,
+    nextCustomerQueueNumber: 1,
     customerFiguresToday: emptyCustomerDailyFigures(),
     customerFiguresYesterday: emptyCustomerDailyFigures(),
     layoutRevision: 0,

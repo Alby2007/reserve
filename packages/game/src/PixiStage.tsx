@@ -195,8 +195,7 @@ export function PixiStage({ controller }: PixiStageProps) {
           if (customer.status === 'walking-in') return 'Customer — Walking in';
           if (customer.status === 'being-served') return 'Customer — Being served';
           if (customer.status === 'leaving') return 'Customer — Leaving';
-          const waited =
-            customer.queueJoinedTick === null ? 0 : world.tick - customer.queueJoinedTick;
+          const waited = customer.waitedTicks;
           return `Customer — Queuing ${waited} min`;
         }
 

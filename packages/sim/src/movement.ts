@@ -1,5 +1,11 @@
-import { isInBounds, tileIndex, type TilePosition } from './grid.js';
-import type { Item, World } from './world.js';
+import {
+  getEnclosedAreas,
+  isInBounds,
+  tileIndex,
+  type ReadableGridState,
+  type TilePosition,
+} from './grid.js';
+import type { Item } from './world.js';
 
 const DIRECTIONS: readonly TilePosition[] = [
   { x: 0, y: -1 },
@@ -8,13 +14,17 @@ const DIRECTIONS: readonly TilePosition[] = [
   { x: -1, y: 0 },
 ];
 
-export type MovementAccess = 'staff' | 'customer';
+export type MovementAccess = 'staff' | 'customer' | 'customer-exit';
+export type MovementWorld = {
+  grid: ReadableGridState;
+  items: readonly Readonly<Item>[];
+};
 
 function key(x: number, y: number): string {
   return `${x},${y}`;
 }
 
-function counterStaffSides(world: World): Set<string> {
+function counterStaffSides(world: MovementWorld): Set<string> {
   const sides = new Set<string>();
   for (const item of world.items) {
     if (item.type !== 'teller-counter') continue;
@@ -25,20 +35,35 @@ function counterStaffSides(world: World): Set<string> {
   return sides;
 }
 
-function blockingItems(world: World, access: MovementAccess): Set<string> {
+function blockingItems(world: MovementWorld, access: MovementAccess): Set<string> {
+  const customerLike = access === 'customer' || access === 'customer-exit';
   const blocked = new Set(
     world.items
-      .filter((item) => access === 'customer' || item.type !== 'chair')
+      .filter((item) => customerLike || item.type !== 'chair')
       .map((item: Item) => key(item.x, item.y)),
   );
   if (access === 'customer') {
     for (const side of counterStaffSides(world)) blocked.add(side);
+    // Indoor floor enclosed in an area with no banking-hall zoning is not public
+    // circulation space. Indoor floor outdoors remains walkable.
+    for (const area of getEnclosedAreas(world)) {
+      const isBankingHallArea = area.tiles.some(
+        (position) =>
+          world.grid.tiles[tileIndex(world.grid, position.x, position.y)]?.zone === 'banking-hall',
+      );
+      if (isBankingHallArea) continue;
+      for (const position of area.tiles) {
+        const tile = world.grid.tiles[tileIndex(world.grid, position.x, position.y)];
+        if (tile?.floor === 'indoor' && tile.structure === 'none')
+          blocked.add(key(position.x, position.y));
+      }
+    }
   }
   return blocked;
 }
 
 export function movementPassable(
-  world: World,
+  world: MovementWorld,
   x: number,
   y: number,
   blocked: Set<string>,
@@ -47,18 +72,15 @@ export function movementPassable(
   if (!isInBounds(world.grid, x, y)) return false;
   const tile = world.grid.tiles[tileIndex(world.grid, x, y)];
   if (tile?.structure === 'wall') return false;
-  if (access === 'customer') {
+  if (access === 'customer' || access === 'customer-exit') {
     if (tile?.structure === 'vault-door') return false;
-    if (tile?.floor === 'indoor' && tile.structure === 'none' && tile.zone !== 'banking-hall') {
-      return false;
-    }
   }
   return !blocked.has(key(x, y));
 }
 
 /** Deterministically finds a shortest 4-connected path, excluding the start tile. */
 export function findPath(
-  world: World,
+  world: MovementWorld,
   start: TilePosition,
   goal: TilePosition,
   access: MovementAccess = 'staff',
@@ -68,7 +90,7 @@ export function findPath(
 
 /** Deterministically finds a shortest path to any goal, excluding the start tile. */
 export function findPathToPositions(
-  world: World,
+  world: MovementWorld,
   start: TilePosition,
   goals: readonly TilePosition[],
   access: MovementAccess = 'staff',
@@ -110,7 +132,7 @@ export function findPathToPositions(
 
 /** Passable tiles reachable from the bottom-edge street, using the requested movement rules. */
 export function reachableMovementTiles(
-  world: World,
+  world: MovementWorld,
   access: MovementAccess = 'staff',
 ): Set<string> {
   const blocked = blockingItems(world, access);
@@ -140,7 +162,7 @@ export function reachableMovementTiles(
 
 /** Returns shortest movement distances from multiple source tiles in one deterministic flood fill. */
 export function distancesFromPositions(
-  world: World,
+  world: MovementWorld,
   starts: readonly TilePosition[],
   access: MovementAccess = 'staff',
 ): Map<string, number> {
@@ -169,4 +191,15 @@ export function distancesFromPositions(
     }
   }
   return distances;
+}
+
+/** Returns whether a customer may currently occupy a tile under normal or leaving rules. */
+export function customerTileWalkable(
+  world: MovementWorld,
+  x: number,
+  y: number,
+  leaving = false,
+): boolean {
+  const access: MovementAccess = leaving ? 'customer-exit' : 'customer';
+  return movementPassable(world, x, y, blockingItems(world, access), access);
 }

@@ -6,6 +6,7 @@ import {
   type LedgerTransaction,
 } from './ledger.js';
 import { isMoneyValue } from './money.js';
+import { customerTileWalkable } from './movement.js';
 import type {
   FloorKind,
   Item,
@@ -374,7 +375,9 @@ function normalizeWorld(value: unknown): World {
 
   if (!Array.isArray(value['customers'])) fail('world customers must be an array');
   const customerIds = new Set<string>();
+  const queueOrdinals = new Set<number>();
   let highestCustomerNumber = 0;
+  let highestQueueOrdinal = 0;
   const customers = value['customers'].map((customerValue, index): Customer => {
     if (!isRecord(customerValue)) fail(`customer ${index} must be an object`);
     const id = requireString(customerValue['id'], `customer ${index} id`);
@@ -393,13 +396,16 @@ function normalizeWorld(value: unknown): World {
     if ((x === -1) !== (y === -1)) fail(`customer ${index} position must be wholly on or off plot`);
     if (x >= gridWidth || y >= gridHeight) fail(`customer ${index} is out of bounds`);
     if (x >= 0) {
-      const tile = tiles[y * gridWidth + x];
-      if (tile?.structure === 'wall' || tile?.structure === 'vault-door')
-        fail(`customer ${index} is standing in a blocking structure`);
-      if (tile?.floor === 'indoor' && tile.structure === 'none' && tile.zone !== 'banking-hall')
+      // Validation mirrors the movement rules: customers who are still trying to
+      // queue must be on normally walkable tiles, while leavers may cross room and
+      // staff-side restrictions but never walls, vault doors or items.
+      const probe = {
+        grid: { width: gridWidth, height: gridHeight, tiles },
+        items,
+      };
+      if (!customerTileWalkable(probe, x, y, customerValue['status'] === 'leaving')) {
         fail(`customer ${index} is outside allowed customer floor`);
-      if (items.some((item) => item.x === x && item.y === y))
-        fail(`customer ${index} is standing in an item`);
+      }
     }
     if (customerValue['counterId'] !== null && typeof customerValue['counterId'] !== 'string')
       fail(`customer ${index} counter id must be null or a string`);
@@ -420,7 +426,7 @@ function normalizeWorld(value: unknown): World {
       return { x: px, y: py };
     });
     const nullableFields = [
-      'queueJoinedTick',
+      'queueOrdinal',
       'serviceStartedTick',
       'serviceDurationTicks',
       'pathTargetX',
@@ -429,12 +435,13 @@ function normalizeWorld(value: unknown): World {
       'routeFailedTargetY',
       'leavingSinceTick',
       'unstaffedSinceTick',
+      'queueRouteFailedSinceTick',
     ] as const;
     for (const field of nullableFields) {
       if (customerValue[field] !== null)
         requireSafeInteger(customerValue[field], `customer ${index} ${field}`);
     }
-    for (const field of ['arrivedTick', 'patienceTicks'] as const) {
+    for (const field of ['arrivedTick', 'waitedTicks', 'patienceRemainingTicks'] as const) {
       requireSafeInteger(customerValue[field], `customer ${index} ${field}`);
     }
     for (const field of ['served'] as const) {
@@ -443,6 +450,13 @@ function normalizeWorld(value: unknown): World {
     }
     if ((customerValue['pathTargetX'] === null) !== (customerValue['pathTargetY'] === null))
       fail(`customer ${index} path target must be wholly present or absent`);
+    if (typeof customerValue['queueOrdinal'] === 'number') {
+      const ordinal = customerValue['queueOrdinal'];
+      if (ordinal < 1) fail(`customer ${index} queue ordinal must be positive`);
+      if (queueOrdinals.has(ordinal)) fail(`duplicate customer queue ordinal: ${ordinal}`);
+      queueOrdinals.add(ordinal);
+      highestQueueOrdinal = Math.max(highestQueueOrdinal, ordinal);
+    }
     return {
       id,
       x,
@@ -450,8 +464,9 @@ function normalizeWorld(value: unknown): World {
       status: customerValue['status'] as CustomerStatus,
       counterId: customerValue['counterId'],
       arrivedTick: customerValue['arrivedTick'] as number,
-      queueJoinedTick: customerValue['queueJoinedTick'] as number | null,
-      patienceTicks: customerValue['patienceTicks'] as number,
+      queueOrdinal: customerValue['queueOrdinal'] as number | null,
+      waitedTicks: customerValue['waitedTicks'] as number,
+      patienceRemainingTicks: customerValue['patienceRemainingTicks'] as number,
       serviceStartedTick: customerValue['serviceStartedTick'] as number | null,
       serviceDurationTicks: customerValue['serviceDurationTicks'] as number | null,
       served: customerValue['served'] as boolean,
@@ -472,6 +487,7 @@ function normalizeWorld(value: unknown): World {
       routeFailedTargetY: customerValue['routeFailedTargetY'] as number | null,
       leavingSinceTick: customerValue['leavingSinceTick'] as number | null,
       unstaffedSinceTick: customerValue['unstaffedSinceTick'] as number | null,
+      queueRouteFailedSinceTick: customerValue['queueRouteFailedSinceTick'] as number | null,
     };
   });
   const nextCustomerNumber = requireSafeInteger(
@@ -481,6 +497,14 @@ function normalizeWorld(value: unknown): World {
   );
   if (nextCustomerNumber <= highestCustomerNumber)
     fail('next customer number must be greater than every stored customer number');
+  const nextCustomerQueueNumber = requireSafeInteger(
+    value['nextCustomerQueueNumber'],
+    'next customer queue number',
+    1,
+  );
+  if (nextCustomerQueueNumber <= highestQueueOrdinal) {
+    fail('next customer queue number must be greater than every stored queue ordinal');
+  }
   const figures = (field: string): CustomerDailyFigures => {
     const source = value[field];
     if (!isRecord(source)) fail(`${field} must be an object`);
@@ -644,6 +668,7 @@ function normalizeWorld(value: unknown): World {
     nextStaffNumber,
     customers,
     nextCustomerNumber,
+    nextCustomerQueueNumber,
     customerFiguresToday,
     customerFiguresYesterday,
     layoutRevision,
