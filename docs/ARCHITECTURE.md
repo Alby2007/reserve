@@ -276,6 +276,14 @@ current and previous figures. Overnight acceleration waits for customers as well
 
 ## Loan desks and loan applicants
 
+A chair serves at most one workstation, whether as a teller chair, an officer's rear chair or
+an applicant's front chair. Among counters and desks that would otherwise work, the one placed
+first (lowest item number) keeps the chair and the other workstation is not usable; claims are
+derived in a single pass in placement order along with everything else in the cached layout
+derivation. Likewise a floor tile belongs to at most one desk's waiting line: lines are claimed in
+placement order and each later line stops before an already-claimed tile. Hovering a blocked desk
+or counter says its chair is already in use.
+
 A usable loan desk is a desk in a valid office with a chair behind it (the staff side, opposite
 its facing) and a chair in front. The rear chair must be reachable by staff; the front chair must
 be reachable from the street under the applicant chair rules below. `getUsableLoanDesks` derives
@@ -384,7 +392,11 @@ equipment/item-book invariant, savings-rate/limit shape, account ids and balance
 numbering, deposit/account ledger equality, customer visit type/transaction type/amount,
 unserved applicant, holder and loan visit shapes, missing or negative daily money figures, loan daily figures, staff roles and role-correct workstation references, customer/account
 reference uniqueness and existence, pending-order and remainder ranges, and vault cash capacity.
-Unsupported versions and malformed saves throw errors. Save version 8 has no migration path
+Loan applicants walking in or leaving may transiently stand on any chair (for example the front
+chair of a desk that was just removed or whose officer was fired), but a queuing or interviewed
+applicant may only ever be on the front chair of the desk their `counterId` references; any other
+chair position is rejected as outside the allowed customer floor. Unsupported versions and
+malformed saves throw errors. Save version 8 has no migration path
 because earlier versions were milestone saves only.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object

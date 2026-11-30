@@ -35,6 +35,10 @@ withdraw amounts fixed on arrival, and may close below the rival rate. Withdrawa
 are refused in full when the vault lacks cash. These are placeholder systems, not final economic
 balance: fees, confidence, bank runs, winning and losing are still out of scope.
 
+A chair never serves two workstations at once: the counter or desk placed first keeps a shared
+chair, and the other one does not work — the same goes for queue floor tiles, which each belong to
+one desk line at most.
+
 Loan officers work at loan desks in valid offices: a desk with a chair behind for the officer
 and a chair in front for the applicant. The waiting line runs from the front chair straight back
 through free floor tiles, one applicant per place, so offices with short lines turn applicants

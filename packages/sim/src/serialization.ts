@@ -427,18 +427,29 @@ function normalizeWorld(value: unknown): World {
       const leaving = customerValue['status'] === 'leaving';
       let positionValid = customerTileWalkable(probe, x, y, leaving, isLoan);
       if (!positionValid && isLoan) {
-        // A loan applicant may occupy the front chair of the desk they are
-        // heading to even though chairs otherwise block them.
+        // Chairs block loan applicants, with one exception: a waiting or
+        // interviewed applicant may sit in the front chair of the desk they are
+        // heading to. Applicants who are walking or leaving may transiently be
+        // on any chair — reassignment and closing pull them off — so only
+        // settled applicants are checked.
         const onChair = items.some((item) => item.type === 'chair' && item.x === x && item.y === y);
-        const deskId = customerValue['counterId'];
-        const desk =
-          typeof deskId === 'string'
-            ? items.find((item) => item.id === deskId && item.type === 'desk')
-            : undefined;
-        if (onChair && desk !== undefined) {
-          const dx = desk.facing === 'east' ? 1 : desk.facing === 'west' ? -1 : 0;
-          const dy = desk.facing === 'south' ? 1 : desk.facing === 'north' ? -1 : 0;
-          positionValid = desk.x + dx === x && desk.y + dy === y;
+        if (onChair) {
+          const settled =
+            customerValue['status'] === 'queuing' || customerValue['status'] === 'being-served';
+          if (!settled) {
+            positionValid = true;
+          } else {
+            const deskId = customerValue['counterId'];
+            const desk =
+              typeof deskId === 'string'
+                ? items.find((item) => item.id === deskId && item.type === 'desk')
+                : undefined;
+            if (desk !== undefined) {
+              const dx = desk.facing === 'east' ? 1 : desk.facing === 'west' ? -1 : 0;
+              const dy = desk.facing === 'south' ? 1 : desk.facing === 'north' ? -1 : 0;
+              positionValid = desk.x + dx === x && desk.y + dy === y;
+            }
+          }
         }
       }
       if (!positionValid) {

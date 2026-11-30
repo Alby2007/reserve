@@ -43,6 +43,8 @@ interface StaffDerived {
   revision: number;
   counters: UsableCounter[];
   loanDesks: UsableLoanDesk[];
+  /** Chair tile keys claimed by usable workstations, mapped to the owning item id. */
+  chairClaims: Map<string, string>;
 }
 const derivedCache = new WeakMap<World, StaffDerived>();
 
@@ -77,6 +79,7 @@ function derive(world: World): StaffDerived {
   if (cached?.revision === world.layoutRevision) return cached;
   const reachable = reachableMovementTiles(world);
   const customerReachable = reachableMovementTiles(world, 'customer');
+  const counterCandidates: UsableCounter[] = [];
   const counters: UsableCounter[] = [];
   const loanDesks: UsableLoanDesk[] = [];
   for (const room of getRooms(world)) {
@@ -99,7 +102,7 @@ function derive(world: World): StaffDerived {
         customerReachable.has(key(customer)) &&
         reachable.has(key(staffSide))
       ) {
-        counters.push({ counter, chair });
+        counterCandidates.push({ counter, chair });
       }
     }
   }
@@ -138,10 +141,19 @@ function derive(world: World): StaffDerived {
       for (const tile of room.tiles) enterableOfficeKeys.add(key(tile));
     }
   }
+  // Desks passing every structural and reachability check, with the raw floor
+  // tiles of their waiting line before line-claim truncation.
+  const deskCandidates: Array<{
+    desk: Item;
+    chair: Item;
+    frontChair: Item;
+    lineTiles: TilePosition[];
+  }> = [];
   for (const candidate of structural) {
-    // The waiting line: the front chair, then free office floor tiles straight
-    // beyond it, stopping at a wall, the room edge or any item (including chairs).
-    const places: TilePosition[] = [{ ...candidate.front }];
+    // The raw waiting line beyond the front chair: free office floor tiles
+    // straight ahead, stopping at a wall, the room edge or any item
+    // (including chairs). Line-claim truncation happens below.
+    const lineTiles: TilePosition[] = [];
     for (
       let stepIndex = 1;
       stepIndex < Math.max(world.grid.width, world.grid.height);
@@ -155,7 +167,7 @@ function derive(world: World): StaffDerived {
       const tile = world.grid.tiles[position.y * world.grid.width + position.x];
       if (tile?.structure !== 'none' || tile.floor !== 'indoor') break;
       if (itemKeys.has(key(position))) break;
-      places.push(position);
+      lineTiles.push(position);
     }
     const applicantOptions = {
       extraPassable: new Set([key(candidate.front)]),
@@ -164,16 +176,64 @@ function derive(world: World): StaffDerived {
     const frontReachable = reachableMovementTiles(world, 'loan-applicant', applicantOptions).has(
       key(candidate.front),
     );
-    if (reachable.has(key(candidate.rear)) && frontReachable && places.length > 0) {
-      loanDesks.push({
+    if (reachable.has(key(candidate.rear)) && frontReachable) {
+      deskCandidates.push({
         desk: candidate.desk,
         chair: candidate.chair,
         frontChair: candidate.frontChair,
-        places,
+        lineTiles,
       });
     }
   }
-  const derived = { revision: world.layoutRevision, counters, loanDesks };
+
+  // One seat, one workstation: a chair serves at most one counter or desk in
+  // any capacity. Among candidates that would otherwise work, the one placed
+  // first keeps the chair; the other is not usable.
+  const chairClaims = new Map<string, string>();
+  const orderedCandidates = [
+    ...counterCandidates.map((candidate) => ({
+      kind: 'counter' as const,
+      item: candidate.counter,
+      chairs: [candidate.chair],
+      candidate,
+    })),
+    ...deskCandidates.map((candidate) => ({
+      kind: 'desk' as const,
+      item: candidate.desk,
+      chairs: [candidate.chair, candidate.frontChair],
+      candidate,
+    })),
+  ].sort((a, b) => numberFromId(a.item.id) - numberFromId(b.item.id));
+  const usableDeskCandidates: typeof deskCandidates = [];
+  for (const candidate of orderedCandidates) {
+    const chairTiles = candidate.chairs.map((chair) => key(chair));
+    if (chairTiles.some((tile) => chairClaims.has(tile))) continue;
+    for (const chair of candidate.chairs) chairClaims.set(key(chair), candidate.item.id);
+    if (candidate.kind === 'counter') counters.push(candidate.candidate);
+    else usableDeskCandidates.push(candidate.candidate);
+  }
+
+  // A floor tile belongs to at most one desk's waiting line. Lines are claimed
+  // in placement order and stop before a tile an earlier line claimed.
+  const claimedLineTiles = new Set<string>();
+  for (const candidate of [...usableDeskCandidates].sort(
+    (a, b) => numberFromId(a.desk.id) - numberFromId(b.desk.id),
+  )) {
+    const places: TilePosition[] = [{ x: candidate.frontChair.x, y: candidate.frontChair.y }];
+    for (const position of candidate.lineTiles) {
+      if (claimedLineTiles.has(key(position))) break;
+      places.push(position);
+      claimedLineTiles.add(key(position));
+    }
+    loanDesks.push({
+      desk: candidate.desk,
+      chair: candidate.chair,
+      frontChair: candidate.frontChair,
+      places,
+    });
+  }
+
+  const derived = { revision: world.layoutRevision, counters, loanDesks, chairClaims };
   derivedCache.set(world, derived);
   return derived;
 }
@@ -210,12 +270,63 @@ export function loanDeskStatus(world: World, desk: Item): { usable: boolean; rea
   if (rearChair === undefined) reasons.push('no chair behind the desk');
   if (frontChair === undefined) reasons.push('no chair in front of the desk');
   if (reasons.length > 0) return { usable: false, reasons };
-  const usableDesk = derive(world).loanDesks.find((candidate) => candidate.desk.id === desk.id);
+  const derived = derive(world);
+  const usableDesk = derived.loanDesks.find((candidate) => candidate.desk.id === desk.id);
   if (usableDesk === undefined) {
+    const chairInUse = [rearChair as Item, frontChair as Item].some((chair) => {
+      const owner = derived.chairClaims.get(key(chair));
+      return owner !== undefined && owner !== desk.id;
+    });
+    if (chairInUse) reasons.push('its chair is already in use');
     if (!reachableMovementTiles(world).has(key(rear))) {
       reasons.push('chair behind the desk is not reachable by staff');
     }
     if (reasons.length === 0) reasons.push('chair in front is not reachable by customers');
+    return { usable: false, reasons };
+  }
+  return { usable: true, reasons };
+}
+
+/** Explains why a banking-hall counter does or does not work, for hover text. */
+export function tellerCounterStatus(
+  world: World,
+  counter: Item,
+): { usable: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  const counterKey = key(counter);
+  const hall = getRooms(world).find(
+    (room) =>
+      room.roomType === 'banking-hall' && room.tiles.some((tile) => key(tile) === counterKey),
+  );
+  if (hall === undefined) {
+    reasons.push('not in a banking hall');
+  } else if (!hall.valid) {
+    reasons.push('banking hall is not valid');
+  }
+  const customerOffset = facingOffset(counter.facing);
+  const customer = { x: counter.x + customerOffset.x, y: counter.y + customerOffset.y };
+  const staffSide = { x: counter.x - customerOffset.x, y: counter.y - customerOffset.y };
+  const chair = world.items.find(
+    (item) => item.type === 'chair' && item.x === staffSide.x && item.y === staffSide.y,
+  );
+  if (chair === undefined) {
+    reasons.push('no chair behind the counter');
+    return { usable: false, reasons };
+  }
+  const derived = derive(world);
+  if (!derived.counters.some((candidate) => candidate.counter.id === counter.id)) {
+    const owner = derived.chairClaims.get(key(chair));
+    if (owner !== undefined && owner !== counter.id) reasons.push('its chair is already in use');
+    if (hall !== undefined && !hall.tiles.some((tile) => key(tile) === key(customer))) {
+      reasons.push('customer side is outside the banking hall');
+    }
+    if (!reachableMovementTiles(world).has(key(staffSide))) {
+      reasons.push('chair behind the counter is not reachable by staff');
+    }
+    if (!reachableMovementTiles(world, 'customer').has(key(customer))) {
+      reasons.push('customer side is not reachable by customers');
+    }
+    if (reasons.length === 0) reasons.push('not reachable');
     return { usable: false, reasons };
   }
   return { usable: true, reasons };

@@ -153,6 +153,7 @@ export {
   getUsableLoanDesks,
   loanDeskPlaceCount,
   loanDeskStatus,
+  tellerCounterStatus,
   staffDailyWage,
 } from './staff.js';
 export type { UsableCounter, UsableLoanDesk } from './staff.js';

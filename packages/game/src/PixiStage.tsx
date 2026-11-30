@@ -32,7 +32,12 @@ import {
   type CameraState,
   type ScreenPoint,
 } from './camera';
-import { loanDeskPlaceCount, loanDeskStatus, type World as SimWorld } from '@reserve/sim';
+import {
+  loanDeskPlaceCount,
+  loanDeskStatus,
+  tellerCounterStatus,
+  type World as SimWorld,
+} from '@reserve/sim';
 
 import { CameraKeyInput } from './cameraInput';
 import { isEditableKeyTarget } from './keyboardTargets';
@@ -197,17 +202,30 @@ export function PixiStage({ controller }: PixiStageProps) {
             (person) => person.x === lastPointer?.tile.x && person.y === lastPointer.tile.y,
           );
           if (customer !== undefined) return customerHoverText(customer);
+          const simWorld = world as unknown as SimWorld;
           const desk = world.items.find(
             (item) =>
               item.type === 'desk' &&
               item.x === lastPointer?.tile.x &&
               item.y === lastPointer.tile.y,
           );
-          if (desk === undefined) return undefined;
-          const status = loanDeskStatus(world as unknown as SimWorld, desk);
-          if (!status.usable) return `Desk — not a loan desk: ${status.reasons.join('; ')}`;
-          const places = loanDeskPlaceCount(world as unknown as SimWorld, desk);
-          return `Desk — works as a loan desk (${places} ${places === 1 ? 'place' : 'places'})`;
+          if (desk !== undefined) {
+            const status = loanDeskStatus(simWorld, desk);
+            if (!status.usable) return `Desk — not a loan desk: ${status.reasons.join('; ')}`;
+            const places = loanDeskPlaceCount(simWorld, desk);
+            return `Desk — works as a loan desk (${places} ${places === 1 ? 'place' : 'places'})`;
+          }
+          const counter = world.items.find(
+            (item) =>
+              item.type === 'teller-counter' &&
+              item.x === lastPointer?.tile.x &&
+              item.y === lastPointer.tile.y,
+          );
+          if (counter === undefined) return undefined;
+          const counterStatus = tellerCounterStatus(simWorld, counter);
+          return counterStatus.usable
+            ? 'Counter — works as a teller counter'
+            : `Counter — not a teller counter: ${counterStatus.reasons.join('; ')}`;
         }
 
         function updateRoomPanel(): void {
