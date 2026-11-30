@@ -6,6 +6,7 @@ import {
   createWorld,
   holderTransaction,
   postTransaction,
+  serialise,
   step,
   toMoney,
   type Command,
@@ -283,6 +284,32 @@ describe('M4a transaction completion visits', () => {
     expect(world.savingsAccounts).toHaveLength(0);
     expect(world.customerFiguresToday.accountsClosed).toBe(1);
     expect(world.customerFiguresToday.withdrawn).toBe(10_000);
+  });
+
+  it('saves on every tick while a closing customer is served and leaves', () => {
+    const world = bankWorld(25);
+    addAccount(world, 'account-1', 10_000);
+    world.nextSavingsAccountNumber = 2;
+    moveCash(world, 10_000);
+    const visiting = customer({ transactionType: 'close', transactionAmount: toMoney(10_000) });
+    staffedAtCounter(world);
+    world.customers.push(visiting);
+    world.nextCustomerNumber = 2;
+    world.nextCustomerQueueNumber = 2;
+
+    let closed = false;
+    for (let index = 0; index < 80 && visiting.x >= 0; index += 1) {
+      expect(() => serialise(world)).not.toThrow();
+      step(world);
+      if (world.savingsAccounts.length === 0) {
+        closed = true;
+        expect(visiting.accountId).toBeNull();
+      }
+    }
+
+    expect(visiting.served).toBe(true);
+    expect(closed).toBe(true);
+    expect(visiting.x).toBe(-1);
   });
 
   it('changes no money when a customer gives up before service', () => {

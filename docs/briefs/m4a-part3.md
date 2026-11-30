@@ -3,6 +3,7 @@
 Continue branch `m4a-savings` from `562dd94`. First read `AGENTS.md`.
 
 To protect your context:
+
 - First save this brief as `docs/briefs/m4a-part3.md` and commit it.
 - Commit AND push after each section, and update a short "Status" list at the
   bottom of that file.
@@ -11,6 +12,7 @@ To protect your context:
 - If running short, stop at a pushed commit and say what is left.
 
 ## 1. Fix first (a behaviour test for each)
+
 - Closing an account breaks saving until that customer leaves the plot (83
   failed saves in 12 days at 0%). A served customer must not keep a link to a
   closed account. Test saving on every tick through a closure.
@@ -24,9 +26,11 @@ To protect your context:
 Then open a draft PR so CI runs.
 
 ## 2. Screen (`packages/game`)
+
 Change the sim only to export what the screen needs. The screen changes the world
 only through commands: `cash.order`, `savings.set-rate`,
 `savings.set-account-limit`.
+
 - Header: reserves, and vault cash out of capacity. These replace the single cash
   total and the capacity-only vault figure. Use the cached
   `getVaultCashCapacity`.
@@ -48,30 +52,36 @@ only through commands: `cash.order`, `savings.set-rate`,
   overlap at 600 px now.
 
 ## 3. Docs
+
 Update `ARCHITECTURE.md` (it still describes save version 6) and `DESIGN.md` with
 the banking rules as built.
 
 ## 4. Evidence
+
 In the browser: build a hall, vault and office, open for business, change the
 rate, run short of vault cash, order more and see it arrive. To empty the vault,
 use a low rate, remove its safes and place them again. Save screenshots in
 `docs/evidence/m4a/` and an exported replay that verifies.
 
 ## Out of scope
+
 Loans, other account types, fees, confidence, bank runs, win or fail, same-day
 cash, balance changes.
 
 ## Done when
+
 `pnpm check`, `pnpm build` and CI pass, and the evidence is in. Mark the PR
 ready. Do not merge.
 
 ## Report back
+
 PR link; what is done and not done; check results; screenshots taken; interface
 changes; decisions not covered here; anything fragile.
 
 ## Status
+
 - [x] Brief saved and committed
-- [ ] Section 1 fixes complete
+- [x] Section 1 fixes complete
 - [ ] Draft PR opened
 - [ ] Section 2 banking screen complete
 - [ ] Section 3 documentation complete

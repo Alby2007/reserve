@@ -12,7 +12,7 @@ import {
   type LedgerEntry,
   type LedgerTransaction,
 } from './ledger.js';
-import { isMoneyValue, toMoney } from './money.js';
+import { isMoneyValue, type Money } from './money.js';
 import { customerTileWalkable } from './movement.js';
 import type {
   FloorKind,
@@ -71,6 +71,14 @@ function requireSafeInteger(value: unknown, name: string, minimum = 0): number {
     Object.is(value, -0)
   ) {
     fail(`${name} must be a safe integer greater than or equal to ${minimum}`);
+  }
+
+  return value;
+}
+
+function requireNonNegativeMoney(value: unknown, name: string): Money {
+  if (!isMoneyValue(value) || value < 0) {
+    fail(`${name} must be a non-negative safe integer number of pence`);
   }
 
   return value;
@@ -464,6 +472,36 @@ function normalizeWorld(value: unknown): World {
       queueOrdinals.add(ordinal);
       highestQueueOrdinal = Math.max(highestQueueOrdinal, ordinal);
     }
+    const visitType = customerValue['visitType'];
+    if (visitType !== 'applicant' && visitType !== 'holder') {
+      fail(`customer ${index} has an unknown visit type`);
+    }
+    const accountId = customerValue['accountId'];
+    if (accountId !== null && typeof accountId !== 'string') {
+      fail(`customer ${index} account id must be null or a string`);
+    }
+    const transactionType = customerValue['transactionType'];
+    if (
+      transactionType !== 'open' &&
+      transactionType !== 'deposit' &&
+      transactionType !== 'withdraw' &&
+      transactionType !== 'close'
+    ) {
+      fail(`customer ${index} has an unknown transaction type`);
+    }
+    const transactionAmount = customerValue['transactionAmount'];
+    if (!isMoneyValue(transactionAmount) || transactionAmount < 0) {
+      fail(`customer ${index} transaction amount must be a non-negative safe integer`);
+    }
+    const served = customerValue['served'] as boolean;
+    if (!served) {
+      if (visitType === 'applicant' && (transactionType !== 'open' || accountId !== null)) {
+        fail(`customer ${index} applicant visit is not an account opening`);
+      }
+      if (visitType === 'holder' && (transactionType === 'open' || accountId === null)) {
+        fail(`customer ${index} holder visit does not use an existing account`);
+      }
+    }
     return {
       id,
       x,
@@ -476,17 +514,11 @@ function normalizeWorld(value: unknown): World {
       patienceRemainingTicks: customerValue['patienceRemainingTicks'] as number,
       serviceStartedTick: customerValue['serviceStartedTick'] as number | null,
       serviceDurationTicks: customerValue['serviceDurationTicks'] as number | null,
-      served: customerValue['served'] as boolean,
-      visitType: customerValue['visitType'] === 'holder' ? 'holder' : 'applicant',
-      accountId: typeof customerValue['accountId'] === 'string' ? customerValue['accountId'] : null,
-      transactionType: (['open', 'deposit', 'withdraw', 'close'].includes(
-        String(customerValue['transactionType']),
-      )
-        ? customerValue['transactionType']
-        : 'open') as Customer['transactionType'],
-      transactionAmount: isMoneyValue(customerValue['transactionAmount'])
-        ? customerValue['transactionAmount']
-        : toMoney(0),
+      served,
+      visitType,
+      accountId,
+      transactionType,
+      transactionAmount,
       path,
       pathTargetX: customerValue['pathTargetX'] as number | null,
       pathTargetY: customerValue['pathTargetY'] as number | null,
@@ -555,13 +587,11 @@ function normalizeWorld(value: unknown): World {
       accountsOpened: source['accountsOpened'] as number,
       accountsClosed: source['accountsClosed'] as number,
       accountsLost: source['accountsLost'] as number,
-      paidIn: isMoneyValue(source['paidIn']) ? source['paidIn'] : toMoney(0),
-      withdrawn: isMoneyValue(source['withdrawn']) ? source['withdrawn'] : toMoney(0),
+      paidIn: requireNonNegativeMoney(source['paidIn'], `${field} paid in`),
+      withdrawn: requireNonNegativeMoney(source['withdrawn'], `${field} withdrawn`),
       withdrawalsRefused: source['withdrawalsRefused'] as number,
-      interestPaid: isMoneyValue(source['interestPaid']) ? source['interestPaid'] : toMoney(0),
-      interestEarned: isMoneyValue(source['interestEarned'])
-        ? source['interestEarned']
-        : toMoney(0),
+      interestPaid: requireNonNegativeMoney(source['interestPaid'], `${field} interest paid`),
+      interestEarned: requireNonNegativeMoney(source['interestEarned'], `${field} interest earned`),
     };
   };
   const customerFiguresToday = figures('customerFiguresToday');

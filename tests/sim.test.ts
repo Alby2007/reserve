@@ -455,6 +455,115 @@ describe('save format', () => {
     };
   }
 
+  function saveWithCustomer(
+    customerOverrides: Partial<World['customers'][number]> = {},
+    mutateCustomer?: (customer: World['customers'][number]) => void,
+  ): string {
+    return mutateSave((world) => {
+      world.savingsAccounts.push({
+        id: 'account-1',
+        balance: toMoney(1_000),
+        interestRemainder: 0,
+      });
+      world.nextSavingsAccountNumber = 2;
+      world.ledger.balances[ACCOUNT_IDS.deposits] = toMoney(-1_000);
+      world.ledger.balances[ACCOUNT_IDS.reserves] = toMoney(
+        (world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0) + 1_000,
+      );
+      world.nextCustomerNumber = 2;
+      const visiting = { ...savedCustomer('account-1'), ...customerOverrides };
+      mutateCustomer?.(visiting);
+      world.customers.push(visiting);
+    });
+  }
+
+  it('accepts the valid unserved applicant and holder visit shapes', () => {
+    expect(() =>
+      deserialise(
+        saveWithCustomer({
+          visitType: 'applicant',
+          accountId: null,
+          transactionType: 'open',
+        }),
+      ),
+    ).not.toThrow();
+
+    for (const transactionType of ['deposit', 'withdraw', 'close'] as const) {
+      expect(() => deserialise(saveWithCustomer({ transactionType }))).not.toThrow();
+    }
+  });
+
+  it.each(['visitType', 'transactionType', 'transactionAmount'] as const)(
+    'rejects a missing customer %s',
+    (field) => {
+      const save = saveWithCustomer({}, (visiting) => {
+        delete (visiting as Partial<World['customers'][number]>)[field];
+      });
+      expect(() => deserialise(save)).toThrow('Invalid save');
+    },
+  );
+
+  it('rejects unknown customer visit and transaction types', () => {
+    const badVisit = saveWithCustomer({}, (visiting) => {
+      visiting.visitType = 'member' as World['customers'][number]['visitType'];
+    });
+    expect(() => deserialise(badVisit)).toThrow('Invalid save');
+
+    const badTransaction = saveWithCustomer({}, (visiting) => {
+      visiting.transactionType = 'transfer' as World['customers'][number]['transactionType'];
+    });
+    expect(() => deserialise(badTransaction)).toThrow('Invalid save');
+  });
+
+  it('rejects a negative customer transaction amount', () => {
+    const save = saveWithCustomer({ transactionAmount: toMoney(-1) });
+    expect(() => deserialise(save)).toThrow('Invalid save');
+  });
+
+  it.each(['paidIn', 'withdrawn', 'interestPaid', 'interestEarned'] as const)(
+    'rejects a missing or negative daily money figure: %s',
+    (field) => {
+      const missing = mutateSave((world) => {
+        delete (world.customerFiguresToday as Partial<World['customerFiguresToday']>)[field];
+      });
+      expect(() => deserialise(missing)).toThrow('Invalid save');
+
+      const negative = mutateSave((world) => {
+        world.customerFiguresYesterday[field] = toMoney(-1);
+      });
+      expect(() => deserialise(negative)).toThrow('Invalid save');
+    },
+  );
+
+  it.each([
+    ['paying in', { transactionType: 'deposit' }],
+    ['withdrawing', { transactionType: 'withdraw' }],
+    ['closing', { transactionType: 'close' }],
+    ['an account', { accountId: 'account-1' }],
+  ] as Array<[string, Partial<World['customers'][number]>]>)(
+    'rejects an unserved applicant %s',
+    (_label, overrides) => {
+      const save = saveWithCustomer({
+        visitType: 'applicant',
+        accountId: null,
+        transactionType: 'open',
+        ...overrides,
+      });
+      expect(() => deserialise(save)).toThrow('Invalid save');
+    },
+  );
+
+  it.each([
+    ['opening an account', { transactionType: 'open' }],
+    ['without an account', { accountId: null }],
+  ] as Array<[string, Partial<World['customers'][number]>]>)(
+    'rejects an unserved holder %s',
+    (_label, overrides) => {
+      const save = saveWithCustomer(overrides);
+      expect(() => deserialise(save)).toThrow('Invalid save');
+    },
+  );
+
   it('rejects missing and duplicate customer account references', () => {
     const missing = mutateSave((world) => {
       world.nextCustomerNumber = 3;

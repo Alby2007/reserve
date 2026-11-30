@@ -237,6 +237,7 @@ export function completeCustomerTransaction(world: World, customer: Customer): v
     world.savingsAccounts = world.savingsAccounts.filter(
       (candidate) => candidate.id !== account.id,
     );
+    customer.accountId = null;
     figures.accountsClosed += 1;
   }
 }

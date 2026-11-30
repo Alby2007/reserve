@@ -433,7 +433,7 @@ describe('M4a vault capacity enforcement and derived capacity', () => {
     expect(vaultCash(first)).toBe(15_000_000);
     expect(vaultCash(second)).toBe(10_000_000);
   });
-  it('leaves at least �30,000 after a one-counter hall, vault and office', () => {
+  it('leaves at least £30,000 after a one-counter hall, vault and office', () => {
     const world = createValidRoomWorld();
     expect(reserves(world) + vaultCash(world)).toBeGreaterThanOrEqual(3_000_000);
   });
