@@ -70,7 +70,7 @@ PR link; what is done and not done; check results; screenshots taken; interface
 changes; decisions not covered here; anything fragile.
 
 ## Status
-- [ ] Brief saved and committed
+- [x] Brief saved and committed
 - [ ] Section 1 fixes complete
 - [ ] Draft PR opened
 - [ ] Section 2 banking screen complete
