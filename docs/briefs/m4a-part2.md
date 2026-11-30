@@ -120,3 +120,5 @@ anything fragile.
 - Brief saved.
 - Section 1 clock, exact interest, vault-limit and capacity-cache fixes implemented;
   `pnpm check` passes with 189 tests.
+- Section 2 cash payment and cash-order behaviour tested; `pnpm check` passes with
+  195 tests.

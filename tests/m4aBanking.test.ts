@@ -6,6 +6,7 @@ import {
   createWorld,
   getAccountCapacity,
   getSavingsAccountMaximum,
+  hashWorld,
   postTransaction,
   step,
   toMoney,
@@ -56,6 +57,26 @@ function moveReservesToVault(world: World, amount: number): void {
 
 function vaultCash(world: World): number {
   return world.ledger.balances[ACCOUNT_IDS.cash] ?? 0;
+}
+
+function reserves(world: World): number {
+  return world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0;
+}
+
+function forceReserveVaultSplit(world: World, targetReserves: number, targetVault: number): void {
+  expect(vaultCash(world)).toBe(0);
+  const currentReserves = reserves(world);
+  const targetTotal = targetReserves + targetVault;
+  const reduction = currentReserves - targetTotal;
+  expect(reduction).toBeGreaterThanOrEqual(0);
+  const reduce = postTransaction(world.ledger, world.tick, 'Test capital adjustment', [
+    { accountId: ACCOUNT_IDS.shareCapital, amount: toMoney(reduction) },
+    { accountId: ACCOUNT_IDS.reserves, amount: toMoney(-reduction) },
+  ]);
+  expect(reduce.ok).toBe(true);
+  moveReservesToVault(world, targetVault);
+  expect(reserves(world)).toBe(targetReserves);
+  expect(vaultCash(world)).toBe(targetVault);
 }
 
 describe('M4a banking clock and exact interest', () => {
@@ -131,6 +152,85 @@ describe('M4a banking clock and exact interest', () => {
     step(world);
     expect(world.tick).toBe(1440);
     expect(vaultCash(world)).toBe(1_000_000);
+    expect(world.pendingCashOrderPence).toBe(0);
+  });
+});
+
+describe('M4a cash reserves and orders', () => {
+  it('pays wages from reserves first and then vault cash', () => {
+    const world = createValidRoomWorld();
+    forceReserveVaultSplit(world, 4_000, 6_000);
+    send(world, { type: 'staff.hire', role: 'teller' });
+
+    stepToTick(world, 30);
+    expect(reserves(world)).toBe(0);
+    expect(vaultCash(world)).toBe(2_000);
+    expect(world.ledger.balances[ACCOUNT_IDS.wages]).toBe(8_000);
+  });
+
+  it('uses reserves and vault cash for building costs and refunds to reserves', () => {
+    const world = createValidRoomWorld();
+    forceReserveVaultSplit(world, 500_000, 400_000);
+
+    send(world, { type: 'item.place', itemType: 'safe', x: 6, y: 2, facing: 'north' });
+    expect(reserves(world)).toBe(0);
+    expect(vaultCash(world)).toBe(100_000);
+
+    send(world, { type: 'item.remove', x: 7, y: 3 });
+    expect(reserves(world)).toBe(400_000);
+    expect(vaultCash(world)).toBe(100_000);
+  });
+
+  it('rejects an order for more than reserves without mutation', () => {
+    const world = createWorld({ seed: 31, startingCash: 1_000 });
+    const before = hashWorld(world);
+    const events = applyCommand(world, { type: 'cash.order', amount: 1_001 });
+
+    expect(events[0]?.type).toBe('command.rejected');
+    expect(world.pendingCashOrderPence).toBe(0);
+    expect(hashWorld(world)).toBe(before);
+  });
+
+  it('replaces a pending order and lets zero cancel it', () => {
+    const replaced = createValidRoomWorld();
+    send(replaced, { type: 'cash.order', amount: 500_000 });
+    send(replaced, { type: 'cash.order', amount: 700_000 });
+    expect(replaced.pendingCashOrderPence).toBe(700_000);
+    stepToTick(replaced, 1440);
+    expect(vaultCash(replaced)).toBe(700_000);
+
+    const cancelled = createValidRoomWorld();
+    send(cancelled, { type: 'cash.order', amount: 500_000 });
+    send(cancelled, { type: 'cash.order', amount: 0 });
+    expect(cancelled.pendingCashOrderPence).toBe(0);
+    stepToTick(cancelled, 1440);
+    expect(vaultCash(cancelled)).toBe(0);
+  });
+
+  it('drops whatever free vault space cannot accept', () => {
+    const world = createValidRoomWorld();
+    moveReservesToVault(world, 9_500_000);
+    send(world, { type: 'cash.order', amount: 2_000_000 });
+
+    stepToTick(world, 1439);
+    const reservesBefore = reserves(world);
+    step(world);
+    expect(vaultCash(world)).toBe(10_000_000);
+    expect(reserves(world)).toBe(reservesBefore - 500_000);
+    expect(world.pendingCashOrderPence).toBe(0);
+  });
+
+  it('drops whatever remaining reserves cannot cover', () => {
+    const world = createValidRoomWorld();
+    send(world, { type: 'cash.order', amount: 2_000_000 });
+    send(world, { type: 'debug.spend', amount: reserves(world) - 1_000_000 });
+
+    stepToTick(world, 1439);
+    const reservesBefore = reserves(world);
+    expect(reservesBefore).toBeLessThan(2_000_000);
+    step(world);
+    expect(vaultCash(world)).toBe(reservesBefore);
+    expect(reserves(world)).toBe(0);
     expect(world.pendingCashOrderPence).toBe(0);
   });
 });
