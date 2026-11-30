@@ -48,5 +48,5 @@ pnpm check and pnpm build pass, CI is green, a default pnpm stress run passes
 (or its findings are reported), docs updated, PR marked ready. Do not merge.
 
 ## Status
-- Section 1: in progress
-- Section 2: not started
+- Section 1: done
+- Section 2: in progress
