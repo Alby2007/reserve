@@ -5,16 +5,22 @@ import {
   DEFAULT_PLOT_WIDTH,
   DEFAULT_STARTING_CASH_PENCE,
   FIXED_TIMESTEP_MS,
-  getCashBalance,
+  getAccountCapacity,
+  getDepositsBalance,
+  getReservesBalance,
   getRooms,
   getStaffedCounterCount,
   getUsableCounters,
   getQueuingCustomerCount,
-  getVaultCapacity,
+  getSavingsAccountMaximum,
+  getVaultCashBalance,
+  getVaultCashCapacity,
+  hasUsableVault,
   hashWorld,
   quoteCommand,
   SAVE_VERSION,
   step,
+  toMoney,
   worldTimeAtTick,
   type Command,
   type CommandLogEntry,
@@ -54,8 +60,18 @@ export type BuildTool =
 export interface HudSnapshot {
   day: number;
   timeText: string;
-  cashPence: Money;
+  reservesPence: Money;
+  vaultCashPence: Money;
   vaultCapacityPence: Money;
+  savingsRateBps: number;
+  savingsAccountsOpen: number;
+  savingsAccountLimit: number | null;
+  savingsAccountCapacity: number;
+  savingsAccountMaximum: number;
+  savingsDepositsPence: Money;
+  yourMoneyPence: Money;
+  pendingCashOrderPence: Money;
+  hasUsableVault: boolean;
   seed: number;
   speed: GameSpeed;
   tool: BuildTool;
@@ -104,6 +120,12 @@ function commandLabel(command: Command): string {
       return 'Demolition';
     case 'debug.spend':
       return 'Debug spend';
+    case 'cash.order':
+      return 'Cash order';
+    case 'savings.set-rate':
+      return 'Set savings rate';
+    case 'savings.set-account-limit':
+      return 'Set savings account limit';
     case 'staff.hire':
       return 'Hire teller';
     case 'staff.fire':
@@ -127,7 +149,6 @@ export class GameController {
   private itemFacing: ItemFacing = 'north';
   private lastMessage: string | null = null;
   private roomEvaluations: readonly RoomEvaluation[] | null = null;
-  private cachedVaultCapacityPence: Money | null = null;
   private snapshot: HudSnapshot;
 
   public constructor(seed: number) {
@@ -225,6 +246,22 @@ export class GameController {
     return this.sendCommand({ type: 'staff.fire', staffId });
   }
 
+  public orderCash(amountPence: number): SimEvent[] {
+    return this.sendCommand({ type: 'cash.order', amount: amountPence });
+  }
+
+  public cancelCashOrder(): SimEvent[] {
+    return this.orderCash(0);
+  }
+
+  public setSavingsRate(rateBps: number): SimEvent[] {
+    return this.sendCommand({ type: 'savings.set-rate', rateBps });
+  }
+
+  public setSavingsAccountLimit(limit: number | null): SimEvent[] {
+    return this.sendCommand({ type: 'savings.set-account-limit', limit });
+  }
+
   public getTickProgress(): number {
     return Math.min(1, this.accumulatorMs / FIXED_TIMESTEP_MS);
   }
@@ -307,13 +344,7 @@ export class GameController {
       )
     ) {
       this.roomEvaluations = null;
-      this.cachedVaultCapacityPence = null;
     }
-  }
-
-  private vaultCapacityPence(): Money {
-    this.cachedVaultCapacityPence ??= getVaultCapacity(this.world);
-    return this.cachedVaultCapacityPence;
   }
 
   private createSnapshot(): HudSnapshot {
@@ -322,8 +353,22 @@ export class GameController {
     return {
       day: time.day,
       timeText: formatClock(time),
-      cashPence: getCashBalance(this.world),
-      vaultCapacityPence: this.vaultCapacityPence(),
+      reservesPence: getReservesBalance(this.world),
+      vaultCashPence: getVaultCashBalance(this.world),
+      vaultCapacityPence: getVaultCashCapacity(this.world),
+      savingsRateBps: this.world.savingsRateBps,
+      savingsAccountsOpen: this.world.savingsAccounts.length,
+      savingsAccountLimit: this.world.savingsAccountLimit,
+      savingsAccountCapacity: getAccountCapacity(this.world),
+      savingsAccountMaximum: getSavingsAccountMaximum(this.world),
+      savingsDepositsPence: getDepositsBalance(this.world),
+      yourMoneyPence: toMoney(
+        getReservesBalance(this.world) +
+          getVaultCashBalance(this.world) -
+          getDepositsBalance(this.world),
+      ),
+      pendingCashOrderPence: this.world.pendingCashOrderPence,
+      hasUsableVault: hasUsableVault(this.world),
       seed: this.world.seed,
       speed: this.speed,
       tool: this.tool,

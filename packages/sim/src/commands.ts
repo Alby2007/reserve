@@ -5,10 +5,13 @@ import {
   FILING_CABINET_COST_PENCE,
   FLOOR_COST_PENCE,
   SAFE_COST_PENCE,
+  MAX_SAVINGS_RATE_BPS,
+  SAVINGS_RATE_STEP_BPS,
   TELLER_COUNTER_COST_PENCE,
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
 } from './constants.js';
+import { enforceVaultCapacity, paymentEntries } from './banking.js';
 import { reconcileCustomersAfterLayoutChange } from './customers.js';
 import type { CommandRejectedEvent, SimEvent } from './events.js';
 import { getEnclosedAreas, isInBounds, tileIndex, type TilePosition } from './grid.js';
@@ -17,6 +20,7 @@ import { formatMoney, isMoneyValue, toMoney, type Money } from './money.js';
 import { createTeller, payHiredTellerIfNeeded, reconcileStaffCounters } from './staff.js';
 import {
   getCashBalance,
+  getReservesBalance,
   type FloorKind,
   type Item,
   type ItemFacing,
@@ -100,6 +104,21 @@ export interface RoomClearCommand {
   y: number;
 }
 
+export interface CashOrderCommand {
+  type: 'cash.order';
+  amount: number;
+}
+
+export interface SavingsSetRateCommand {
+  type: 'savings.set-rate';
+  rateBps: number;
+}
+
+export interface SavingsSetAccountLimitCommand {
+  type: 'savings.set-account-limit';
+  limit: number | null;
+}
+
 export interface StaffHireCommand {
   type: 'staff.hire';
   role: 'teller';
@@ -122,6 +141,9 @@ export type Command =
   | ItemRemoveCommand
   | RoomAssignCommand
   | RoomClearCommand
+  | CashOrderCommand
+  | SavingsSetRateCommand
+  | SavingsSetAccountLimitCommand
   | StaffHireCommand
   | StaffFireCommand;
 
@@ -150,6 +172,9 @@ type CommandPlan =
       entries: LedgerEntry[];
       staffHire?: boolean;
       staffFireId?: string;
+      cashOrderPence?: Money;
+      savingsRateBps?: number;
+      savingsAccountLimit?: number | null;
     }
   | { ok: false; commandType: string; reason: string };
 
@@ -286,10 +311,7 @@ function finishConstructionPlan(
     mutations: changed,
     itemPlacements: [],
     itemRemovalIds: [],
-    entries: [
-      { accountId: ACCOUNT_IDS.premises, amount: cost },
-      { accountId: ACCOUNT_IDS.cash, amount: toMoney(0 - cost) },
-    ],
+    entries: paymentEntries(world, ACCOUNT_IDS.premises, cost),
   };
 }
 
@@ -347,10 +369,7 @@ function planDebugSpend(world: World, command: DebugSpendCommand): CommandPlan {
     mutations: [],
     itemPlacements: [],
     itemRemovalIds: [],
-    entries: [
-      { accountId: ACCOUNT_IDS.miscellaneousExpense, amount },
-      { accountId: ACCOUNT_IDS.cash, amount: toMoney(0 - amount) },
-    ],
+    entries: paymentEntries(world, ACCOUNT_IDS.miscellaneousExpense, amount),
   };
 }
 
@@ -678,7 +697,7 @@ function planDemolish(world: World, command: BuildDemolishCommand): CommandPlan 
     itemPlacements: [],
     itemRemovalIds: removedItems.map((item) => item.id),
     entries: [
-      { accountId: ACCOUNT_IDS.cash, amount: refund },
+      { accountId: ACCOUNT_IDS.reserves, amount: refund },
       { accountId: ACCOUNT_IDS.premises, amount: toMoney(0 - toMoney(removedTileBookValue)) },
       { accountId: ACCOUNT_IDS.equipment, amount: toMoney(0 - toMoney(removedItemBookValue)) },
       { accountId: ACCOUNT_IDS.writeOffs, amount: writeOff },
@@ -746,10 +765,7 @@ function planItemPlace(world: World, command: ItemPlaceCommand): CommandPlan {
     mutations: [],
     itemPlacements: [item],
     itemRemovalIds: [],
-    entries: [
-      { accountId: ACCOUNT_IDS.equipment, amount: cost },
-      { accountId: ACCOUNT_IDS.cash, amount: toMoney(0 - cost) },
-    ],
+    entries: [...paymentEntries(world, ACCOUNT_IDS.equipment, cost)],
   };
 }
 
@@ -780,7 +796,7 @@ function planItemRemove(world: World, command: ItemRemoveCommand): CommandPlan {
     itemPlacements: [],
     itemRemovalIds: [item.id],
     entries: [
-      { accountId: ACCOUNT_IDS.cash, amount: refund },
+      { accountId: ACCOUNT_IDS.reserves, amount: refund },
       { accountId: ACCOUNT_IDS.equipment, amount: toMoney(0 - item.bookValue) },
       { accountId: ACCOUNT_IDS.writeOffs, amount: writeOff },
     ],
@@ -916,6 +932,85 @@ function hasPositionShape(value: unknown): boolean {
   return isRecord(value) && 'x' in value && 'y' in value;
 }
 
+function freeBankingPlan(
+  commandType: string,
+  extra: { savingsRateBps?: number; savingsAccountLimit?: number | null },
+): CommandPlan {
+  return {
+    ok: true,
+    commandType,
+    description: commandType,
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: [],
+    mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [],
+    entries: [],
+    ...extra,
+  };
+}
+
+function planSavingsSetRate(command: SavingsSetRateCommand): CommandPlan {
+  if (
+    !Number.isSafeInteger(command.rateBps) ||
+    command.rateBps < 0 ||
+    command.rateBps > MAX_SAVINGS_RATE_BPS ||
+    command.rateBps % SAVINGS_RATE_STEP_BPS !== 0
+  ) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: `savings rate must be a multiple of ${SAVINGS_RATE_STEP_BPS} basis points between 0 and ${MAX_SAVINGS_RATE_BPS}`,
+    };
+  }
+  return freeBankingPlan(command.type, { savingsRateBps: command.rateBps });
+}
+
+function planSavingsSetAccountLimit(command: SavingsSetAccountLimitCommand): CommandPlan {
+  if (
+    command.limit !== null &&
+    (!Number.isSafeInteger(command.limit) || command.limit < 0 || Object.is(command.limit, -0))
+  ) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: 'savings account limit must be null or a non-negative integer',
+    };
+  }
+  return freeBankingPlan(command.type, { savingsAccountLimit: command.limit });
+}
+
+function planCashOrder(world: World, command: CashOrderCommand): CommandPlan {
+  if (!isMoneyValue(command.amount) || command.amount < 0) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: 'cash order amount must be a non-negative integer number of pence',
+    };
+  }
+  if (command.amount > getReservesBalance(world)) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: `cash order exceeds reserves: ${formatMoney(toMoney(command.amount))} requested but only ${formatMoney(getReservesBalance(world))} is available`,
+    };
+  }
+  return {
+    ok: true,
+    commandType: command.type,
+    description: 'Order cash',
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: [],
+    mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [],
+    entries: [],
+    cashOrderPence: toMoney(command.amount),
+  };
+}
+
 function freeStaffPlan(
   commandType: string,
   extra: { staffHire?: boolean; staffFireId?: string },
@@ -1018,6 +1113,15 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
         return malformed(commandType);
       }
       return planDemolish(world, command as unknown as BuildDemolishCommand);
+    case 'cash.order':
+      if (!('amount' in command)) return malformed(commandType);
+      return planCashOrder(world, command as unknown as CashOrderCommand);
+    case 'savings.set-rate':
+      if (!('rateBps' in command)) return malformed(commandType);
+      return planSavingsSetRate(command as unknown as SavingsSetRateCommand);
+    case 'savings.set-account-limit':
+      if (!('limit' in command)) return malformed(commandType);
+      return planSavingsSetAccountLimit(command as unknown as SavingsSetAccountLimitCommand);
     case 'staff.hire':
       if (!('role' in command)) return malformed(commandType);
       return planStaffHire(world, command as unknown as StaffHireCommand);
@@ -1076,6 +1180,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     world.staff.push(staff);
     world.nextStaffNumber += 1;
     const events = payHiredTellerIfNeeded(world, staff);
+    enforceVaultCapacity(world);
     events.push({ type: 'command.accepted', tick: world.tick, commandType: plan.commandType });
     return events;
   }
@@ -1091,6 +1196,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
       }
     }
     reconcileCustomersAfterLayoutChange(world);
+    enforceVaultCapacity(world);
     return [{ type: 'command.accepted', tick: world.tick, commandType: plan.commandType }];
   }
 
@@ -1129,6 +1235,10 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     world.layoutRevision += 1;
   reconcileStaffCounters(world);
   reconcileCustomersAfterLayoutChange(world);
+  if (plan.cashOrderPence !== undefined) world.pendingCashOrderPence = plan.cashOrderPence;
+  if (plan.savingsRateBps !== undefined) world.savingsRateBps = plan.savingsRateBps;
+  if (plan.savingsAccountLimit !== undefined) world.savingsAccountLimit = plan.savingsAccountLimit;
+  enforceVaultCapacity(world);
 
   const events: SimEvent[] = [];
   if (result !== null && result.ok) {

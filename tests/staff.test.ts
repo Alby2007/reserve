@@ -268,7 +268,7 @@ describe('teller commands, shifts and wages', () => {
   });
 
   it('replays staff commands deterministically', () => {
-    const config = { seed: 9, startingCash: 10_000_000, width: 40, height: 30 };
+    const config = { seed: 9, startingCash: 15_000_000, width: 40, height: 30 };
     const log = [
       {
         tick: 0,

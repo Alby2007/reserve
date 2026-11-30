@@ -177,9 +177,10 @@ checklist evaluates side placement/reachability and chair placement as separate 
 requires one single counter arrangement to satisfy all counter conditions together.
 Vaults require a vault door, no plain door, no door directly outside, and a reachable safe.
 Offices require a door, desk, chair and filing cabinet, plus seating: a reachable chair
-orthogonally next to a reachable desk. `getVaultCapacity(world)` is display data only:
-£100,000 per reachable safe inside each valid vault; unreachable spare safes do not count and
-capacity does not constrain cash.
+orthogonally next to a reachable desk. Banking capacity is derived from valid rooms: each
+reachable safe in a valid vault holds £100,000 of vault cash, and each filing cabinet in a
+valid office holds 100 savings accounts. Unreachable spare safes do not count. These derived
+capacities constrain banking and are described in the banking section below.
 
 `getRooms` computes enclosure, exterior-open and traversal flood fills once per call and shares
 them across every derived room. Room evaluation returns every requirement with met/unmet status
@@ -234,46 +235,109 @@ when nobody is on the plot, the loop multiplies the selected speed by eight, exc
 
 ## Customers and queues
 
-`SAVE_VERSION` 6 adds plain-data customers, the next customer and queue numbers, and today/yesterday customer figures. Customers store position, status, assigned counter, arrival tick, queue ordinal, accumulated waiting and remaining patience, active service timing, remaining path and target/layout revision, route-failure revision/target, and leaving/unstaffed timestamps. The route-failure fields are deliberate world data so a blocked person does not search every tick and save/reload remains exact. No migration exists.
+`SAVE_VERSION` 7 adds plain-data customers, banking state, the next customer/queue/account
+numbers, pending cash orders, interest remainders, and today/yesterday customer figures.
+Customers store position, status, assigned counter, arrival tick, queue ordinal, waiting and
+patience, service timing, visit type, account reference, transaction type and amount, remaining
+path and target/layout revision, route-failure revision/target, and leaving/unstaffed
+timestamps. These are deliberate world data so save/reload remains exact. No migration exists.
 
-Customer movement uses the same deterministic one-tile BFS as staff with role-dependent access. Staff may pass vault doors and chairs; customers treat vault doors, chairs, counter staff-side tiles, and indoor floor enclosed outside banking-hall areas as blocked; indoor floor outdoors is walkable. Reachability used for rooms and counters is from the bottom-edge street. Counter customer sides must be customer-reachable and staff sides staff-reachable. Entry distances use one reverse multi-source flood fill from the target rather than one search per bottom tile.
+Customer movement uses the deterministic one-tile BFS described for staff, with customer access
+rules. Counter customer sides must be customer-reachable and staff sides staff-reachable. Entry
+distances use one reverse multi-source flood fill from the target rather than one search per
+bottom tile. Customers choose the staffed counter with fewest queued or heading customers, ties
+by counter id. Queue positions run straight outward from the customer side while valid and
+overflow shares the last tile. Service takes 4–10 minutes and queue patience 15–30 minutes.
+Counter loss reassigns customers immediately; without any staffed counter they wait 10 minutes.
+Unserved customers leave at 17:00 and trapped leavers vanish after 30 minutes. Leaving customers
+ignore room and staff-side restrictions, but not walls, vault doors or blocking items.
 
-Arrival draws occur from 09:00 to 16:30 at placeholder rates averaging about 80 per day, doubled from 12:00 to 14:00. Customers pick the staffed counter with fewest queued or heading customers, ties by counter id. Queue positions run straight outward from the customer side while valid and stop before the first unwalkable tile; overflow shares the last tile. Service takes 4–10 minutes and queue patience 15–30 minutes. Waiting and remaining patience are accumulated explicitly, so interrupted service does not count as waiting and moved customers keep their remaining patience. Counter loss reassigns customers immediately to the back of another queue; without any staffed counter they wait 10 minutes. Unserved customers leave at 17:00 and trapped leavers vanish after 30 minutes. Leaving customers ignore room and staff-side restrictions, but not walls, vault doors or blocking items.
+Arrivals still occur from 09:00 to 16:30 and are doubled from 12:00 to 14:00, but the flat
+80-per-day placeholder is gone. Applicants have expected arrivals of 15 per day multiplied by
+the savings-rate multiplier `rate / 2%`, clamped from 0.1 to 3. Their first deposit is £100 to
+£2,000. Unserved applicants inside count towards the account maximum; if there is no room or no
+usable vault, the applicant does not appear and is counted as a lost account. Each savings
+account independently has a 1-in-5 chance of a holder visit per day, never while its holder is
+already inside.
 
-Daily figures stored in the world are arrived, served, gave up, unserved at closing, turned away, total wait and average wait. The browser shows customers as orange pooled circles with stack counts, customer hover state, served/gave-up/queuing status, and a Today panel comparing current and previous figures. Overnight acceleration now waits for customers as well as staff.
+Holder intent and amount are fixed on arrival. Below the fixed 2% rival rate, a visiting holder
+closes instead with 10% probability per percentage point below the rival rate. Otherwise the
+holder pays in with a 55% probability at the rival rate, plus 10 probability points per point
+above it, clamped between 20% and 80%; otherwise they withdraw. Transactions are £20 to £500,
+never above the balance; a withdrawer with under £20 takes everything and a zero balance pays
+in. Money moves only when service completes. If vault cash cannot cover a withdrawal or closure,
+all of it is refused and counted. A completed closure removes the account and clears the served
+customer's account reference before they leave.
+
+Daily figures are arrived, served, gave up, unserved at closing, turned away, total/average
+wait, accounts opened/closed/lost, paid in, withdrawn, withdrawals refused, and interest
+paid/earned. The browser shows customer purpose and amount on hover and a Today panel comparing
+current and previous figures. Overnight acceleration waits for customers as well as staff.
 
 ## Ledger
 
-Ledger entries are signed integer pence:
-
-- positive: debit;
-- negative: credit.
-
-Every transaction must contain at least two entries and sum to zero. The ledger validates the
-whole transaction before mutating anything. It rejects unknown accounts, non-integer money,
-unbalanced transactions, unsafe resulting balances, and transactions that would make the cash
-balance negative.
+Ledger entries are signed integer pence: positive amounts are debits and negative amounts are
+credits. Every transaction must contain at least two entries and sum to zero. The ledger
+validates the whole transaction before mutating anything. It rejects unknown accounts,
+non-integer money, unbalanced transactions, unsafe resulting balances, and transactions that
+would make the vault cash balance negative.
 
 Current accounts are:
 
-- `cash` (`asset`);
+- `cash` (`asset`) — cash physically usable in the vault;
+- `central-bank-reserves` (`asset`) — reserves held at the central bank;
 - `premises` (`asset`);
 - `equipment` (`asset`);
+- `savings-deposits` (`liability`);
 - `share-capital` (`equity`);
+- `interest-income` (`income`);
 - `miscellaneous-expense` (`expense`);
-- `write-offs` (`expense`).
+- `write-offs` (`expense`);
+- `wages` (`expense`);
+- `interest-expense` (`expense`).
 
 Opening capital is posted through the same ledger path as every other transaction. The default
-is £100,000 (10,000,000 pence). Balances are stored in debit-positive form, so the sum of all
-balances remains zero. Transaction history is capped at 1,000 recent entries; balances are
-authoritative and are not reconstructed from the capped history.
+is £150,000 (15,000,000 pence), initially in central-bank reserves. Balances are stored in
+debit-positive form, so the sum of all balances remains zero. Transaction history is capped at
+1,000 recent entries; balances are authoritative and are not reconstructed from the capped
+history. The deposits liability must equal the sum of savings account balances exactly.
+
+## Banking and savings
+
+The world stores the savings rate, optional player account limit, savings accounts with integer
+balance and per-account interest remainder, the next account number, one pending cash order,
+and the reserve interest remainder. The savings rate starts at 2%, can be commanded from 0% to
+10% in 0.25% steps, and the rival rate is fixed at 2%. The account limit is `null` by default;
+lowering it never closes existing accounts.
+
+Banking derived capacity is cached outside the world in a `WeakMap`, per world object and
+layout revision. It is never saved or hashed, and two worlds with the same revision cannot share
+results. A usable vault is a valid vault with positive reachable-safe capacity. Vault capacity
+is £100,000 per reachable safe in valid vaults. Account capacity is 100 accounts per filing
+cabinet in valid offices. The account maximum is the lowest of account capacity, the player
+limit, and the town limit of 2,000. Account opening is checked again when service completes;
+without a usable vault or room, no account opens and the applicant is counted lost.
+
+Costs are paid from reserves first and vault cash second, while affordability uses their sum.
+Refunds go to reserves. `cash.order` replaces the one pending order, with amount 0 cancelling
+it; ordering more than current reserves is rejected. At the next 08:00 the order moves as much
+as the order, reserves, and free vault space allow, and any undeliverable remainder is dropped.
+After every command and at the end of every step, vault cash above capacity is transferred back
+to reserves.
+
+At 00:00, exact integer interest is posted for the day that has just ended. For each balance,
+the numerator is balance times annual basis points plus the stored remainder, divided by
+280,000 (10,000 x 28 days). Reserves earn 1% annually with one remainder; every savings account
+has its own remainder. Savings interest is debited to interest expense and credited to deposits;
+reserve interest is debited to interest income and credited to reserves. The ledger postings are
+exactly the sums credited to accounts, and a closing account loses its fraction of a penny.
 
 ## Serialisation and hashing
 
 `serialise(world)` writes a versioned JSON envelope:
 
 ```json
-{ "version": 6, "world": { "...": "..." } }
+{ "version": 7, "world": { "...": "..." } }
 ```
 
 `deserialise(text)` validates the version and reconstructs a normalized plain-data world. It
@@ -281,9 +345,13 @@ checks account types, balance/account correspondence, zero-sum account balances,
 shape and balance, `tx-N` transaction ids, the next transaction number invariant, history cap,
 transaction ticks, PRNG range, grid dimensions, tile array length, tile values, non-negative
 cash, item bounds/ids/overlap, item indoor-floor/structure placement, item-door adjacency,
-zone values, zones on structure tiles, the premises/tile-book invariant, and the
-equipment/item-book invariant. Unsupported versions and malformed saves throw errors. Save
-version 6 has no migration path because earlier versions were milestone saves only.
+zone values, zones on structure tiles, the premises/tile-book invariant, the
+equipment/item-book invariant, savings-rate/limit shape, account ids and balances, account
+numbering, deposit/account ledger equality, customer visit type/transaction type/amount,
+unserved applicant and holder shape, missing or negative daily money figures, customer/account
+reference uniqueness and existence, pending-order and remainder ranges, and vault cash capacity.
+Unsupported versions and malformed saves throw errors. Save version 7 has no migration path
+because earlier versions were milestone saves only.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object
 keys, then hashes it with 64-bit FNV-1a. The hash is stable across object key insertion order
@@ -318,9 +386,12 @@ The runner exits nonzero when the replayed hash differs.
 The React HUD uses an external-store-style snapshot exposed by `GameController`. The controller
 owns the mutable world privately, runs the fixed-timestep loop, forwards events from `step` and
 `applyCommand`, records the replay log, exposes read-only world access to the renderer, and
-provides speed, grouped toolbar, item rotation, highlight, quoting, vault-capacity display, and
-replay-export actions. React reads formatted
-snapshot values; it does not inspect or mutate ledger internals.
+provides speed, grouped toolbar, item rotation, highlight, quoting, banking status and
+replay-export actions. The header shows reserves and vault cash out of capacity. The Bank panel
+shows savings and rival rates, accounts and capacity, deposits, player equity in the banking
+operation, warnings, account-limit controls, and whole-pound cash orders. React reads formatted
+snapshot values and changes banking state only through simulation commands; it does not inspect
+or mutate ledger internals.
 
 The browser interface uses a slim status bar at the top and a grouped Build/Rooms/Items toolbar
 at the bottom with full tool labels. The shell is a vertical flex layout: the toolbar may wrap
@@ -338,10 +409,11 @@ strong red label, tint and border. Item placement ghosts include the current fac
 stroke width is adjusted in world units as zoom changes so the grid remains visible at small and
 large zooms. No map redraw is needed for ordinary time ticks because ticks do not alter tiles.
 
-The controller keeps derived room evaluations and displayed vault capacity outside the world in
-a small cache. It invalidates that cache only when a forwarded event reports changed tiles or
-items, so ordinary ticks, camera movement, pointer movement, speed changes and toolbar changes
-reuse the previous analysis. Derived data is never stored in `World`.
+The controller keeps derived room evaluations outside the world in a small cache and
+invalidates it only when a forwarded event reports changed tiles or items. Vault and account
+capacity use the simulation's own per-world, per-layout `getVaultCashCapacity` derivation cache.
+Ordinary ticks, camera movement, pointer movement, speed changes and toolbar changes therefore
+reuse previous analysis. Derived data is never stored in `World`.
 
 The camera transforms world pixels into screen pixels. WASD/arrow keys pan, middle or right
 drag pans, and wheel zooms around the cursor. `screenToTile` and zoom-at-cursor arithmetic are

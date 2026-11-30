@@ -26,7 +26,11 @@ export {
   VAULT_CAPACITY_PER_SAFE_PENCE,
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
-  CUSTOMER_BASE_ARRIVAL_CHANCE,
+  CUSTOMER_ARRIVAL_WEIGHTED_MINUTES,
+  APPLICANT_BASE_DAILY_VISITS,
+  APPLICANT_MIN_RATE_MULTIPLIER,
+  APPLICANT_MAX_RATE_MULTIPLIER,
+  HOLDER_DAILY_VISIT_CHANCE,
   CUSTOMER_ARRIVAL_START_MINUTE,
   CUSTOMER_ARRIVAL_END_MINUTE,
   CUSTOMER_PEAK_START_MINUTE,
@@ -37,6 +41,9 @@ export {
   CUSTOMER_PATIENCE_SPAN_TICKS,
   CUSTOMER_UNSTAFFED_WAIT_TICKS,
   CUSTOMER_ENTRY_EXTRA_STEPS,
+  MAX_SAVINGS_RATE_BPS,
+  RIVAL_SAVINGS_RATE_BPS,
+  SAVINGS_RATE_STEP_BPS,
 } from './constants.js';
 export type { GameSpeed } from './constants.js';
 
@@ -77,6 +84,7 @@ export type {
   BuildFloorCommand,
   BuildFoundationCommand,
   BuildWallCommand,
+  CashOrderCommand,
   Command,
   CommandQuote,
   DebugSpendCommand,
@@ -84,6 +92,8 @@ export type {
   ItemRemoveCommand,
   RoomAssignCommand,
   RoomClearCommand,
+  SavingsSetAccountLimitCommand,
+  SavingsSetRateCommand,
   StaffHireCommand,
   StaffFireCommand,
 } from './commands.js';
@@ -91,7 +101,13 @@ export type {
 export { compareTilePositions, getEnclosedAreas, isInBounds, tileIndex } from './grid.js';
 export type { EnclosedArea, ReadableGridState, TilePosition } from './grid.js';
 
-export { createWorld, getCashBalance } from './world.js';
+export {
+  createWorld,
+  getCashBalance,
+  getDepositsBalance,
+  getReservesBalance,
+  getVaultCashBalance,
+} from './world.js';
 export { getQueuingCustomerCount } from './customers.js';
 export { getRooms, getVaultCapacity } from './rooms.js';
 export { ROOM_REQUIREMENT_DEFINITIONS, requirementDefinitionsFor } from './roomRequirements.js';
@@ -126,6 +142,13 @@ export {
 export type { MovementAccess } from './movement.js';
 export { getStaffedCounterCount, getUsableCounters } from './staff.js';
 export type { UsableCounter } from './staff.js';
+export {
+  getAccountCapacity,
+  getSavingsAccountMaximum,
+  getVaultCashCapacity,
+  hasUsableVault,
+  holderTransaction,
+} from './banking.js';
 
 export { canonicalJson, hashWorld } from './hash.js';
 

@@ -1,11 +1,18 @@
-import { LEDGER_TRANSACTION_HISTORY_LIMIT, SAVE_VERSION } from './constants.js';
+import {
+  INTEREST_DENOMINATOR,
+  LEDGER_TRANSACTION_HISTORY_LIMIT,
+  MAX_SAVINGS_RATE_BPS,
+  SAVE_VERSION,
+  SAVINGS_RATE_STEP_BPS,
+} from './constants.js';
+import { getVaultCashCapacity } from './banking.js';
 import {
   ACCOUNT_IDS,
   type AccountType,
   type LedgerEntry,
   type LedgerTransaction,
 } from './ledger.js';
-import { isMoneyValue } from './money.js';
+import { isMoneyValue, type Money } from './money.js';
 import { customerTileWalkable } from './movement.js';
 import type {
   FloorKind,
@@ -64,6 +71,14 @@ function requireSafeInteger(value: unknown, name: string, minimum = 0): number {
     Object.is(value, -0)
   ) {
     fail(`${name} must be a safe integer greater than or equal to ${minimum}`);
+  }
+
+  return value;
+}
+
+function requireNonNegativeMoney(value: unknown, name: string): Money {
+  if (!isMoneyValue(value) || value < 0) {
+    fail(`${name} must be a non-negative safe integer number of pence`);
   }
 
   return value;
@@ -457,6 +472,36 @@ function normalizeWorld(value: unknown): World {
       queueOrdinals.add(ordinal);
       highestQueueOrdinal = Math.max(highestQueueOrdinal, ordinal);
     }
+    const visitType = customerValue['visitType'];
+    if (visitType !== 'applicant' && visitType !== 'holder') {
+      fail(`customer ${index} has an unknown visit type`);
+    }
+    const accountId = customerValue['accountId'];
+    if (accountId !== null && typeof accountId !== 'string') {
+      fail(`customer ${index} account id must be null or a string`);
+    }
+    const transactionType = customerValue['transactionType'];
+    if (
+      transactionType !== 'open' &&
+      transactionType !== 'deposit' &&
+      transactionType !== 'withdraw' &&
+      transactionType !== 'close'
+    ) {
+      fail(`customer ${index} has an unknown transaction type`);
+    }
+    const transactionAmount = customerValue['transactionAmount'];
+    if (!isMoneyValue(transactionAmount) || transactionAmount < 0) {
+      fail(`customer ${index} transaction amount must be a non-negative safe integer`);
+    }
+    const served = customerValue['served'] as boolean;
+    if (!served) {
+      if (visitType === 'applicant' && (transactionType !== 'open' || accountId !== null)) {
+        fail(`customer ${index} applicant visit is not an account opening`);
+      }
+      if (visitType === 'holder' && (transactionType === 'open' || accountId === null)) {
+        fail(`customer ${index} holder visit does not use an existing account`);
+      }
+    }
     return {
       id,
       x,
@@ -469,7 +514,11 @@ function normalizeWorld(value: unknown): World {
       patienceRemainingTicks: customerValue['patienceRemainingTicks'] as number,
       serviceStartedTick: customerValue['serviceStartedTick'] as number | null,
       serviceDurationTicks: customerValue['serviceDurationTicks'] as number | null,
-      served: customerValue['served'] as boolean,
+      served,
+      visitType,
+      accountId,
+      transactionType,
+      transactionAmount,
       path,
       pathTargetX: customerValue['pathTargetX'] as number | null,
       pathTargetY: customerValue['pathTargetY'] as number | null,
@@ -515,6 +564,10 @@ function normalizeWorld(value: unknown): World {
       'unservedAtClosing',
       'turnedAway',
       'totalWaitMinutes',
+      'accountsOpened',
+      'accountsClosed',
+      'accountsLost',
+      'withdrawalsRefused',
     ] as const)
       requireSafeInteger(source[key], `${field} ${key}`);
     if (
@@ -531,6 +584,14 @@ function normalizeWorld(value: unknown): World {
       turnedAway: source['turnedAway'] as number,
       totalWaitMinutes: source['totalWaitMinutes'] as number,
       averageWaitMinutes: source['averageWaitMinutes'],
+      accountsOpened: source['accountsOpened'] as number,
+      accountsClosed: source['accountsClosed'] as number,
+      accountsLost: source['accountsLost'] as number,
+      paidIn: requireNonNegativeMoney(source['paidIn'], `${field} paid in`),
+      withdrawn: requireNonNegativeMoney(source['withdrawn'], `${field} withdrawn`),
+      withdrawalsRefused: source['withdrawalsRefused'] as number,
+      interestPaid: requireNonNegativeMoney(source['interestPaid'], `${field} interest paid`),
+      interestEarned: requireNonNegativeMoney(source['interestEarned'], `${field} interest earned`),
     };
   };
   const customerFiguresToday = figures('customerFiguresToday');
@@ -657,7 +718,88 @@ function normalizeWorld(value: unknown): World {
     fail('equipment balance does not equal the sum of item book values');
   }
 
-  return {
+  const invalid = (): never => fail('world state is invalid');
+  const savingsRateBps = value['savingsRateBps'];
+  if (
+    !Number.isSafeInteger(savingsRateBps) ||
+    (savingsRateBps as number) < 0 ||
+    (savingsRateBps as number) > MAX_SAVINGS_RATE_BPS ||
+    (savingsRateBps as number) % SAVINGS_RATE_STEP_BPS !== 0
+  ) {
+    invalid();
+  }
+  const savingsAccountLimit = value['savingsAccountLimit'];
+  if (
+    savingsAccountLimit !== null &&
+    (!Number.isSafeInteger(savingsAccountLimit) || (savingsAccountLimit as number) < 0)
+  ) {
+    invalid();
+  }
+  if (!Array.isArray(value['savingsAccounts'])) invalid();
+  const savingsAccountIds = new Set<string>();
+  let highestSavingsAccountNumber = 0;
+  const savingsAccounts = (value['savingsAccounts'] as unknown[]).map((account) => {
+    if (!isRecord(account) || typeof account['id'] !== 'string') invalid();
+    const record = account as { id: string; balance: unknown; interestRemainder: unknown };
+    const match = /^account-([1-9]\d*)$/.exec(record.id);
+    if (match === null || savingsAccountIds.has(record.id)) invalid();
+    savingsAccountIds.add(record.id);
+    highestSavingsAccountNumber = Math.max(
+      highestSavingsAccountNumber,
+      Number((match as RegExpExecArray)[1]),
+    );
+    if (!isMoneyValue(record.balance) || record.balance < 0) invalid();
+    if (
+      !Number.isSafeInteger(record.interestRemainder) ||
+      (record.interestRemainder as number) < 0 ||
+      (record.interestRemainder as number) >= INTEREST_DENOMINATOR
+    ) {
+      invalid();
+    }
+    return {
+      id: record.id,
+      balance: record.balance as World['savingsAccounts'][number]['balance'],
+      interestRemainder: record.interestRemainder as number,
+    };
+  });
+  const nextSavingsAccountNumber = value['nextSavingsAccountNumber'];
+  if (
+    !Number.isSafeInteger(nextSavingsAccountNumber) ||
+    (nextSavingsAccountNumber as number) <= highestSavingsAccountNumber
+  ) {
+    invalid();
+  }
+  const pendingCashOrderPence = value['pendingCashOrderPence'];
+  if (!isMoneyValue(pendingCashOrderPence) || pendingCashOrderPence < 0) invalid();
+  const reserveInterestRemainder = value['reserveInterestRemainder'];
+  if (
+    !Number.isSafeInteger(reserveInterestRemainder) ||
+    (reserveInterestRemainder as number) < 0 ||
+    (reserveInterestRemainder as number) >= INTEREST_DENOMINATOR
+  ) {
+    invalid();
+  }
+
+  const depositTotal = savingsAccounts.reduce(
+    (total, account) => total + (account.balance as number),
+    0,
+  );
+  if ((Object.fromEntries(balanceEntries)[ACCOUNT_IDS.deposits] as number) !== -depositTotal) {
+    invalid();
+  }
+  const accountIdsWithCustomers = new Set<string>();
+  for (const customer of customers) {
+    if (customer.accountId === null) continue;
+    if (
+      !savingsAccountIds.has(customer.accountId) ||
+      accountIdsWithCustomers.has(customer.accountId)
+    ) {
+      invalid();
+    }
+    accountIdsWithCustomers.add(customer.accountId);
+  }
+
+  const normalized: World = {
     seed,
     tick,
     prng: { state: prngState },
@@ -671,6 +813,12 @@ function normalizeWorld(value: unknown): World {
     nextCustomerQueueNumber,
     customerFiguresToday,
     customerFiguresYesterday,
+    savingsRateBps: savingsRateBps as number,
+    savingsAccountLimit: savingsAccountLimit as number | null,
+    savingsAccounts,
+    nextSavingsAccountNumber: nextSavingsAccountNumber as number,
+    pendingCashOrderPence: pendingCashOrderPence as World['pendingCashOrderPence'],
+    reserveInterestRemainder: reserveInterestRemainder as number,
     layoutRevision,
     ledger: {
       accounts: Object.fromEntries(accountEntries),
@@ -679,6 +827,9 @@ function normalizeWorld(value: unknown): World {
       nextTransactionNumber,
     },
   };
+  if ((normalized.ledger.balances[ACCOUNT_IDS.cash] ?? 0) > getVaultCashCapacity(normalized))
+    invalid();
+  return normalized;
 }
 
 export function serialise(world: World): string {

@@ -9,6 +9,10 @@ export const ACCOUNT_IDS = {
   writeOffs: 'write-offs',
   equipment: 'equipment',
   wages: 'wages',
+  reserves: 'central-bank-reserves',
+  deposits: 'savings-deposits',
+  interestIncome: 'interest-income',
+  interestExpense: 'interest-expense',
 } as const;
 
 export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
@@ -54,6 +58,10 @@ export function createInitialLedger(): LedgerState {
       [ACCOUNT_IDS.writeOffs]: { type: 'expense' },
       [ACCOUNT_IDS.equipment]: { type: 'asset' },
       [ACCOUNT_IDS.wages]: { type: 'expense' },
+      [ACCOUNT_IDS.interestExpense]: { type: 'expense' },
+      [ACCOUNT_IDS.interestIncome]: { type: 'income' },
+      [ACCOUNT_IDS.deposits]: { type: 'liability' },
+      [ACCOUNT_IDS.reserves]: { type: 'asset' },
     },
     balances: {
       [ACCOUNT_IDS.cash]: ZERO_PENCE,
@@ -63,6 +71,10 @@ export function createInitialLedger(): LedgerState {
       [ACCOUNT_IDS.writeOffs]: ZERO_PENCE,
       [ACCOUNT_IDS.equipment]: ZERO_PENCE,
       [ACCOUNT_IDS.wages]: ZERO_PENCE,
+      [ACCOUNT_IDS.interestExpense]: ZERO_PENCE,
+      [ACCOUNT_IDS.interestIncome]: ZERO_PENCE,
+      [ACCOUNT_IDS.deposits]: ZERO_PENCE,
+      [ACCOUNT_IDS.reserves]: ZERO_PENCE,
     },
     transactions: [],
     nextTransactionNumber: 1,
@@ -156,6 +168,10 @@ export function postTransaction(
   const nextCashBalance = nextBalances.get(ACCOUNT_IDS.cash);
   if (nextCashBalance !== undefined && nextCashBalance < 0) {
     return { ok: false, reason: 'transaction would make cash negative' };
+  }
+  const nextReservesBalance = nextBalances.get(ACCOUNT_IDS.reserves);
+  if (nextReservesBalance !== undefined && nextReservesBalance < 0) {
+    return { ok: false, reason: 'transaction would make reserves negative' };
   }
 
   for (const [accountId, balance] of nextBalances) {

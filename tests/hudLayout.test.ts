@@ -10,10 +10,14 @@ describe('HUD narrow-width layout', () => {
     expect(statusRule.match(/(?<!min-)height: 2\.65rem/u)).toBeNull();
   });
 
-  it('positions the Staff and Today panels on opposite sides', () => {
+  it('lays HUD panels out in a non-overlapping fixed-width row', () => {
     const css = readFileSync('packages/game/src/styles.css', 'utf8');
-    expect(css).toContain('.today-panel');
-    expect(css).toContain('left: 0.5rem');
-    expect(css).toContain('width: min(17rem, calc(50vw - 1rem))');
+    const rowRule = /\.panel-row\s*\{(?<body>[^}]*)\}/u.exec(css)?.groups?.['body'] ?? '';
+    const panelRule = /\.hud-panel\s*\{(?<body>[^}]*)\}/u.exec(css)?.groups?.['body'] ?? '';
+    expect(rowRule).toContain('display: flex');
+    expect(rowRule).toContain('justify-content: space-between');
+    expect(rowRule).toContain('gap: 8px');
+    expect(panelRule).toContain('box-sizing: border-box');
+    expect(panelRule).toContain('width: 240px');
   });
 });

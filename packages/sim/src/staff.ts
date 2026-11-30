@@ -6,8 +6,8 @@ import {
 } from './constants.js';
 import type { SimEvent } from './events.js';
 import type { TilePosition } from './grid.js';
+import { paymentEntries } from './banking.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
-import { toMoney } from './money.js';
 import {
   distancesFromPositions,
   findPath,
@@ -134,8 +134,7 @@ export function reconcileStaffCounters(world: World): void {
 
 function payTeller(world: World, staff: StaffMember, events: SimEvent[]): void {
   const result = postTransaction(world.ledger, world.tick, `Wages for ${staff.name}`, [
-    { accountId: ACCOUNT_IDS.wages, amount: toMoney(TELLER_DAILY_WAGE_PENCE) },
-    { accountId: ACCOUNT_IDS.cash, amount: toMoney(-TELLER_DAILY_WAGE_PENCE) },
+    ...paymentEntries(world, ACCOUNT_IDS.wages, TELLER_DAILY_WAGE_PENCE),
   ]);
   if (result.ok) {
     staff.paidDay = currentDay(world);

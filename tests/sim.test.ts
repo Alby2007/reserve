@@ -105,7 +105,7 @@ describe('ledger', () => {
   it('posts opening capital through the ledger', () => {
     const world = createWorld({ seed: 42 });
 
-    expect(getCashBalance(world)).toBe(10_000_000);
+    expect(getCashBalance(world)).toBe(15_000_000);
     expect(world.ledger.transactions).toHaveLength(1);
     expect(world.ledger.transactions[0]).toMatchObject({
       tick: 0,
@@ -156,7 +156,7 @@ describe('commands', () => {
     const world = createWorld({ seed: 42 });
     const events = applyCommand(world, spend(125));
 
-    expect(getCashBalance(world)).toBe(9_999_875);
+    expect(getCashBalance(world)).toBe(14_999_875);
     expect(world.ledger.balances[ACCOUNT_IDS.miscellaneousExpense]).toBe(125);
     expect(events.map((event) => event.type)).toEqual([
       'ledger.transaction-posted',
@@ -249,25 +249,25 @@ describe('determinism and replay', () => {
   });
 
   it('preserves the order of multiple paused commands at one tick', () => {
-    const sixMillion = { tick: 20, command: spend(6_000_000) };
-    const fiveMillion = { tick: 20, command: spend(5_000_000) };
+    const nineMillion = { tick: 20, command: spend(9_000_000) };
+    const sevenMillion = { tick: 20, command: spend(7_000_000) };
 
     const manual = createWorld({ seed: 42 });
     while (manual.tick < 20) {
       step(manual);
     }
-    applyCommand(manual, sixMillion.command);
-    applyCommand(manual, fiveMillion.command);
+    applyCommand(manual, nineMillion.command);
+    applyCommand(manual, sevenMillion.command);
     while (manual.tick < 50) {
       step(manual);
     }
 
-    const replayed = replay({ seed: 42 }, [sixMillion, fiveMillion], 50);
-    const reversed = replay({ seed: 42 }, [fiveMillion, sixMillion], 50);
+    const replayed = replay({ seed: 42 }, [nineMillion, sevenMillion], 50);
+    const reversed = replay({ seed: 42 }, [sevenMillion, nineMillion], 50);
 
     expect(replayed.hash).toBe(hashWorld(manual));
-    expect(getCashBalance(replayed.world)).toBe(4_000_000);
-    expect(getCashBalance(reversed.world)).toBe(5_000_000);
+    expect(getCashBalance(replayed.world)).toBe(6_000_000);
+    expect(getCashBalance(reversed.world)).toBe(8_000_000);
     expect(reversed.hash).not.toBe(replayed.hash);
   });
 
@@ -275,7 +275,7 @@ describe('determinism and replay', () => {
     const result = replay({ seed: 42 }, [{ tick: 10, command: spend(1_000) }], 10);
 
     expect(result.world.tick).toBe(10);
-    expect(getCashBalance(result.world)).toBe(9_999_000);
+    expect(getCashBalance(result.world)).toBe(14_999_000);
   });
 });
 
@@ -383,6 +383,222 @@ describe('save format', () => {
     expect(() => deserialise(save)).toThrow(
       'next transaction number must be greater than every stored transaction number',
     );
+  });
+
+  it('rejects missing or invalid savings fields', () => {
+    const missingAccounts = mutateSave((world) => {
+      delete (world as Partial<World>).savingsAccounts;
+    });
+    expect(() => deserialise(missingAccounts)).toThrow('world state is invalid');
+
+    const negativeRate = mutateSave((world) => {
+      world.savingsRateBps = -25;
+    });
+    expect(() => deserialise(negativeRate)).toThrow('world state is invalid');
+
+    const badAccount = mutateSave((world) => {
+      world.savingsAccounts.push({
+        id: 'not-an-account',
+        balance: toMoney(-1),
+        interestRemainder: 0,
+      });
+    });
+    expect(() => deserialise(badAccount)).toThrow('world state is invalid');
+  });
+
+  it('rejects savings balances that do not match the deposits ledger', () => {
+    const save = mutateSave((world) => {
+      world.savingsAccounts.push({
+        id: 'account-1',
+        balance: toMoney(1_000),
+        interestRemainder: 0,
+      });
+      world.nextSavingsAccountNumber = 2;
+      world.ledger.balances[ACCOUNT_IDS.cash] = toMoney(
+        (world.ledger.balances[ACCOUNT_IDS.cash] ?? 0) + 1_000,
+      );
+      world.ledger.balances[ACCOUNT_IDS.shareCapital] = toMoney(
+        (world.ledger.balances[ACCOUNT_IDS.shareCapital] ?? 0) - 1_000,
+      );
+    });
+    expect(() => deserialise(save)).toThrow('world state is invalid');
+  });
+
+  function savedCustomer(accountId: string | null): World['customers'][number] {
+    return {
+      id: 'customer-1',
+      x: 0,
+      y: 0,
+      status: 'walking-in',
+      counterId: null,
+      arrivedTick: 0,
+      queueOrdinal: null,
+      waitedTicks: 0,
+      patienceRemainingTicks: 20,
+      serviceStartedTick: null,
+      serviceDurationTicks: null,
+      served: false,
+      visitType: 'holder',
+      accountId,
+      transactionType: 'deposit',
+      transactionAmount: toMoney(2_000),
+      path: [],
+      pathTargetX: null,
+      pathTargetY: null,
+      pathLayoutRevision: -1,
+      routeFailedLayoutRevision: -1,
+      routeFailedTargetX: null,
+      routeFailedTargetY: null,
+      leavingSinceTick: null,
+      unstaffedSinceTick: null,
+      queueRouteFailedSinceTick: null,
+    };
+  }
+
+  function saveWithCustomer(
+    customerOverrides: Partial<World['customers'][number]> = {},
+    mutateCustomer?: (customer: World['customers'][number]) => void,
+  ): string {
+    return mutateSave((world) => {
+      world.savingsAccounts.push({
+        id: 'account-1',
+        balance: toMoney(1_000),
+        interestRemainder: 0,
+      });
+      world.nextSavingsAccountNumber = 2;
+      world.ledger.balances[ACCOUNT_IDS.deposits] = toMoney(-1_000);
+      world.ledger.balances[ACCOUNT_IDS.reserves] = toMoney(
+        (world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0) + 1_000,
+      );
+      world.nextCustomerNumber = 2;
+      const visiting = { ...savedCustomer('account-1'), ...customerOverrides };
+      mutateCustomer?.(visiting);
+      world.customers.push(visiting);
+    });
+  }
+
+  it('accepts the valid unserved applicant and holder visit shapes', () => {
+    expect(() =>
+      deserialise(
+        saveWithCustomer({
+          visitType: 'applicant',
+          accountId: null,
+          transactionType: 'open',
+        }),
+      ),
+    ).not.toThrow();
+
+    for (const transactionType of ['deposit', 'withdraw', 'close'] as const) {
+      expect(() => deserialise(saveWithCustomer({ transactionType }))).not.toThrow();
+    }
+  });
+
+  it.each(['visitType', 'transactionType', 'transactionAmount'] as const)(
+    'rejects a missing customer %s',
+    (field) => {
+      const save = saveWithCustomer({}, (visiting) => {
+        delete (visiting as Partial<World['customers'][number]>)[field];
+      });
+      expect(() => deserialise(save)).toThrow('Invalid save');
+    },
+  );
+
+  it('rejects unknown customer visit and transaction types', () => {
+    const badVisit = saveWithCustomer({}, (visiting) => {
+      visiting.visitType = 'member' as World['customers'][number]['visitType'];
+    });
+    expect(() => deserialise(badVisit)).toThrow('Invalid save');
+
+    const badTransaction = saveWithCustomer({}, (visiting) => {
+      visiting.transactionType = 'transfer' as World['customers'][number]['transactionType'];
+    });
+    expect(() => deserialise(badTransaction)).toThrow('Invalid save');
+  });
+
+  it('rejects a negative customer transaction amount', () => {
+    const save = saveWithCustomer({ transactionAmount: toMoney(-1) });
+    expect(() => deserialise(save)).toThrow('Invalid save');
+  });
+
+  it.each(['paidIn', 'withdrawn', 'interestPaid', 'interestEarned'] as const)(
+    'rejects a missing or negative daily money figure: %s',
+    (field) => {
+      const missing = mutateSave((world) => {
+        delete (world.customerFiguresToday as Partial<World['customerFiguresToday']>)[field];
+      });
+      expect(() => deserialise(missing)).toThrow('Invalid save');
+
+      const negative = mutateSave((world) => {
+        world.customerFiguresYesterday[field] = toMoney(-1);
+      });
+      expect(() => deserialise(negative)).toThrow('Invalid save');
+    },
+  );
+
+  it.each([
+    ['paying in', { transactionType: 'deposit' }],
+    ['withdrawing', { transactionType: 'withdraw' }],
+    ['closing', { transactionType: 'close' }],
+    ['an account', { accountId: 'account-1' }],
+  ] as Array<[string, Partial<World['customers'][number]>]>)(
+    'rejects an unserved applicant %s',
+    (_label, overrides) => {
+      const save = saveWithCustomer({
+        visitType: 'applicant',
+        accountId: null,
+        transactionType: 'open',
+        ...overrides,
+      });
+      expect(() => deserialise(save)).toThrow('Invalid save');
+    },
+  );
+
+  it.each([
+    ['opening an account', { transactionType: 'open' }],
+    ['without an account', { accountId: null }],
+  ] as Array<[string, Partial<World['customers'][number]>]>)(
+    'rejects an unserved holder %s',
+    (_label, overrides) => {
+      const save = saveWithCustomer(overrides);
+      expect(() => deserialise(save)).toThrow('Invalid save');
+    },
+  );
+
+  it('rejects missing and duplicate customer account references', () => {
+    const missing = mutateSave((world) => {
+      world.nextCustomerNumber = 3;
+      world.customers.push(savedCustomer('account-1'));
+    });
+    expect(() => deserialise(missing)).toThrow('world state is invalid');
+
+    const duplicate = mutateSave((world) => {
+      world.savingsAccounts.push({
+        id: 'account-1',
+        balance: toMoney(1_000),
+        interestRemainder: 0,
+      });
+      world.nextSavingsAccountNumber = 2;
+      world.ledger.balances[ACCOUNT_IDS.deposits] = toMoney(-1_000);
+      world.ledger.balances[ACCOUNT_IDS.reserves] = toMoney(
+        (world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0) + 1_000,
+      );
+      world.nextCustomerNumber = 3;
+      world.customers.push(savedCustomer('account-1'), {
+        ...savedCustomer('account-1'),
+        id: 'customer-2',
+      });
+    });
+    expect(() => deserialise(duplicate)).toThrow('world state is invalid');
+  });
+
+  it('rejects vault cash above capacity', () => {
+    const save = mutateSave((world) => {
+      world.ledger.balances[ACCOUNT_IDS.cash] = toMoney(1_000);
+      world.ledger.balances[ACCOUNT_IDS.shareCapital] = toMoney(
+        (world.ledger.balances[ACCOUNT_IDS.shareCapital] ?? 0) - 1_000,
+      );
+    });
+    expect(() => deserialise(save)).toThrow('world state is invalid');
   });
 });
 

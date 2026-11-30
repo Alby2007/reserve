@@ -35,7 +35,7 @@ import {
 import { CameraKeyInput } from './cameraInput';
 import { clampCursorPreviewPosition } from './cursorPreview';
 import { pointerReleaseTargetsCanvas } from './pointerTarget';
-import { combinePersonAndCommandPreview } from './previewText';
+import { combinePersonAndCommandPreview, customerHoverText } from './previewText';
 import { roomPanelModel, roomPanelSide } from './roomPanelModel';
 import { formatStaffStatus } from './staffText';
 import { watchStageResize } from './stageResize';
@@ -192,11 +192,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             (person) => person.x === lastPointer?.tile.x && person.y === lastPointer.tile.y,
           );
           if (customer === undefined) return undefined;
-          if (customer.status === 'walking-in') return 'Customer — Walking in';
-          if (customer.status === 'being-served') return 'Customer — Being served';
-          if (customer.status === 'leaving') return 'Customer — Leaving';
-          const waited = customer.waitedTicks;
-          return `Customer — Queuing ${waited} min`;
+          return customerHoverText(customer);
         }
 
         function updateRoomPanel(): void {

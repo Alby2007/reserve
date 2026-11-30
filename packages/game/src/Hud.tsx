@@ -1,13 +1,35 @@
-import { formatMoney, GAME_SPEEDS, TELLER_DAILY_WAGE_PENCE, toMoney } from '@reserve/sim';
-import { useState, useSyncExternalStore } from 'react';
+import {
+  formatMoney,
+  GAME_SPEEDS,
+  MAX_SAVINGS_RATE_BPS,
+  RIVAL_SAVINGS_RATE_BPS,
+  SAVINGS_RATE_STEP_BPS,
+  TELLER_DAILY_WAGE_PENCE,
+  toMoney,
+} from '@reserve/sim';
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 
+import {
+  bankingWarnings,
+  formatRateBps,
+  nonNegativeIntegerInput,
+  wholePoundsToPence,
+} from './bankingPanel';
 import type { GameController } from './gameController';
+import {
+  capOpenPanels,
+  measuredPanelTop,
+  panelsAfterOpening,
+  visiblePanelCapacity,
+} from './panelLayout';
 import { formatStaffStatus } from './staffText';
 import { TOOL_GROUPS } from './toolGroups';
 
 interface HudProps {
   controller: GameController;
 }
+
+type PanelId = 'staff' | 'today' | 'bank';
 
 function speedLabel(speed: number): string {
   return speed === 0 ? 'Pause' : `${speed}x`;
@@ -25,28 +47,141 @@ function downloadReplay(controller: GameController): void {
 
 export function Hud({ controller }: HudProps) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  const [staffOpen, setStaffOpen] = useState(false);
-  const [todayOpen, setTodayOpen] = useState(false);
+  const [openPanels, setOpenPanels] = useState<PanelId[]>([]);
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window === 'undefined' ? 1024 : window.innerWidth,
+  );
+  const [cashOrderPounds, setCashOrderPounds] = useState('');
+  const [cashOrderError, setCashOrderError] = useState<string | null>(null);
+  const [accountLimitInput, setAccountLimitInput] = useState('');
+  const [accountLimitError, setAccountLimitError] = useState<string | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const [panelTop, setPanelTop] = useState('3rem');
+
+  const panelCapacity = visiblePanelCapacity(viewportWidth);
+
+  useEffect(() => {
+    const header = headerRef.current;
+    if (header === null) return;
+    const update = () => {
+      setPanelTop(measuredPanelTop(header.getBoundingClientRect().bottom));
+      setViewportWidth(window.innerWidth);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(header);
+    window.addEventListener('resize', update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+
+  useEffect(() => {
+    setOpenPanels((current) => capOpenPanels(current, panelCapacity));
+  }, [panelCapacity]);
+
+  const togglePanel = (panel: PanelId): void => {
+    setOpenPanels((current) =>
+      current.includes(panel)
+        ? current.filter((candidate) => candidate !== panel)
+        : panelsAfterOpening(current, panel, panelCapacity),
+    );
+  };
+
+  const submitCashOrder = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const amount = wholePoundsToPence(cashOrderPounds);
+    if (amount === null || amount <= 0) {
+      setCashOrderError('Enter a positive whole number of pounds.');
+      return;
+    }
+    setCashOrderError(null);
+    controller.orderCash(amount);
+  };
+
+  const submitAccountLimit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const limit = nonNegativeIntegerInput(accountLimitInput);
+    if (limit === null) {
+      setAccountLimitError('Enter a whole number of accounts.');
+      return;
+    }
+    setAccountLimitError(null);
+    controller.setSavingsAccountLimit(limit);
+  };
+
+  const warnings = bankingWarnings({
+    withdrawalsRefusedToday: snapshot.customerFiguresToday.withdrawalsRefused,
+    hasUsableVault: snapshot.hasUsableVault,
+    accountsOpen: snapshot.savingsAccountsOpen,
+    savingsAccountMaximum: snapshot.savingsAccountMaximum,
+    filingCabinetCapacity: snapshot.savingsAccountCapacity,
+  });
+  const lowerRate = snapshot.savingsRateBps - SAVINGS_RATE_STEP_BPS;
+  const higherRate = snapshot.savingsRateBps + SAVINGS_RATE_STEP_BPS;
+  const today = snapshot.customerFiguresToday;
+  const yesterday = snapshot.customerFiguresYesterday;
+  const todayRows = [
+    ['Arrived', String(today.arrived), String(yesterday.arrived)],
+    ['Served', String(today.served), String(yesterday.served)],
+    ['Gave up', String(today.gaveUp), String(yesterday.gaveUp)],
+    ['Unserved at closing', String(today.unservedAtClosing), String(yesterday.unservedAtClosing)],
+    ['Turned away', String(today.turnedAway), String(yesterday.turnedAway)],
+    [
+      'Average wait',
+      `${today.averageWaitMinutes.toFixed(1)} min`,
+      `${yesterday.averageWaitMinutes.toFixed(1)} min`,
+    ],
+    ['Accounts opened', String(today.accountsOpened), String(yesterday.accountsOpened)],
+    ['Accounts closed', String(today.accountsClosed), String(yesterday.accountsClosed)],
+    ['Accounts lost', String(today.accountsLost), String(yesterday.accountsLost)],
+    ['Paid in', formatMoney(today.paidIn), formatMoney(yesterday.paidIn)],
+    ['Withdrawn', formatMoney(today.withdrawn), formatMoney(yesterday.withdrawn)],
+    ['Withdrawals refused', String(today.withdrawalsRefused), String(yesterday.withdrawalsRefused)],
+    ['Interest paid', formatMoney(today.interestPaid), formatMoney(yesterday.interestPaid)],
+    ['Interest earned', formatMoney(today.interestEarned), formatMoney(yesterday.interestEarned)],
+  ];
 
   return (
     <>
-      <header className="status-bar" aria-label="Bank status">
+      <header ref={headerRef} className="status-bar" aria-label="Bank status">
         <h1>Reserve</h1>
         <span>Day {snapshot.day}</span>
         <span>{snapshot.timeText}</span>
-        <span className="cash-status">{formatMoney(snapshot.cashPence)}</span>
-        <span>Vault {formatMoney(snapshot.vaultCapacityPence)}</span>
+        <span className="cash-status">Reserves {formatMoney(snapshot.reservesPence)}</span>
+        <span>
+          Vault {formatMoney(snapshot.vaultCashPence)} / {formatMoney(snapshot.vaultCapacityPence)}
+        </span>
         <span>
           Counters {snapshot.staffedCounters}/{snapshot.usableCounters}
         </span>
         <span>Served {snapshot.servedToday}</span>
         <span>Gave up {snapshot.gaveUpToday}</span>
         <span>Queuing {snapshot.queuingCustomers}</span>
-        <button type="button" onClick={() => setStaffOpen((open) => !open)}>
+        <button
+          aria-pressed={openPanels.includes('staff')}
+          className={openPanels.includes('staff') ? 'active' : ''}
+          type="button"
+          onClick={() => togglePanel('staff')}
+        >
           Staff
         </button>
-        <button type="button" onClick={() => setTodayOpen((open) => !open)}>
+        <button
+          aria-pressed={openPanels.includes('today')}
+          className={openPanels.includes('today') ? 'active' : ''}
+          type="button"
+          onClick={() => togglePanel('today')}
+        >
           Today
+        </button>
+        <button
+          aria-pressed={openPanels.includes('bank')}
+          className={openPanels.includes('bank') ? 'active' : ''}
+          type="button"
+          onClick={() => togglePanel('bank')}
+        >
+          Bank
         </button>
         <span>Seed {snapshot.seed}</span>
         <div className="speed-controls" aria-label="Simulation speed">
@@ -69,66 +204,175 @@ export function Hud({ controller }: HudProps) {
         )}
       </header>
 
-      {staffOpen && (
-        <aside className="staff-panel" aria-label="Staff">
-          <div className="staff-panel-heading">
-            <strong>Staff</strong>
-            <button type="button" onClick={() => controller.hireTeller()}>
-              Hire teller
-            </button>
-          </div>
-          <p>Daily wage {formatMoney(toMoney(TELLER_DAILY_WAGE_PENCE))}</p>
-          {snapshot.staff.length === 0 ? (
-            <p>No staff hired.</p>
-          ) : (
-            <ul>
-              {snapshot.staff.map((staff) => (
-                <li key={staff.id}>
-                  <span>
-                    {staff.name} — {formatStaffStatus(staff.status)}
-                  </span>
-                  {!staff.fired && (
-                    <button type="button" onClick={() => controller.fireStaff(staff.id)}>
-                      Fire
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
+      {openPanels.length > 0 && (
+        <div className="panel-row" style={{ top: panelTop }}>
+          {openPanels.includes('today') && (
+            <aside className="hud-panel today-panel" aria-label="Today and yesterday">
+              <div className="hud-panel-heading">
+                <strong>Today / Yesterday</strong>
+              </div>
+              <ul className="figures-list">
+                {todayRows.map(([label, todayValue, yesterdayValue]) => (
+                  <li key={label}>
+                    <span>{label}</span>
+                    <span>
+                      {todayValue} / {yesterdayValue}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </aside>
           )}
-        </aside>
-      )}
 
-      {todayOpen && (
-        <aside className="staff-panel today-panel" aria-label="Today">
-          <strong>Today / Yesterday</strong>
-          <ul>
-            <li>
-              Arrived {snapshot.customerFiguresToday.arrived} /{' '}
-              {snapshot.customerFiguresYesterday.arrived}
-            </li>
-            <li>
-              Served {snapshot.customerFiguresToday.served} /{' '}
-              {snapshot.customerFiguresYesterday.served}
-            </li>
-            <li>
-              Gave up {snapshot.customerFiguresToday.gaveUp} /{' '}
-              {snapshot.customerFiguresYesterday.gaveUp}
-            </li>
-            <li>
-              Unserved at closing {snapshot.customerFiguresToday.unservedAtClosing} /{' '}
-              {snapshot.customerFiguresYesterday.unservedAtClosing}
-            </li>
-            <li>
-              Turned away {snapshot.customerFiguresToday.turnedAway} /{' '}
-              {snapshot.customerFiguresYesterday.turnedAway}
-            </li>
-            <li>
-              Average wait {snapshot.customerFiguresToday.averageWaitMinutes.toFixed(1)} /{' '}
-              {snapshot.customerFiguresYesterday.averageWaitMinutes.toFixed(1)} min
-            </li>
-          </ul>
-        </aside>
+          {openPanels.includes('bank') && (
+            <aside className="hud-panel bank-panel" aria-label="Bank">
+              <div className="hud-panel-heading">
+                <strong>Bank</strong>
+              </div>
+              {warnings.length > 0 && (
+                <div className="bank-warnings" role="alert">
+                  {warnings.map((warning) => (
+                    <p key={warning}>{warning}</p>
+                  ))}
+                </div>
+              )}
+
+              <dl className="bank-facts">
+                <div>
+                  <dt>Savings rate</dt>
+                  <dd>{formatRateBps(snapshot.savingsRateBps)}</dd>
+                </div>
+                <div>
+                  <dt>Rival rate</dt>
+                  <dd>{formatRateBps(RIVAL_SAVINGS_RATE_BPS)}</dd>
+                </div>
+                <div>
+                  <dt>Accounts open</dt>
+                  <dd>{snapshot.savingsAccountsOpen}</dd>
+                </div>
+                <div>
+                  <dt>Player limit</dt>
+                  <dd>{snapshot.savingsAccountLimit ?? 'none'}</dd>
+                </div>
+                <div>
+                  <dt>Filing capacity</dt>
+                  <dd>{snapshot.savingsAccountCapacity}</dd>
+                </div>
+                <div>
+                  <dt>Savers' deposits</dt>
+                  <dd>{formatMoney(snapshot.savingsDepositsPence)}</dd>
+                </div>
+                <div>
+                  <dt>Your money</dt>
+                  <dd>{formatMoney(snapshot.yourMoneyPence)}</dd>
+                </div>
+              </dl>
+
+              <div className="rate-controls" aria-label="Savings rate controls">
+                <button
+                  aria-label="Decrease savings rate"
+                  disabled={lowerRate < 0}
+                  type="button"
+                  onClick={() => controller.setSavingsRate(lowerRate)}
+                >
+                  −
+                </button>
+                <span>{formatRateBps(snapshot.savingsRateBps)}</span>
+                <button
+                  aria-label="Increase savings rate"
+                  disabled={higherRate > MAX_SAVINGS_RATE_BPS}
+                  type="button"
+                  onClick={() => controller.setSavingsRate(higherRate)}
+                >
+                  +
+                </button>
+                <small>0.25% steps</small>
+              </div>
+
+              <form className="panel-form" onSubmit={submitAccountLimit}>
+                <label>
+                  Account limit
+                  <input
+                    inputMode="numeric"
+                    min="0"
+                    placeholder="none"
+                    step="1"
+                    type="number"
+                    value={accountLimitInput}
+                    onChange={(event) => setAccountLimitInput(event.target.value)}
+                  />
+                </label>
+                <div className="form-buttons">
+                  <button type="submit">Set limit</button>
+                  <button type="button" onClick={() => controller.setSavingsAccountLimit(null)}>
+                    No limit
+                  </button>
+                </div>
+                {accountLimitError !== null && <p className="input-error">{accountLimitError}</p>}
+              </form>
+
+              <form className="panel-form" onSubmit={submitCashOrder}>
+                <label>
+                  Cash order (£)
+                  <input
+                    inputMode="numeric"
+                    min="1"
+                    step="1"
+                    type="number"
+                    value={cashOrderPounds}
+                    onChange={(event) => setCashOrderPounds(event.target.value)}
+                  />
+                </label>
+                <div className="form-buttons">
+                  <button type="submit">Order cash</button>
+                  <button
+                    disabled={snapshot.pendingCashOrderPence <= 0}
+                    type="button"
+                    onClick={() => controller.cancelCashOrder()}
+                  >
+                    Cancel order
+                  </button>
+                </div>
+                {cashOrderError !== null && <p className="input-error">{cashOrderError}</p>}
+              </form>
+              <p className="pending-order">
+                {snapshot.pendingCashOrderPence > 0
+                  ? `Pending ${formatMoney(snapshot.pendingCashOrderPence)} — arrives 08:00`
+                  : 'No cash order pending'}
+              </p>
+            </aside>
+          )}
+
+          {openPanels.includes('staff') && (
+            <aside className="hud-panel staff-panel" aria-label="Staff">
+              <div className="hud-panel-heading">
+                <strong>Staff</strong>
+                <button type="button" onClick={() => controller.hireTeller()}>
+                  Hire teller
+                </button>
+              </div>
+              <p>Daily wage {formatMoney(toMoney(TELLER_DAILY_WAGE_PENCE))}</p>
+              {snapshot.staff.length === 0 ? (
+                <p>No staff hired.</p>
+              ) : (
+                <ul>
+                  {snapshot.staff.map((staff) => (
+                    <li key={staff.id}>
+                      <span>
+                        {staff.name} — {formatStaffStatus(staff.status)}
+                      </span>
+                      {!staff.fired && (
+                        <button type="button" onClick={() => controller.fireStaff(staff.id)}>
+                          Fire
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </aside>
+          )}
+        </div>
       )}
 
       <footer className="tool-bar" aria-label="Construction tools">

@@ -1,5 +1,6 @@
 import {
   DEFAULT_PLOT_HEIGHT,
+  DEFAULT_SAVINGS_RATE_BPS,
   DEFAULT_PLOT_WIDTH,
   DEFAULT_STARTING_CASH_PENCE,
 } from './constants.js';
@@ -49,6 +50,12 @@ export interface StaffMember {
   fired: boolean;
 }
 
+export interface SavingsAccount {
+  id: string;
+  balance: Money;
+  interestRemainder: number;
+}
+
 export type CustomerStatus = 'walking-in' | 'queuing' | 'being-served' | 'leaving';
 
 export interface Customer {
@@ -64,6 +71,10 @@ export interface Customer {
   serviceStartedTick: number | null;
   serviceDurationTicks: number | null;
   served: boolean;
+  visitType: 'applicant' | 'holder';
+  accountId: string | null;
+  transactionType: 'open' | 'deposit' | 'withdraw' | 'close';
+  transactionAmount: Money;
   path: Array<{ x: number; y: number }>;
   pathTargetX: number | null;
   pathTargetY: number | null;
@@ -84,6 +95,14 @@ export interface CustomerDailyFigures {
   turnedAway: number;
   totalWaitMinutes: number;
   averageWaitMinutes: number;
+  accountsOpened: number;
+  accountsClosed: number;
+  accountsLost: number;
+  paidIn: Money;
+  withdrawn: Money;
+  withdrawalsRefused: number;
+  interestPaid: Money;
+  interestEarned: Money;
 }
 
 export interface GridState {
@@ -113,6 +132,12 @@ export interface World {
   nextCustomerQueueNumber: number;
   customerFiguresToday: CustomerDailyFigures;
   customerFiguresYesterday: CustomerDailyFigures;
+  savingsRateBps: number;
+  savingsAccountLimit: number | null;
+  savingsAccounts: SavingsAccount[];
+  nextSavingsAccountNumber: number;
+  pendingCashOrderPence: Money;
+  reserveInterestRemainder: number;
   layoutRevision: number;
   ledger: LedgerState;
 }
@@ -147,7 +172,7 @@ export function createWorld(config: WorldConfig): World {
 
   const ledger = createInitialLedger();
   const openingCapital = postTransaction(ledger, 0, 'Opening capital', [
-    { accountId: ACCOUNT_IDS.cash, amount: startingCash },
+    { accountId: ACCOUNT_IDS.reserves, amount: startingCash },
     { accountId: ACCOUNT_IDS.shareCapital, amount: toMoney(0 - startingCash) },
   ]);
 
@@ -173,6 +198,12 @@ export function createWorld(config: WorldConfig): World {
     nextCustomerQueueNumber: 1,
     customerFiguresToday: emptyCustomerDailyFigures(),
     customerFiguresYesterday: emptyCustomerDailyFigures(),
+    savingsRateBps: DEFAULT_SAVINGS_RATE_BPS,
+    savingsAccountLimit: null,
+    savingsAccounts: [],
+    nextSavingsAccountNumber: 1,
+    pendingCashOrderPence: toMoney(0),
+    reserveInterestRemainder: 0,
     layoutRevision: 0,
     ledger,
   };
@@ -187,9 +218,32 @@ export function emptyCustomerDailyFigures(): CustomerDailyFigures {
     turnedAway: 0,
     totalWaitMinutes: 0,
     averageWaitMinutes: 0,
+    accountsOpened: 0,
+    accountsClosed: 0,
+    accountsLost: 0,
+    paidIn: toMoney(0),
+    withdrawn: toMoney(0),
+    withdrawalsRefused: 0,
+    interestPaid: toMoney(0),
+    interestEarned: toMoney(0),
   };
 }
 
 export function getCashBalance(world: World): Money {
+  return toMoney(
+    (world.ledger.balances[ACCOUNT_IDS.cash] ?? toMoney(0)) +
+      (world.ledger.balances[ACCOUNT_IDS.reserves] ?? toMoney(0)),
+  );
+}
+
+export function getVaultCashBalance(world: World): Money {
   return world.ledger.balances[ACCOUNT_IDS.cash] ?? toMoney(0);
+}
+
+export function getReservesBalance(world: World): Money {
+  return world.ledger.balances[ACCOUNT_IDS.reserves] ?? toMoney(0);
+}
+
+export function getDepositsBalance(world: World): Money {
+  return toMoney(0 - (world.ledger.balances[ACCOUNT_IDS.deposits] ?? toMoney(0)));
 }
