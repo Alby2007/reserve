@@ -136,9 +136,9 @@ describe('M4b part 2: loan decisions', () => {
       }
       expect(seen.low && seen.medium && seen.high).toBe(true);
       if (strictness === 'loose') {
-        expect(world.loanApplications.every((application) => application.result === 'approved')).toBe(
-          true,
-        );
+        expect(
+          world.loanApplications.every((application) => application.result === 'approved'),
+        ).toBe(true);
       }
     }
   });
@@ -153,7 +153,8 @@ describe('M4b part 2: loan decisions', () => {
     // £1,000 headroom exactly covers a £1,000 loan but nothing larger.
     expect(outcomes.some((application) => application.reason === 'reserves')).toBe(true);
     for (const application of outcomes) {
-      if (application.result === 'approved') expect(application.amount).toBeLessThanOrEqual(100_000);
+      if (application.result === 'approved')
+        expect(application.amount).toBeLessThanOrEqual(100_000);
     }
   });
 
@@ -292,7 +293,8 @@ describe('M4b part 2: saves, invariants and economics', () => {
     const parsed = JSON.parse(serialise(world)) as {
       world: { ledger: { balances: Record<string, number> } };
     };
-    parsed.world.ledger.balances[ACCOUNT_IDS.loans] += 1;
+    parsed.world.ledger.balances[ACCOUNT_IDS.loans] =
+      (parsed.world.ledger.balances[ACCOUNT_IDS.loans] ?? 0) + 1;
     expect(() => deserialise(JSON.stringify(parsed))).toThrow(/Invalid save/);
   });
 
@@ -351,29 +353,33 @@ describe('M4b part 2: saves, invariants and economics', () => {
 
 describe('M4b part 2: 10,000 application economics at 7%', () => {
   for (const strictness of ['strict', 'normal', 'loose'] as const) {
-    it(`${strictness} lending runs to completion with the expected sign`, { timeout: 60000 }, () => {
-      const world = createWorld({ seed: 101, startingCash: 2_000_000_000 });
-      send(world, { type: 'loans.set-strictness', strictness });
-      for (let index = 0; index < 10_000; index += 1) {
-        decideLoanApplication(world);
-        processLoansMidnight(world);
-      }
-      let guard = 0;
-      while (world.loans.length > 0 && guard < 200) {
-        processLoansMidnight(world);
-        guard += 1;
-      }
-      expect(world.loans).toHaveLength(0);
-      const interest = -(world.ledger.balances[ACCOUNT_IDS.loanInterestIncome] ?? 0);
-      const writtenOff = world.ledger.balances[ACCOUNT_IDS.loanLosses] ?? 0;
-      const net = interest - writtenOff;
-      expect(interest).toBeGreaterThan(0);
-      if (strictness === 'loose') {
-        expect(net).toBeLessThan(0);
-      } else {
-        expect(net).toBeGreaterThan(0);
-      }
-    });
+    it(
+      `${strictness} lending runs to completion with the expected sign`,
+      { timeout: 60000 },
+      () => {
+        const world = createWorld({ seed: 101, startingCash: 2_000_000_000 });
+        send(world, { type: 'loans.set-strictness', strictness });
+        for (let index = 0; index < 10_000; index += 1) {
+          decideLoanApplication(world);
+          processLoansMidnight(world);
+        }
+        let guard = 0;
+        while (world.loans.length > 0 && guard < 200) {
+          processLoansMidnight(world);
+          guard += 1;
+        }
+        expect(world.loans).toHaveLength(0);
+        const interest = -(world.ledger.balances[ACCOUNT_IDS.loanInterestIncome] ?? 0);
+        const writtenOff = world.ledger.balances[ACCOUNT_IDS.loanLosses] ?? 0;
+        const net = interest - writtenOff;
+        expect(interest).toBeGreaterThan(0);
+        if (strictness === 'loose') {
+          expect(net).toBeLessThan(0);
+        } else {
+          expect(net).toBeGreaterThan(0);
+        }
+      },
+    );
   }
 });
 

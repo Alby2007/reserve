@@ -45,5 +45,18 @@ through free floor tiles, one applicant per place, so offices with short lines t
 away once full. Applicants never walk through or wait on chairs other than the front chair of the
 desk they are heading for, and they enter offices only while those offices have a working loan
 desk. They visit during opening hours, queue separately from savings customers, and sit through a
-20–40 minute interview. No money moves yet: loan amounts, rates, approval, repayments and defaults
-are still out of scope.
+20–40 minute interview.
+
+At the end of each interview the bank decides the application. The amount (£1,000–£15,000 in
+whole hundreds), term (28, 56 or 84 days) and risk (low, medium or high) are drawn for each
+applicant. Strict lending approves only low risk, normal adds medium and loose approves
+everything; any strictness declines the loan if central bank reserves, minus any pending cash
+order, would drop below the player's minimum reserve. Approved loans move money from reserves
+into a loans asset account at the current loan rate, fixed for the life of that loan — vault
+cash is never lent. Every midnight afterwards the loan repays interest on the outstanding
+balance plus an equal daily share of the principal, with the final day taking the remainder.
+Some loans are secretly drawn to default on a day of their term — riskier borrowers far more
+often — and on that day there is no payment and the outstanding balance is written off. The
+player sets the loan rate (which also drives how many applicants arrive, relative to the rival
+rate), the strictness and the minimum reserve. Early repayment, player decisions on individual
+applications and other loan types are still out of scope.

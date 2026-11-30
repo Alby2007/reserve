@@ -950,8 +950,7 @@ function normalizeWorld(value: unknown): World {
     if (idMatch === null) invalid();
     loanNumbers.push(Number((idMatch as RegExpExecArray)[1]));
     requireSafeInteger(record['day'], 'loan application day', 1);
-    if (!isMoneyValue(record['amount']) || (record['amount'] as number) <= 0)
-      invalid();
+    if (!isMoneyValue(record['amount']) || (record['amount'] as number) <= 0) invalid();
     if (
       !LOAN_TERM_CHOICES_DAYS.includes(
         record['termDays'] as (typeof LOAN_TERM_CHOICES_DAYS)[number],
@@ -1010,12 +1009,16 @@ function normalizeWorld(value: unknown): World {
       declinedRisk: figuresRecord['declinedRisk'] as number,
       declinedReserves: figuresRecord['declinedReserves'] as number,
       amountLent: figuresRecord['amountLent'] as World['lendingFiguresToday']['amountLent'],
-      principalRepaid: figuresRecord['principalRepaid'] as World['lendingFiguresToday']['principalRepaid'],
-      interestReceived:
-        figuresRecord['interestReceived'] as World['lendingFiguresToday']['interestReceived'],
+      principalRepaid: figuresRecord[
+        'principalRepaid'
+      ] as World['lendingFiguresToday']['principalRepaid'],
+      interestReceived: figuresRecord[
+        'interestReceived'
+      ] as World['lendingFiguresToday']['interestReceived'],
       defaults: figuresRecord['defaults'] as number,
-      amountWrittenOff:
-        figuresRecord['amountWrittenOff'] as World['lendingFiguresToday']['amountWrittenOff'],
+      amountWrittenOff: figuresRecord[
+        'amountWrittenOff'
+      ] as World['lendingFiguresToday']['amountWrittenOff'],
     };
   };
   const lendingFiguresToday = lendingFigures('lendingFiguresToday');
