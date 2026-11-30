@@ -1,4 +1,4 @@
-import type { StaffStatus } from '@reserve/sim';
+import type { StaffRole, StaffStatus } from '@reserve/sim';
 
 export function formatStaffStatus(status: StaffStatus): string {
   const labels: Record<StaffStatus, string> = {
@@ -10,4 +10,8 @@ export function formatStaffStatus(status: StaffStatus): string {
     unpaid: 'Not paid',
   };
   return labels[status];
+}
+
+export function formatStaffRole(role: StaffRole): string {
+  return role === 'loan-officer' ? 'Loan officer' : 'Teller';
 }

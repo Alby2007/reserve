@@ -94,6 +94,6 @@ decisions not covered here; anything fragile.
 - [x] Section 2 loan desks complete
 - [x] Section 3 loan officers complete
 - [x] Section 4 loan applicants complete
-- [ ] Section 5 screen complete
+- [x] Section 5 screen complete
 - [ ] Section 6 saves, tests, docs complete
 - [ ] Final checks pass and PR marked ready

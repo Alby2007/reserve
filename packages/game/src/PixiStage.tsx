@@ -32,13 +32,15 @@ import {
   type CameraState,
   type ScreenPoint,
 } from './camera';
+import { loanDeskStatus } from '@reserve/sim';
+
 import { CameraKeyInput } from './cameraInput';
 import { isEditableKeyTarget } from './keyboardTargets';
 import { clampCursorPreviewPosition } from './cursorPreview';
 import { pointerReleaseTargetsCanvas } from './pointerTarget';
 import { combinePersonAndCommandPreview, customerHoverText } from './previewText';
 import { roomPanelModel, roomPanelSide } from './roomPanelModel';
-import { formatStaffStatus } from './staffText';
+import { formatStaffRole, formatStaffStatus } from './staffText';
 import { watchStageResize } from './stageResize';
 import type { GameController } from './gameController';
 import { WorldRenderer } from './worldRenderer';
@@ -188,12 +190,24 @@ export function PixiStage({ controller }: PixiStageProps) {
           const staff = world.staff.find(
             (person) => person.x === lastPointer?.tile.x && person.y === lastPointer.tile.y,
           );
-          if (staff !== undefined) return `${staff.name} — ${formatStaffStatus(staff.status)}`;
+          if (staff !== undefined) {
+            return `${staff.name} — ${formatStaffRole(staff.role)} — ${formatStaffStatus(staff.status)}`;
+          }
           const customer = world.customers.find(
             (person) => person.x === lastPointer?.tile.x && person.y === lastPointer.tile.y,
           );
-          if (customer === undefined) return undefined;
-          return customerHoverText(customer);
+          if (customer !== undefined) return customerHoverText(customer);
+          const desk = world.items.find(
+            (item) =>
+              item.type === 'desk' &&
+              item.x === lastPointer?.tile.x &&
+              item.y === lastPointer.tile.y,
+          );
+          if (desk === undefined) return undefined;
+          const status = loanDeskStatus(world as unknown as import('@reserve/sim').World, desk);
+          return status.usable
+            ? 'Desk — works as a loan desk'
+            : `Desk — not a loan desk: ${status.reasons.join('; ')}`;
         }
 
         function updateRoomPanel(): void {

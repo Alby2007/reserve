@@ -2,10 +2,11 @@ import { formatMoney, type Customer } from '@reserve/sim';
 
 type CustomerHoverDetails = Pick<
   Customer,
-  'status' | 'waitedTicks' | 'transactionType' | 'transactionAmount'
+  'status' | 'waitedTicks' | 'transactionType' | 'transactionAmount' | 'visitType'
 >;
 
 export function customerPurposeText(customer: CustomerHoverDetails): string {
+  if (customer.visitType === 'loan') return 'Applying for a loan';
   const amount = formatMoney(customer.transactionAmount);
   if (customer.transactionType === 'open') return `Opening an account with ${amount}`;
   if (customer.transactionType === 'deposit') return `Paying in ${amount}`;

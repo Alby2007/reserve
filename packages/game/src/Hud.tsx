@@ -4,6 +4,7 @@ import {
   MAX_SAVINGS_RATE_BPS,
   RIVAL_SAVINGS_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
+  LOAN_OFFICER_DAILY_WAGE_PENCE,
   TELLER_DAILY_WAGE_PENCE,
   toMoney,
 } from '@reserve/sim';
@@ -18,7 +19,7 @@ import {
 } from './bankingPanel';
 import type { GameController } from './gameController';
 import { measuredPanelBottom, measuredPanelTop, panelAfterToggle } from './panelLayout';
-import { formatStaffStatus } from './staffText';
+import { formatStaffRole, formatStaffStatus } from './staffText';
 import { TOOL_GROUPS } from './toolGroups';
 
 interface HudProps {
@@ -128,6 +129,26 @@ export function Hud({ controller }: HudProps) {
     ['Withdrawals refused', String(today.withdrawalsRefused), String(yesterday.withdrawalsRefused)],
     ['Interest paid', formatMoney(today.interestPaid), formatMoney(yesterday.interestPaid)],
     ['Interest earned', formatMoney(today.interestEarned), formatMoney(yesterday.interestEarned)],
+    [
+      'Loan applicants',
+      String(snapshot.loanFiguresToday.arrived),
+      String(snapshot.loanFiguresYesterday.arrived),
+    ],
+    [
+      'Interviews',
+      String(snapshot.loanFiguresToday.interviewed),
+      String(snapshot.loanFiguresYesterday.interviewed),
+    ],
+    [
+      'Loans gave up',
+      String(snapshot.loanFiguresToday.gaveUp),
+      String(snapshot.loanFiguresYesterday.gaveUp),
+    ],
+    [
+      'Loans turned away',
+      String(snapshot.loanFiguresToday.turnedAway),
+      String(snapshot.loanFiguresYesterday.turnedAway),
+    ],
   ];
 
   return (
@@ -337,11 +358,15 @@ export function Hud({ controller }: HudProps) {
             <aside className="hud-panel staff-panel" aria-label="Staff">
               <div className="hud-panel-heading">
                 <strong>Staff</strong>
+              </div>
+              <div className="form-buttons">
                 <button type="button" onClick={() => controller.hireTeller()}>
-                  Hire teller
+                  Hire teller {formatMoney(toMoney(TELLER_DAILY_WAGE_PENCE))}/day
+                </button>
+                <button type="button" onClick={() => controller.hireLoanOfficer()}>
+                  Hire loan officer {formatMoney(toMoney(LOAN_OFFICER_DAILY_WAGE_PENCE))}/day
                 </button>
               </div>
-              <p>Daily wage {formatMoney(toMoney(TELLER_DAILY_WAGE_PENCE))}</p>
               {snapshot.staff.length === 0 ? (
                 <p>No staff hired.</p>
               ) : (
@@ -349,7 +374,8 @@ export function Hud({ controller }: HudProps) {
                   {snapshot.staff.map((staff) => (
                     <li key={staff.id}>
                       <span>
-                        {staff.name} — {formatStaffStatus(staff.status)}
+                        {staff.name} — {formatStaffRole(staff.role)} —{' '}
+                        {formatStaffStatus(staff.status)}
                       </span>
                       {!staff.fired && (
                         <button type="button" onClick={() => controller.fireStaff(staff.id)}>

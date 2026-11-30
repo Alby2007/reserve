@@ -34,6 +34,7 @@ import {
   type RoomEvaluation,
   type StaffMember,
   type CustomerDailyFigures,
+  type LoanDailyFigures,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
@@ -81,7 +82,7 @@ export interface HudSnapshot {
   itemFacing: ItemFacing;
   openPanel: HudPanelId | null;
   lastMessage: string | null;
-  staff: Array<Pick<StaffMember, 'id' | 'name' | 'status' | 'fired'>>;
+  staff: Array<Pick<StaffMember, 'id' | 'name' | 'status' | 'fired' | 'role'>>;
   staffedCounters: number;
   usableCounters: number;
   servedToday: number;
@@ -89,6 +90,8 @@ export interface HudSnapshot {
   queuingCustomers: number;
   customerFiguresToday: CustomerDailyFigures;
   customerFiguresYesterday: CustomerDailyFigures;
+  loanFiguresToday: LoanDailyFigures;
+  loanFiguresYesterday: LoanDailyFigures;
 }
 
 function formatClock(time: { hour: number; minute: number }): string {
@@ -130,7 +133,7 @@ function commandLabel(command: Command): string {
     case 'savings.set-account-limit':
       return 'Set savings account limit';
     case 'staff.hire':
-      return 'Hire teller';
+      return command.role === 'loan-officer' ? 'Hire loan officer' : 'Hire teller';
     case 'staff.fire':
       return 'Fire teller';
   }
@@ -253,6 +256,10 @@ export class GameController {
 
   public hireTeller(): SimEvent[] {
     return this.sendCommand({ type: 'staff.hire', role: 'teller' });
+  }
+
+  public hireLoanOfficer(): SimEvent[] {
+    return this.sendCommand({ type: 'staff.hire', role: 'loan-officer' });
   }
 
   public fireStaff(staffId: string): SimEvent[] {
@@ -389,9 +396,12 @@ export class GameController {
       itemFacing: this.itemFacing,
       openPanel: this.openPanel,
       lastMessage: this.lastMessage,
+      loanFiguresToday: { ...this.world.loanFiguresToday },
+      loanFiguresYesterday: { ...this.world.loanFiguresYesterday },
       staff: this.world.staff.map((staff) => ({
         id: staff.id,
         name: staff.name,
+        role: staff.role,
         status: staff.status,
         fired: staff.fired,
       })),
