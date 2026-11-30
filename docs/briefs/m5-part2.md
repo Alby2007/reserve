@@ -3,7 +3,7 @@
 ## Status
 
 - [x] Brief recorded on `m5-part2`.
-- [ ] Section 1: single-branch cash behaviour fixture recorded before sim changes.
+- [x] Section 1: single-branch cash behaviour fixture recorded before sim changes.
 - [ ] Section 2: per-branch vault cash and cash-order rules implemented.
 - [ ] Section 3: saves, scripts and tests migrated.
 - [ ] Section 4: multi-branch cash coverage added.

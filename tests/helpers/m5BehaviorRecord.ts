@@ -102,7 +102,7 @@ export interface BehaviorRecordFile {
   scenarios: ScenarioRecord[];
 }
 
-function workingBankCommands(): Command[] {
+export function workingBankCommands(): Command[] {
   // Overlapping foundations form shared walls: hall x1-9, vault x9-12, office x12-19.
   return [
     { type: 'build.foundation', x: 1, y: 1, width: 9, height: 7 },
