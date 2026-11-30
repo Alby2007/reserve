@@ -125,7 +125,7 @@ describe('M4b loan applicants', () => {
     const world = createLoanBankWorld();
     send(world, { type: 'staff.hire', role: 'loan-officer' });
     stepToTick(world, 120);
-    const cashBefore = world.ledger.balances[ACCOUNT_IDS.cash] ?? 0;
+    const cashBefore = world.ledger.balances['cash-branch-1'] ?? 0;
     let interviewed = 0;
     let sawSeatedInterview = false;
     for (let tick = 0; tick < 1440 * 3 && (interviewed === 0 || !sawSeatedInterview); tick += 1) {
@@ -143,7 +143,7 @@ describe('M4b loan applicants', () => {
     expect(sawSeatedInterview).toBe(true);
     expect(world.loanFiguresToday.arrived + world.loanFiguresYesterday.arrived).toBeGreaterThan(0);
     expect(world.ledger.balances[ACCOUNT_IDS.deposits] ?? 0).toBe(0);
-    expect(world.ledger.balances[ACCOUNT_IDS.cash] ?? 0).toBe(cashBefore);
+    expect(world.ledger.balances['cash-branch-1'] ?? 0).toBe(cashBefore);
   });
 
   it('counts loan applicants as turned away when no desk is staffed', () => {

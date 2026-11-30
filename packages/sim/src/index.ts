@@ -123,6 +123,8 @@ export {
   getCashBalance,
   getDepositsBalance,
   getReservesBalance,
+  getTotalVaultCashBalance,
+  vaultCashAccountId,
   getVaultCashBalance,
   getYourMoneyBalance,
 } from './world.js';
@@ -185,6 +187,8 @@ export {
 export type { UsableCounter, UsableLoanDesk } from './staff.js';
 export {
   getAccountCapacity,
+  getBranchVaultCashCapacity,
+  getTotalVaultCashCapacity,
   getSavingsAccountMaximum,
   getVaultCashCapacity,
   hasUsableVault,

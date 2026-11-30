@@ -382,7 +382,7 @@ function finishConstructionPlan(
     mutations: changed,
     itemPlacements: [],
     itemRemovalIds: [],
-    entries: paymentEntries(world, ACCOUNT_IDS.premises, cost),
+    entries: paymentEntries(world, branch, ACCOUNT_IDS.premises, cost),
   };
 }
 
@@ -440,7 +440,7 @@ function planDebugSpend(world: World, command: DebugSpendCommand): CommandPlan {
     mutations: [],
     itemPlacements: [],
     itemRemovalIds: [],
-    entries: paymentEntries(world, ACCOUNT_IDS.miscellaneousExpense, amount),
+    entries: paymentEntries(world, world.branches[0], ACCOUNT_IDS.miscellaneousExpense, amount),
   };
 }
 
@@ -845,7 +845,7 @@ function planItemPlace(world: World, branch: Branch, command: ItemPlaceCommand):
     mutations: [],
     itemPlacements: [item],
     itemRemovalIds: [],
-    entries: [...paymentEntries(world, ACCOUNT_IDS.equipment, cost)],
+    entries: [...paymentEntries(world, branch, ACCOUNT_IDS.equipment, cost)],
   };
 }
 

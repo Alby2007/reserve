@@ -11,6 +11,7 @@ import {
   serialise,
   step,
   tileIndex,
+  vaultCashAccountId,
   type Command,
   type World,
 } from '@reserve/sim';
@@ -62,6 +63,8 @@ describe('M5 multi-branch commands and isolation', () => {
     expect(branch.items).toHaveLength(0);
     expect(branch.staff).toHaveLength(0);
     expect(branch.customers).toHaveLength(0);
+    expect(world.ledger.accounts[vaultCashAccountId(branch)]).toEqual({ type: 'asset' });
+    expect(world.ledger.balances[vaultCashAccountId(branch)]).toBe(0);
     expect(world.branches[0]).toEqual(before);
     expect(() => addTestBranch(world, 'branch-2')).toThrow('Duplicate branch id');
   });

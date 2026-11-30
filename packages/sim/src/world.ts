@@ -170,6 +170,10 @@ export interface Branch {
   layoutRevision: number;
 }
 
+export function vaultCashAccountId(branch: Branch): string {
+  return `cash-${branch.id}`;
+}
+
 export interface WorldConfig {
   seed: number;
   startingCash?: number;
@@ -253,6 +257,9 @@ export function addTestBranch(world: World, branchId = 'branch-2'): Branch {
   const first = world.branches[0];
   const branch = createBranchState(branchId, first.grid.width, first.grid.height);
   world.branches.push(branch);
+  const accountId = vaultCashAccountId(branch);
+  world.ledger.accounts[accountId] = { type: 'asset' };
+  world.ledger.balances[accountId] = toMoney(0);
   return branch;
 }
 
@@ -282,11 +289,16 @@ export function createWorld(config: WorldConfig): World {
     throw new Error(`Could not post opening capital: ${openingCapital.reason}`);
   }
 
+  const firstBranch = createBranchState('branch-1', width, height);
+  const firstCashAccount = vaultCashAccountId(firstBranch);
+  ledger.accounts[firstCashAccount] = { type: 'asset' };
+  ledger.balances[firstCashAccount] = toMoney(0);
+
   return {
     seed: config.seed,
     tick: 0,
     prng: createPrngState(config.seed),
-    branches: [createBranchState('branch-1', width, height)],
+    branches: [firstBranch],
     nextItemNumber: 1,
     nextStaffNumber: 1,
     nextCustomerNumber: 1,
@@ -356,15 +368,22 @@ export function emptyCustomerDailyFigures(): CustomerDailyFigures {
   };
 }
 
-export function getCashBalance(world: World): Money {
+export function getVaultCashBalance(world: World, branch: Branch): Money {
+  return world.ledger.balances[vaultCashAccountId(branch)] ?? toMoney(0);
+}
+
+export function getTotalVaultCashBalance(world: World): Money {
   return toMoney(
-    (world.ledger.balances[ACCOUNT_IDS.cash] ?? toMoney(0)) +
-      (world.ledger.balances[ACCOUNT_IDS.reserves] ?? toMoney(0)),
+    world.branches.reduce((total, branch) => total + getVaultCashBalance(world, branch), 0),
   );
 }
 
-export function getVaultCashBalance(world: World): Money {
-  return world.ledger.balances[ACCOUNT_IDS.cash] ?? toMoney(0);
+export function getBranchCashBalance(world: World, branch: Branch): Money {
+  return toMoney(getReservesBalance(world) + getVaultCashBalance(world, branch));
+}
+
+export function getCashBalance(world: World): Money {
+  return toMoney(getTotalVaultCashBalance(world) + getReservesBalance(world));
 }
 
 export function getReservesBalance(world: World): Money {
@@ -385,7 +404,7 @@ export function getYourMoneyBalance(world: World): Money {
   const outstanding = world.loans.reduce((total, loan) => total + loan.outstanding, 0);
   return toMoney(
     getReservesBalance(world) +
-      getVaultCashBalance(world) +
+      getTotalVaultCashBalance(world) +
       outstanding -
       getDepositsBalance(world),
   );

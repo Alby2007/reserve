@@ -16,15 +16,31 @@ import { reachableMovementTiles } from './movement.js';
 import { nextPrng } from './prng.js';
 import { getRooms, itemReachable } from './rooms.js';
 import { worldTimeAtTick } from './time.js';
-import { getReservesBalance, getVaultCashBalance, type Customer, type World } from './world.js';
+import {
+  getReservesBalance,
+  getVaultCashBalance,
+  vaultCashAccountId,
+  type Branch,
+  type Customer,
+  type World,
+} from './world.js';
 
-export function paymentEntries(world: World, debitAccount: string, amount: number): LedgerEntry[] {
+export function paymentEntries(
+  world: World,
+  branch: Branch,
+  debitAccount: string,
+  amount: number,
+): LedgerEntry[] {
   const cost = toMoney(amount);
   const reserves = Math.min(getReservesBalance(world), amount);
   const entries: LedgerEntry[] = [{ accountId: debitAccount, amount: cost }];
   if (reserves > 0) entries.push({ accountId: ACCOUNT_IDS.reserves, amount: toMoney(-reserves) });
-  if (amount - reserves > 0)
-    entries.push({ accountId: ACCOUNT_IDS.cash, amount: toMoney(-(amount - reserves)) });
+  if (amount - reserves > 0) {
+    entries.push({
+      accountId: vaultCashAccountId(branch),
+      amount: toMoney(-(amount - reserves)),
+    });
+  }
   return entries;
 }
 
@@ -39,6 +55,52 @@ const bankingDerivedCache = new WeakMap<World, BankingDerived>();
 
 function key(position: { x: number; y: number }): string {
   return `${position.x},${position.y}`;
+}
+
+interface BranchVaultDerived {
+  revision: number;
+  capacity: Money;
+  usable: boolean;
+}
+
+const branchVaultCache = new WeakMap<Branch, BranchVaultDerived>();
+
+function deriveBranchVault(branch: Branch): BranchVaultDerived {
+  const cached = branchVaultCache.get(branch);
+  if (cached?.revision === branch.layoutRevision) return cached;
+  const reachable = reachableMovementTiles(branch);
+  let capacity = 0;
+  let validVault = false;
+  for (const room of getRooms(branch)) {
+    if (room.roomType !== 'vault' || !room.valid) continue;
+    validVault = true;
+    const roomKeys = new Set(room.tiles.map(key));
+    const reachableSafes = branch.items.filter(
+      (item) => item.type === 'safe' && roomKeys.has(key(item)) && itemReachable(item, reachable),
+    ).length;
+    capacity += reachableSafes * VAULT_CAPACITY_PER_SAFE_PENCE;
+  }
+  const derived = {
+    revision: branch.layoutRevision,
+    capacity: toMoney(capacity),
+    usable: validVault && capacity > 0,
+  };
+  branchVaultCache.set(branch, derived);
+  return derived;
+}
+
+export function getBranchVaultCashCapacity(branch: Branch): Money {
+  return deriveBranchVault(branch).capacity;
+}
+
+export function getTotalVaultCashCapacity(world: World): Money {
+  return toMoney(
+    world.branches.reduce((total, branch) => total + getBranchVaultCashCapacity(branch), 0),
+  );
+}
+
+export function hasUsableVault(branch: Branch): boolean {
+  return deriveBranchVault(branch).usable;
 }
 
 function deriveBanking(world: World): BankingDerived {
@@ -96,23 +158,17 @@ export function getSavingsAccountMaximum(world: World): number {
   return Math.min(getAccountCapacity(world), playerLimit, TOWN_ACCOUNT_LIMIT);
 }
 
-export function hasUsableVault(world: World): boolean {
-  return deriveBanking(world).hasUsableVault;
-}
-
-function vaultCapacity(world: World): Money {
-  return deriveBanking(world).vaultCapacity;
-}
-
 export function enforceVaultCapacity(world: World): void {
-  const vaultCash = getVaultCashBalance(world);
-  if (vaultCash <= 0) return;
-  const excess = vaultCash - vaultCapacity(world);
-  if (excess <= 0) return;
-  postTransaction(world.ledger, world.tick, 'Excess vault cash transferred to reserves', [
-    { accountId: ACCOUNT_IDS.reserves, amount: toMoney(excess) },
-    { accountId: ACCOUNT_IDS.cash, amount: toMoney(-excess) },
-  ]);
+  for (const branch of world.branches) {
+    const vaultCash = getVaultCashBalance(world, branch);
+    if (vaultCash <= 0) continue;
+    const excess = vaultCash - getBranchVaultCashCapacity(branch);
+    if (excess <= 0) continue;
+    postTransaction(world.ledger, world.tick, 'Excess vault cash transferred to reserves', [
+      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(excess) },
+      { accountId: vaultCashAccountId(branch), amount: toMoney(-excess) },
+    ]);
+  }
 }
 
 const interestDenominator = BigInt(INTEREST_DENOMINATOR);
@@ -175,25 +231,36 @@ export function processBankingTick(world: World): void {
     const amount = Math.min(
       world.pendingCashOrderPence,
       getReservesBalance(world),
-      Math.max(0, vaultCapacity(world) - getVaultCashBalance(world)),
+      Math.max(
+        0,
+        getBranchVaultCashCapacity(world.branches[0]) -
+          getVaultCashBalance(world, world.branches[0]),
+      ),
     );
     if (amount > 0)
       postTransaction(world.ledger, world.tick, 'Cash order delivery', [
-        { accountId: ACCOUNT_IDS.cash, amount: toMoney(amount) },
+        { accountId: vaultCashAccountId(world.branches[0]), amount: toMoney(amount) },
         { accountId: ACCOUNT_IDS.reserves, amount: toMoney(0 - amount) },
       ]);
     world.pendingCashOrderPence = toMoney(0);
   }
 }
 
-export function completeCustomerTransaction(world: World, customer: Customer): void {
+export function completeCustomerTransaction(
+  world: World,
+  branch: Branch,
+  customer: Customer,
+): void {
   const figures = world.customerFiguresToday;
   const amount = customer.transactionAmount;
   if (customer.transactionType === 'none') return;
   if (amount < 0) return;
   if (customer.transactionType === 'open') {
     if (amount === 0) return;
-    if (!hasUsableVault(world) || world.savingsAccounts.length >= getSavingsAccountMaximum(world)) {
+    if (
+      !hasUsableVault(branch) ||
+      world.savingsAccounts.length >= getSavingsAccountMaximum(world)
+    ) {
       figures.accountsLost += 1;
       return;
     }
@@ -202,7 +269,7 @@ export function completeCustomerTransaction(world: World, customer: Customer): v
     world.savingsAccounts.push({ id, balance: amount, interestRemainder: 0 });
     customer.accountId = id;
     postTransaction(world.ledger, world.tick, 'Savings account opening deposit', [
-      { accountId: ACCOUNT_IDS.cash, amount },
+      { accountId: vaultCashAccountId(branch), amount },
       { accountId: ACCOUNT_IDS.deposits, amount: toMoney(0 - amount) },
     ]);
     figures.accountsOpened += 1;
@@ -216,14 +283,14 @@ export function completeCustomerTransaction(world: World, customer: Customer): v
     if (amount === 0) return;
     account.balance = toMoney(account.balance + amount);
     postTransaction(world.ledger, world.tick, 'Savings deposit', [
-      { accountId: ACCOUNT_IDS.cash, amount },
+      { accountId: vaultCashAccountId(branch), amount },
       { accountId: ACCOUNT_IDS.deposits, amount: toMoney(0 - amount) },
     ]);
     figures.paidIn = toMoney(figures.paidIn + amount);
     return;
   }
 
-  if (getVaultCashBalance(world) < amount) {
+  if (getVaultCashBalance(world, branch) < amount) {
     figures.withdrawalsRefused += 1;
     return;
   }
@@ -235,7 +302,7 @@ export function completeCustomerTransaction(world: World, customer: Customer): v
       customer.transactionType === 'close' ? 'Savings account closure' : 'Savings withdrawal',
       [
         { accountId: ACCOUNT_IDS.deposits, amount },
-        { accountId: ACCOUNT_IDS.cash, amount: toMoney(0 - amount) },
+        { accountId: vaultCashAccountId(branch), amount: toMoney(0 - amount) },
       ],
     );
     figures.withdrawn = toMoney(figures.withdrawn + amount);

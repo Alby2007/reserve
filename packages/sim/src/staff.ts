@@ -399,9 +399,9 @@ export function staffDailyWage(role: StaffRole): number {
   return role === 'loan-officer' ? LOAN_OFFICER_DAILY_WAGE_PENCE : TELLER_DAILY_WAGE_PENCE;
 }
 
-function payTeller(world: World, staff: StaffMember, events: SimEvent[]): void {
+function payTeller(world: World, branch: Branch, staff: StaffMember, events: SimEvent[]): void {
   const result = postTransaction(world.ledger, world.tick, `Wages for ${staff.name}`, [
-    ...paymentEntries(world, ACCOUNT_IDS.wages, staffDailyWage(staff.role)),
+    ...paymentEntries(world, branch, ACCOUNT_IDS.wages, staffDailyWage(staff.role)),
   ]);
   if (result.ok) {
     staff.paidDay = currentDay(world);
@@ -539,7 +539,7 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
 
   if (minute === SHIFT_START_MINUTE) {
     for (const staff of branch.staff) {
-      if (!staff.fired && staff.paidDay !== day) payTeller(world, staff, events);
+      if (!staff.fired && staff.paidDay !== day) payTeller(world, branch, staff, events);
     }
   }
   if (minute === SHIFT_END_MINUTE) {
@@ -641,7 +641,7 @@ export function payHiredStaffIfNeeded(
   staff: StaffMember,
 ): SimEvent[] {
   const events: SimEvent[] = [];
-  if (inShift(world)) payTeller(world, staff, events);
+  if (inShift(world)) payTeller(world, branch, staff, events);
   reconcileStaffCounters(world, branch);
   return events;
 }

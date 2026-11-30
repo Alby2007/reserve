@@ -49,7 +49,7 @@ function bankWorld(seed = 9): World {
 
 function addAccount(world: World, id: string, balance: number): void {
   const result = postTransaction(world.ledger, world.tick, 'Test savings deposit', [
-    { accountId: ACCOUNT_IDS.cash, amount: toMoney(balance) },
+    { accountId: 'cash-branch-1', amount: toMoney(balance) },
     { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-balance) },
   ]);
   expect(result.ok).toBe(true);
@@ -114,7 +114,7 @@ function serve(world: World, visiting: World['branches'][number]['customers'][nu
 
 function moveCash(world: World, amount: number): void {
   const result = postTransaction(world.ledger, world.tick, 'Test cash transfer', [
-    { accountId: ACCOUNT_IDS.cash, amount: toMoney(amount) },
+    { accountId: 'cash-branch-1', amount: toMoney(amount) },
     { accountId: ACCOUNT_IDS.reserves, amount: toMoney(-amount) },
   ]);
   expect(result.ok).toBe(true);
@@ -249,7 +249,7 @@ describe('M4a transaction completion visits', () => {
     const world = bankWorld(21);
     addAccount(world, 'account-1', 10_000);
     const emptyVault = postTransaction(world.ledger, world.tick, 'Test reserve transfer', [
-      { accountId: ACCOUNT_IDS.cash, amount: toMoney(-10_000) },
+      { accountId: 'cash-branch-1', amount: toMoney(-10_000) },
       { accountId: ACCOUNT_IDS.reserves, amount: toMoney(10_000) },
     ]);
     expect(emptyVault.ok).toBe(true);
@@ -271,7 +271,7 @@ describe('M4a transaction completion visits', () => {
 
     expect(visiting.served).toBe(true);
     expect(world.savingsAccounts[0]?.balance).toBe(5_000);
-    expect(world.ledger.balances[ACCOUNT_IDS.cash]).toBe(15_000);
+    expect(world.ledger.balances['cash-branch-1']).toBe(15_000);
     expect(world.customerFiguresToday.withdrawn).toBe(5_000);
   });
 
@@ -326,7 +326,7 @@ describe('M4a transaction completion visits', () => {
     expect(visiting.served).toBe(false);
     expect(visiting.status).toBe('leaving');
     expect(world.savingsAccounts[0]?.balance).toBe(10_000);
-    expect(world.ledger.balances[ACCOUNT_IDS.cash]).toBe(20_000);
+    expect(world.ledger.balances['cash-branch-1']).toBe(20_000);
     expect(world.customerFiguresToday.withdrawn).toBe(0);
   });
 });

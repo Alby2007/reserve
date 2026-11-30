@@ -49,14 +49,14 @@ function createValidRoomWorld(startingCash = 30_000_000): World {
 
 function moveReservesToVault(world: World, amount: number): void {
   const result = postTransaction(world.ledger, world.tick, 'Test cash transfer', [
-    { accountId: ACCOUNT_IDS.cash, amount: toMoney(amount) },
+    { accountId: 'cash-branch-1', amount: toMoney(amount) },
     { accountId: ACCOUNT_IDS.reserves, amount: toMoney(-amount) },
   ]);
   expect(result.ok).toBe(true);
 }
 
 function vaultCash(world: World): number {
-  return world.ledger.balances[ACCOUNT_IDS.cash] ?? 0;
+  return world.ledger.balances['cash-branch-1'] ?? 0;
 }
 
 function reserves(world: World): number {
@@ -145,7 +145,7 @@ describe('M4a banking clock and exact interest', () => {
     const world = createWorld({ seed: 11 });
     const openingBalance = 1_000_000;
     const deposit = postTransaction(world.ledger, 0, 'Test savings deposit', [
-      { accountId: ACCOUNT_IDS.cash, amount: toMoney(openingBalance) },
+      { accountId: 'cash-branch-1', amount: toMoney(openingBalance) },
       {
         accountId: ACCOUNT_IDS.deposits,
         amount: toMoney(-openingBalance),
@@ -186,7 +186,7 @@ describe('M4a banking clock and exact interest', () => {
   it('carries each account remainder separately instead of posting from aggregate deposits', () => {
     const world = createWorld({ seed: 12 });
     const deposit = postTransaction(world.ledger, 0, 'Test savings deposits', [
-      { accountId: ACCOUNT_IDS.cash, amount: toMoney(2_000) },
+      { accountId: 'cash-branch-1', amount: toMoney(2_000) },
       { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-2_000) },
     ]);
     expect(deposit.ok).toBe(true);
@@ -245,7 +245,7 @@ describe('M4a savings rate and account limits', () => {
     expect(getSavingsAccountMaximum(world)).toBe(200);
 
     const deposit = postTransaction(world.ledger, world.tick, 'Test savings deposits', [
-      { accountId: ACCOUNT_IDS.cash, amount: toMoney(20_000) },
+      { accountId: 'cash-branch-1', amount: toMoney(20_000) },
       { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-20_000) },
     ]);
     expect(deposit.ok).toBe(true);

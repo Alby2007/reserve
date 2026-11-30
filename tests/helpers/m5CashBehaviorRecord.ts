@@ -161,6 +161,17 @@ export const CASH_BEHAVIOR_SCENARIOS: readonly CashScenario[] = [
   },
 ];
 
+function legacyCashLedgerBalances(world: World): Record<string, number> {
+  const balances: Record<string, number> = {};
+  let cash = 0;
+  for (const [accountId, balance] of Object.entries(world.ledger.balances)) {
+    if (accountId.startsWith('cash-')) cash += balance;
+    else balances[accountId] = balance;
+  }
+  balances['cash'] = cash;
+  return balances;
+}
+
 function sortedNumbers(values: Record<string, number>): Record<string, number> {
   return Object.fromEntries(Object.entries(values).sort(([a], [b]) => a.localeCompare(b)));
 }
@@ -181,7 +192,7 @@ function snapshot(
     minuteOfDay: time.minuteOfDay,
     cause,
     commandIndex,
-    ledgerBalances: sortedNumbers(world.ledger.balances),
+    ledgerBalances: sortedNumbers(legacyCashLedgerBalances(world)),
     pendingCashOrderPence: world.pendingCashOrderPence,
     savingsAccountCount: world.savingsAccounts.length,
     customerFiguresToday: figures(world.customerFiguresToday),

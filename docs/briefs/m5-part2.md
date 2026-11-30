@@ -4,6 +4,7 @@
 
 - [x] Brief recorded on `m5-part2`.
 - [x] Section 1: single-branch cash behaviour fixture recorded before sim changes.
+- [x] Checkpoint A: per-branch vault accounts, branch cash use, capacity and save validation implemented.
 - [ ] Section 2: per-branch vault cash and cash-order rules implemented.
 - [ ] Section 3: saves, scripts and tests migrated.
 - [ ] Section 4: multi-branch cash coverage added.

@@ -2,7 +2,6 @@ import { LEDGER_TRANSACTION_HISTORY_LIMIT } from './constants.js';
 import { isMoneyValue, toMoney, type Money } from './money.js';
 
 export const ACCOUNT_IDS = {
-  cash: 'cash',
   shareCapital: 'share-capital',
   miscellaneousExpense: 'miscellaneous-expense',
   premises: 'premises',
@@ -54,7 +53,6 @@ const MIN_SAFE_BIGINT = BigInt(Number.MIN_SAFE_INTEGER);
 export function createInitialLedger(): LedgerState {
   return {
     accounts: {
-      [ACCOUNT_IDS.cash]: { type: 'asset' },
       [ACCOUNT_IDS.shareCapital]: { type: 'equity' },
       [ACCOUNT_IDS.miscellaneousExpense]: { type: 'expense' },
       [ACCOUNT_IDS.premises]: { type: 'asset' },
@@ -70,7 +68,6 @@ export function createInitialLedger(): LedgerState {
       [ACCOUNT_IDS.loanLosses]: { type: 'expense' },
     },
     balances: {
-      [ACCOUNT_IDS.cash]: ZERO_PENCE,
       [ACCOUNT_IDS.shareCapital]: ZERO_PENCE,
       [ACCOUNT_IDS.miscellaneousExpense]: ZERO_PENCE,
       [ACCOUNT_IDS.premises]: ZERO_PENCE,
@@ -174,9 +171,10 @@ export function postTransaction(
     nextBalances.set(accountId, toMoney(Number(nextBalance)));
   }
 
-  const nextCashBalance = nextBalances.get(ACCOUNT_IDS.cash);
-  if (nextCashBalance !== undefined && nextCashBalance < 0) {
-    return { ok: false, reason: 'transaction would make cash negative' };
+  for (const [accountId, nextBalance] of nextBalances) {
+    if (accountId.startsWith('cash-') && nextBalance < 0) {
+      return { ok: false, reason: 'transaction would make cash negative' };
+    }
   }
   const nextReservesBalance = nextBalances.get(ACCOUNT_IDS.reserves);
   if (nextReservesBalance !== undefined && nextReservesBalance < 0) {
