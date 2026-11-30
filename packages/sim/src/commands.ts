@@ -1368,7 +1368,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
 
   if (plan.staffHire === true) {
     const hireCommand = command as StaffHireCommand;
-    const branch = plan.branch ?? world.branches[0];
+    const branch = plan.branch!;
     const staff = createStaffMember(world, branch, hireCommand.role);
     branch.staff.push(staff);
     world.nextStaffNumber += 1;
@@ -1403,34 +1403,40 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     return [rejection(world, plan.commandType, result.reason)];
   }
 
-  const branch = plan.branch ?? world.branches[0];
+  const branch = plan.branch;
   const removeIds = new Set(plan.itemRemovalIds);
-  const removedItemPositions = branch.items
-    .filter((item) => removeIds.has(item.id))
-    .map((item) => ({ x: item.x, y: item.y }));
+  const removedItemPositions =
+    branch?.items
+      .filter((item) => removeIds.has(item.id))
+      .map((item) => ({ x: item.x, y: item.y })) ?? [];
 
-  for (const mutation of plan.mutations) {
-    const tile = branch.grid.tiles[tileIndex(branch.grid, mutation.x, mutation.y)];
-    if (tile !== undefined) {
-      tile.floor = mutation.floor;
-      tile.structure = mutation.structure;
-      tile.bookValue = mutation.bookValue;
-      tile.zone = mutation.zone;
+  if (branch !== undefined) {
+    for (const mutation of plan.mutations) {
+      const tile = branch.grid.tiles[tileIndex(branch.grid, mutation.x, mutation.y)];
+      if (tile !== undefined) {
+        tile.floor = mutation.floor;
+        tile.structure = mutation.structure;
+        tile.bookValue = mutation.bookValue;
+        tile.zone = mutation.zone;
+      }
     }
-  }
 
-  if (removeIds.size > 0) {
-    branch.items = branch.items.filter((item) => !removeIds.has(item.id));
-  }
-  for (const item of plan.itemPlacements) {
-    branch.items.push({ ...item });
-    world.nextItemNumber += 1;
-  }
+    if (removeIds.size > 0) {
+      branch.items = branch.items.filter((item) => !removeIds.has(item.id));
+    }
+    for (const item of plan.itemPlacements) {
+      branch.items.push({ ...item });
+      world.nextItemNumber += 1;
+    }
 
-  if (plan.mutations.length > 0 || plan.itemPlacements.length > 0 || removeIds.size > 0)
-    branch.layoutRevision += 1;
-  reconcileStaffCounters(world, branch);
-  reconcileCustomersAfterLayoutChange(world, branch);
+    if (plan.mutations.length > 0 || plan.itemPlacements.length > 0 || removeIds.size > 0)
+      branch.layoutRevision += 1;
+  }
+  const branchesToReconcile = branch === undefined ? world.branches : [branch];
+  for (const reconcileBranch of branchesToReconcile) {
+    reconcileStaffCounters(world, reconcileBranch);
+    reconcileCustomersAfterLayoutChange(world, reconcileBranch);
+  }
   if (plan.cashOrderPence !== undefined) world.pendingCashOrderPence = plan.cashOrderPence;
   if (plan.savingsRateBps !== undefined) world.savingsRateBps = plan.savingsRateBps;
   if (plan.savingsAccountLimit !== undefined) world.savingsAccountLimit = plan.savingsAccountLimit;
