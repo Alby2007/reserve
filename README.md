@@ -35,8 +35,12 @@ checks ledger, money, seating, save/load and replay invariants every tick:
 
 ```sh
 pnpm stress                          # about 10 minutes with defaults
-pnpm stress --seed 1 --seeds 3 --ticks 4320 --minutes 10
+pnpm stress --seed 1 --seeds 3 --minutes 10
 ```
+
+Each seed runs two kinds of game: a 2-day chaos run with random building,
+removal, room, staff and settings mutations, and a 60-day long run that changes
+only settings, staff and cash orders so loans reach repayment and default.
 
 Useful documentation lives in:
 

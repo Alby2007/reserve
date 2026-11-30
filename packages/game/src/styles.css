@@ -214,7 +214,8 @@ button[aria-pressed='true'] {
 
 .room-panel ul {
   margin: 0.35rem 0 0;
-  padding-left: 1rem;
+  padding-left: 0;
+  list-style: none;
 }
 
 .room-panel li.met {
@@ -252,6 +253,7 @@ button[aria-pressed='true'] {
   width: 240px;
   max-height: 100%;
   padding: 0.75rem;
+  overflow-x: hidden;
   overflow-y: auto;
   border: 1px solid rgb(255 255 255 / 20%);
   border-radius: 0.45rem;
@@ -357,6 +359,7 @@ button[aria-pressed='true'] {
 }
 
 .form-buttons {
+  flex-wrap: wrap;
   justify-content: flex-start;
   margin-top: 0.35rem;
 }
@@ -369,6 +372,45 @@ button[aria-pressed='true'] {
 .pending-order {
   margin: 0.55rem 0 0;
   color: #f0d78c;
+}
+
+.strictness-controls {
+  margin: 0.55rem 0;
+}
+
+.strictness-controls > div {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.strictness-controls > div + div {
+  margin-top: 0.3rem;
+}
+
+.strictness-controls button {
+  box-sizing: border-box;
+  flex: 0 0 4.6rem;
+  padding-right: 0;
+  padding-left: 0;
+  text-align: center;
+}
+
+.strictness-controls small {
+  color: #aab7ad;
+}
+
+.application-history {
+  margin-top: 0.9rem;
+}
+
+.today-panel .figures-heading {
+  margin: 0.6rem 0 0.15rem;
+  color: #9fb4a7;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 @media (max-width: 900px) {

@@ -135,90 +135,121 @@ export function Hud({ controller }: HudProps) {
   const higherRate = snapshot.savingsRateBps + SAVINGS_RATE_STEP_BPS;
   const today = snapshot.customerFiguresToday;
   const yesterday = snapshot.customerFiguresYesterday;
-  const todayRows = [
-    ['Arrived', String(today.arrived), String(yesterday.arrived)],
-    ['Served', String(today.served), String(yesterday.served)],
-    ['Gave up', String(today.gaveUp), String(yesterday.gaveUp)],
-    ['Unserved at closing', String(today.unservedAtClosing), String(yesterday.unservedAtClosing)],
-    ['Turned away', String(today.turnedAway), String(yesterday.turnedAway)],
-    [
-      'Average wait',
-      `${today.averageWaitMinutes.toFixed(1)} min`,
-      `${yesterday.averageWaitMinutes.toFixed(1)} min`,
-    ],
-    ['Accounts opened', String(today.accountsOpened), String(yesterday.accountsOpened)],
-    ['Accounts closed', String(today.accountsClosed), String(yesterday.accountsClosed)],
-    ['Accounts lost', String(today.accountsLost), String(yesterday.accountsLost)],
-    ['Paid in', formatMoney(today.paidIn), formatMoney(yesterday.paidIn)],
-    ['Withdrawn', formatMoney(today.withdrawn), formatMoney(yesterday.withdrawn)],
-    ['Withdrawals refused', String(today.withdrawalsRefused), String(yesterday.withdrawalsRefused)],
-    ['Interest paid', formatMoney(today.interestPaid), formatMoney(yesterday.interestPaid)],
-    ['Interest earned', formatMoney(today.interestEarned), formatMoney(yesterday.interestEarned)],
-    [
-      'Loan applicants',
-      String(snapshot.loanFiguresToday.arrived),
-      String(snapshot.loanFiguresYesterday.arrived),
-    ],
-    [
-      'Interviews',
-      String(snapshot.loanFiguresToday.interviewed),
-      String(snapshot.loanFiguresYesterday.interviewed),
-    ],
-    [
-      'Loans gave up',
-      String(snapshot.loanFiguresToday.gaveUp),
-      String(snapshot.loanFiguresYesterday.gaveUp),
-    ],
-    [
-      'Loans turned away',
-      String(snapshot.loanFiguresToday.turnedAway),
-      String(snapshot.loanFiguresYesterday.turnedAway),
-    ],
-    [
-      'Loans unserved at closing',
-      String(snapshot.loanFiguresToday.unservedAtClosing),
-      String(snapshot.loanFiguresYesterday.unservedAtClosing),
-    ],
-    [
-      'Loans approved',
-      String(snapshot.lendingFiguresToday.approved),
-      String(snapshot.lendingFiguresYesterday.approved),
-    ],
-    [
-      'Declined (risk)',
-      String(snapshot.lendingFiguresToday.declinedRisk),
-      String(snapshot.lendingFiguresYesterday.declinedRisk),
-    ],
-    [
-      'Declined (reserves)',
-      String(snapshot.lendingFiguresToday.declinedReserves),
-      String(snapshot.lendingFiguresYesterday.declinedReserves),
-    ],
-    [
-      'Amount lent',
-      formatMoney(snapshot.lendingFiguresToday.amountLent),
-      formatMoney(snapshot.lendingFiguresYesterday.amountLent),
-    ],
-    [
-      'Principal repaid',
-      formatMoney(snapshot.lendingFiguresToday.principalRepaid),
-      formatMoney(snapshot.lendingFiguresYesterday.principalRepaid),
-    ],
-    [
-      'Interest received',
-      formatMoney(snapshot.lendingFiguresToday.interestReceived),
-      formatMoney(snapshot.lendingFiguresYesterday.interestReceived),
-    ],
-    [
-      'Loan defaults',
-      String(snapshot.lendingFiguresToday.defaults),
-      String(snapshot.lendingFiguresYesterday.defaults),
-    ],
-    [
-      'Written off',
-      formatMoney(snapshot.lendingFiguresToday.amountWrittenOff),
-      formatMoney(snapshot.lendingFiguresYesterday.amountWrittenOff),
-    ],
+  const todayGroups: Array<{ heading: string; rows: Array<[string, string, string]> }> = [
+    {
+      heading: 'Customers',
+      rows: [
+        ['Arrived', String(today.arrived), String(yesterday.arrived)],
+        ['Served', String(today.served), String(yesterday.served)],
+        ['Gave up', String(today.gaveUp), String(yesterday.gaveUp)],
+        [
+          'Unserved at closing',
+          String(today.unservedAtClosing),
+          String(yesterday.unservedAtClosing),
+        ],
+        ['Turned away', String(today.turnedAway), String(yesterday.turnedAway)],
+        [
+          'Average wait',
+          `${today.averageWaitMinutes.toFixed(1)} min`,
+          `${yesterday.averageWaitMinutes.toFixed(1)} min`,
+        ],
+      ],
+    },
+    {
+      heading: 'Savings',
+      rows: [
+        ['Accounts opened', String(today.accountsOpened), String(yesterday.accountsOpened)],
+        ['Accounts closed', String(today.accountsClosed), String(yesterday.accountsClosed)],
+        ['Accounts lost', String(today.accountsLost), String(yesterday.accountsLost)],
+        ['Paid in', formatMoney(today.paidIn), formatMoney(yesterday.paidIn)],
+        ['Withdrawn', formatMoney(today.withdrawn), formatMoney(yesterday.withdrawn)],
+        [
+          'Withdrawals refused',
+          String(today.withdrawalsRefused),
+          String(yesterday.withdrawalsRefused),
+        ],
+        [
+          'Savings interest paid',
+          formatMoney(today.interestPaid),
+          formatMoney(yesterday.interestPaid),
+        ],
+        [
+          'Reserve interest',
+          formatMoney(today.interestEarned),
+          formatMoney(yesterday.interestEarned),
+        ],
+      ],
+    },
+    {
+      heading: 'Loans',
+      rows: [
+        [
+          'Loan applicants',
+          String(snapshot.loanFiguresToday.arrived),
+          String(snapshot.loanFiguresYesterday.arrived),
+        ],
+        [
+          'Interviews',
+          String(snapshot.loanFiguresToday.interviewed),
+          String(snapshot.loanFiguresYesterday.interviewed),
+        ],
+        [
+          'Loans gave up',
+          String(snapshot.loanFiguresToday.gaveUp),
+          String(snapshot.loanFiguresYesterday.gaveUp),
+        ],
+        [
+          'Loans turned away',
+          String(snapshot.loanFiguresToday.turnedAway),
+          String(snapshot.loanFiguresYesterday.turnedAway),
+        ],
+        [
+          'Loans unserved at closing',
+          String(snapshot.loanFiguresToday.unservedAtClosing),
+          String(snapshot.loanFiguresYesterday.unservedAtClosing),
+        ],
+        [
+          'Loans approved',
+          String(snapshot.lendingFiguresToday.approved),
+          String(snapshot.lendingFiguresYesterday.approved),
+        ],
+        [
+          'Declined (risk)',
+          String(snapshot.lendingFiguresToday.declinedRisk),
+          String(snapshot.lendingFiguresYesterday.declinedRisk),
+        ],
+        [
+          'Declined (reserves)',
+          String(snapshot.lendingFiguresToday.declinedReserves),
+          String(snapshot.lendingFiguresYesterday.declinedReserves),
+        ],
+        [
+          'Amount lent',
+          formatMoney(snapshot.lendingFiguresToday.amountLent),
+          formatMoney(snapshot.lendingFiguresYesterday.amountLent),
+        ],
+        [
+          'Principal repaid',
+          formatMoney(snapshot.lendingFiguresToday.principalRepaid),
+          formatMoney(snapshot.lendingFiguresYesterday.principalRepaid),
+        ],
+        [
+          'Loan interest',
+          formatMoney(snapshot.lendingFiguresToday.interestReceived),
+          formatMoney(snapshot.lendingFiguresYesterday.interestReceived),
+        ],
+        [
+          'Loan defaults',
+          String(snapshot.lendingFiguresToday.defaults),
+          String(snapshot.lendingFiguresYesterday.defaults),
+        ],
+        [
+          'Written off',
+          formatMoney(snapshot.lendingFiguresToday.amountWrittenOff),
+          formatMoney(snapshot.lendingFiguresYesterday.amountWrittenOff),
+        ],
+      ],
+    },
   ];
 
   const loanLowerRate = snapshot.loanRateBps - LOAN_RATE_STEP_BPS;
@@ -312,16 +343,21 @@ export function Hud({ controller }: HudProps) {
               <div className="hud-panel-heading">
                 <strong>Today / Yesterday</strong>
               </div>
-              <ul className="figures-list">
-                {todayRows.map(([label, todayValue, yesterdayValue]) => (
-                  <li key={label}>
-                    <span>{label}</span>
-                    <span>
-                      {todayValue} / {yesterdayValue}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              {todayGroups.map((group) => (
+                <section key={group.heading}>
+                  <p className="figures-heading">{group.heading}</p>
+                  <ul className="figures-list">
+                    {group.rows.map(([label, todayValue, yesterdayValue]) => (
+                      <li key={label}>
+                        <span>{label}</span>
+                        <span>
+                          {todayValue} / {yesterdayValue}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
             </aside>
           )}
 
