@@ -58,7 +58,12 @@ export function roomPanelSide(
   pointerX: number,
   viewportWidth: number,
   panelWidth: number,
+  forceLeft = false,
 ): 'left' | 'right' {
+  if (forceLeft) {
+    return 'left';
+  }
+
   const margin = 64;
   const fitsLeft = pointerX - panelWidth - margin >= 0;
   const fitsRight = viewportWidth - pointerX - panelWidth - margin >= 0;

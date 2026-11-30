@@ -89,7 +89,7 @@ decisions not covered here; anything fragile.
 ## Status
 
 - [x] Brief saved and committed
-- [ ] Section 1 fixes complete
+- [x] Section 1 fixes complete
 - [ ] Draft PR opened
 - [ ] Section 2 loan desks complete
 - [ ] Section 3 loan officers complete

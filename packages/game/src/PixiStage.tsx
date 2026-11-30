@@ -33,6 +33,7 @@ import {
   type ScreenPoint,
 } from './camera';
 import { CameraKeyInput } from './cameraInput';
+import { isEditableKeyTarget } from './keyboardTargets';
 import { clampCursorPreviewPosition } from './cursorPreview';
 import { pointerReleaseTargetsCanvas } from './pointerTarget';
 import { combinePersonAndCommandPreview, customerHoverText } from './previewText';
@@ -238,8 +239,10 @@ export function PixiStage({ controller }: PixiStageProps) {
           }
           roomPanel.appendChild(list);
           roomPanel.className = 'room-panel right';
-          const side =
-            lastPointer === null
+          const panelOpen = controller.getSnapshot().openPanel !== null;
+          const side = panelOpen
+            ? 'left'
+            : lastPointer === null
               ? 'right'
               : roomPanelSide(lastPointer.point.x, stageHost.clientWidth, roomPanel.offsetWidth);
           roomPanel.className = `room-panel ${side}`;
@@ -453,6 +456,10 @@ export function PixiStage({ controller }: PixiStageProps) {
         }
 
         function onKeyDown(event: KeyboardEvent): void {
+          if (isEditableKeyTarget(event.target)) {
+            return;
+          }
+
           const key = event.key.toLowerCase();
           if (key === 'escape') {
             cancelActiveBuild();

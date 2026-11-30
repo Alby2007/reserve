@@ -57,6 +57,8 @@ export type BuildTool =
   | 'item-safe'
   | 'item-remove';
 
+export type HudPanelId = 'staff' | 'today' | 'bank';
+
 export interface HudSnapshot {
   day: number;
   timeText: string;
@@ -77,6 +79,7 @@ export interface HudSnapshot {
   tool: BuildTool;
   highlightEnclosed: boolean;
   itemFacing: ItemFacing;
+  openPanel: HudPanelId | null;
   lastMessage: string | null;
   staff: Array<Pick<StaffMember, 'id' | 'name' | 'status' | 'fired'>>;
   staffedCounters: number;
@@ -147,6 +150,7 @@ export class GameController {
   private tool: BuildTool = 'foundation';
   private highlightEnclosed = false;
   private itemFacing: ItemFacing = 'north';
+  private openPanel: HudPanelId | null = null;
   private lastMessage: string | null = null;
   private roomEvaluations: readonly RoomEvaluation[] | null = null;
   private snapshot: HudSnapshot;
@@ -229,6 +233,15 @@ export class GameController {
 
   public toggleEnclosureHighlight(): void {
     this.highlightEnclosed = !this.highlightEnclosed;
+    this.notify();
+  }
+
+  public setOpenPanel(panel: HudPanelId | null): void {
+    if (this.openPanel === panel) {
+      return;
+    }
+
+    this.openPanel = panel;
     this.notify();
   }
 
@@ -374,6 +387,7 @@ export class GameController {
       tool: this.tool,
       highlightEnclosed: this.highlightEnclosed,
       itemFacing: this.itemFacing,
+      openPanel: this.openPanel,
       lastMessage: this.lastMessage,
       staff: this.world.staff.map((staff) => ({
         id: staff.id,
