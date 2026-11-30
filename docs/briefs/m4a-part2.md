@@ -124,3 +124,5 @@ anything fragile.
   195 tests.
 - Section 3 savings-rate, account-limit and service-time opening checks implemented;
   `pnpm check` passes with 200 tests.
+- Section 4 rate-driven applicant and holder visits implemented and tested; `pnpm check`
+  passes with 212 tests.
