@@ -54,4 +54,4 @@ pnpm check and pnpm build pass, CI is green, a default pnpm stress run passes
 ## Status
 
 - Section 1: done
-- Section 2: in progress
+- Section 2: done
