@@ -15,7 +15,8 @@
     "lint": "eslint . && prettier --check .",
     "sim": "pnpm --silent --filter @reserve/sim build && node scripts/sim-runner.ts",
     "test": "vitest run",
-    "typecheck": "pnpm --filter @reserve/sim typecheck && pnpm --filter @reserve/game typecheck && tsc -p tsconfig.tools.json --noEmit"
+    "typecheck": "pnpm --filter @reserve/sim typecheck && pnpm --filter @reserve/game typecheck && tsc -p tsconfig.tools.json --noEmit",
+    "stress": "pnpm --silent --filter @reserve/sim build && node scripts/stress.ts"
   },
   "devDependencies": {
     "@reserve/sim": "workspace:*",

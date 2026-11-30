@@ -1,4 +1,5 @@
 import {
+  ACCOUNT_IDS,
   applyCommand,
   createWorld,
   DEFAULT_PLOT_HEIGHT,
@@ -14,6 +15,12 @@ import {
   getQueuingCustomerCount,
   getSavingsAccountMaximum,
   getVaultCashBalance,
+  getYourMoneyBalance,
+  getActiveLoans,
+  getTotalOutstandingLoans,
+  getRecentLoanApplications,
+  getUsableLoanDesks,
+  loanRateMultiplier,
   getVaultCashCapacity,
   hasUsableVault,
   hashWorld,
@@ -35,6 +42,10 @@ import {
   type StaffMember,
   type CustomerDailyFigures,
   type LoanDailyFigures,
+  type ActiveLoan,
+  type LoanApplication,
+  type LendingDailyFigures,
+  type LoanStrictness,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
@@ -58,7 +69,7 @@ export type BuildTool =
   | 'item-safe'
   | 'item-remove';
 
-export type HudPanelId = 'staff' | 'today' | 'bank';
+export type HudPanelId = 'staff' | 'today' | 'bank' | 'lending';
 
 export interface HudSnapshot {
   day: number;
@@ -92,6 +103,19 @@ export interface HudSnapshot {
   customerFiguresYesterday: CustomerDailyFigures;
   loanFiguresToday: LoanDailyFigures;
   loanFiguresYesterday: LoanDailyFigures;
+  loanRateBps: number;
+  loanApplicantMultiplier: number;
+  loanStrictness: LoanStrictness;
+  loanMinimumReservePence: Money;
+  activeLoans: readonly ActiveLoan[];
+  totalOutstandingLoansPence: Money;
+  loanInterestReceivedPence: Money;
+  loanWriteOffsPence: Money;
+  loanApplications: readonly LoanApplication[];
+  lendingFiguresToday: LendingDailyFigures;
+  lendingFiguresYesterday: LendingDailyFigures;
+  hasLoanOfficer: boolean;
+  hasUsableLoanDesk: boolean;
 }
 
 function formatClock(time: { hour: number; minute: number }): string {
@@ -288,6 +312,18 @@ export class GameController {
     return this.sendCommand({ type: 'savings.set-account-limit', limit });
   }
 
+  public setLoanRate(rateBps: number): SimEvent[] {
+    return this.sendCommand({ type: 'loans.set-rate', rateBps });
+  }
+
+  public setLoanStrictness(strictness: LoanStrictness): SimEvent[] {
+    return this.sendCommand({ type: 'loans.set-strictness', strictness });
+  }
+
+  public setLoanMinimumReserve(amountPence: number): SimEvent[] {
+    return this.sendCommand({ type: 'loans.set-minimum-reserve', amount: amountPence });
+  }
+
   public getTickProgress(): number {
     return Math.min(1, this.accumulatorMs / FIXED_TIMESTEP_MS);
   }
@@ -388,11 +424,7 @@ export class GameController {
       savingsAccountCapacity: getAccountCapacity(this.world),
       savingsAccountMaximum: getSavingsAccountMaximum(this.world),
       savingsDepositsPence: getDepositsBalance(this.world),
-      yourMoneyPence: toMoney(
-        getReservesBalance(this.world) +
-          getVaultCashBalance(this.world) -
-          getDepositsBalance(this.world),
-      ),
+      yourMoneyPence: getYourMoneyBalance(this.world),
       pendingCashOrderPence: this.world.pendingCashOrderPence,
       hasUsableVault: hasUsableVault(this.world),
       seed: this.world.seed,
@@ -403,6 +435,23 @@ export class GameController {
       openPanel: this.openPanel,
       lastMessage: this.lastMessage,
       loanFiguresToday: { ...this.world.loanFiguresToday },
+      loanRateBps: this.world.loanRateBps,
+      loanApplicantMultiplier: loanRateMultiplier(this.world),
+      loanStrictness: this.world.loanStrictness,
+      loanMinimumReservePence: this.world.loanMinimumReservePence,
+      activeLoans: getActiveLoans(this.world),
+      totalOutstandingLoansPence: getTotalOutstandingLoans(this.world),
+      loanInterestReceivedPence: toMoney(
+        0 - (this.world.ledger.balances[ACCOUNT_IDS.loanInterestIncome] ?? toMoney(0)),
+      ),
+      loanWriteOffsPence: this.world.ledger.balances[ACCOUNT_IDS.loanLosses] ?? toMoney(0),
+      loanApplications: getRecentLoanApplications(this.world),
+      lendingFiguresToday: { ...this.world.lendingFiguresToday },
+      lendingFiguresYesterday: { ...this.world.lendingFiguresYesterday },
+      hasLoanOfficer: this.world.staff.some(
+        (staff) => staff.role === 'loan-officer' && !staff.fired,
+      ),
+      hasUsableLoanDesk: getUsableLoanDesks(this.world).length > 0,
       loanFiguresYesterday: { ...this.world.loanFiguresYesterday },
       staff: this.world.staff.map((staff) => ({
         id: staff.id,

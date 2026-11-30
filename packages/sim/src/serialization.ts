@@ -873,12 +873,14 @@ function normalizeWorld(value: unknown): World {
     invalid();
 
   const loanNumbers: number[] = [];
+  const activeLoanIds = new Set<string>();
   if (!Array.isArray(value['loans'])) invalid();
   const loans = (value['loans'] as unknown[]).map((loanValue, loanIndex) => {
     if (!isRecord(loanValue) || typeof loanValue['id'] !== 'string') invalid();
     const record = loanValue as Record<string, unknown>;
     const idMatch = LOAN_ID_PATTERN.exec(record['id'] as string);
-    if (idMatch === null) invalid();
+    if (idMatch === null || activeLoanIds.has(record['id'] as string)) invalid();
+    activeLoanIds.add(record['id'] as string);
     loanNumbers.push(Number((idMatch as RegExpExecArray)[1]));
     const amount = record['amount'];
     if (!isMoneyValue(amount) || (amount as number) <= 0) invalid();
@@ -943,11 +945,13 @@ function normalizeWorld(value: unknown): World {
 
   if (!Array.isArray(value['loanApplications'])) invalid();
   if ((value['loanApplications'] as unknown[]).length > LOAN_APPLICATION_HISTORY_LIMIT) invalid();
+  const loanApplicationIds = new Set<string>();
   const loanApplications = (value['loanApplications'] as unknown[]).map((applicationValue) => {
     if (!isRecord(applicationValue) || typeof applicationValue['id'] !== 'string') invalid();
     const record = applicationValue as Record<string, unknown>;
     const idMatch = LOAN_ID_PATTERN.exec(record['id'] as string);
-    if (idMatch === null) invalid();
+    if (idMatch === null || loanApplicationIds.has(record['id'] as string)) invalid();
+    loanApplicationIds.add(record['id'] as string);
     loanNumbers.push(Number((idMatch as RegExpExecArray)[1]));
     requireSafeInteger(record['day'], 'loan application day', 1);
     if (!isMoneyValue(record['amount']) || (record['amount'] as number) <= 0) invalid();

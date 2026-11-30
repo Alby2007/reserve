@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import { LOAN_MIN_AMOUNT_PENCE } from '@reserve/sim';
+import {
+  applicantMultiplierText,
+  applicationResultLabel,
+  countLoansByRisk,
+  freeToLendPence,
+  lendingWarnings,
+  strictnessAcceptsLine,
+} from '../packages/game/src/lendingPanel';
+
+describe('freeToLendPence', () => {
+  it('subtracts pending cash order and minimum reserve from reserves', () => {
+    expect(freeToLendPence(100_000_00, 20_000_00, 10_000_00)).toBe(70_000_00);
+  });
+
+  it('never goes below zero', () => {
+    expect(freeToLendPence(5_000_00, 20_000_00, 10_000_00)).toBe(0);
+  });
+
+  it('is zero when everything is committed', () => {
+    expect(freeToLendPence(30_000_00, 20_000_00, 10_000_00)).toBe(0);
+  });
+});
+
+describe('lendingWarnings', () => {
+  it('warns when there is no loan officer', () => {
+    const warnings = lendingWarnings({
+      hasLoanOfficer: false,
+      hasUsableLoanDesk: true,
+      freeToLendPence: 1_000_000_00,
+    });
+    expect(warnings.some((w) => w.includes('No loan officer'))).toBe(true);
+  });
+
+  it('warns when there is no usable loan desk', () => {
+    const warnings = lendingWarnings({
+      hasLoanOfficer: true,
+      hasUsableLoanDesk: false,
+      freeToLendPence: 1_000_000_00,
+    });
+    expect(warnings.some((w) => w.includes('No usable loan desk'))).toBe(true);
+  });
+
+  it('warns when free to lend is below the smallest loan', () => {
+    const warnings = lendingWarnings({
+      hasLoanOfficer: true,
+      hasUsableLoanDesk: true,
+      freeToLendPence: LOAN_MIN_AMOUNT_PENCE - 1,
+    });
+    expect(warnings.some((w) => w.includes('every application will be declined'))).toBe(true);
+  });
+
+  it('warns at zero exactly', () => {
+    const warnings = lendingWarnings({
+      hasLoanOfficer: true,
+      hasUsableLoanDesk: true,
+      freeToLendPence: 0,
+    });
+    expect(warnings.some((w) => w.includes('every application will be declined'))).toBe(true);
+  });
+
+  it('is empty when everything is fine', () => {
+    expect(
+      lendingWarnings({
+        hasLoanOfficer: true,
+        hasUsableLoanDesk: true,
+        freeToLendPence: LOAN_MIN_AMOUNT_PENCE,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe('strictnessAcceptsLine', () => {
+  it('describes strict', () => {
+    expect(strictnessAcceptsLine('strict')).toBe('accepts low risk only');
+  });
+
+  it('describes normal', () => {
+    expect(strictnessAcceptsLine('normal')).toBe('accepts low and medium risk');
+  });
+
+  it('describes loose', () => {
+    expect(strictnessAcceptsLine('loose')).toBe('accepts all risks');
+  });
+});
+
+describe('applicationResultLabel', () => {
+  it('labels approved applications', () => {
+    expect(applicationResultLabel('approved', null)).toBe('Approved');
+  });
+
+  it('labels risk declines', () => {
+    expect(applicationResultLabel('declined', 'risk')).toBe('Declined: too risky');
+  });
+
+  it('labels reserve declines', () => {
+    expect(applicationResultLabel('declined', 'reserves')).toBe('Declined: not enough reserves');
+  });
+});
+
+describe('applicantMultiplierText', () => {
+  it('formats the multiplier to two decimals', () => {
+    expect(applicantMultiplierText(1.2)).toBe('applicants x1.20');
+    expect(applicantMultiplierText(1)).toBe('applicants x1.00');
+    expect(applicantMultiplierText(0.1)).toBe('applicants x0.10');
+  });
+});
+
+describe('countLoansByRisk', () => {
+  it('counts loans per risk band', () => {
+    const counts = countLoansByRisk([
+      { risk: 'low' },
+      { risk: 'low' },
+      { risk: 'high' },
+      { risk: 'medium' },
+    ]);
+    expect(counts).toEqual({ low: 2, medium: 1, high: 1 });
+  });
+
+  it('counts nothing when empty', () => {
+    expect(countLoansByRisk([])).toEqual({ low: 0, medium: 0, high: 0 });
+  });
+});

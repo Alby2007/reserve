@@ -53,6 +53,7 @@ export {
   DEFAULT_LOAN_MINIMUM_RESERVE_PENCE,
   DEFAULT_LOAN_RATE_BPS,
   LOAN_APPLICATION_HISTORY_LIMIT,
+  LOAN_MIN_AMOUNT_PENCE,
   LOAN_MAX_RATE_MULTIPLIER,
   LOAN_MIN_RATE_MULTIPLIER,
   LOAN_RATE_STEP_BPS,
@@ -122,6 +123,7 @@ export {
   getDepositsBalance,
   getReservesBalance,
   getVaultCashBalance,
+  getYourMoneyBalance,
 } from './world.js';
 export { getQueuingCustomerCount } from './customers.js';
 export { getRooms, getVaultCapacity } from './rooms.js';

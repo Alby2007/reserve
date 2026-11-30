@@ -1,0 +1,69 @@
+import { LOAN_MIN_AMOUNT_PENCE, type LoanApplication } from '@reserve/sim';
+
+/** Free to lend: reserves minus any pending cash order minus the minimum reserve, floored at 0. */
+export function freeToLendPence(
+  reservesPence: number,
+  pendingCashOrderPence: number,
+  loanMinimumReservePence: number,
+): number {
+  return Math.max(0, reservesPence - pendingCashOrderPence - loanMinimumReservePence);
+}
+
+export interface LendingWarningInput {
+  hasLoanOfficer: boolean;
+  hasUsableLoanDesk: boolean;
+  freeToLendPence: number;
+}
+
+/** Warning messages for lending states that need the player's attention. */
+export function lendingWarnings(input: LendingWarningInput): string[] {
+  const warnings: string[] = [];
+  if (!input.hasLoanOfficer) {
+    warnings.push('No loan officer: no loans will happen.');
+  }
+  if (!input.hasUsableLoanDesk) {
+    warnings.push('No usable loan desk: no loans will happen.');
+  }
+  if (input.freeToLendPence < LOAN_MIN_AMOUNT_PENCE) {
+    warnings.push(
+      'Free to lend is below £1,000, the smallest loan: every application will be declined.',
+    );
+  }
+  return warnings;
+}
+
+/** Which risks a strictness accepts, for the control labels. */
+export function strictnessAcceptsLine(strictness: 'strict' | 'normal' | 'loose'): string {
+  if (strictness === 'strict') return 'accepts low risk only';
+  if (strictness === 'normal') return 'accepts low and medium risk';
+  return 'accepts all risks';
+}
+
+/** Result label for a recorded application in the history list. */
+export function applicationResultLabel(
+  result: LoanApplication['result'],
+  reason: LoanApplication['reason'],
+): string {
+  if (result === 'approved') return 'Approved';
+  return reason === 'risk' ? 'Declined: too risky' : 'Declined: not enough reserves';
+}
+
+/** Effect of the current rate on expected applicants, e.g. "applicants x1.20". */
+export function applicantMultiplierText(multiplier: number): string {
+  return `applicants x${multiplier.toFixed(2)}`;
+}
+
+export interface RiskCounts {
+  low: number;
+  medium: number;
+  high: number;
+}
+
+/** Active loan counts by risk band. */
+export function countLoansByRisk(
+  loans: readonly { risk: 'low' | 'medium' | 'high' }[],
+): RiskCounts {
+  const counts: RiskCounts = { low: 0, medium: 0, high: 0 };
+  for (const loan of loans) counts[loan.risk] += 1;
+  return counts;
+}

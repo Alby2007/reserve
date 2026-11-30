@@ -29,6 +29,15 @@ Run the deterministic headless simulation:
 pnpm sim --seed 42 --ticks 100000
 ```
 
+Run the stress test (not part of `pnpm check` or CI). Each seed starts from a
+working bank, applies random building, item, staff and settings mutations, and
+checks ledger, money, seating, save/load and replay invariants every tick:
+
+```sh
+pnpm stress                          # about 10 minutes with defaults
+pnpm stress --seed 1 --seeds 3 --ticks 4320 --minutes 10
+```
+
 Useful documentation lives in:
 
 - `AGENTS.md` — rules and workflow for coding agents
