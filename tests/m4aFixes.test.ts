@@ -35,8 +35,8 @@ function twoCounterWorld(): World {
   send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 2, facing: 'east' });
   send(world, { type: 'staff.hire', role: 'teller' });
   world.tick = 30;
-  const first = world.staff[0];
-  const second = world.staff[1];
+  const first = world.branches[0].staff[0];
+  const second = world.branches[0].staff[1];
   if (first !== undefined) {
     Object.assign(first, {
       x: 3,
@@ -64,7 +64,7 @@ function makeCustomer(
   y: number,
   counterId: string,
   queueOrdinal: number,
-): World['customers'][number] {
+): World['branches'][number]['customers'][number] {
   return {
     id,
     x,
@@ -100,7 +100,7 @@ describe('M4a carry-over fixes', () => {
     const world = twoCounterWorld();
     const moved = makeCustomer('customer-1', 5, 4, 'item-1', 1);
     const alreadyQueued = makeCustomer('customer-2', 5, 2, 'item-3', 2);
-    world.customers.push(moved, alreadyQueued);
+    world.branches[0].customers.push(moved, alreadyQueued);
     world.nextCustomerNumber = 3;
     world.nextCustomerQueueNumber = 3;
 
@@ -126,10 +126,10 @@ describe('M4a carry-over fixes', () => {
     const open = createWorld({ seed: 21, width: 6, height: 6 });
     send(open, { type: 'build.floor', x: 2, y: 2, width: 1, height: 1 });
     send(open, { type: 'build.floor', x: 4, y: 4, width: 1, height: 1 });
-    expect(enclosed.layoutRevision).toBe(open.layoutRevision);
+    expect(enclosed.branches[0].layoutRevision).toBe(open.branches[0].layoutRevision);
 
-    expect(findPath(enclosed, { x: 2, y: 5 }, { x: 2, y: 2 }, 'customer')).toBeNull();
-    expect(findPath(open, { x: 2, y: 5 }, { x: 2, y: 2 }, 'customer')).not.toBeNull();
+    expect(findPath(enclosed.branches[0], { x: 2, y: 5 }, { x: 2, y: 2 }, 'customer')).toBeNull();
+    expect(findPath(open.branches[0], { x: 2, y: 5 }, { x: 2, y: 2 }, 'customer')).not.toBeNull();
   });
 
   it('places panel tops eight pixels below the measured header bottom', () => {

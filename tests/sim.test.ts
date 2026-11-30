@@ -424,7 +424,7 @@ describe('save format', () => {
     expect(() => deserialise(save)).toThrow('world state is invalid');
   });
 
-  function savedCustomer(accountId: string | null): World['customers'][number] {
+  function savedCustomer(accountId: string | null): World['branches'][number]['customers'][number] {
     return {
       id: 'customer-1',
       x: 0,
@@ -456,8 +456,8 @@ describe('save format', () => {
   }
 
   function saveWithCustomer(
-    customerOverrides: Partial<World['customers'][number]> = {},
-    mutateCustomer?: (customer: World['customers'][number]) => void,
+    customerOverrides: Partial<World['branches'][number]['customers'][number]> = {},
+    mutateCustomer?: (customer: World['branches'][number]['customers'][number]) => void,
   ): string {
     return mutateSave((world) => {
       world.savingsAccounts.push({
@@ -473,7 +473,7 @@ describe('save format', () => {
       world.nextCustomerNumber = 2;
       const visiting = { ...savedCustomer('account-1'), ...customerOverrides };
       mutateCustomer?.(visiting);
-      world.customers.push(visiting);
+      world.branches[0].customers.push(visiting);
     });
   }
 
@@ -497,7 +497,7 @@ describe('save format', () => {
     'rejects a missing customer %s',
     (field) => {
       const save = saveWithCustomer({}, (visiting) => {
-        delete (visiting as Partial<World['customers'][number]>)[field];
+        delete (visiting as Partial<World['branches'][number]['customers'][number]>)[field];
       });
       expect(() => deserialise(save)).toThrow('Invalid save');
     },
@@ -505,12 +505,13 @@ describe('save format', () => {
 
   it('rejects unknown customer visit and transaction types', () => {
     const badVisit = saveWithCustomer({}, (visiting) => {
-      visiting.visitType = 'member' as World['customers'][number]['visitType'];
+      visiting.visitType = 'member' as World['branches'][number]['customers'][number]['visitType'];
     });
     expect(() => deserialise(badVisit)).toThrow('Invalid save');
 
     const badTransaction = saveWithCustomer({}, (visiting) => {
-      visiting.transactionType = 'transfer' as World['customers'][number]['transactionType'];
+      visiting.transactionType =
+        'transfer' as World['branches'][number]['customers'][number]['transactionType'];
     });
     expect(() => deserialise(badTransaction)).toThrow('Invalid save');
   });
@@ -540,7 +541,7 @@ describe('save format', () => {
     ['withdrawing', { transactionType: 'withdraw' }],
     ['closing', { transactionType: 'close' }],
     ['an account', { accountId: 'account-1' }],
-  ] as Array<[string, Partial<World['customers'][number]>]>)(
+  ] as Array<[string, Partial<World['branches'][number]['customers'][number]>]>)(
     'rejects an unserved applicant %s',
     (_label, overrides) => {
       const save = saveWithCustomer({
@@ -556,7 +557,7 @@ describe('save format', () => {
   it.each([
     ['opening an account', { transactionType: 'open' }],
     ['without an account', { accountId: null }],
-  ] as Array<[string, Partial<World['customers'][number]>]>)(
+  ] as Array<[string, Partial<World['branches'][number]['customers'][number]>]>)(
     'rejects an unserved holder %s',
     (_label, overrides) => {
       const save = saveWithCustomer(overrides);
@@ -567,7 +568,7 @@ describe('save format', () => {
   it('rejects missing and duplicate customer account references', () => {
     const missing = mutateSave((world) => {
       world.nextCustomerNumber = 3;
-      world.customers.push(savedCustomer('account-1'));
+      world.branches[0].customers.push(savedCustomer('account-1'));
     });
     expect(() => deserialise(missing)).toThrow('world state is invalid');
 
@@ -583,7 +584,7 @@ describe('save format', () => {
         (world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0) + 1_000,
       );
       world.nextCustomerNumber = 3;
-      world.customers.push(savedCustomer('account-1'), {
+      world.branches[0].customers.push(savedCustomer('account-1'), {
         ...savedCustomer('account-1'),
         id: 'customer-2',
       });

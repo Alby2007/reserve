@@ -18,7 +18,7 @@ import {
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
 import { worldTimeAtTick } from './time.js';
-import type { Item, StaffMember, StaffRole, World } from './world.js';
+import type { Branch, Item, StaffMember, StaffRole, World } from './world.js';
 
 const NAMES = ['Alice', 'Beatrice', 'Clara', 'Dorothy', 'Edith', 'Florence', 'Grace', 'Hazel'];
 const OFF_PLOT = { x: -1, y: -1 };
@@ -46,7 +46,7 @@ interface StaffDerived {
   /** Chair tile keys claimed by usable workstations, mapped to the owning item id. */
   chairClaims: Map<string, string>;
 }
-const derivedCache = new WeakMap<World, StaffDerived>();
+const derivedCache = new WeakMap<Branch, StaffDerived>();
 
 function key(position: TilePosition): string {
   return `${position.x},${position.y}`;
@@ -74,25 +74,25 @@ function inShift(world: World): boolean {
   return minute >= SHIFT_START_MINUTE && minute < SHIFT_END_MINUTE;
 }
 
-function derive(world: World): StaffDerived {
-  const cached = derivedCache.get(world);
-  if (cached?.revision === world.layoutRevision) return cached;
-  const reachable = reachableMovementTiles(world);
-  const customerReachable = reachableMovementTiles(world, 'customer');
+function derive(branch: Branch): StaffDerived {
+  const cached = derivedCache.get(branch);
+  if (cached?.revision === branch.layoutRevision) return cached;
+  const reachable = reachableMovementTiles(branch);
+  const customerReachable = reachableMovementTiles(branch, 'customer');
   const counterCandidates: UsableCounter[] = [];
   const counters: UsableCounter[] = [];
   const loanDesks: UsableLoanDesk[] = [];
-  for (const room of getRooms(world)) {
+  for (const room of getRooms(branch)) {
     if (room.roomType !== 'banking-hall' || !room.valid) continue;
     const roomKeys = new Set(room.tiles.map(key));
-    const roomCounters = world.items
+    const roomCounters = branch.items
       .filter((item) => item.type === 'teller-counter' && roomKeys.has(key(item)))
       .sort((a, b) => numberFromId(a.id) - numberFromId(b.id));
     for (const counter of roomCounters) {
       const customerOffset = facingOffset(counter.facing);
       const customer = { x: counter.x + customerOffset.x, y: counter.y + customerOffset.y };
       const staffSide = { x: counter.x - customerOffset.x, y: counter.y - customerOffset.y };
-      const chair = world.items.find(
+      const chair = branch.items.find(
         (item) => item.type === 'chair' && item.x === staffSide.x && item.y === staffSide.y,
       );
       if (
@@ -109,8 +109,8 @@ function derive(world: World): StaffDerived {
   // Structurally valid desks determine which offices applicants may enter while
   // reachability is measured; full usability then requires the front chair to be
   // reachable under the applicant chair rules.
-  const offices = getRooms(world).filter((room) => room.roomType === 'office' && room.valid);
-  const itemKeys = new Set(world.items.map((item) => key(item)));
+  const offices = getRooms(branch).filter((room) => room.roomType === 'office' && room.valid);
+  const itemKeys = new Set(branch.items.map((item) => key(item)));
   const structural: Array<{
     desk: Item;
     chair: Item;
@@ -123,17 +123,17 @@ function derive(world: World): StaffDerived {
   const enterableOfficeKeys = new Set<string>();
   for (const room of offices) {
     const roomKeys = new Set(room.tiles.map(key));
-    const roomDesks = world.items
+    const roomDesks = branch.items
       .filter((item) => item.type === 'desk' && roomKeys.has(key(item)))
       .sort((a, b) => numberFromId(a.id) - numberFromId(b.id));
     for (const desk of roomDesks) {
       const direction = facingOffset(desk.facing);
       const front = { x: desk.x + direction.x, y: desk.y + direction.y };
       const rear = { x: desk.x - direction.x, y: desk.y - direction.y };
-      const frontChair = world.items.find(
+      const frontChair = branch.items.find(
         (item) => item.type === 'chair' && item.x === front.x && item.y === front.y,
       );
-      const rearChair = world.items.find(
+      const rearChair = branch.items.find(
         (item) => item.type === 'chair' && item.x === rear.x && item.y === rear.y,
       );
       if (frontChair === undefined || rearChair === undefined) continue;
@@ -156,7 +156,7 @@ function derive(world: World): StaffDerived {
     const lineTiles: TilePosition[] = [];
     for (
       let stepIndex = 1;
-      stepIndex < Math.max(world.grid.width, world.grid.height);
+      stepIndex < Math.max(branch.grid.width, branch.grid.height);
       stepIndex += 1
     ) {
       const position = {
@@ -164,7 +164,7 @@ function derive(world: World): StaffDerived {
         y: candidate.front.y + candidate.direction.y * stepIndex,
       };
       if (!candidate.roomKeys.has(key(position))) break;
-      const tile = world.grid.tiles[position.y * world.grid.width + position.x];
+      const tile = branch.grid.tiles[position.y * branch.grid.width + position.x];
       if (tile?.structure !== 'none' || tile.floor !== 'indoor') break;
       if (itemKeys.has(key(position))) break;
       lineTiles.push(position);
@@ -173,7 +173,7 @@ function derive(world: World): StaffDerived {
       extraPassable: new Set([key(candidate.front)]),
       enterableOfficeKeys,
     };
-    const frontReachable = reachableMovementTiles(world, 'loan-applicant', applicantOptions).has(
+    const frontReachable = reachableMovementTiles(branch, 'loan-applicant', applicantOptions).has(
       key(candidate.front),
     );
     if (reachable.has(key(candidate.rear)) && frontReachable) {
@@ -233,24 +233,24 @@ function derive(world: World): StaffDerived {
     });
   }
 
-  const derived = { revision: world.layoutRevision, counters, loanDesks, chairClaims };
-  derivedCache.set(world, derived);
+  const derived = { revision: branch.layoutRevision, counters, loanDesks, chairClaims };
+  derivedCache.set(branch, derived);
   return derived;
 }
 
-export function getUsableCounters(world: World): readonly UsableCounter[] {
-  return derive(world).counters;
+export function getUsableCounters(branch: Branch): readonly UsableCounter[] {
+  return derive(branch).counters;
 }
 
-export function getUsableLoanDesks(world: World): readonly UsableLoanDesk[] {
-  return derive(world).loanDesks;
+export function getUsableLoanDesks(branch: Branch): readonly UsableLoanDesk[] {
+  return derive(branch).loanDesks;
 }
 
 /** Explains why an office desk does or does not work as a loan desk, for hover text. */
-export function loanDeskStatus(world: World, desk: Item): { usable: boolean; reasons: string[] } {
+export function loanDeskStatus(branch: Branch, desk: Item): { usable: boolean; reasons: string[] } {
   const reasons: string[] = [];
   const deskKey = key(desk);
-  const office = getRooms(world).find(
+  const office = getRooms(branch).find(
     (room) => room.roomType === 'office' && room.tiles.some((tile) => key(tile) === deskKey),
   );
   if (office === undefined) {
@@ -261,16 +261,16 @@ export function loanDeskStatus(world: World, desk: Item): { usable: boolean; rea
   const frontOffset = facingOffset(desk.facing);
   const front = { x: desk.x + frontOffset.x, y: desk.y + frontOffset.y };
   const rear = { x: desk.x - frontOffset.x, y: desk.y - frontOffset.y };
-  const frontChair = world.items.find(
+  const frontChair = branch.items.find(
     (item) => item.type === 'chair' && item.x === front.x && item.y === front.y,
   );
-  const rearChair = world.items.find(
+  const rearChair = branch.items.find(
     (item) => item.type === 'chair' && item.x === rear.x && item.y === rear.y,
   );
   if (rearChair === undefined) reasons.push('no chair behind the desk');
   if (frontChair === undefined) reasons.push('no chair in front of the desk');
   if (reasons.length > 0) return { usable: false, reasons };
-  const derived = derive(world);
+  const derived = derive(branch);
   const usableDesk = derived.loanDesks.find((candidate) => candidate.desk.id === desk.id);
   if (usableDesk === undefined) {
     const chairInUse = [rearChair as Item, frontChair as Item].some((chair) => {
@@ -278,7 +278,7 @@ export function loanDeskStatus(world: World, desk: Item): { usable: boolean; rea
       return owner !== undefined && owner !== desk.id;
     });
     if (chairInUse) reasons.push('its chair is already in use');
-    if (!reachableMovementTiles(world).has(key(rear))) {
+    if (!reachableMovementTiles(branch).has(key(rear))) {
       reasons.push('chair behind the desk is not reachable by staff');
     }
     if (reasons.length === 0) reasons.push('chair in front is not reachable by customers');
@@ -289,12 +289,12 @@ export function loanDeskStatus(world: World, desk: Item): { usable: boolean; rea
 
 /** Explains why a banking-hall counter does or does not work, for hover text. */
 export function tellerCounterStatus(
-  world: World,
+  branch: Branch,
   counter: Item,
 ): { usable: boolean; reasons: string[] } {
   const reasons: string[] = [];
   const counterKey = key(counter);
-  const hall = getRooms(world).find(
+  const hall = getRooms(branch).find(
     (room) =>
       room.roomType === 'banking-hall' && room.tiles.some((tile) => key(tile) === counterKey),
   );
@@ -306,24 +306,24 @@ export function tellerCounterStatus(
   const customerOffset = facingOffset(counter.facing);
   const customer = { x: counter.x + customerOffset.x, y: counter.y + customerOffset.y };
   const staffSide = { x: counter.x - customerOffset.x, y: counter.y - customerOffset.y };
-  const chair = world.items.find(
+  const chair = branch.items.find(
     (item) => item.type === 'chair' && item.x === staffSide.x && item.y === staffSide.y,
   );
   if (chair === undefined) {
     reasons.push('no chair behind the counter');
     return { usable: false, reasons };
   }
-  const derived = derive(world);
+  const derived = derive(branch);
   if (!derived.counters.some((candidate) => candidate.counter.id === counter.id)) {
     const owner = derived.chairClaims.get(key(chair));
     if (owner !== undefined && owner !== counter.id) reasons.push('its chair is already in use');
     if (hall !== undefined && !hall.tiles.some((tile) => key(tile) === key(customer))) {
       reasons.push('customer side is outside the banking hall');
     }
-    if (!reachableMovementTiles(world).has(key(staffSide))) {
+    if (!reachableMovementTiles(branch).has(key(staffSide))) {
       reasons.push('chair behind the counter is not reachable by staff');
     }
-    if (!reachableMovementTiles(world, 'customer').has(key(customer))) {
+    if (!reachableMovementTiles(branch, 'customer').has(key(customer))) {
       reasons.push('customer side is not reachable by customers');
     }
     if (reasons.length === 0) reasons.push('not reachable');
@@ -333,20 +333,21 @@ export function tellerCounterStatus(
 }
 
 /** Number of waiting places at a usable loan desk, for hover text. */
-export function loanDeskPlaceCount(world: World, desk: Item): number {
+export function loanDeskPlaceCount(branch: Branch, desk: Item): number {
   return (
-    derive(world).loanDesks.find((candidate) => candidate.desk.id === desk.id)?.places.length ?? 0
+    derive(branch).loanDesks.find((candidate) => candidate.desk.id === desk.id)?.places.length ?? 0
   );
 }
 
-export function getStaffedCounterCount(world: World): number {
-  return world.staff.filter(
+export function getStaffedCounterCount(branch: Branch): number {
+  return branch.staff.filter(
     (staff) => staff.role === 'teller' && staff.counterId !== null && staff.status === 'at-counter',
   ).length;
 }
 
 function reconcileRoleWorkstations(
   world: World,
+  branch: Branch,
   role: StaffRole,
   workstationIds: readonly string[],
 ): void {
@@ -355,7 +356,7 @@ function reconcileRoleWorkstations(
   const eligible = (staff: StaffMember): boolean =>
     !staff.fired && staff.paidDay === day && staff.role === role;
 
-  for (const staff of world.staff) {
+  for (const staff of branch.staff) {
     if (staff.role !== role) continue;
     if (!eligible(staff) || (staff.counterId !== null && !usableIds.has(staff.counterId))) {
       if (staff.counterId !== null && staff.status === 'at-counter') staff.status = 'walking-in';
@@ -364,10 +365,10 @@ function reconcileRoleWorkstations(
   }
 
   const held = new Set(
-    world.staff.map((staff) => staff.counterId).filter((id): id is string => id !== null),
+    branch.staff.map((staff) => staff.counterId).filter((id): id is string => id !== null),
   );
   const freeWorkstations = workstationIds.filter((id) => !held.has(id));
-  const unassigned = world.staff
+  const unassigned = branch.staff
     .filter((staff) => eligible(staff) && staff.counterId === null)
     .sort((a, b) => numberFromId(a.id) - numberFromId(b.id));
   unassigned.forEach((staff, index) => {
@@ -378,15 +379,17 @@ function reconcileRoleWorkstations(
   });
 }
 
-export function reconcileStaffCounters(world: World): void {
-  const derived = derive(world);
+export function reconcileStaffCounters(world: World, branch: Branch): void {
+  const derived = derive(branch);
   reconcileRoleWorkstations(
     world,
+    branch,
     'teller',
     derived.counters.map(({ counter }) => counter.id),
   );
   reconcileRoleWorkstations(
     world,
+    branch,
     'loan-officer',
     derived.loanDesks.map(({ desk }) => desk.id),
   );
@@ -420,8 +423,8 @@ function payTeller(world: World, staff: StaffMember, events: SimEvent[]): void {
   }
 }
 
-function bottomGoals(world: World): TilePosition[] {
-  return Array.from({ length: world.grid.width }, (_, x) => ({ x, y: world.grid.height - 1 }));
+function bottomGoals(branch: Branch): TilePosition[] {
+  return Array.from({ length: branch.grid.width }, (_, x) => ({ x, y: branch.grid.height - 1 }));
 }
 
 function resetPath(staff: StaffMember): void {
@@ -431,17 +434,21 @@ function resetPath(staff: StaffMember): void {
   staff.pathLayoutRevision = -1;
 }
 
-function moveToward(world: World, staff: StaffMember, target: TilePosition): boolean {
+function moveToward(branch: Branch, staff: StaffMember, target: TilePosition): boolean {
   if (staff.x === target.x && staff.y === target.y) {
     resetPath(staff);
     return true;
   }
   const sameTarget = staff.pathTargetX === target.x && staff.pathTargetY === target.y;
-  if (!sameTarget || staff.pathLayoutRevision !== world.layoutRevision || staff.path.length === 0) {
-    const path = findPath(world, staff, target);
+  if (
+    !sameTarget ||
+    staff.pathLayoutRevision !== branch.layoutRevision ||
+    staff.path.length === 0
+  ) {
+    const path = findPath(branch, staff, target);
     staff.pathTargetX = target.x;
     staff.pathTargetY = target.y;
-    staff.pathLayoutRevision = world.layoutRevision;
+    staff.pathLayoutRevision = branch.layoutRevision;
     if (path === null) {
       staff.path = [];
       return false;
@@ -457,20 +464,20 @@ function moveToward(world: World, staff: StaffMember, target: TilePosition): boo
   return arrived;
 }
 
-function bottomEdgePassable(world: World, position: TilePosition): boolean {
-  const tile = world.grid.tiles[position.y * world.grid.width + position.x];
-  const blocking = world.items.some(
+function bottomEdgePassable(branch: Branch, position: TilePosition): boolean {
+  const tile = branch.grid.tiles[position.y * branch.grid.width + position.x];
+  const blocking = branch.items.some(
     (item) => item.type !== 'chair' && item.x === position.x && item.y === position.y,
   );
   return tile?.structure !== 'wall' && !blocking;
 }
 
 function shortestEntry(
-  world: World,
+  branch: Branch,
   chair: TilePosition,
 ): { start: TilePosition; path: TilePosition[] } | null {
-  const distances = distancesFromPositions(world, [chair], 'staff');
-  const starts = bottomGoals(world).filter((start) => bottomEdgePassable(world, start));
+  const distances = distancesFromPositions(branch, [chair], 'staff');
+  const starts = bottomGoals(branch).filter((start) => bottomEdgePassable(branch, start));
   let bestStart: TilePosition | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const start of starts) {
@@ -481,14 +488,14 @@ function shortestEntry(
     }
   }
   if (bestStart === null) return null;
-  const path = findPath(world, bestStart, chair);
+  const path = findPath(branch, bestStart, chair);
   return path === null ? null : { start: bestStart, path };
 }
 
-function moveOut(world: World, staff: StaffMember): void {
+function moveOut(world: World, branch: Branch, staff: StaffMember): void {
   if (!onPlot(staff)) return;
   if (staff.leavingSinceTick === null) staff.leavingSinceTick = world.tick;
-  if (staff.y === world.grid.height - 1) {
+  if (staff.y === branch.grid.height - 1) {
     staff.x = OFF_PLOT.x;
     staff.y = OFF_PLOT.y;
     resetPath(staff);
@@ -496,15 +503,15 @@ function moveOut(world: World, staff: StaffMember): void {
   }
 
   const storedBottomTarget =
-    staff.pathTargetY === world.grid.height - 1 &&
+    staff.pathTargetY === branch.grid.height - 1 &&
     staff.pathTargetX !== null &&
-    staff.pathLayoutRevision === world.layoutRevision &&
+    staff.pathLayoutRevision === branch.layoutRevision &&
     staff.path.length > 0;
   let target: TilePosition | null = storedBottomTarget
-    ? { x: staff.pathTargetX as number, y: world.grid.height - 1 }
+    ? { x: staff.pathTargetX as number, y: branch.grid.height - 1 }
     : null;
   if (target === null) {
-    const path = findPathToPositions(world, staff, bottomGoals(world));
+    const path = findPathToPositions(branch, staff, bottomGoals(branch));
     if (path === null) {
       if (world.tick - staff.leavingSinceTick >= EXIT_TIMEOUT_TICKS) {
         staff.x = OFF_PLOT.x;
@@ -515,8 +522,8 @@ function moveOut(world: World, staff: StaffMember): void {
     }
     target = path[path.length - 1] ?? null;
   }
-  if (target !== null) moveToward(world, staff, target);
-  if (staff.y === world.grid.height - 1) {
+  if (target !== null) moveToward(branch, staff, target);
+  if (staff.y === branch.grid.height - 1) {
     staff.x = OFF_PLOT.x;
     staff.y = OFF_PLOT.y;
     resetPath(staff);
@@ -524,19 +531,19 @@ function moveOut(world: World, staff: StaffMember): void {
 }
 
 /** Advances staff schedules and movement by one already-incremented tick. */
-export function processStaffTick(world: World): SimEvent[] {
-  if (world.staff.length === 0) return [];
+export function processStaffTick(world: World, branch: Branch): SimEvent[] {
+  if (branch.staff.length === 0) return [];
   const events: SimEvent[] = [];
   const minute = minuteOfDay(world);
   const day = currentDay(world);
 
   if (minute === SHIFT_START_MINUTE) {
-    for (const staff of world.staff) {
+    for (const staff of branch.staff) {
       if (!staff.fired && staff.paidDay !== day) payTeller(world, staff, events);
     }
   }
   if (minute === SHIFT_END_MINUTE) {
-    for (const staff of world.staff) {
+    for (const staff of branch.staff) {
       if (onPlot(staff)) {
         staff.status = 'leaving';
         staff.leavingSinceTick = world.tick;
@@ -546,12 +553,12 @@ export function processStaffTick(world: World): SimEvent[] {
     }
   }
 
-  reconcileStaffCounters(world);
+  reconcileStaffCounters(world, branch);
 
-  for (const staff of [...world.staff]) {
+  for (const staff of [...branch.staff]) {
     const paidToday = staff.paidDay === day;
     const canWork = inShift(world) && paidToday && !staff.fired;
-    const derived = derive(world);
+    const derived = derive(branch);
     const counter =
       staff.role === 'loan-officer'
         ? derived.loanDesks.find((candidate) => candidate.desk.id === staff.counterId)
@@ -561,10 +568,10 @@ export function processStaffTick(world: World): SimEvent[] {
       const canReturn = canWork && counter !== undefined && !staff.fired;
       if (!canReturn) {
         staff.status = 'leaving';
-        moveOut(world, staff);
+        moveOut(world, branch, staff);
         if (!onPlot(staff)) {
           if (staff.fired)
-            world.staff = world.staff.filter((candidate) => candidate.id !== staff.id);
+            branch.staff = branch.staff.filter((candidate) => candidate.id !== staff.id);
           else staff.status = 'off-shift';
         }
         continue;
@@ -587,26 +594,26 @@ export function processStaffTick(world: World): SimEvent[] {
       continue;
     }
     if (!onPlot(staff)) {
-      const entry = shortestEntry(world, counter.chair);
+      const entry = shortestEntry(branch, counter.chair);
       if (entry !== null) {
         staff.x = entry.start.x;
         staff.y = entry.start.y;
         staff.path = entry.path;
         staff.pathTargetX = counter.chair.x;
         staff.pathTargetY = counter.chair.y;
-        staff.pathLayoutRevision = world.layoutRevision;
+        staff.pathLayoutRevision = branch.layoutRevision;
         staff.status = 'walking-in';
       }
       continue;
     }
-    const arrived = moveToward(world, staff, counter.chair);
+    const arrived = moveToward(branch, staff, counter.chair);
     staff.status = arrived ? 'at-counter' : 'walking-in';
   }
   return events;
 }
 
-export function createStaffMember(world: World, role: StaffRole): StaffMember {
-  const usedNames = new Set(world.staff.map((staff) => staff.name));
+export function createStaffMember(world: World, branch: Branch, role: StaffRole): StaffMember {
+  const usedNames = new Set(branch.staff.map((staff) => staff.name));
   const choices = NAMES.filter((name) => !usedNames.has(name));
   const pool = choices.length > 0 ? choices : NAMES;
   const index = Math.floor(nextPrng(world.prng) * pool.length) % pool.length;
@@ -628,9 +635,13 @@ export function createStaffMember(world: World, role: StaffRole): StaffMember {
   };
 }
 
-export function payHiredStaffIfNeeded(world: World, staff: StaffMember): SimEvent[] {
+export function payHiredStaffIfNeeded(
+  world: World,
+  branch: Branch,
+  staff: StaffMember,
+): SimEvent[] {
   const events: SimEvent[] = [];
   if (inShift(world)) payTeller(world, staff, events);
-  reconcileStaffCounters(world);
+  reconcileStaffCounters(world, branch);
   return events;
 }

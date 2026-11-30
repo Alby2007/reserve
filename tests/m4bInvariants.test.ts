@@ -48,11 +48,11 @@ function chairSharingViolations(world: World): string[] {
   const occupied = new Map<string, string>();
   const violations: string[] = [];
   const people = [
-    ...world.staff.filter((person) => person.x >= 0),
-    ...world.customers.filter((person) => person.x >= 0),
+    ...world.branches[0].staff.filter((person) => person.x >= 0),
+    ...world.branches[0].customers.filter((person) => person.x >= 0),
   ];
   for (const person of people) {
-    const chair = world.items.find(
+    const chair = world.branches[0].items.find(
       (item) => item.type === 'chair' && item.x === person.x && item.y === person.y,
     );
     if (chair === undefined) continue;
@@ -118,10 +118,10 @@ describe('M4b mixed random commands and ticks', () => {
   it('leaves nobody stuck on the plot after closing', () => {
     const world = createLoanBankWorld();
     while (world.tick < 1440) step(world);
-    for (const person of world.customers) {
+    for (const person of world.branches[0].customers) {
       expect(person.x).toBe(-1);
     }
-    for (const person of world.staff) {
+    for (const person of world.branches[0].staff) {
       expect(person.x).toBe(-1);
     }
   });

@@ -161,6 +161,15 @@ export interface GridState {
   tiles: Tile[];
 }
 
+export interface Branch {
+  id: string;
+  grid: GridState;
+  items: Item[];
+  staff: StaffMember[];
+  customers: Customer[];
+  layoutRevision: number;
+}
+
 export interface WorldConfig {
   seed: number;
   startingCash?: number;
@@ -172,12 +181,9 @@ export interface World {
   seed: number;
   tick: number;
   prng: PrngState;
-  grid: GridState;
-  items: Item[];
+  branches: [Branch, ...Branch[]];
   nextItemNumber: number;
-  staff: StaffMember[];
   nextStaffNumber: number;
-  customers: Customer[];
   nextCustomerNumber: number;
   nextCustomerQueueNumber: number;
   customerFiguresToday: CustomerDailyFigures;
@@ -198,7 +204,6 @@ export interface World {
   nextSavingsAccountNumber: number;
   pendingCashOrderPence: Money;
   reserveInterestRemainder: number;
-  layoutRevision: number;
   ledger: LedgerState;
 }
 
@@ -212,6 +217,43 @@ function requireDimension(value: number, name: string): number {
 
 function createTile(): Tile {
   return { floor: 'ground', structure: 'none', bookValue: toMoney(0), zone: null };
+}
+
+function createGrid(width: number, height: number): GridState {
+  return {
+    width,
+    height,
+    tiles: Array.from({ length: width * height }, createTile),
+  };
+}
+
+function createBranchState(id: string, width: number, height: number): Branch {
+  return {
+    id,
+    grid: createGrid(width, height),
+    items: [],
+    staff: [],
+    customers: [],
+    layoutRevision: 0,
+  };
+}
+
+/**
+ * Test-only branch construction. There is deliberately no player command for
+ * opening branches in this milestone part.
+ */
+export function addTestBranch(world: World, branchId = 'branch-2'): Branch {
+  if (branchId.length === 0) {
+    throw new Error('Branch id must not be empty');
+  }
+  if (world.branches.some((branch) => branch.id === branchId)) {
+    throw new Error(`Duplicate branch id: ${branchId}`);
+  }
+
+  const first = world.branches[0];
+  const branch = createBranchState(branchId, first.grid.width, first.grid.height);
+  world.branches.push(branch);
+  return branch;
 }
 
 export function createWorld(config: WorldConfig): World {
@@ -244,16 +286,9 @@ export function createWorld(config: WorldConfig): World {
     seed: config.seed,
     tick: 0,
     prng: createPrngState(config.seed),
-    grid: {
-      width,
-      height,
-      tiles: Array.from({ length: width * height }, createTile),
-    },
-    items: [],
+    branches: [createBranchState('branch-1', width, height)],
     nextItemNumber: 1,
-    staff: [],
     nextStaffNumber: 1,
-    customers: [],
     nextCustomerNumber: 1,
     nextCustomerQueueNumber: 1,
     customerFiguresToday: emptyCustomerDailyFigures(),
@@ -274,7 +309,6 @@ export function createWorld(config: WorldConfig): World {
     nextSavingsAccountNumber: 1,
     pendingCashOrderPence: toMoney(0),
     reserveInterestRemainder: 0,
-    layoutRevision: 0,
     ledger,
   };
 }

@@ -48,7 +48,7 @@ function ticks(world: World, count: number) {
 function deepInsideHall(world: World): boolean {
   // Tiles strictly within the hall interior (beyond the door row), where
   // clearing the room must strand customers.
-  return world.customers.some(
+  return world.branches[0].customers.some(
     (customer) => customer.x >= 2 && customer.x <= 6 && customer.y >= 2 && customer.y <= 6,
   );
 }
@@ -69,18 +69,22 @@ describe('M3b changes while people are on site', () => {
     const world = busyWorld();
     send(world, { type: 'item.remove', x: 4, y: 4 });
     expect(() => serialise(world)).not.toThrow();
-    expect(world.customers.every((customer) => customer.counterId !== 'item-1')).toBe(true);
+    expect(world.branches[0].customers.every((customer) => customer.counterId !== 'item-1')).toBe(
+      true,
+    );
   });
 
   it('serialises after clearing a hall and makes unserved customers inside leave', () => {
     const world = busyWorld();
     const beforeGaveUp = world.customerFiguresToday.gaveUp;
-    const inside = world.customers.filter((customer) => customer.x < 8 && customer.y < 8).length;
+    const inside = world.branches[0].customers.filter(
+      (customer) => customer.x < 8 && customer.y < 8,
+    ).length;
     expect(inside).toBeGreaterThan(0);
     send(world, { type: 'room.clear', x: 4, y: 4 });
     expect(() => serialise(world)).not.toThrow();
     expect(
-      world.customers.some(
+      world.branches[0].customers.some(
         (customer) => customer.x < 8 && customer.y < 8 && customer.status === 'leaving',
       ),
     ).toBe(true);
@@ -91,16 +95,20 @@ describe('M3b changes while people are on site', () => {
   it('leaving customers can cross former hall and staff-side restrictions to get out', () => {
     const world = busyWorld();
     send(world, { type: 'room.clear', x: 4, y: 4 });
-    const leaving = world.customers.filter((customer) => customer.status === 'leaving').length;
+    const leaving = world.branches[0].customers.filter(
+      (customer) => customer.status === 'leaving',
+    ).length;
     expect(leaving).toBeGreaterThan(0);
     ticks(world, 80);
-    expect(world.customers.filter((customer) => customer.status === 'leaving')).toHaveLength(0);
+    expect(
+      world.branches[0].customers.filter((customer) => customer.status === 'leaving'),
+    ).toHaveLength(0);
   });
   it('makes customers leave when the hall is reassigned to another room type', () => {
     const world = busyWorld();
     send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'office' });
     expect(
-      world.customers.some(
+      world.branches[0].customers.some(
         (customer) => customer.x < 8 && customer.y < 8 && customer.status === 'leaving',
       ),
     ).toBe(true);
@@ -111,19 +119,21 @@ describe('M3b changes while people are on site', () => {
     const world = createWorld({ seed: 35, width: 5, height: 5 });
     for (let x = 0; x < 5; x += 1) {
       if (x === 2) continue;
-      const tile = world.grid.tiles[2 * 5 + x];
+      const tile = world.branches[0].grid.tiles[2 * 5 + x];
       if (tile !== undefined) tile.structure = 'wall';
     }
-    world.items.push({
+    world.branches[0].items.push({
       id: 'item-1',
       type: 'teller-counter',
       x: 1,
       y: 2,
       facing: 'west',
-      bookValue: 0 as World['items'][number]['bookValue'],
+      bookValue: 0 as World['branches'][number]['items'][number]['bookValue'],
     });
-    expect(findPath(world, { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer')).toBeNull();
-    expect(findPath(world, { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer-exit')).not.toBeNull();
+    expect(findPath(world.branches[0], { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer')).toBeNull();
+    expect(
+      findPath(world.branches[0], { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer-exit'),
+    ).not.toBeNull();
   });
 });
 
@@ -133,8 +143,8 @@ function twoCounterWorld(seed = 9): World {
   send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 2, facing: 'east' });
   send(world, { type: 'staff.hire', role: 'teller' });
   world.tick = 30;
-  const first = world.staff[0];
-  const second = world.staff[1];
+  const first = world.branches[0].staff[0];
+  const second = world.branches[0].staff[1];
   if (first !== undefined) {
     Object.assign(first, {
       x: 3,
@@ -161,8 +171,8 @@ function makeCustomer(
   x: number,
   y: number,
   counterId: string | null,
-  overrides: Partial<World['customers'][number]> = {},
-): World['customers'][number] {
+  overrides: Partial<World['branches'][number]['customers'][number]> = {},
+): World['branches'][number]['customers'][number] {
   return {
     id,
     x,
@@ -179,7 +189,7 @@ function makeCustomer(
     visitType: 'applicant',
     accountId: null,
     transactionType: 'open',
-    transactionAmount: 0 as World['customers'][number]['transactionAmount'],
+    transactionAmount: 0 as World['branches'][number]['customers'][number]['transactionAmount'],
     path: [],
     pathTargetX: null,
     pathTargetY: null,
@@ -199,18 +209,18 @@ describe('M3b queue behaviour', () => {
     const world = bankWorld();
     send(world, { type: 'item.place', itemType: 'teller-counter', x: 6, y: 3, facing: 'north' });
     world.tick = 30;
-    const teller = world.staff[0];
+    const teller = world.branches[0].staff[0];
     if (teller !== undefined) {
       Object.assign(teller, { x: 3, y: 4, status: 'at-counter', counterId: 'item-1', paidDay: 1 });
     }
-    world.customers.push(
+    world.branches[0].customers.push(
       makeCustomer('customer-1', 5, 4, 'item-1', { queueOrdinal: 1 }),
       makeCustomer('customer-2', 4, 29, 'item-1', { status: 'walking-in' }),
     );
     world.nextCustomerNumber = 3;
     world.nextCustomerQueueNumber = 2;
     ticks(world, 27);
-    const second = world.customers.find((customer) => customer.id === 'customer-2');
+    const second = world.branches[0].customers.find((customer) => customer.id === 'customer-2');
     expect(second?.x).toBe(5);
     expect(second?.y).toBe(4);
     expect(second?.status).not.toBe('walking-in');
@@ -218,34 +228,40 @@ describe('M3b queue behaviour', () => {
 
   it('moves a customer with no route to their queue place after ten minutes', () => {
     const world = twoCounterWorld();
-    world.customers.push(makeCustomer('customer-1', 4, 29, 'item-1', { status: 'walking-in' }));
+    world.branches[0].customers.push(
+      makeCustomer('customer-1', 4, 29, 'item-1', { status: 'walking-in' }),
+    );
     world.nextCustomerNumber = 2;
-    const door = world.grid.tiles[7 * world.grid.width + 4];
+    const door = world.branches[0].grid.tiles[7 * world.branches[0].grid.width + 4];
     if (door !== undefined) door.structure = 'wall';
-    world.layoutRevision += 1;
+    world.branches[0].layoutRevision += 1;
     ticks(world, 12);
-    expect(world.customers.some((candidate) => candidate.id === 'customer-1')).toBe(false);
+    expect(world.branches[0].customers.some((candidate) => candidate.id === 'customer-1')).toBe(
+      false,
+    );
     expect(world.customerFiguresToday.gaveUp).toBe(1);
   });
 
   it('removes a leaving customer with no route out after thirty minutes', () => {
     const world = twoCounterWorld();
-    world.customers.push(
+    world.branches[0].customers.push(
       makeCustomer('customer-1', 5, 4, null, { status: 'leaving', counterId: null }),
     );
     world.nextCustomerNumber = 2;
-    const door = world.grid.tiles[7 * world.grid.width + 4];
+    const door = world.branches[0].grid.tiles[7 * world.branches[0].grid.width + 4];
     if (door !== undefined) door.structure = 'wall';
-    world.layoutRevision += 1;
+    world.branches[0].layoutRevision += 1;
     ticks(world, 35);
-    expect(world.customers.some((customer) => customer.id === 'customer-1')).toBe(false);
+    expect(world.branches[0].customers.some((customer) => customer.id === 'customer-1')).toBe(
+      false,
+    );
   });
 
   it('moves customers to the back of a new queue and serves only the first person', () => {
     const world = twoCounterWorld();
     const moved = makeCustomer('customer-1', 5, 2, 'item-1', { queueOrdinal: 1 });
     const alreadyQueued = makeCustomer('customer-2', 5, 2, 'item-7', { queueOrdinal: 2 });
-    world.customers.push(moved, alreadyQueued);
+    world.branches[0].customers.push(moved, alreadyQueued);
     world.nextCustomerNumber = 3;
     world.nextCustomerQueueNumber = 3;
     send(world, { type: 'item.remove', x: 4, y: 4 });
@@ -255,7 +271,7 @@ describe('M3b queue behaviour', () => {
     expect(alreadyQueued.status).toBe('being-served');
     expect(moved.status).not.toBe('being-served');
     expect(
-      world.customers.filter(
+      world.branches[0].customers.filter(
         (customer) => customer.counterId === 'item-7' && customer.status === 'being-served',
       ),
     ).toHaveLength(1);
@@ -267,7 +283,7 @@ describe('M3b queue behaviour', () => {
       queueOrdinal: 1,
       patienceRemainingTicks: 10,
     });
-    world.customers.push(customer);
+    world.branches[0].customers.push(customer);
     world.nextCustomerNumber = 2;
     world.nextCustomerQueueNumber = 2;
     step(world);
@@ -287,9 +303,9 @@ describe('M3b queue behaviour', () => {
 describe('M3b customer walkable space', () => {
   it('lets customers cross indoor floor laid outdoors', () => {
     const world = createWorld({ seed: 4, width: 5, height: 5 });
-    const tile = world.grid.tiles[3 * 5 + 2];
+    const tile = world.branches[0].grid.tiles[3 * 5 + 2];
     if (tile !== undefined) tile.floor = 'indoor';
-    const path = findPath(world, { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer');
+    const path = findPath(world.branches[0], { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer');
     expect(path).not.toBeNull();
     expect(path?.some((position) => position.x === 2 && position.y === 3)).toBe(true);
   });
@@ -298,28 +314,28 @@ describe('M3b customer walkable space', () => {
     const world = createWorld({ seed: 4 });
     send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
     send(world, { type: 'build.door', x: 4, y: 7 });
-    expect(findPath(world, { x: 4, y: 29 }, { x: 4, y: 4 }, 'staff')).not.toBeNull();
-    expect(findPath(world, { x: 4, y: 29 }, { x: 4, y: 4 }, 'customer')).toBeNull();
+    expect(findPath(world.branches[0], { x: 4, y: 29 }, { x: 4, y: 4 }, 'staff')).not.toBeNull();
+    expect(findPath(world.branches[0], { x: 4, y: 29 }, { x: 4, y: 4 }, 'customer')).toBeNull();
   });
 
   it('fails counter reachability when customers can only arrive through a vault door', () => {
     const world = bankWorld();
-    const door = world.grid.tiles[7 * world.grid.width + 4];
+    const door = world.branches[0].grid.tiles[7 * world.branches[0].grid.width + 4];
     if (door !== undefined) door.structure = 'vault-door';
-    world.layoutRevision += 1;
-    const hall = getRooms(world).find((room) => room.roomType === 'banking-hall');
+    world.branches[0].layoutRevision += 1;
+    const hall = getRooms(world.branches[0]).find((room) => room.roomType === 'banking-hall');
     expect(hall).toBeDefined();
     expect(hall?.valid).toBe(false);
     expect(
       hall?.requirements.find((requirement) => requirement.code === 'counter-sides-inside')?.met,
     ).toBe(false);
-    expect(getUsableCounters(world)).toHaveLength(0);
+    expect(getUsableCounters(world.branches[0])).toHaveLength(0);
   });
 });
 
 function controlledCustomerWorld(): World {
   const world = twoCounterWorld();
-  world.customers.push(
+  world.branches[0].customers.push(
     makeCustomer('customer-1', 5, 4, 'item-1', { queueOrdinal: 1 }),
     makeCustomer('customer-2', 5, 4, 'item-1', { queueOrdinal: 2 }),
   );
@@ -331,7 +347,7 @@ function controlledCustomerWorld(): World {
 describe('M3b service, patience and closing regressions', () => {
   it('interrupts service immediately when the serving teller is fired', () => {
     const world = controlledCustomerWorld();
-    const customer = world.customers[0];
+    const customer = world.branches[0].customers[0];
     if (customer === undefined) throw new Error('missing customer');
     customer.status = 'being-served';
     customer.serviceStartedTick = world.tick;
@@ -343,7 +359,7 @@ describe('M3b service, patience and closing regressions', () => {
 
   it('restarts interrupted service after a counter is lost mid-service', () => {
     const world = controlledCustomerWorld();
-    const customer = world.customers[0];
+    const customer = world.branches[0].customers[0];
     if (customer === undefined) throw new Error('missing customer');
     customer.status = 'being-served';
     customer.serviceStartedTick = world.tick;
@@ -362,9 +378,9 @@ describe('M3b service, patience and closing regressions', () => {
 
   it('keeps queue order when a counter is lost mid-queue', () => {
     const world = controlledCustomerWorld();
-    const moved = world.customers[0];
+    const moved = world.branches[0].customers[0];
     const existing = makeCustomer('customer-3', 5, 2, 'item-7', { queueOrdinal: 3 });
-    world.customers.push(existing);
+    world.branches[0].customers.push(existing);
     world.nextCustomerNumber = 4;
     world.nextCustomerQueueNumber = 4;
     if (moved !== undefined) moved.patienceRemainingTicks = 13;
@@ -377,7 +393,7 @@ describe('M3b service, patience and closing regressions', () => {
   it('does not complete shortest or longest service before its exact duration', () => {
     for (const duration of [4, 10]) {
       const world = controlledCustomerWorld();
-      const customer = world.customers[0];
+      const customer = world.branches[0].customers[0];
       if (customer === undefined) throw new Error('missing customer');
       customer.status = 'being-served';
       customer.serviceStartedTick = world.tick;
@@ -392,8 +408,8 @@ describe('M3b service, patience and closing regressions', () => {
 
   it('uses remaining patience exactly and does not restart it after interruption', () => {
     const world = controlledCustomerWorld();
-    const first = world.customers[0];
-    const second = world.customers[1];
+    const first = world.branches[0].customers[0];
+    const second = world.branches[0].customers[1];
     if (first === undefined || second === undefined) throw new Error('missing customers');
     first.status = 'being-served';
     first.serviceStartedTick = world.tick;
@@ -409,9 +425,11 @@ describe('M3b service, patience and closing regressions', () => {
     world.tick = 539;
     step(world);
     expect(world.customerFiguresToday.unservedAtClosing).toBe(2);
-    expect(world.customers.every((customer) => customer.status === 'leaving')).toBe(true);
+    expect(world.branches[0].customers.every((customer) => customer.status === 'leaving')).toBe(
+      true,
+    );
     ticks(world, 61);
-    expect(world.customers).toHaveLength(0);
+    expect(world.branches[0].customers).toHaveLength(0);
   });
 });
 
@@ -434,7 +452,7 @@ describe('M3b persistence and random invariants', () => {
     verifySaveReloadScenario(() => {
       const world = bankWorld(19);
       ticks(world, 150);
-      expect(world.customers.length).toBeGreaterThan(0);
+      expect(world.branches[0].customers.length).toBeGreaterThan(0);
       return world;
     }, 20);
   });
@@ -442,11 +460,13 @@ describe('M3b persistence and random invariants', () => {
   it('saves and reloads at every tick of a blocked customer scenario', () => {
     verifySaveReloadScenario(() => {
       const world = twoCounterWorld(20);
-      world.customers.push(makeCustomer('customer-1', 5, 4, 'item-1', { status: 'walking-in' }));
+      world.branches[0].customers.push(
+        makeCustomer('customer-1', 5, 4, 'item-1', { status: 'walking-in' }),
+      );
       world.nextCustomerNumber = 2;
-      const door = world.grid.tiles[7 * world.grid.width + 4];
+      const door = world.branches[0].grid.tiles[7 * world.branches[0].grid.width + 4];
       if (door !== undefined) door.structure = 'wall';
-      world.layoutRevision += 1;
+      world.branches[0].layoutRevision += 1;
       return world;
     }, 20);
   });
@@ -490,19 +510,22 @@ describe('M3b persistence and random invariants', () => {
         getVaultCashCapacity(world),
       );
       expect(world.savingsAccounts.every((account) => account.balance >= 0)).toBe(true);
-      const activeCustomers = world.customers.filter((customer) => customer.status !== 'leaving');
+      const activeCustomers = world.branches[0].customers.filter(
+        (customer) => customer.status !== 'leaving',
+      );
       const figures = world.customerFiguresToday;
       expect(figures.arrived).toBe(
         figures.served + figures.gaveUp + figures.unservedAtClosing + activeCustomers.length,
       );
       const servedByCounter = new Map<string, number>();
-      for (const customer of world.customers) {
+      for (const customer of world.branches[0].customers) {
         if (customer.x < 0 || customer.y < 0) continue;
-        const tile = world.grid.tiles[customer.y * world.grid.width + customer.x];
+        const tile =
+          world.branches[0].grid.tiles[customer.y * world.branches[0].grid.width + customer.x];
         expect(tile?.structure === 'wall' || tile?.structure === 'vault-door').toBe(false);
-        expect(world.items.some((item) => item.x === customer.x && item.y === customer.y)).toBe(
-          false,
-        );
+        expect(
+          world.branches[0].items.some((item) => item.x === customer.x && item.y === customer.y),
+        ).toBe(false);
         if (customer.status === 'being-served' && customer.counterId !== null) {
           servedByCounter.set(
             customer.counterId,
@@ -514,23 +537,25 @@ describe('M3b persistence and random invariants', () => {
     }
 
     ticks(world, 500);
-    for (const customer of world.customers) {
+    for (const customer of world.branches[0].customers) {
       expect(customer.x).toBe(-1);
       expect(customer.y).toBe(-1);
     }
-    expect(world.customers).toHaveLength(0);
+    expect(world.branches[0].customers).toHaveLength(0);
   });
 });
 
 describe('M3b invalid-tile and boundary regressions', () => {
   it('makes a customer leave when indoor floor becomes newly enclosed non-hall floor', () => {
     const world = createWorld({ seed: 31 });
-    const tile = world.grid.tiles[4 * world.grid.width + 4];
+    const tile = world.branches[0].grid.tiles[4 * world.branches[0].grid.width + 4];
     if (tile !== undefined) tile.floor = 'indoor';
-    world.customers.push(makeCustomer('customer-1', 4, 4, null, { status: 'walking-in' }));
+    world.branches[0].customers.push(
+      makeCustomer('customer-1', 4, 4, null, { status: 'walking-in' }),
+    );
     world.nextCustomerNumber = 2;
     send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
-    const customer = world.customers.find((candidate) => candidate.id === 'customer-1');
+    const customer = world.branches[0].customers.find((candidate) => candidate.id === 'customer-1');
     expect(customer?.status).toBe('leaving');
     expect(world.customerFiguresToday.gaveUp).toBe(1);
     expect(() => serialise(world)).not.toThrow();
@@ -538,10 +563,10 @@ describe('M3b invalid-tile and boundary regressions', () => {
 
   it('makes a customer leave when their tile becomes a counter staff side', () => {
     const world = bankWorld(32);
-    world.customers.push(makeCustomer('customer-1', 6, 4, 'item-1'));
+    world.branches[0].customers.push(makeCustomer('customer-1', 6, 4, 'item-1'));
     world.nextCustomerNumber = 2;
     send(world, { type: 'item.place', itemType: 'teller-counter', x: 6, y: 3, facing: 'north' });
-    const customer = world.customers.find((candidate) => candidate.id === 'customer-1');
+    const customer = world.branches[0].customers.find((candidate) => candidate.id === 'customer-1');
     expect(customer?.status).toBe('leaving');
     expect(world.customerFiguresToday.gaveUp).toBe(1);
   });
@@ -549,10 +574,10 @@ describe('M3b invalid-tile and boundary regressions', () => {
   it('keeps vault doors closed to leaving customers', () => {
     const world = createWorld({ seed: 33, width: 5, height: 5 });
     for (let x = 0; x < 5; x += 1) {
-      const tile = world.grid.tiles[2 * 5 + x];
+      const tile = world.branches[0].grid.tiles[2 * 5 + x];
       if (tile !== undefined) tile.structure = x === 2 ? 'vault-door' : 'wall';
     }
-    expect(findPath(world, { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer-exit')).toBeNull();
+    expect(findPath(world.branches[0], { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer-exit')).toBeNull();
   });
 
   it('generates shortest and longest patience values from the world PRNG', () => {
@@ -579,7 +604,7 @@ describe('M3b invalid-tile and boundary regressions', () => {
       world.tick = 59;
       world.prng.state = stateForPatience(longest);
       step(world);
-      const spawned = world.customers.at(-1);
+      const spawned = world.branches[0].customers.at(-1);
       expect(spawned?.patienceRemainingTicks).toBe(expected);
     }
   });
@@ -602,7 +627,7 @@ describe('M3b invalid-tile and boundary regressions', () => {
       const world = controlledCustomerWorld();
       world.prng.state = stateForService(longest);
       step(world);
-      expect(world.customers[0]?.serviceDurationTicks).toBe(expected);
+      expect(world.branches[0].customers[0]?.serviceDurationTicks).toBe(expected);
     }
   });
 });
@@ -610,7 +635,7 @@ describe('M3b invalid-tile and boundary regressions', () => {
 describe('M3b closing boundary', () => {
   it('does not complete service exactly at 17:00', () => {
     const world = controlledCustomerWorld();
-    const customer = world.customers[0];
+    const customer = world.branches[0].customers[0];
     if (customer === undefined) throw new Error('missing customer');
     world.tick = 538;
     customer.status = 'being-served';

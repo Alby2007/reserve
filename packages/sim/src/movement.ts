@@ -22,6 +22,12 @@ export type MovementWorld = {
   layoutRevision?: number;
 };
 
+type MovementInput = MovementWorld;
+
+function movementBranch(input: MovementInput): MovementWorld {
+  return input;
+}
+
 export interface MovementOptions {
   /** Tile keys passable despite item blocking (never overrides walls or vault doors). */
   extraPassable?: ReadonlySet<string>;
@@ -104,13 +110,14 @@ function blockingItems(
 }
 
 export function movementPassable(
-  world: MovementWorld,
+  input: MovementInput,
   x: number,
   y: number,
   blocked: Set<string>,
   access: MovementAccess = 'staff',
   _options?: MovementOptions,
 ): boolean {
+  const world = movementBranch(input);
   if (!isInBounds(world.grid, x, y)) return false;
   const tile = world.grid.tiles[tileIndex(world.grid, x, y)];
   if (tile?.structure === 'wall') return false;
@@ -122,23 +129,24 @@ export function movementPassable(
 
 /** Deterministically finds a shortest 4-connected path, excluding the start tile. */
 export function findPath(
-  world: MovementWorld,
+  input: MovementInput,
   start: TilePosition,
   goal: TilePosition,
   access: MovementAccess = 'staff',
   options?: MovementOptions,
 ): TilePosition[] | null {
-  return findPathToPositions(world, start, [goal], access, options);
+  return findPathToPositions(input, start, [goal], access, options);
 }
 
 /** Deterministically finds a shortest path to any goal, excluding the start tile. */
 export function findPathToPositions(
-  world: MovementWorld,
+  input: MovementInput,
   start: TilePosition,
   goals: readonly TilePosition[],
   access: MovementAccess = 'staff',
   options?: MovementOptions,
 ): TilePosition[] | null {
+  const world = movementBranch(input);
   const blocked = blockingItems(world, access, options);
   if (goals.some((goal) => goal.x === start.x && goal.y === start.y)) return [];
   if (!movementPassable(world, start.x, start.y, blocked, access)) return null;
@@ -176,10 +184,11 @@ export function findPathToPositions(
 
 /** Passable tiles reachable from the bottom-edge street, using the requested movement rules. */
 export function reachableMovementTiles(
-  world: MovementWorld,
+  input: MovementInput,
   access: MovementAccess = 'staff',
   options?: MovementOptions,
 ): Set<string> {
+  const world = movementBranch(input);
   const blocked = blockingItems(world, access, options);
   const visited = new Set<string>();
   const queue: TilePosition[] = [];
@@ -207,11 +216,12 @@ export function reachableMovementTiles(
 
 /** Returns shortest movement distances from multiple source tiles in one deterministic flood fill. */
 export function distancesFromPositions(
-  world: MovementWorld,
+  input: MovementInput,
   starts: readonly TilePosition[],
   access: MovementAccess = 'staff',
   options?: MovementOptions,
 ): Map<string, number> {
+  const world = movementBranch(input);
   const blocked = blockingItems(world, access, options);
   const distances = new Map<string, number>();
   const queue: TilePosition[] = [];
@@ -241,13 +251,14 @@ export function distancesFromPositions(
 
 /** Returns whether a customer may currently occupy a tile under normal or leaving rules. */
 export function customerTileWalkable(
-  world: MovementWorld,
+  input: MovementInput,
   x: number,
   y: number,
   leaving = false,
   loanApplicant = false,
   options?: MovementOptions,
 ): boolean {
+  const world = movementBranch(input);
   const access: MovementAccess = loanApplicant
     ? leaving
       ? 'loan-applicant-exit'

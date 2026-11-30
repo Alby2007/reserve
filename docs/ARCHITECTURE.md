@@ -29,11 +29,15 @@ work; that measurement is not part of the world and cannot influence the hash.
 
 - `seed` and mixed xorshift32 `prng.state`;
 - integer `tick`, where tick 0 is Day 1 at 08:00;
-- a finite rectangular grid, default 40 x 30;
+- `branches`, a non-empty list of branch objects. Each branch has an id (`branch-1` for the
+  initial branch), a finite rectangular grid (default 40 x 30), items, staff, customers, and
+  its own layout revision;
+- bank-wide item, staff, customer, queue, savings-account and loan id counters, so ids remain
+  unique across branches;
 - ledger account definitions, debit-positive balances, capped transaction history, and the
   next deterministic transaction number.
 
-The grid stores a flat row-major tile array. Each tile is plain data:
+Each branch grid stores a flat row-major tile array. Each tile is plain data:
 
 - `floor`: `ground` or `indoor`;
 - `structure`: `none`, `wall`, `door`, or `vault-door`;
@@ -41,9 +45,12 @@ The grid stores a flat row-major tile array. Each tile is plain data:
 - `zone`: `null` or one of `banking-hall`, `vault`, `office`.
 
 Walls, doors and vault doors occupy whole tiles. The grid dimensions can be overridden in world
-config, but there is one finite plot per world. The world additionally stores a flat item array
-and the next deterministic item number. Items are plain 1 x 1 data with id, type, position,
-facing and integer book value.
+config. Every branch owns its finite plot, item array, staff list, customer list and layout
+revision. The bank owns the next deterministic item, staff and customer numbers. Items are
+plain 1 x 1 data with id, type, position, facing and integer book value. Movement, room,
+staff and customer logic is branch-scoped; `step()` processes branches in list order while
+the tick, PRNG, ledger, cash order, rates, savings accounts, loans and daily figures remain
+bank-wide.
 
 The world API mutates the world in place. This is deliberate: a management game can run for a
 large number of ticks, and copying the complete world every tick would create avoidable work.
@@ -81,7 +88,9 @@ quote returns the cost, refund, affected tiles, or rejection reason without muta
 The browser ghost is therefore a preview of the same plan that will be applied, not a parallel
 implementation.
 
-Construction commands are:
+Construction, item, room and staff hire/fire commands accept an optional `branchId`. It may
+be omitted only while the bank has one branch; with several branches omitting it is rejected,
+as is an unknown or invalid id. Construction commands are:
 
 - `build.foundation {x, y, width, height}` — minimum 3 x 3. Perimeter tiles become walls and
   open interior tiles receive indoor floor. Existing walls and doors are retained and are not
@@ -109,6 +118,10 @@ door placement next to an item is rejected.
 
 `debug.spend` remains in the simulation as a ledger exercise but is no longer exposed in the
 browser HUD.
+
+Accepted construction and item commands retain the existing `world.tiles-changed` and
+`world.items-changed` event names and payloads; they do not yet identify a branch because only
+`branch-1` is visible or commandable through the player interface in this milestone part.
 
 Accepted construction and room commands emit `world.tiles-changed` with the changed tile
 positions. Item placement and removal emit `world.items-changed`; demolition can emit both when
@@ -383,9 +396,11 @@ and the reserve interest remainder. The savings rate starts at 2%, can be comman
 10% in 0.25% steps, and the rival rate is fixed at 2%. The account limit is `null` by default;
 lowering it never closes existing accounts.
 
-Banking derived capacity is cached outside the world in a `WeakMap`, per world object and
-layout revision. It is never saved or hashed, and two worlds with the same revision cannot share
-results. A usable vault is a valid vault with positive reachable-safe capacity. Vault capacity
+Banking derived capacity is cached outside the world in a `WeakMap`, keyed by world object and
+by the revision of every branch. Branch-local staff, customer, room and movement caches are
+keyed by their branch object. Cached data is never saved or hashed, and one branch cannot read
+another branch's results. Vault capacity and account capacity are bank-wide totals summed over
+all branches. A usable vault is a valid vault with positive reachable-safe capacity. Vault capacity
 is £100,000 per reachable safe in valid vaults. Account capacity is 100 accounts per filing
 cabinet in valid offices. The account maximum is the lowest of account capacity, the player
 limit, and the town limit of 2,000. Account opening is checked again when service completes;
@@ -410,14 +425,17 @@ exactly the sums credited to accounts, and a closing account loses its fraction 
 `serialise(world)` writes a versioned JSON envelope:
 
 ```json
-{ "version": 9, "world": { "...": "..." } }
+{ "version": 10, "world": { "...": "..." } }
 ```
 
 `deserialise(text)` validates the version and reconstructs a normalized plain-data world. It
 checks account types, balance/account correspondence, zero-sum account balances, transaction
 shape and balance, `tx-N` transaction ids, the next transaction number invariant, history cap,
-transaction ticks, PRNG range, grid dimensions, tile array length, tile values, non-negative
+transaction ticks, PRNG range, a non-empty branch list, unique branch ids, each branch's grid
+dimensions, tile array length, tile values, layout revision, non-negative
 cash, item bounds/ids/overlap, item indoor-floor/structure placement, item-door adjacency,
+item/staff/customer id uniqueness across all branches, customer queue-ordinal uniqueness
+across all branches, role-correct workstation references within the owning branch,
 zone values, zones on structure tiles, the premises/tile-book invariant, the
 equipment/item-book invariant, savings-rate/limit shape, account ids and balances, account
 numbering, deposit/account ledger equality, customer visit type/transaction type/amount,
@@ -427,7 +445,7 @@ Loan applicants walking in or leaving may transiently stand on any chair (for ex
 chair of a desk that was just removed or whose officer was fired), but a queuing or interviewed
 applicant may only ever be on the front chair of the desk their `counterId` references; any other
 chair position is rejected as outside the allowed customer floor. Unsupported versions and
-malformed saves throw errors. Save version 9 has no migration path
+malformed saves throw errors. Save version 10 has no migration path
 because earlier versions were milestone saves only.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object
@@ -458,6 +476,11 @@ pnpm sim --replay <file>
 
 The runner exits nonzero when the replayed hash differs.
 
+Because opening branches is not yet part of play, test-only branch creation is outside the
+recorded command stream and command-log replay still starts from the normal one-branch world.
+Multi-branch determinism is instead covered by save/reload and lockstep stepping of the restored
+copies.
+
 ## Browser shell
 
 The React HUD uses an external-store-style snapshot exposed by `GameController`. The controller
@@ -486,7 +509,8 @@ strong red label, tint and border. Item placement ghosts include the current fac
 stroke width is adjusted in world units as zoom changes so the grid remains visible at small and
 large zooms. No map redraw is needed for ordinary time ticks because ticks do not alter tiles.
 
-The controller keeps derived room evaluations outside the world in a small cache and
+The browser displays only `branch-1` in this milestone; there are no branch-selection controls.
+The controller keeps derived room evaluations for that branch outside the world in a small cache and
 invalidates it only when a forwarded event reports changed tiles or items. Vault and account
 capacity use the simulation's own per-world, per-layout `getVaultCashCapacity` derivation cache.
 Ordinary ticks, camera movement, pointer movement, speed changes and toolbar changes therefore

@@ -31,6 +31,7 @@ import {
   type RoomType,
   type StructureKind,
   type World,
+  type Branch,
 } from './world.js';
 
 export interface DebugSpendCommand {
@@ -44,6 +45,7 @@ export interface BuildFoundationCommand {
   y: number;
   width: number;
   height: number;
+  branchId?: string;
 }
 
 export interface BuildFloorCommand {
@@ -52,18 +54,21 @@ export interface BuildFloorCommand {
   y: number;
   width: number;
   height: number;
+  branchId?: string;
 }
 
 export interface BuildWallCommand {
   type: 'build.wall';
   from: TilePosition;
   to: TilePosition;
+  branchId?: string;
 }
 
 export interface BuildDoorCommand {
   type: 'build.door';
   x: number;
   y: number;
+  branchId?: string;
 }
 
 export interface BuildDemolishCommand {
@@ -72,12 +77,14 @@ export interface BuildDemolishCommand {
   y: number;
   width: number;
   height: number;
+  branchId?: string;
 }
 
 export interface BuildVaultDoorCommand {
   type: 'build.vault-door';
   x: number;
   y: number;
+  branchId?: string;
 }
 
 export interface ItemPlaceCommand {
@@ -86,12 +93,14 @@ export interface ItemPlaceCommand {
   x: number;
   y: number;
   facing: ItemFacing;
+  branchId?: string;
 }
 
 export interface ItemRemoveCommand {
   type: 'item.remove';
   x: number;
   y: number;
+  branchId?: string;
 }
 
 export interface RoomAssignCommand {
@@ -99,12 +108,14 @@ export interface RoomAssignCommand {
   x: number;
   y: number;
   roomType: RoomType;
+  branchId?: string;
 }
 
 export interface RoomClearCommand {
   type: 'room.clear';
   x: number;
   y: number;
+  branchId?: string;
 }
 
 export interface CashOrderCommand {
@@ -140,11 +151,13 @@ export interface LoansSetMinimumReserveCommand {
 export interface StaffHireCommand {
   type: 'staff.hire';
   role: 'teller' | 'loan-officer';
+  branchId?: string;
 }
 
 export interface StaffFireCommand {
   type: 'staff.fire';
   staffId: string;
+  branchId?: string;
 }
 
 export type Command =
@@ -199,6 +212,7 @@ type CommandPlan =
       loanRateBps?: number;
       loanStrictness?: 'strict' | 'normal' | 'loose';
       loanMinimumReservePence?: Money;
+      branch?: Branch;
     }
   | { ok: false; commandType: string; reason: string };
 
@@ -215,6 +229,38 @@ function commandTypeOf(command: unknown): string {
   return typeof type === 'string' ? type : 'unknown';
 }
 
+const BRANCH_COMMAND_TYPES = new Set([
+  'build.foundation',
+  'build.floor',
+  'build.wall',
+  'build.door',
+  'build.vault-door',
+  'build.demolish',
+  'item.place',
+  'item.remove',
+  'room.assign',
+  'room.clear',
+  'staff.hire',
+  'staff.fire',
+]);
+
+function resolveCommandBranch(
+  world: World,
+  command: unknown,
+): { ok: true; branch: Branch } | { ok: false; reason: string } {
+  const branchId = isRecord(command) ? command['branchId'] : undefined;
+  if (branchId === undefined) {
+    if (world.branches.length === 1) return { ok: true, branch: world.branches[0] };
+    return { ok: false, reason: 'branchId is required when the bank has more than one branch' };
+  }
+  if (typeof branchId !== 'string' || branchId.length === 0) {
+    return { ok: false, reason: 'branchId must be a non-empty string' };
+  }
+  const branch = world.branches.find((candidate) => candidate.id === branchId);
+  if (branch === undefined) return { ok: false, reason: `unknown branch: ${branchId}` };
+  return { ok: true, branch };
+}
+
 function isNonNegativeSafeInteger(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0);
 }
@@ -228,7 +274,7 @@ function validPosition(position: TilePosition): boolean {
 }
 
 function rectangleIsInBounds(
-  world: World,
+  branch: Branch,
   x: number,
   y: number,
   width: number,
@@ -239,13 +285,13 @@ function rectangleIsInBounds(
     isNonNegativeSafeInteger(y) &&
     isPositiveSafeInteger(width) &&
     isPositiveSafeInteger(height) &&
-    x + width <= world.grid.width &&
-    y + height <= world.grid.height
+    x + width <= branch.grid.width &&
+    y + height <= branch.grid.height
   );
 }
 
 function mutationAt(
-  world: World,
+  branch: Branch,
   mutations: Map<string, TileMutation>,
   x: number,
   y: number,
@@ -266,7 +312,7 @@ function mutationAt(
     };
   }
 
-  const tile = world.grid.tiles[tileIndex(world.grid, x, y)];
+  const tile = branch.grid.tiles[tileIndex(branch.grid, x, y)];
   return {
     tileFloor: tile?.floor ?? 'ground',
     tileStructure: tile?.structure ?? 'none',
@@ -276,7 +322,7 @@ function mutationAt(
 }
 
 function recordMutation(
-  world: World,
+  branch: Branch,
   mutations: Map<string, TileMutation>,
   x: number,
   y: number,
@@ -285,7 +331,7 @@ function recordMutation(
   addedBookValue: number,
   zone?: RoomType | null,
 ): void {
-  const current = mutationAt(world, mutations, x, y);
+  const current = mutationAt(branch, mutations, x, y);
   mutations.set(`${x},${y}`, {
     x,
     y,
@@ -298,6 +344,7 @@ function recordMutation(
 
 function finishConstructionPlan(
   world: World,
+  branch: Branch,
   commandType: string,
   description: string,
   costValue: number,
@@ -351,12 +398,12 @@ const ITEM_TYPES = new Set<ItemType>(['teller-counter', 'chair', 'desk', 'filing
 const FACINGS = new Set<ItemFacing>(['north', 'east', 'south', 'west']);
 const ROOM_TYPES = new Set<RoomType>(['banking-hall', 'vault', 'office']);
 
-function itemAt(world: World, x: number, y: number): Item | undefined {
-  return world.items.find((item) => item.x === x && item.y === y);
+function itemAt(branch: Branch, x: number, y: number): Item | undefined {
+  return branch.items.find((item) => item.x === x && item.y === y);
 }
 
-function itemNear(world: World, x: number, y: number): boolean {
-  return world.items.some((item) => Math.abs(item.x - x) + Math.abs(item.y - y) === 1);
+function itemNear(branch: Branch, x: number, y: number): boolean {
+  return branch.items.some((item) => Math.abs(item.x - x) + Math.abs(item.y - y) === 1);
 }
 
 function isDoorLike(structure: StructureKind): boolean {
@@ -397,7 +444,11 @@ function planDebugSpend(world: World, command: DebugSpendCommand): CommandPlan {
   };
 }
 
-function planFoundation(world: World, command: BuildFoundationCommand): CommandPlan {
+function planFoundation(
+  world: World,
+  branch: Branch,
+  command: BuildFoundationCommand,
+): CommandPlan {
   const commandType = command.type;
   if (!isPositiveSafeInteger(command.width) || !isPositiveSafeInteger(command.height)) {
     return { ok: false, commandType, reason: 'foundation dimensions must be positive integers' };
@@ -405,11 +456,11 @@ function planFoundation(world: World, command: BuildFoundationCommand): CommandP
   if (command.width < 3 || command.height < 3) {
     return { ok: false, commandType, reason: 'foundation must be at least 3 x 3' };
   }
-  if (!rectangleIsInBounds(world, command.x, command.y, command.width, command.height)) {
+  if (!rectangleIsInBounds(branch, command.x, command.y, command.width, command.height)) {
     return { ok: false, commandType, reason: 'foundation rectangle is out of bounds' };
   }
   if (
-    world.items.some(
+    branch.items.some(
       (item) =>
         item.x >= command.x &&
         item.y >= command.y &&
@@ -425,7 +476,7 @@ function planFoundation(world: World, command: BuildFoundationCommand): CommandP
 
   for (let y = command.y; y < command.y + command.height; y += 1) {
     for (let x = command.x; x < command.x + command.width; x += 1) {
-      const tile = world.grid.tiles[tileIndex(world.grid, x, y)];
+      const tile = branch.grid.tiles[tileIndex(branch.grid, x, y)];
       if (tile === undefined) {
         return { ok: false, commandType, reason: 'foundation rectangle is out of bounds' };
       }
@@ -437,10 +488,10 @@ function planFoundation(world: World, command: BuildFoundationCommand): CommandP
         y === command.y + command.height - 1;
 
       if (perimeter && tile.structure === 'none') {
-        recordMutation(world, mutations, x, y, tile.floor, 'wall', WALL_COST_PENCE, null);
+        recordMutation(branch, mutations, x, y, tile.floor, 'wall', WALL_COST_PENCE, null);
         cost += WALL_COST_PENCE;
       } else if (!perimeter && tile.structure === 'none' && tile.floor === 'ground') {
-        recordMutation(world, mutations, x, y, 'indoor', 'none', FLOOR_COST_PENCE);
+        recordMutation(branch, mutations, x, y, 'indoor', 'none', FLOOR_COST_PENCE);
         cost += FLOOR_COST_PENCE;
       }
     }
@@ -448,6 +499,7 @@ function planFoundation(world: World, command: BuildFoundationCommand): CommandP
 
   return finishConstructionPlan(
     world,
+    branch,
     commandType,
     'Build foundation',
     cost,
@@ -456,12 +508,12 @@ function planFoundation(world: World, command: BuildFoundationCommand): CommandP
   );
 }
 
-function planFloor(world: World, command: BuildFloorCommand): CommandPlan {
+function planFloor(world: World, branch: Branch, command: BuildFloorCommand): CommandPlan {
   const commandType = command.type;
   if (!isPositiveSafeInteger(command.width) || !isPositiveSafeInteger(command.height)) {
     return { ok: false, commandType, reason: 'floor dimensions must be positive integers' };
   }
-  if (!rectangleIsInBounds(world, command.x, command.y, command.width, command.height)) {
+  if (!rectangleIsInBounds(branch, command.x, command.y, command.width, command.height)) {
     return { ok: false, commandType, reason: 'floor rectangle is out of bounds' };
   }
 
@@ -470,13 +522,13 @@ function planFloor(world: World, command: BuildFloorCommand): CommandPlan {
 
   for (let y = command.y; y < command.y + command.height; y += 1) {
     for (let x = command.x; x < command.x + command.width; x += 1) {
-      const tile = world.grid.tiles[tileIndex(world.grid, x, y)];
+      const tile = branch.grid.tiles[tileIndex(branch.grid, x, y)];
       if (tile === undefined) {
         return { ok: false, commandType, reason: 'floor rectangle is out of bounds' };
       }
 
       if (tile.floor === 'ground' && tile.structure === 'none') {
-        recordMutation(world, mutations, x, y, 'indoor', 'none', FLOOR_COST_PENCE);
+        recordMutation(branch, mutations, x, y, 'indoor', 'none', FLOOR_COST_PENCE);
         cost += FLOOR_COST_PENCE;
       }
     }
@@ -484,6 +536,7 @@ function planFloor(world: World, command: BuildFloorCommand): CommandPlan {
 
   return finishConstructionPlan(
     world,
+    branch,
     commandType,
     'Build floor',
     cost,
@@ -492,14 +545,14 @@ function planFloor(world: World, command: BuildFloorCommand): CommandPlan {
   );
 }
 
-function planWall(world: World, command: BuildWallCommand): CommandPlan {
+function planWall(world: World, branch: Branch, command: BuildWallCommand): CommandPlan {
   const commandType = command.type;
   if (!validPosition(command.from) || !validPosition(command.to)) {
     return { ok: false, commandType, reason: 'wall endpoints must be non-negative integer tiles' };
   }
   if (
-    !isInBounds(world.grid, command.from.x, command.from.y) ||
-    !isInBounds(world.grid, command.to.x, command.to.y)
+    !isInBounds(branch.grid, command.from.x, command.from.y) ||
+    !isInBounds(branch.grid, command.to.x, command.to.y)
   ) {
     return { ok: false, commandType, reason: 'wall line is out of bounds' };
   }
@@ -530,15 +583,15 @@ function planWall(world: World, command: BuildWallCommand): CommandPlan {
     }
   }
 
-  if (positions.some((position) => itemAt(world, position.x, position.y) !== undefined)) {
+  if (positions.some((position) => itemAt(branch, position.x, position.y) !== undefined)) {
     return { ok: false, commandType, reason: 'wall line contains an item' };
   }
 
   for (const position of positions) {
-    const tile = world.grid.tiles[tileIndex(world.grid, position.x, position.y)];
+    const tile = branch.grid.tiles[tileIndex(branch.grid, position.x, position.y)];
     if (tile?.structure === 'none') {
       recordMutation(
-        world,
+        branch,
         mutations,
         position.x,
         position.y,
@@ -553,6 +606,7 @@ function planWall(world: World, command: BuildWallCommand): CommandPlan {
 
   return finishConstructionPlan(
     world,
+    branch,
     commandType,
     'Build wall',
     cost,
@@ -561,12 +615,12 @@ function planWall(world: World, command: BuildWallCommand): CommandPlan {
   );
 }
 
-function structureAt(world: World, x: number, y: number): StructureKind {
-  if (!isInBounds(world.grid, x, y)) {
+function structureAt(branch: Branch, x: number, y: number): StructureKind {
+  if (!isInBounds(branch.grid, x, y)) {
     return 'none';
   }
 
-  return world.grid.tiles[tileIndex(world.grid, x, y)]?.structure ?? 'none';
+  return branch.grid.tiles[tileIndex(branch.grid, x, y)]?.structure ?? 'none';
 }
 
 function isSupportStructure(structure: StructureKind): boolean {
@@ -575,6 +629,7 @@ function isSupportStructure(structure: StructureKind): boolean {
 
 function planDoorLike(
   world: World,
+  branch: Branch,
   command: BuildDoorCommand | BuildVaultDoorCommand,
 ): CommandPlan {
   const commandType = command.type;
@@ -590,11 +645,11 @@ function planDoorLike(
       reason: `${label} position must be a non-negative integer tile`,
     };
   }
-  if (!isInBounds(world.grid, command.x, command.y)) {
+  if (!isInBounds(branch.grid, command.x, command.y)) {
     return { ok: false, commandType, reason: `${label} position is out of bounds` };
   }
 
-  const tile = world.grid.tiles[tileIndex(world.grid, command.x, command.y)];
+  const tile = branch.grid.tiles[tileIndex(branch.grid, command.x, command.y)];
   if (tile?.structure === structure) {
     return { ok: false, commandType, reason: `tile already holds a ${label}` };
   }
@@ -604,14 +659,14 @@ function planDoorLike(
   if (tile?.structure !== 'wall') {
     return { ok: false, commandType, reason: `${label}s can only be placed on wall tiles` };
   }
-  if (itemNear(world, command.x, command.y)) {
+  if (itemNear(branch, command.x, command.y)) {
     return { ok: false, commandType, reason: `${label}s cannot be placed next to an item` };
   }
 
-  const north = structureAt(world, command.x, command.y - 1);
-  const south = structureAt(world, command.x, command.y + 1);
-  const east = structureAt(world, command.x + 1, command.y);
-  const west = structureAt(world, command.x - 1, command.y);
+  const north = structureAt(branch, command.x, command.y - 1);
+  const south = structureAt(branch, command.x, command.y + 1);
+  const east = structureAt(branch, command.x + 1, command.y);
+  const west = structureAt(branch, command.x - 1, command.y);
   const verticalSupport =
     isSupportStructure(north) &&
     isSupportStructure(south) &&
@@ -632,10 +687,11 @@ function planDoorLike(
   }
 
   const mutations = new Map<string, TileMutation>();
-  recordMutation(world, mutations, command.x, command.y, tile.floor, structure, premium, null);
+  recordMutation(branch, mutations, command.x, command.y, tile.floor, structure, premium, null);
 
   return finishConstructionPlan(
     world,
+    branch,
     commandType,
     vault ? 'Build vault door' : 'Build door',
     premium,
@@ -644,17 +700,17 @@ function planDoorLike(
   );
 }
 
-function planDemolish(world: World, command: BuildDemolishCommand): CommandPlan {
+function planDemolish(world: World, branch: Branch, command: BuildDemolishCommand): CommandPlan {
   const commandType = command.type;
   if (!isPositiveSafeInteger(command.width) || !isPositiveSafeInteger(command.height)) {
     return { ok: false, commandType, reason: 'demolition dimensions must be positive integers' };
   }
-  if (!rectangleIsInBounds(world, command.x, command.y, command.width, command.height)) {
+  if (!rectangleIsInBounds(branch, command.x, command.y, command.width, command.height)) {
     return { ok: false, commandType, reason: 'demolition rectangle is out of bounds' };
   }
 
   const mutations = new Map<string, TileMutation>();
-  const removedItems = world.items.filter(
+  const removedItems = branch.items.filter(
     (item) =>
       item.x >= command.x &&
       item.y >= command.y &&
@@ -666,7 +722,7 @@ function planDemolish(world: World, command: BuildDemolishCommand): CommandPlan 
 
   for (let y = command.y; y < command.y + command.height; y += 1) {
     for (let x = command.x; x < command.x + command.width; x += 1) {
-      const tile = world.grid.tiles[tileIndex(world.grid, x, y)];
+      const tile = branch.grid.tiles[tileIndex(branch.grid, x, y)];
       if (tile === undefined) {
         return { ok: false, commandType, reason: 'demolition rectangle is out of bounds' };
       }
@@ -729,7 +785,7 @@ function planDemolish(world: World, command: BuildDemolishCommand): CommandPlan 
   };
 }
 
-function planItemPlace(world: World, command: ItemPlaceCommand): CommandPlan {
+function planItemPlace(world: World, branch: Branch, command: ItemPlaceCommand): CommandPlan {
   const commandType = command.type;
   if (!ITEM_TYPES.has(command.itemType) || !FACINGS.has(command.facing)) {
     return { ok: false, commandType, reason: 'unknown item type or facing' };
@@ -737,15 +793,15 @@ function planItemPlace(world: World, command: ItemPlaceCommand): CommandPlan {
   if (!isNonNegativeSafeInteger(command.x) || !isNonNegativeSafeInteger(command.y)) {
     return { ok: false, commandType, reason: 'item position must be a non-negative integer tile' };
   }
-  if (!isInBounds(world.grid, command.x, command.y)) {
+  if (!isInBounds(branch.grid, command.x, command.y)) {
     return { ok: false, commandType, reason: 'item position is out of bounds' };
   }
 
-  const tile = world.grid.tiles[tileIndex(world.grid, command.x, command.y)];
+  const tile = branch.grid.tiles[tileIndex(branch.grid, command.x, command.y)];
   if (tile?.floor !== 'indoor' || tile.structure !== 'none') {
     return { ok: false, commandType, reason: 'items can only be placed on open indoor floor' };
   }
-  if (itemAt(world, command.x, command.y) !== undefined) {
+  if (itemAt(branch, command.x, command.y) !== undefined) {
     return { ok: false, commandType, reason: 'tile already holds an item' };
   }
   if (
@@ -754,7 +810,7 @@ function planItemPlace(world: World, command: ItemPlaceCommand): CommandPlan {
       { x: command.x + 1, y: command.y },
       { x: command.x, y: command.y + 1 },
       { x: command.x - 1, y: command.y },
-    ].some((position) => isDoorLike(structureAt(world, position.x, position.y)))
+    ].some((position) => isDoorLike(structureAt(branch, position.x, position.y)))
   ) {
     return { ok: false, commandType, reason: 'items cannot be placed next to a door' };
   }
@@ -793,16 +849,16 @@ function planItemPlace(world: World, command: ItemPlaceCommand): CommandPlan {
   };
 }
 
-function planItemRemove(world: World, command: ItemRemoveCommand): CommandPlan {
+function planItemRemove(world: World, branch: Branch, command: ItemRemoveCommand): CommandPlan {
   const commandType = command.type;
   if (!isNonNegativeSafeInteger(command.x) || !isNonNegativeSafeInteger(command.y)) {
     return { ok: false, commandType, reason: 'item position must be a non-negative integer tile' };
   }
-  if (!isInBounds(world.grid, command.x, command.y)) {
+  if (!isInBounds(branch.grid, command.x, command.y)) {
     return { ok: false, commandType, reason: 'item position is out of bounds' };
   }
 
-  const item = itemAt(world, command.x, command.y);
+  const item = itemAt(branch, command.x, command.y);
   if (item === undefined) {
     return { ok: false, commandType, reason: 'tile does not hold an item' };
   }
@@ -828,11 +884,11 @@ function planItemRemove(world: World, command: ItemRemoveCommand): CommandPlan {
 }
 
 function tileZoneMutation(
-  world: World,
+  branch: Branch,
   position: TilePosition,
   zone: RoomType | null,
 ): TileMutation | null {
-  const tile = world.grid.tiles[tileIndex(world.grid, position.x, position.y)];
+  const tile = branch.grid.tiles[tileIndex(branch.grid, position.x, position.y)];
   if (tile === undefined || tile.zone === zone) {
     return null;
   }
@@ -865,7 +921,7 @@ function freeRoomPlan(
   };
 }
 
-function planRoomAssign(world: World, command: RoomAssignCommand): CommandPlan {
+function planRoomAssign(world: World, branch: Branch, command: RoomAssignCommand): CommandPlan {
   const commandType = command.type;
   if (!ROOM_TYPES.has(command.roomType)) {
     return { ok: false, commandType, reason: 'unknown room type' };
@@ -873,11 +929,11 @@ function planRoomAssign(world: World, command: RoomAssignCommand): CommandPlan {
   if (!isNonNegativeSafeInteger(command.x) || !isNonNegativeSafeInteger(command.y)) {
     return { ok: false, commandType, reason: 'room position must be a non-negative integer tile' };
   }
-  if (!isInBounds(world.grid, command.x, command.y)) {
+  if (!isInBounds(branch.grid, command.x, command.y)) {
     return { ok: false, commandType, reason: 'room position is out of bounds' };
   }
 
-  const area = getEnclosedAreas(world).find((candidate) =>
+  const area = getEnclosedAreas(branch).find((candidate) =>
     candidate.tiles.some((position) => position.x === command.x && position.y === command.y),
   );
   if (area === undefined) {
@@ -885,21 +941,21 @@ function planRoomAssign(world: World, command: RoomAssignCommand): CommandPlan {
   }
 
   const mutations = area.tiles
-    .map((position) => tileZoneMutation(world, position, command.roomType))
+    .map((position) => tileZoneMutation(branch, position, command.roomType))
     .filter((mutation): mutation is TileMutation => mutation !== null);
   return freeRoomPlan(commandType, `Assign ${command.roomType}`, mutations);
 }
 
-function planRoomClear(world: World, command: RoomClearCommand): CommandPlan {
+function planRoomClear(world: World, branch: Branch, command: RoomClearCommand): CommandPlan {
   const commandType = command.type;
   if (!isNonNegativeSafeInteger(command.x) || !isNonNegativeSafeInteger(command.y)) {
     return { ok: false, commandType, reason: 'room position must be a non-negative integer tile' };
   }
-  if (!isInBounds(world.grid, command.x, command.y)) {
+  if (!isInBounds(branch.grid, command.x, command.y)) {
     return { ok: false, commandType, reason: 'room position is out of bounds' };
   }
 
-  const start = world.grid.tiles[tileIndex(world.grid, command.x, command.y)];
+  const start = branch.grid.tiles[tileIndex(branch.grid, command.x, command.y)];
   const roomType = start?.zone;
   if (roomType === null || roomType === undefined) {
     return { ok: false, commandType, reason: 'tile is not assigned to a room' };
@@ -920,13 +976,13 @@ function planRoomClear(world: World, command: RoomClearCommand): CommandPlan {
       { x: position.x, y: position.y + 1 },
       { x: position.x - 1, y: position.y },
     ]) {
-      if (!isInBounds(world.grid, neighbour.x, neighbour.y)) {
+      if (!isInBounds(branch.grid, neighbour.x, neighbour.y)) {
         continue;
       }
       const neighbourKey = `${neighbour.x},${neighbour.y}`;
       if (
         !visited.has(neighbourKey) &&
-        world.grid.tiles[tileIndex(world.grid, neighbour.x, neighbour.y)]?.zone === roomType
+        branch.grid.tiles[tileIndex(branch.grid, neighbour.x, neighbour.y)]?.zone === roomType
       ) {
         visited.add(neighbourKey);
         queue.push(neighbour);
@@ -935,7 +991,7 @@ function planRoomClear(world: World, command: RoomClearCommand): CommandPlan {
   }
 
   const mutations = tiles
-    .map((position) => tileZoneMutation(world, position, null))
+    .map((position) => tileZoneMutation(branch, position, null))
     .filter((mutation): mutation is TileMutation => mutation !== null);
   return freeRoomPlan(commandType, 'Clear room', mutations);
 }
@@ -1112,10 +1168,10 @@ function planStaffHire(world: World, command: StaffHireCommand): CommandPlan {
     return { ok: false, commandType: command.type, reason: 'unknown staff role' };
   return freeStaffPlan(command.type, { staffHire: true });
 }
-function planStaffFire(world: World, command: StaffFireCommand): CommandPlan {
+function planStaffFire(branch: Branch, command: StaffFireCommand): CommandPlan {
   if (typeof command.staffId !== 'string' || command.staffId.length === 0)
     return { ok: false, commandType: command.type, reason: 'staff id must be a non-empty string' };
-  const staff = world.staff.find((candidate) => candidate.id === command.staffId);
+  const staff = branch.staff.find((candidate) => candidate.id === command.staffId);
   if (staff === undefined)
     return { ok: false, commandType: command.type, reason: 'unknown staff member' };
   if (staff.fired)
@@ -1129,6 +1185,13 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
     return { ok: false, commandType, reason: `unknown command: ${commandType}` };
   }
 
+  let branch: Branch | undefined;
+  if (BRANCH_COMMAND_TYPES.has(command['type'])) {
+    const resolved = resolveCommandBranch(world, command);
+    if (!resolved.ok) return { ok: false, commandType, reason: resolved.reason };
+    branch = resolved.branch;
+  }
+
   switch (command['type']) {
     case 'debug.spend':
       if (!('amount' in command)) {
@@ -1139,27 +1202,46 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
       if (!hasRectangleShape(command)) {
         return malformed(commandType);
       }
-      return planFoundation(world, command as unknown as BuildFoundationCommand);
+      {
+        const planned = planFoundation(
+          world,
+          branch!,
+          command as unknown as BuildFoundationCommand,
+        );
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'build.floor':
       if (!hasRectangleShape(command)) {
         return malformed(commandType);
       }
-      return planFloor(world, command as unknown as BuildFloorCommand);
+      {
+        const planned = planFloor(world, branch!, command as unknown as BuildFloorCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'build.wall':
       if (!hasPositionShape(command['from']) || !hasPositionShape(command['to'])) {
         return malformed(commandType);
       }
-      return planWall(world, command as unknown as BuildWallCommand);
+      {
+        const planned = planWall(world, branch!, command as unknown as BuildWallCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'build.door':
       if (!('x' in command) || !('y' in command)) {
         return malformed(commandType);
       }
-      return planDoorLike(world, command as unknown as BuildDoorCommand);
+      {
+        const planned = planDoorLike(world, branch!, command as unknown as BuildDoorCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'build.vault-door':
       if (!('x' in command) || !('y' in command)) {
         return malformed(commandType);
       }
-      return planDoorLike(world, command as unknown as BuildVaultDoorCommand);
+      {
+        const planned = planDoorLike(world, branch!, command as unknown as BuildVaultDoorCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'item.place':
       if (
         !('itemType' in command) ||
@@ -1169,27 +1251,42 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
       ) {
         return malformed(commandType);
       }
-      return planItemPlace(world, command as unknown as ItemPlaceCommand);
+      {
+        const planned = planItemPlace(world, branch!, command as unknown as ItemPlaceCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'item.remove':
       if (!('x' in command) || !('y' in command)) {
         return malformed(commandType);
       }
-      return planItemRemove(world, command as unknown as ItemRemoveCommand);
+      {
+        const planned = planItemRemove(world, branch!, command as unknown as ItemRemoveCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'room.assign':
       if (!('x' in command) || !('y' in command) || !('roomType' in command)) {
         return malformed(commandType);
       }
-      return planRoomAssign(world, command as unknown as RoomAssignCommand);
+      {
+        const planned = planRoomAssign(world, branch!, command as unknown as RoomAssignCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'room.clear':
       if (!('x' in command) || !('y' in command)) {
         return malformed(commandType);
       }
-      return planRoomClear(world, command as unknown as RoomClearCommand);
+      {
+        const planned = planRoomClear(world, branch!, command as unknown as RoomClearCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'build.demolish':
       if (!hasRectangleShape(command)) {
         return malformed(commandType);
       }
-      return planDemolish(world, command as unknown as BuildDemolishCommand);
+      {
+        const planned = planDemolish(world, branch!, command as unknown as BuildDemolishCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'cash.order':
       if (!('amount' in command)) return malformed(commandType);
       return planCashOrder(world, command as unknown as CashOrderCommand);
@@ -1210,10 +1307,16 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
       return planSavingsSetAccountLimit(command as unknown as SavingsSetAccountLimitCommand);
     case 'staff.hire':
       if (!('role' in command)) return malformed(commandType);
-      return planStaffHire(world, command as unknown as StaffHireCommand);
+      {
+        const planned = planStaffHire(world, command as unknown as StaffHireCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'staff.fire':
       if (!('staffId' in command)) return malformed(commandType);
-      return planStaffFire(world, command as unknown as StaffFireCommand);
+      {
+        const planned = planStaffFire(branch!, command as unknown as StaffFireCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     default:
       return { ok: false, commandType, reason: `unknown command: ${commandType}` };
   }
@@ -1222,11 +1325,13 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
 function planCommand(world: World, command: unknown): CommandPlan {
   const plan = planCommandUnchecked(world, command);
   if (!plan.ok) return plan;
+  const branch = plan.branch;
+  if (branch === undefined) return plan;
   const occupied = new Set([
-    ...world.staff
+    ...branch.staff
       .filter((staff) => staff.x >= 0 && staff.y >= 0)
       .map((staff) => `${staff.x},${staff.y}`),
-    ...world.customers
+    ...branch.customers
       .filter((customer) => customer.x >= 0 && customer.y >= 0)
       .map((customer) => `${customer.x},${customer.y}`),
   ]);
@@ -1263,26 +1368,29 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
 
   if (plan.staffHire === true) {
     const hireCommand = command as StaffHireCommand;
-    const staff = createStaffMember(world, hireCommand.role);
-    world.staff.push(staff);
+    const branch = plan.branch!;
+    const staff = createStaffMember(world, branch, hireCommand.role);
+    branch.staff.push(staff);
     world.nextStaffNumber += 1;
-    const events = payHiredStaffIfNeeded(world, staff);
+    const events = payHiredStaffIfNeeded(world, branch, staff);
     enforceVaultCapacity(world);
     events.push({ type: 'command.accepted', tick: world.tick, commandType: plan.commandType });
     return events;
   }
   if (plan.staffFireId !== undefined) {
-    const staff = world.staff.find((candidate) => candidate.id === plan.staffFireId);
+    const staffBranch = plan.branch!;
+    const staff = staffBranch.staff.find((candidate) => candidate.id === plan.staffFireId);
     if (staff !== undefined) {
-      if (staff.x < 0) world.staff = world.staff.filter((candidate) => candidate.id !== staff.id);
+      if (staff.x < 0)
+        staffBranch.staff = staffBranch.staff.filter((candidate) => candidate.id !== staff.id);
       else {
         staff.fired = true;
         staff.counterId = null;
         staff.status = 'leaving';
         staff.leavingSinceTick = world.tick;
       }
+      reconcileCustomersAfterLayoutChange(world, staffBranch);
     }
-    reconcileCustomersAfterLayoutChange(world);
     enforceVaultCapacity(world);
     return [{ type: 'command.accepted', tick: world.tick, commandType: plan.commandType }];
   }
@@ -1295,33 +1403,40 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     return [rejection(world, plan.commandType, result.reason)];
   }
 
+  const branch = plan.branch;
   const removeIds = new Set(plan.itemRemovalIds);
-  const removedItemPositions = world.items
-    .filter((item) => removeIds.has(item.id))
-    .map((item) => ({ x: item.x, y: item.y }));
+  const removedItemPositions =
+    branch?.items
+      .filter((item) => removeIds.has(item.id))
+      .map((item) => ({ x: item.x, y: item.y })) ?? [];
 
-  for (const mutation of plan.mutations) {
-    const tile = world.grid.tiles[tileIndex(world.grid, mutation.x, mutation.y)];
-    if (tile !== undefined) {
-      tile.floor = mutation.floor;
-      tile.structure = mutation.structure;
-      tile.bookValue = mutation.bookValue;
-      tile.zone = mutation.zone;
+  if (branch !== undefined) {
+    for (const mutation of plan.mutations) {
+      const tile = branch.grid.tiles[tileIndex(branch.grid, mutation.x, mutation.y)];
+      if (tile !== undefined) {
+        tile.floor = mutation.floor;
+        tile.structure = mutation.structure;
+        tile.bookValue = mutation.bookValue;
+        tile.zone = mutation.zone;
+      }
     }
-  }
 
-  if (removeIds.size > 0) {
-    world.items = world.items.filter((item) => !removeIds.has(item.id));
-  }
-  for (const item of plan.itemPlacements) {
-    world.items.push({ ...item });
-    world.nextItemNumber += 1;
-  }
+    if (removeIds.size > 0) {
+      branch.items = branch.items.filter((item) => !removeIds.has(item.id));
+    }
+    for (const item of plan.itemPlacements) {
+      branch.items.push({ ...item });
+      world.nextItemNumber += 1;
+    }
 
-  if (plan.mutations.length > 0 || plan.itemPlacements.length > 0 || removeIds.size > 0)
-    world.layoutRevision += 1;
-  reconcileStaffCounters(world);
-  reconcileCustomersAfterLayoutChange(world);
+    if (plan.mutations.length > 0 || plan.itemPlacements.length > 0 || removeIds.size > 0)
+      branch.layoutRevision += 1;
+  }
+  const branchesToReconcile = branch === undefined ? world.branches : [branch];
+  for (const reconcileBranch of branchesToReconcile) {
+    reconcileStaffCounters(world, reconcileBranch);
+    reconcileCustomersAfterLayoutChange(world, reconcileBranch);
+  }
   if (plan.cashOrderPence !== undefined) world.pendingCashOrderPence = plan.cashOrderPence;
   if (plan.savingsRateBps !== undefined) world.savingsRateBps = plan.savingsRateBps;
   if (plan.savingsAccountLimit !== undefined) world.savingsAccountLimit = plan.savingsAccountLimit;

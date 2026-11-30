@@ -60,7 +60,7 @@ function createValidRoomWorld(): World {
 }
 
 function room(world: World, roomType: RoomType) {
-  const result = getRooms(world).find((candidate) => candidate.roomType === roomType);
+  const result = getRooms(world.branches[0]).find((candidate) => candidate.roomType === roomType);
   expect(result).toBeDefined();
   if (result === undefined) {
     throw new Error('missing room');
@@ -71,7 +71,7 @@ function room(world: World, roomType: RoomType) {
 describe('M2 valid room fixtures', () => {
   it('creates one valid banking hall, vault and office with vault capacity', () => {
     const world = createValidRoomWorld();
-    const rooms = getRooms(world);
+    const rooms = getRooms(world.branches[0]);
     console.log(
       JSON.stringify(
         rooms.map(({ roomType, valid, unmetRequirements }) => ({
@@ -84,18 +84,18 @@ describe('M2 valid room fixtures', () => {
     expect(room(world, 'banking-hall').valid).toBe(true);
     expect(room(world, 'vault').valid).toBe(true);
     expect(room(world, 'office').valid).toBe(true);
-    expect(getVaultCapacity(world)).toBe(10_000_000);
+    expect(getVaultCapacity(world.branches[0])).toBe(10_000_000);
   });
 });
 
 function equipmentBookSum(world: World): number {
-  return world.items.reduce((total, item) => total + item.bookValue, 0);
+  return world.branches[0].items.reduce((total, item) => total + item.bookValue, 0);
 }
 
 function expectAssetInvariants(world: World): void {
   expect(world.ledger.balances[ACCOUNT_IDS.equipment]).toBe(equipmentBookSum(world));
   expect(world.ledger.balances[ACCOUNT_IDS.premises]).toBe(
-    world.grid.tiles.reduce((total, tile) => total + tile.bookValue, 0),
+    world.branches[0].grid.tiles.reduce((total, tile) => total + tile.bookValue, 0),
   );
   expect(Object.values(world.ledger.balances).reduce((total, balance) => total + balance, 0)).toBe(
     0,
@@ -118,18 +118,18 @@ describe('item commands', () => {
       const before = getCashBalance(world);
       send(world, { type: 'item.place', itemType, x: 2 + index, y: 2, facing: 'east' });
       expect(getCashBalance(world)).toBe(before - cost);
-      expect(world.items.at(-1)).toMatchObject({
+      expect(world.branches[0].items.at(-1)).toMatchObject({
         id: `item-${index + 1}`,
         type: itemType,
         bookValue: cost,
       });
     });
 
-    expect(world.items).toHaveLength(5);
+    expect(world.branches[0].items).toHaveLength(5);
     expectAssetInvariants(world);
     const cashBefore = getCashBalance(world);
     send(world, { type: 'item.remove', x: 3, y: 2 });
-    expect(world.items).toHaveLength(4);
+    expect(world.branches[0].items).toHaveLength(4);
     expect(getCashBalance(world)).toBe(cashBefore + 7_500);
     expect(world.ledger.balances[ACCOUNT_IDS.writeOffs]).toBe(7_500);
     expectAssetInvariants(world);
@@ -166,7 +166,7 @@ describe('item commands', () => {
 
     const cashBefore = getCashBalance(world);
     send(world, { type: 'build.demolish', x: 3, y: 3, width: 1, height: 1 });
-    expect(world.items).toHaveLength(0);
+    expect(world.branches[0].items).toHaveLength(0);
     expect(getCashBalance(world)).toBe(cashBefore + 410_000);
     expectAssetInvariants(world);
   });
@@ -177,7 +177,9 @@ describe('item commands', () => {
     const before = getCashBalance(world);
     send(world, { type: 'build.vault-door', x: 3, y: 5 });
     expect(getCashBalance(world)).toBe(before - 1_000_000);
-    expect(world.grid.tiles[tileIndex(world.grid, 3, 5)]?.structure).toBe('vault-door');
+    expect(world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, 3, 5)]?.structure).toBe(
+      'vault-door',
+    );
     expectRejected(world, { type: 'build.vault-door', x: 3, y: 5 });
     expectRejected(world, { type: 'build.vault-door', x: 1, y: 1 });
   });
@@ -193,11 +195,11 @@ describe('room assignment and validation', () => {
     const transactionsBefore = world.ledger.transactions.length;
     send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'office' });
     expect(world.ledger.transactions).toHaveLength(transactionsBefore);
-    expect(world.grid.tiles.filter((tile) => tile.zone === 'office')).toHaveLength(9);
+    expect(world.branches[0].grid.tiles.filter((tile) => tile.zone === 'office')).toHaveLength(9);
 
     send(world, { type: 'room.clear', x: 3, y: 3 });
     expect(world.ledger.transactions).toHaveLength(transactionsBefore);
-    expect(world.grid.tiles.every((tile) => tile.zone === null)).toBe(true);
+    expect(world.branches[0].grid.tiles.every((tile) => tile.zone === null)).toBe(true);
     expectRejected(world, { type: 'room.clear', x: 3, y: 3 });
   });
 
@@ -207,9 +209,9 @@ describe('room assignment and validation', () => {
     send(world, { type: 'build.door', x: 4, y: 5 });
     send(world, { type: 'room.assign', x: 2, y: 2, roomType: 'office' });
     send(world, { type: 'build.wall', from: { x: 3, y: 2 }, to: { x: 3, y: 4 } });
-    expect(world.grid.tiles[tileIndex(world.grid, 3, 2)]?.zone).toBe(null);
+    expect(world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, 3, 2)]?.zone).toBe(null);
     send(world, { type: 'build.demolish', x: 2, y: 2, width: 1, height: 1 });
-    expect(world.grid.tiles[tileIndex(world.grid, 2, 2)]?.zone).toBe(null);
+    expect(world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, 2, 2)]?.zone).toBe(null);
   });
 
   const missingRequirementCases: Array<[RoomType, Command, string]> = [
@@ -262,7 +264,8 @@ describe('room assignment and validation', () => {
     );
 
     const blockedWorld = createValidRoomWorld();
-    const doorTile = blockedWorld.grid.tiles[tileIndex(blockedWorld.grid, 13, 5)];
+    const doorTile =
+      blockedWorld.branches[0].grid.tiles[tileIndex(blockedWorld.branches[0].grid, 13, 5)];
     if (doorTile !== undefined) {
       doorTile.structure = 'wall';
     }
@@ -306,14 +309,14 @@ describe('room assignment and validation', () => {
     send(world, { type: 'build.door', x: 3, y: 5 });
     send(world, { type: 'room.assign', x: 2, y: 2, roomType: 'office' });
     send(world, { type: 'room.assign', x: 7, y: 2, roomType: 'office' });
-    expect(getRooms(world)).toHaveLength(2);
+    expect(getRooms(world.branches[0])).toHaveLength(2);
 
     send(world, { type: 'build.demolish', x: 5, y: 2, width: 1, height: 3 });
-    expect(getRooms(world).every((candidate) => !candidate.valid)).toBe(true);
+    expect(getRooms(world.branches[0]).every((candidate) => !candidate.valid)).toBe(true);
     send(world, { type: 'build.floor', x: 5, y: 2, width: 1, height: 3 });
     send(world, { type: 'room.assign', x: 2, y: 2, roomType: 'office' });
-    expect(getRooms(world)).toHaveLength(1);
-    expect(getRooms(world)[0]?.tiles).toHaveLength(21);
+    expect(getRooms(world.branches[0])).toHaveLength(1);
+    expect(getRooms(world.branches[0])[0]?.tiles).toHaveLength(21);
   });
 });
 
@@ -351,8 +354,8 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
     const world = createPackedVaultWorld();
     const vault = room(world, 'vault');
     expect(vault.valid).toBe(true);
-    expect(world.items.filter((item) => item.type === 'safe')).toHaveLength(8);
-    expect(getVaultCapacity(world)).toBe(30_000_000);
+    expect(world.branches[0].items.filter((item) => item.type === 'safe')).toHaveLength(8);
+    expect(getVaultCapacity(world.branches[0])).toBe(30_000_000);
   });
 
   it('does not invalidate an office because a spare chair is unreachable', () => {
@@ -413,7 +416,7 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
 
   it('names unreachable required item types in the reachability message', () => {
     const world = createValidRoomWorld();
-    const doorTile = world.grid.tiles[tileIndex(world.grid, 13, 5)];
+    const doorTile = world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, 13, 5)];
     if (doorTile !== undefined) {
       doorTile.structure = 'wall';
     }
@@ -490,12 +493,12 @@ describe('M2 persistence, replay and invariants', () => {
     const world = createValidRoomWorld();
     const loaded = deserialise(serialise(world));
     expect(hashWorld(loaded)).toBe(hashWorld(world));
-    expect(loaded.items).toHaveLength(world.items.length);
+    expect(loaded.branches[0].items).toHaveLength(world.branches[0].items.length);
 
     const overlapping = JSON.parse(serialise(world)) as {
-      world: { items: Array<Record<string, unknown>> };
+      world: { branches: [{ items: Array<Record<string, unknown>> }] };
     };
-    overlapping.world.items[1] = { ...overlapping.world.items[0] };
+    overlapping.world.branches[0].items[1] = { ...overlapping.world.branches[0].items[0] };
     expect(() => deserialise(JSON.stringify(overlapping))).toThrow('Invalid save');
 
     const badEquipment = JSON.parse(serialise(world)) as {
@@ -510,21 +513,21 @@ describe('M2 persistence, replay and invariants', () => {
     );
 
     const overlapOnly = JSON.parse(serialise(world)) as {
-      world: { items: Array<Record<string, unknown>> };
+      world: { branches: [{ items: Array<Record<string, unknown>> }] };
     };
-    overlapOnly.world.items[1] = {
-      ...overlapOnly.world.items[1],
-      x: overlapOnly.world.items[0]?.['x'],
-      y: overlapOnly.world.items[0]?.['y'],
+    overlapOnly.world.branches[0].items[1] = {
+      ...overlapOnly.world.branches[0].items[1],
+      x: overlapOnly.world.branches[0].items[0]?.['x'],
+      y: overlapOnly.world.branches[0].items[0]?.['y'],
     };
     expect(() => deserialise(JSON.stringify(overlapOnly))).toThrow('multiple items occupy tile');
 
     const badZone = JSON.parse(serialise(world)) as {
-      world: { grid: { tiles: Array<Record<string, unknown>> } };
+      world: { branches: [{ grid: { tiles: Array<Record<string, unknown>> } }] };
     };
-    const zonedIndex = world.grid.tiles.findIndex((tile) => tile.zone !== null);
-    if (badZone.world.grid.tiles[zonedIndex] !== undefined) {
-      badZone.world.grid.tiles[zonedIndex]['zone'] = 'crypt';
+    const zonedIndex = world.branches[0].grid.tiles.findIndex((tile) => tile.zone !== null);
+    if (badZone.world.branches[0].grid.tiles[zonedIndex] !== undefined) {
+      badZone.world.branches[0].grid.tiles[zonedIndex]['zone'] = 'crypt';
     }
     expect(() => deserialise(JSON.stringify(badZone))).toThrow('unknown room zone');
 
@@ -543,9 +546,9 @@ describe('M2 persistence, replay and invariants', () => {
       baseWorld: World = world,
     ): string {
       const save = JSON.parse(serialise(baseWorld)) as {
-        world: { grid: { tiles: Array<Record<string, unknown>> } };
+        world: { branches: [{ grid: { tiles: Array<Record<string, unknown>> } }] };
       };
-      const tile = save.world.grid.tiles[tileIndex(baseWorld.grid, x, y)];
+      const tile = save.world.branches[0].grid.tiles[tileIndex(baseWorld.branches[0].grid, x, y)];
       expect(tile).toBeDefined();
       if (tile !== undefined) {
         mutate(tile);
@@ -553,7 +556,7 @@ describe('M2 persistence, replay and invariants', () => {
       return JSON.stringify(save);
     }
 
-    const counter = world.items.find((item) => item.type === 'teller-counter');
+    const counter = world.branches[0].items.find((item) => item.type === 'teller-counter');
     expect(counter).toBeDefined();
     if (counter === undefined) {
       throw new Error('missing counter fixture');
@@ -589,14 +592,16 @@ describe('M2 persistence, replay and invariants', () => {
       ),
     ).toThrow('next to a door');
 
-    const zonedOpenTile = world.grid.tiles.findIndex(
+    const zonedOpenTile = world.branches[0].grid.tiles.findIndex(
       (tile, index) =>
         tile.zone !== null &&
-        !world.items.some((item) => item.x + item.y * world.grid.width === index),
+        !world.branches[0].items.some(
+          (item) => item.x + item.y * world.branches[0].grid.width === index,
+        ),
     );
     expect(zonedOpenTile).toBeGreaterThanOrEqual(0);
-    const zonedX = zonedOpenTile % world.grid.width;
-    const zonedY = Math.floor(zonedOpenTile / world.grid.width);
+    const zonedX = zonedOpenTile % world.branches[0].grid.width;
+    const zonedY = Math.floor(zonedOpenTile / world.branches[0].grid.width);
     expect(() =>
       deserialise(
         saveWithTileMutation(zonedX, zonedY, (tile) => {

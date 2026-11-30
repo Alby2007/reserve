@@ -58,8 +58,8 @@ function makeLoanCustomer(
   x: number,
   y: number,
   counterId: string | null,
-  overrides: Partial<World['customers'][number]> = {},
-): World['customers'][number] {
+  overrides: Partial<World['branches'][number]['customers'][number]> = {},
+): World['branches'][number]['customers'][number] {
   return {
     id,
     x,
@@ -76,7 +76,7 @@ function makeLoanCustomer(
     visitType: 'loan',
     accountId: null,
     transactionType: 'none',
-    transactionAmount: 0 as World['customers'][number]['transactionAmount'],
+    transactionAmount: 0 as World['branches'][number]['customers'][number]['transactionAmount'],
     path: [],
     pathTargetX: null,
     pathTargetY: null,
@@ -95,8 +95,8 @@ function staffBothDesks(world: World): void {
   send(world, { type: 'staff.hire', role: 'loan-officer' });
   send(world, { type: 'staff.hire', role: 'loan-officer' });
   world.tick = 30;
-  const desks = getUsableLoanDesks(world);
-  world.staff.forEach((staff, index) => {
+  const desks = getUsableLoanDesks(world.branches[0]);
+  world.branches[0].staff.forEach((staff, index) => {
     const desk = desks[index];
     if (desk === undefined) return;
     Object.assign(staff, {
@@ -110,13 +110,13 @@ function staffBothDesks(world: World): void {
 }
 
 function deskIds(world: World): string[] {
-  return getUsableLoanDesks(world).map(({ desk }) => desk.id);
+  return getUsableLoanDesks(world.branches[0]).map(({ desk }) => desk.id);
 }
 
 describe('M4b fix: waiting places', () => {
   it('computes the line as front chair then free floor tiles beyond', () => {
     const world = createTwoDeskWorld();
-    const desks = getUsableLoanDesks(world);
+    const desks = getUsableLoanDesks(world.branches[0]);
     expect(desks).toHaveLength(2);
     const first = desks.find(({ desk }) => desk.x === 13);
     expect(first?.places).toEqual([
@@ -128,7 +128,7 @@ describe('M4b fix: waiting places', () => {
   it('stops the line at any item, including another chair', () => {
     const world = createTwoDeskWorld();
     send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 5, facing: 'south' });
-    const first = getUsableLoanDesks(world).find(({ desk }) => desk.x === 13);
+    const first = getUsableLoanDesks(world.branches[0]).find(({ desk }) => desk.x === 13);
     expect(first?.places).toEqual([{ x: 13, y: 4 }]);
   });
 
@@ -137,7 +137,7 @@ describe('M4b fix: waiting places', () => {
     staffBothDesks(world);
     const [deskA, deskB] = deskIds(world);
     // Three applicants at a two-place desk: the last must move to the other desk.
-    world.customers.push(
+    world.branches[0].customers.push(
       makeLoanCustomer('customer-91', 13, 4, deskA ?? null, { queueOrdinal: 1 }),
       makeLoanCustomer('customer-92', 13, 5, deskA ?? null, { queueOrdinal: 2 }),
       makeLoanCustomer('customer-93', 12, 5, deskA ?? null, { queueOrdinal: 3 }),
@@ -145,7 +145,7 @@ describe('M4b fix: waiting places', () => {
     world.nextCustomerNumber = 94;
     world.nextCustomerQueueNumber = 4;
     step(world);
-    const overflow = world.customers.find((customer) => customer.id === 'customer-93');
+    const overflow = world.branches[0].customers.find((customer) => customer.id === 'customer-93');
     expect(overflow?.counterId).toBe(deskB);
   });
 
@@ -156,7 +156,7 @@ describe('M4b fix: waiting places', () => {
     send(world, { type: 'item.remove', x: 15, y: 3 });
     const deskA = deskIds(world)[0];
     const gaveUpBefore = world.loanFiguresToday.gaveUp;
-    world.customers.push(
+    world.branches[0].customers.push(
       makeLoanCustomer('customer-91', 13, 4, deskA ?? null, { queueOrdinal: 1 }),
       makeLoanCustomer('customer-92', 13, 5, deskA ?? null, { queueOrdinal: 2 }),
       makeLoanCustomer('customer-93', 12, 5, deskA ?? null, { queueOrdinal: 3 }),
@@ -164,7 +164,7 @@ describe('M4b fix: waiting places', () => {
     world.nextCustomerNumber = 94;
     world.nextCustomerQueueNumber = 4;
     step(world);
-    const overflow = world.customers.find((customer) => customer.id === 'customer-93');
+    const overflow = world.branches[0].customers.find((customer) => customer.id === 'customer-93');
     expect(overflow?.status).toBe('leaving');
     expect(world.loanFiguresToday.gaveUp).toBe(gaveUpBefore + 1);
   });
@@ -173,16 +173,17 @@ describe('M4b fix: waiting places', () => {
     const world = createTwoDeskWorld();
     staffBothDesks(world);
     const [deskA] = deskIds(world);
-    world.customers.push(
+    world.branches[0].customers.push(
       makeLoanCustomer('customer-91', 13, 4, deskA ?? null, { queueOrdinal: 1 }),
       makeLoanCustomer('customer-92', 13, 5, deskA ?? null, { queueOrdinal: 2 }),
     );
     world.nextCustomerNumber = 93;
     world.nextCustomerQueueNumber = 3;
-    for (const staff of world.staff) send(world, { type: 'staff.fire', staffId: staff.id });
+    for (const staff of world.branches[0].staff)
+      send(world, { type: 'staff.fire', staffId: staff.id });
     for (let tick = 0; tick < 30; tick += 1) {
       step(world);
-      const waitingNow = world.customers.filter(
+      const waitingNow = world.branches[0].customers.filter(
         (customer) => customer.visitType === 'loan' && customer.status !== 'leaving',
       );
       const tiles = waitingNow.map((customer) => `${customer.x},${customer.y}`);
@@ -190,7 +191,7 @@ describe('M4b fix: waiting places', () => {
       // They wait in line for the unstaffed timeout before giving up.
       if (tick === 5) expect(waitingNow.length).toBe(2);
     }
-    const waiting = world.customers.filter(
+    const waiting = world.branches[0].customers.filter(
       (customer) => customer.visitType === 'loan' && customer.status !== 'leaving',
     );
     expect(waiting).toHaveLength(0);
@@ -215,8 +216,8 @@ describe('M4b fix: chairs, offices and figures', () => {
       send(world, { type: 'room.assign', x: 13, y: 3, roomType: 'office' });
       return world;
     };
-    expect(getUsableLoanDesks(buildOffice(14))).toHaveLength(0);
-    expect(getUsableLoanDesks(buildOffice(12))).toHaveLength(1);
+    expect(getUsableLoanDesks(buildOffice(14).branches[0])).toHaveLength(0);
+    expect(getUsableLoanDesks(buildOffice(12).branches[0])).toHaveLength(1);
   });
 
   it('never routes applicants through or onto chairs of other desks', () => {
@@ -228,7 +229,7 @@ describe('M4b fix: chairs, offices and figures', () => {
     const violations: string[] = [];
     for (let tick = 0; tick < 1440 * 2; tick += 1) {
       step(world);
-      for (const customer of world.customers) {
+      for (const customer of world.branches[0].customers) {
         if (customer.visitType !== 'loan' || customer.x < 0) continue;
         const tileKey = `${customer.x},${customer.y}`;
         if (!forbiddenChairTiles.has(tileKey)) continue;
@@ -247,7 +248,7 @@ describe('M4b fix: chairs, offices and figures', () => {
     // Remove every front chair: no usable loan desk remains.
     send(world, { type: 'item.remove', x: 13, y: 4 });
     send(world, { type: 'item.remove', x: 15, y: 4 });
-    expect(getUsableLoanDesks(world)).toHaveLength(0);
+    expect(getUsableLoanDesks(world.branches[0])).toHaveLength(0);
     let turnedAway = 0;
     for (let tick = 0; tick < 1440 * 3 && turnedAway === 0; tick += 1) {
       step(world);
@@ -277,7 +278,7 @@ describe('M4b fix: chairs, offices and figures', () => {
 });
 
 function ownFrontChair(world: World, deskId: string): string | null {
-  const usable = getUsableLoanDesks(world).find(({ desk }) => desk.id === deskId);
+  const usable = getUsableLoanDesks(world.branches[0]).find(({ desk }) => desk.id === deskId);
   if (usable === undefined) return null;
   return `${usable.frontChair.x},${usable.frontChair.y}`;
 }
@@ -347,7 +348,7 @@ describe('M4b fix: 28 days of random office layout changes', () => {
       step(world);
 
       // No two waiting or interviewed applicants share a tile.
-      const settled = world.customers.filter(
+      const settled = world.branches[0].customers.filter(
         (customer) =>
           customer.visitType === 'loan' &&
           customer.x >= 0 &&
@@ -358,7 +359,7 @@ describe('M4b fix: 28 days of random office layout changes', () => {
 
       // No applicant waits on a chair other than their own desk's front chair.
       for (const customer of settled) {
-        const chair = world.items.find(
+        const chair = world.branches[0].items.find(
           (item) => item.type === 'chair' && item.x === customer.x && item.y === customer.y,
         );
         if (chair === undefined) continue;
@@ -387,7 +388,7 @@ describe('M4b fix: 28 days of random office layout changes', () => {
     }
     expect(totals.arrived).toBeGreaterThan(0);
     // Nobody stuck: after the final closing everyone is off the plot.
-    for (const customer of world.customers) {
+    for (const customer of world.branches[0].customers) {
       expect(customer.x).toBe(-1);
     }
   });

@@ -83,7 +83,7 @@ function createOpenBankWorld(): World {
   const world = createValidRoomWorld();
   send(world, { type: 'staff.hire', role: 'teller' });
   world.tick = 30;
-  const teller = world.staff[0];
+  const teller = world.branches[0].staff[0];
   if (teller !== undefined) {
     Object.assign(teller, {
       x: 2,
@@ -96,7 +96,7 @@ function createOpenBankWorld(): World {
   return world;
 }
 
-function makeApplicant(amount: number): World['customers'][number] {
+function makeApplicant(amount: number): World['branches'][number]['customers'][number] {
   return {
     id: 'customer-1',
     x: 4,
@@ -127,9 +127,12 @@ function makeApplicant(amount: number): World['customers'][number] {
   };
 }
 
-function serveApplicant(world: World, amount = 10_000): World['customers'][number] {
+function serveApplicant(
+  world: World,
+  amount = 10_000,
+): World['branches'][number]['customers'][number] {
   const customer = makeApplicant(amount);
-  world.customers.push(customer);
+  world.branches[0].customers.push(customer);
   world.nextCustomerNumber = 2;
   world.nextCustomerQueueNumber = 2;
   for (let index = 0; index < 12 && !customer.served; index += 1) step(world);
@@ -280,7 +283,7 @@ describe('M4a savings rate and account limits', () => {
   it('re-checks vault capacity when service completes and counts a failed opening as lost', () => {
     const world = createOpenBankWorld();
     const customer = makeApplicant(10_000);
-    world.customers.push(customer);
+    world.branches[0].customers.push(customer);
     world.nextCustomerNumber = 2;
     world.nextCustomerQueueNumber = 2;
     step(world);
@@ -419,11 +422,11 @@ describe('M4a vault capacity enforcement and derived capacity', () => {
   it('does not share capacity cache entries between worlds at the same layout revision', () => {
     const first = createValidRoomWorld();
     const second = createValidRoomWorld();
-    expect(first.layoutRevision).toBe(second.layoutRevision);
+    expect(first.branches[0].layoutRevision).toBe(second.branches[0].layoutRevision);
 
     send(first, { type: 'item.place', itemType: 'safe', x: 6, y: 2, facing: 'north' });
     send(second, { type: 'item.place', itemType: 'chair', x: 6, y: 2, facing: 'north' });
-    expect(first.layoutRevision).toBe(second.layoutRevision);
+    expect(first.branches[0].layoutRevision).toBe(second.branches[0].layoutRevision);
 
     moveReservesToVault(first, 15_000_000);
     moveReservesToVault(second, 15_000_000);

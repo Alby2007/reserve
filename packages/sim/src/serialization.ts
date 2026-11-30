@@ -32,6 +32,7 @@ import type {
   CustomerDailyFigures,
   CustomerStatus,
   Tile,
+  Branch,
   World,
 } from './world.js';
 
@@ -138,38 +139,32 @@ function normalizeEntries(value: unknown): LedgerEntry[] {
   return entries;
 }
 
-function normalizeWorld(value: unknown): World {
-  if (!isRecord(value)) {
-    fail('world must be an object');
-  }
+type NormalizedBranchData = Omit<Branch, 'id'> & {
+  highestItemNumber: number;
+  highestStaffNumber: number;
+  highestCustomerNumber: number;
+  highestQueueOrdinal: number;
+};
 
-  const seed = requireSafeInteger(value['seed'], 'world seed', Number.MIN_SAFE_INTEGER);
-  const tick = requireSafeInteger(value['tick'], 'world tick');
-
-  if (!isRecord(value['prng'])) {
-    fail('world prng must be an object');
-  }
-
-  const prngState = requireSafeInteger(value['prng']['state'], 'world prng state', 1);
-  if (prngState > 0xffffffff) {
-    fail('world prng state must fit in an unsigned 32-bit integer');
-  }
-
-  if (!isRecord(value['grid'])) {
+function normalizeBranch(branchValue: Record<string, unknown>, tick: number): NormalizedBranchData {
+  if (!isRecord(branchValue['grid'])) {
     fail('world grid must be an object');
   }
 
-  const gridWidth = requireSafeInteger(value['grid']['width'], 'grid width', 1);
-  const gridHeight = requireSafeInteger(value['grid']['height'], 'grid height', 1);
+  const gridWidth = requireSafeInteger(branchValue['grid']['width'], 'grid width', 1);
+  const gridHeight = requireSafeInteger(branchValue['grid']['height'], 'grid height', 1);
   const gridArea = gridWidth * gridHeight;
   if (!Number.isSafeInteger(gridArea)) {
     fail('grid area must be a safe integer');
   }
-  if (!Array.isArray(value['grid']['tiles']) || value['grid']['tiles'].length !== gridArea) {
+  if (
+    !Array.isArray(branchValue['grid']['tiles']) ||
+    branchValue['grid']['tiles'].length !== gridArea
+  ) {
     fail('grid tiles length must equal width times height');
   }
 
-  const tiles = value['grid']['tiles'].map((tileValue, index): Tile => {
+  const tiles = branchValue['grid']['tiles'].map((tileValue, index): Tile => {
     if (!isRecord(tileValue)) {
       fail(`grid tile ${index} must be an object`);
     }
@@ -209,14 +204,14 @@ function normalizeWorld(value: unknown): World {
     }
   });
 
-  if (!Array.isArray(value['items'])) {
+  if (!Array.isArray(branchValue['items'])) {
     fail('world items must be an array');
   }
 
   const itemIds = new Set<string>();
   const occupiedTiles = new Set<string>();
   let highestItemNumber = 0;
-  const items = value['items'].map((itemValue, index): Item => {
+  const items = branchValue['items'].map((itemValue, index): Item => {
     if (!isRecord(itemValue)) {
       fail(`item ${index} must be an object`);
     }
@@ -294,10 +289,10 @@ function normalizeWorld(value: unknown): World {
     };
   });
 
-  if (!Array.isArray(value['staff'])) fail('world staff must be an array');
+  if (!Array.isArray(branchValue['staff'])) fail('world staff must be an array');
   const staffIds = new Set<string>();
   let highestStaffNumber = 0;
-  const staff = value['staff'].map((staffValue, index): StaffMember => {
+  const staff = branchValue['staff'].map((staffValue, index): StaffMember => {
     if (!isRecord(staffValue)) fail(`staff ${index} must be an object`);
     const id = requireString(staffValue['id'], `staff ${index} id`);
     const match = STAFF_ID_PATTERN.exec(id);
@@ -394,17 +389,14 @@ function normalizeWorld(value: unknown): World {
       fired: staffValue['fired'],
     };
   });
-  const nextStaffNumber = requireSafeInteger(value['nextStaffNumber'], 'next staff number', 1);
-  if (nextStaffNumber <= highestStaffNumber)
-    fail('next staff number must be greater than every stored staff number');
-  const layoutRevision = requireSafeInteger(value['layoutRevision'], 'layout revision');
+  const layoutRevision = requireSafeInteger(branchValue['layoutRevision'], 'layout revision');
 
-  if (!Array.isArray(value['customers'])) fail('world customers must be an array');
+  if (!Array.isArray(branchValue['customers'])) fail('world customers must be an array');
   const customerIds = new Set<string>();
   const queueOrdinals = new Set<number>();
   let highestCustomerNumber = 0;
   let highestQueueOrdinal = 0;
-  const customers = value['customers'].map((customerValue, index): Customer => {
+  const customers = branchValue['customers'].map((customerValue, index): Customer => {
     if (!isRecord(customerValue)) fail(`customer ${index} must be an object`);
     const id = requireString(customerValue['id'], `customer ${index} id`);
     const match = CUSTOMER_ID_PATTERN.exec(id);
@@ -589,6 +581,100 @@ function normalizeWorld(value: unknown): World {
       queueRouteFailedSinceTick: customerValue['queueRouteFailedSinceTick'] as number | null,
     };
   });
+  return {
+    grid: { width: gridWidth, height: gridHeight, tiles },
+    items,
+    staff,
+    customers,
+    layoutRevision,
+    highestItemNumber,
+    highestStaffNumber,
+    highestCustomerNumber,
+    highestQueueOrdinal,
+  };
+}
+
+function normalizeWorld(value: unknown): World {
+  if (!isRecord(value)) {
+    fail('world must be an object');
+  }
+
+  const seed = requireSafeInteger(value['seed'], 'world seed', Number.MIN_SAFE_INTEGER);
+  const tick = requireSafeInteger(value['tick'], 'world tick');
+
+  if (!isRecord(value['prng'])) {
+    fail('world prng must be an object');
+  }
+
+  const prngState = requireSafeInteger(value['prng']['state'], 'world prng state', 1);
+  if (prngState > 0xffffffff) {
+    fail('world prng state must fit in an unsigned 32-bit integer');
+  }
+
+  if (!Array.isArray(value['branches']) || value['branches'].length < 1) {
+    fail('world branches must be a non-empty array');
+  }
+  const branchIds = new Set<string>();
+  const normalizedBranches = value['branches'].map(
+    (
+      branchValue,
+      branchIndex,
+    ): NormalizedBranchData & {
+      id: string;
+    } => {
+      if (!isRecord(branchValue)) fail(`branch ${branchIndex} must be an object`);
+      const id = requireString(branchValue['id'], `branch ${branchIndex} id`);
+      if (branchIds.has(id)) fail(`duplicate branch id: ${id}`);
+      branchIds.add(id);
+      return { id, ...normalizeBranch(branchValue, tick) };
+    },
+  );
+
+  const allItems = normalizedBranches.flatMap((branch) => branch.items);
+  const allStaff = normalizedBranches.flatMap((branch) => branch.staff);
+  const allCustomers = normalizedBranches.flatMap((branch) => branch.customers);
+  for (const [kind, values] of [
+    ['item', allItems],
+    ['staff', allStaff],
+    ['customer', allCustomers],
+  ] as const) {
+    const seen = new Set<string>();
+    for (const entry of values) {
+      if (seen.has(entry.id)) fail(`duplicate ${kind} id: ${entry.id}`);
+      seen.add(entry.id);
+    }
+  }
+  const queueOrdinals = new Set<number>();
+  for (const customer of allCustomers) {
+    if (customer.queueOrdinal === null) continue;
+    if (queueOrdinals.has(customer.queueOrdinal)) {
+      fail(`duplicate customer queue ordinal: ${customer.queueOrdinal}`);
+    }
+    queueOrdinals.add(customer.queueOrdinal);
+  }
+  const highestItemNumber = Math.max(
+    0,
+    ...normalizedBranches.map((branch) => branch.highestItemNumber),
+  );
+  const highestStaffNumber = Math.max(
+    0,
+    ...normalizedBranches.map((branch) => branch.highestStaffNumber),
+  );
+  const highestCustomerNumber = Math.max(
+    0,
+    ...normalizedBranches.map((branch) => branch.highestCustomerNumber),
+  );
+  const highestQueueOrdinal = Math.max(
+    0,
+    ...normalizedBranches.map((branch) => branch.highestQueueOrdinal),
+  );
+  const nextStaffNumber = requireSafeInteger(value['nextStaffNumber'], 'next staff number', 1);
+  if (nextStaffNumber <= highestStaffNumber)
+    fail('next staff number must be greater than every stored staff number');
+  const nextItemNumber = requireSafeInteger(value['nextItemNumber'], 'next item number', 1);
+  if (nextItemNumber <= highestItemNumber)
+    fail('next item number must be greater than every stored item number');
+
   const nextCustomerNumber = requireSafeInteger(
     value['nextCustomerNumber'],
     'next customer number',
@@ -669,11 +755,6 @@ function normalizeWorld(value: unknown): World {
   };
   const loanFiguresToday = loanFigures('loanFiguresToday');
   const loanFiguresYesterday = loanFigures('loanFiguresYesterday');
-
-  const nextItemNumber = requireSafeInteger(value['nextItemNumber'], 'next item number', 1);
-  if (nextItemNumber <= highestItemNumber) {
-    fail('next item number must be greater than every stored item number');
-  }
 
   if (!isRecord(value['ledger'])) {
     fail('world ledger must be an object');
@@ -775,7 +856,12 @@ function normalizeWorld(value: unknown): World {
   if (premisesBalance === undefined) {
     fail('premises balance must exist');
   }
-  const tileBookSum = tiles.reduce((total, tile) => total + BigInt(tile['bookValue']), 0n);
+  const tileBookSum = normalizedBranches.reduce(
+    (total, branch) =>
+      total +
+      branch.grid.tiles.reduce((branchTotal, tile) => branchTotal + BigInt(tile.bookValue), 0n),
+    0n,
+  );
   if (BigInt(premisesBalance) !== tileBookSum) {
     fail('premises balance does not equal the sum of tile book values');
   }
@@ -786,7 +872,7 @@ function normalizeWorld(value: unknown): World {
   if (equipmentBalance === undefined) {
     fail('equipment balance must exist');
   }
-  const itemBookSum = items.reduce((total, item) => total + BigInt(item.bookValue), 0n);
+  const itemBookSum = allItems.reduce((total, item) => total + BigInt(item.bookValue), 0n);
   if (BigInt(equipmentBalance) !== itemBookSum) {
     fail('equipment balance does not equal the sum of item book values');
   }
@@ -1041,7 +1127,7 @@ function normalizeWorld(value: unknown): World {
     invalid();
   }
   const accountIdsWithCustomers = new Set<string>();
-  for (const customer of customers) {
+  for (const customer of allCustomers) {
     if (customer.accountId === null) continue;
     if (
       !savingsAccountIds.has(customer.accountId) ||
@@ -1056,12 +1142,17 @@ function normalizeWorld(value: unknown): World {
     seed,
     tick,
     prng: { state: prngState },
-    grid: { width: gridWidth, height: gridHeight, tiles },
-    items,
+    branches: normalizedBranches.map(
+      ({
+        highestItemNumber: _highestItemNumber,
+        highestStaffNumber: _highestStaffNumber,
+        highestCustomerNumber: _highestCustomerNumber,
+        highestQueueOrdinal: _highestQueueOrdinal,
+        ...branch
+      }) => branch,
+    ) as [Branch, ...Branch[]],
     nextItemNumber,
-    staff,
     nextStaffNumber,
-    customers,
     nextCustomerNumber,
     nextCustomerQueueNumber,
     customerFiguresToday,
@@ -1082,7 +1173,6 @@ function normalizeWorld(value: unknown): World {
     nextSavingsAccountNumber: nextSavingsAccountNumber as number,
     pendingCashOrderPence: pendingCashOrderPence as World['pendingCashOrderPence'],
     reserveInterestRemainder: reserveInterestRemainder as number,
-    layoutRevision,
     ledger: {
       accounts: Object.fromEntries(accountEntries),
       balances: Object.fromEntries(balanceEntries),
