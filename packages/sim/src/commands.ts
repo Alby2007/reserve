@@ -157,6 +157,7 @@ export interface StaffHireCommand {
 export interface StaffFireCommand {
   type: 'staff.fire';
   staffId: string;
+  branchId?: string;
 }
 
 export type Command =
@@ -240,6 +241,7 @@ const BRANCH_COMMAND_TYPES = new Set([
   'room.assign',
   'room.clear',
   'staff.hire',
+  'staff.fire',
 ]);
 
 function resolveCommandBranch(
@@ -1166,12 +1168,10 @@ function planStaffHire(world: World, command: StaffHireCommand): CommandPlan {
     return { ok: false, commandType: command.type, reason: 'unknown staff role' };
   return freeStaffPlan(command.type, { staffHire: true });
 }
-function planStaffFire(world: World, command: StaffFireCommand): CommandPlan {
+function planStaffFire(branch: Branch, command: StaffFireCommand): CommandPlan {
   if (typeof command.staffId !== 'string' || command.staffId.length === 0)
     return { ok: false, commandType: command.type, reason: 'staff id must be a non-empty string' };
-  const staff = world.branches
-    .flatMap((branch) => branch.staff)
-    .find((candidate) => candidate.id === command.staffId);
+  const staff = branch.staff.find((candidate) => candidate.id === command.staffId);
   if (staff === undefined)
     return { ok: false, commandType: command.type, reason: 'unknown staff member' };
   if (staff.fired)
@@ -1313,7 +1313,10 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
       }
     case 'staff.fire':
       if (!('staffId' in command)) return malformed(commandType);
-      return planStaffFire(world, command as unknown as StaffFireCommand);
+      {
+        const planned = planStaffFire(branch!, command as unknown as StaffFireCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     default:
       return { ok: false, commandType, reason: `unknown command: ${commandType}` };
   }
@@ -1375,11 +1378,9 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     return events;
   }
   if (plan.staffFireId !== undefined) {
-    const staffBranch = world.branches.find((branch) =>
-      branch.staff.some((candidate) => candidate.id === plan.staffFireId),
-    );
-    const staff = staffBranch?.staff.find((candidate) => candidate.id === plan.staffFireId);
-    if (staffBranch !== undefined && staff !== undefined) {
+    const staffBranch = plan.branch!;
+    const staff = staffBranch.staff.find((candidate) => candidate.id === plan.staffFireId);
+    if (staff !== undefined) {
       if (staff.x < 0)
         staffBranch.staff = staffBranch.staff.filter((candidate) => candidate.id !== staff.id);
       else {

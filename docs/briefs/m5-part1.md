@@ -88,4 +88,4 @@ The behaviour record from section 2 still matches exactly, `pnpm check` and `pnp
 
 ## Section 3 implementation checkpoint
 
-Core branch state and simulation refactoring are in progress. Strict branch-scoped routing helpers are now in place, and the new second-branch routing regression tests pass. The fixed behaviour record still matches in its single test file. Repository-wide typechecking, remaining test/script migration, second-branch command/save coverage, and documentation are not finished. Do not treat this checkpoint as complete.
+Core branch state and simulation refactoring are in progress. Strict branch-scoped routing helpers are in place, second-branch routing regression tests pass, and staff.fire now follows the same optional branchId rule as staff.hire. The fixed behaviour record still matches in its single test file. Repository-wide typechecking, remaining test/script migration, second-branch command/save coverage, and documentation are not finished. Do not treat this checkpoint as complete.
