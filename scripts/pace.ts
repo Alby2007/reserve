@@ -2,6 +2,7 @@ import {
   applyCommand,
   createWorld,
   getReservesBalance,
+  getTownAppeal,
   getVaultCashBalance,
   step,
   type Command,
@@ -64,13 +65,14 @@ function runSeed(seed: number): { seed: number; day28: string; day56: string } {
     step(world);
     if (world.tick % 960 === 0) orderCashIfLow(world);
     if (world.tick === day28Tick) {
-      day28 = `${world.savingsAccounts.length} accounts, trust ${world.town.trust}`;
+      const appeal = getTownAppeal(world);
+      day28 = `${world.savingsAccounts.length} accounts, trust ${world.town.trust}, service ${appeal.service.toFixed(2)}, appeal ${appeal.appeal.toFixed(2)}`;
     }
   }
   return {
     seed,
     day28,
-    day56: `${world.savingsAccounts.length} accounts, trust ${world.town.trust}`,
+    day56: `${world.savingsAccounts.length} accounts, trust ${world.town.trust}, service ${getTownAppeal(world).service.toFixed(2)}, appeal ${getTownAppeal(world).appeal.toFixed(2)}`,
   };
 }
 

@@ -34,7 +34,7 @@ debug spending uses reserves then vaults in branch list order, while refunds go 
 Savings accounts need filing capacity: 100 accounts per filing cabinet in a valid office, up to
 the town limit of 2,000 and any player-set limit. Applicants are attracted by the savings rate
 and make first deposits of £100 to £2,000. Existing holders visit occasionally, pay in or
-withdraw amounts fixed on arrival, and may close below the rival rate. Withdrawals and closures
+withdraw amounts fixed on arrival. Account closures come from Castlegate switching rather than random holder decisions. Withdrawals and closures
 are refused in full when the vault lacks cash. These are placeholder systems, not final economic
 balance: fees, confidence, bank runs, winning and losing are still out of scope.
 
