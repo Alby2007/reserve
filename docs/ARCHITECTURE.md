@@ -472,6 +472,11 @@ pnpm sim --replay <file>
 
 The runner exits nonzero when the replayed hash differs.
 
+Because opening branches is not yet part of play, test-only branch creation is outside the
+recorded command stream and command-log replay still starts from the normal one-branch world.
+Multi-branch determinism is instead covered by save/reload and lockstep stepping of the restored
+copies.
+
 ## Browser shell
 
 The React HUD uses an external-store-style snapshot exposed by `GameController`. The controller
