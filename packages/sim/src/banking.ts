@@ -44,6 +44,28 @@ export function paymentEntries(
   return entries;
 }
 
+export function paymentEntriesAcrossBranches(
+  world: World,
+  debitAccount: string,
+  amount: number,
+): LedgerEntry[] {
+  const entries: LedgerEntry[] = [{ accountId: debitAccount, amount: toMoney(amount) }];
+  let remaining = amount;
+  const reserves = Math.min(getReservesBalance(world), remaining);
+  if (reserves > 0) {
+    entries.push({ accountId: ACCOUNT_IDS.reserves, amount: toMoney(-reserves) });
+    remaining -= reserves;
+  }
+  for (const branch of world.branches) {
+    if (remaining <= 0) break;
+    const cash = Math.min(getVaultCashBalance(world, branch), remaining);
+    if (cash <= 0) continue;
+    entries.push({ accountId: vaultCashAccountId(branch), amount: toMoney(-cash) });
+    remaining -= cash;
+  }
+  return entries;
+}
+
 interface BankingDerived {
   revision: string;
   vaultCapacity: Money;
@@ -227,22 +249,21 @@ function postInterest(world: World): void {
 export function processBankingTick(world: World): void {
   const minute = worldTimeAtTick(world.tick).minuteOfDay;
   if (minute === 0) postInterest(world);
-  if (minute === 8 * 60 && world.pendingCashOrderPence > 0) {
+  if (minute !== 8 * 60) return;
+  for (const branch of world.branches) {
+    if (branch.pendingCashOrderPence <= 0) continue;
     const amount = Math.min(
-      world.pendingCashOrderPence,
+      branch.pendingCashOrderPence,
       getReservesBalance(world),
-      Math.max(
-        0,
-        getBranchVaultCashCapacity(world.branches[0]) -
-          getVaultCashBalance(world, world.branches[0]),
-      ),
+      Math.max(0, getBranchVaultCashCapacity(branch) - getVaultCashBalance(world, branch)),
     );
-    if (amount > 0)
+    if (amount > 0) {
       postTransaction(world.ledger, world.tick, 'Cash order delivery', [
-        { accountId: vaultCashAccountId(world.branches[0]), amount: toMoney(amount) },
+        { accountId: vaultCashAccountId(branch), amount: toMoney(amount) },
         { accountId: ACCOUNT_IDS.reserves, amount: toMoney(0 - amount) },
       ]);
-    world.pendingCashOrderPence = toMoney(0);
+    }
+    branch.pendingCashOrderPence = toMoney(0);
   }
 }
 

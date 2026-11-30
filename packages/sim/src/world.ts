@@ -168,6 +168,7 @@ export interface Branch {
   staff: StaffMember[];
   customers: Customer[];
   layoutRevision: number;
+  pendingCashOrderPence: Money;
 }
 
 export function vaultCashAccountId(branch: Branch): string {
@@ -206,7 +207,6 @@ export interface World {
   savingsAccountLimit: number | null;
   savingsAccounts: SavingsAccount[];
   nextSavingsAccountNumber: number;
-  pendingCashOrderPence: Money;
   reserveInterestRemainder: number;
   ledger: LedgerState;
 }
@@ -239,6 +239,7 @@ function createBranchState(id: string, width: number, height: number): Branch {
     staff: [],
     customers: [],
     layoutRevision: 0,
+    pendingCashOrderPence: toMoney(0),
   };
 }
 
@@ -319,7 +320,6 @@ export function createWorld(config: WorldConfig): World {
     savingsAccountLimit: null,
     savingsAccounts: [],
     nextSavingsAccountNumber: 1,
-    pendingCashOrderPence: toMoney(0),
     reserveInterestRemainder: 0,
     ledger,
   };
@@ -380,6 +380,10 @@ export function getTotalVaultCashBalance(world: World): Money {
 
 export function getBranchCashBalance(world: World, branch: Branch): Money {
   return toMoney(getReservesBalance(world) + getVaultCashBalance(world, branch));
+}
+
+export function getTotalPendingCashOrders(world: World): Money {
+  return toMoney(world.branches.reduce((total, branch) => total + branch.pendingCashOrderPence, 0));
 }
 
 export function getCashBalance(world: World): Money {

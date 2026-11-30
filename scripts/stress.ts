@@ -9,6 +9,7 @@ import {
   getDepositsBalance,
   getVaultCashBalance,
   getBranchVaultCashCapacity,
+  getTotalPendingCashOrders,
   hashWorld,
   nextPrng,
   replay,
@@ -289,14 +290,14 @@ function checkApprovalRules(
     );
     if (transaction.description.startsWith('Loan approved ')) {
       const amount = Math.abs(reservesEntry?.amount ?? 0);
-      const available = runningReserves - world.pendingCashOrderPence - amount;
+      const available = runningReserves - getTotalPendingCashOrders(world) - amount;
       if (available < preStep.minimumReserve) {
         fail(
           seed,
           tick,
           'approval-respects-minimum-reserve',
           `${transaction.description}: reserves ${runningReserves} - pending ` +
-            `${world.pendingCashOrderPence} - loan ${amount} < minimum ${preStep.minimumReserve}`,
+            `${getTotalPendingCashOrders(world)} - loan ${amount} < minimum ${preStep.minimumReserve}`,
         );
       }
     }

@@ -425,7 +425,7 @@ export class GameController {
       savingsAccountMaximum: getSavingsAccountMaximum(this.world),
       savingsDepositsPence: getDepositsBalance(this.world),
       yourMoneyPence: getYourMoneyBalance(this.world),
-      pendingCashOrderPence: this.world.pendingCashOrderPence,
+      pendingCashOrderPence: this.world.branches[0].pendingCashOrderPence,
       hasUsableVault: hasUsableVault(this.world.branches[0]),
       seed: this.world.seed,
       speed: this.speed,

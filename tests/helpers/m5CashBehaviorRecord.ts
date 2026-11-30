@@ -193,7 +193,7 @@ function snapshot(
     cause,
     commandIndex,
     ledgerBalances: sortedNumbers(legacyCashLedgerBalances(world)),
-    pendingCashOrderPence: world.pendingCashOrderPence,
+    pendingCashOrderPence: world.branches[0].pendingCashOrderPence,
     savingsAccountCount: world.savingsAccounts.length,
     customerFiguresToday: figures(world.customerFiguresToday),
     customerFiguresYesterday: figures(world.customerFiguresYesterday),

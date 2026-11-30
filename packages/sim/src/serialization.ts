@@ -391,6 +391,10 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     };
   });
   const layoutRevision = requireSafeInteger(branchValue['layoutRevision'], 'layout revision');
+  const pendingCashOrderPence = branchValue['pendingCashOrderPence'];
+  if (!isMoneyValue(pendingCashOrderPence) || pendingCashOrderPence < 0) {
+    fail('branch pending cash order must be a non-negative safe integer');
+  }
 
   if (!Array.isArray(branchValue['customers'])) fail('world customers must be an array');
   const customerIds = new Set<string>();
@@ -588,6 +592,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     staff,
     customers,
     layoutRevision,
+    pendingCashOrderPence: pendingCashOrderPence as Money,
     highestItemNumber,
     highestStaffNumber,
     highestCustomerNumber,
@@ -947,8 +952,6 @@ function normalizeWorld(value: unknown): World {
   ) {
     invalid();
   }
-  const pendingCashOrderPence = value['pendingCashOrderPence'];
-  if (!isMoneyValue(pendingCashOrderPence) || pendingCashOrderPence < 0) invalid();
   const reserveInterestRemainder = value['reserveInterestRemainder'];
   if (
     !Number.isSafeInteger(reserveInterestRemainder) ||
@@ -1190,7 +1193,6 @@ function normalizeWorld(value: unknown): World {
     savingsAccountLimit: savingsAccountLimit as number | null,
     savingsAccounts,
     nextSavingsAccountNumber: nextSavingsAccountNumber as number,
-    pendingCashOrderPence: pendingCashOrderPence as World['pendingCashOrderPence'],
     reserveInterestRemainder: reserveInterestRemainder as number,
     ledger: {
       accounts: Object.fromEntries(accountEntries),

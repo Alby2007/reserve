@@ -213,7 +213,7 @@ describe('M4a banking clock and exact interest', () => {
     step(world);
     expect(world.tick).toBe(1440);
     expect(vaultCash(world)).toBe(1_000_000);
-    expect(world.pendingCashOrderPence).toBe(0);
+    expect(world.branches[0].pendingCashOrderPence).toBe(0);
   });
 });
 
@@ -342,7 +342,7 @@ describe('M4a cash reserves and orders', () => {
     const events = applyCommand(world, { type: 'cash.order', amount: 1_001 });
 
     expect(events[0]?.type).toBe('command.rejected');
-    expect(world.pendingCashOrderPence).toBe(0);
+    expect(world.branches[0].pendingCashOrderPence).toBe(0);
     expect(hashWorld(world)).toBe(before);
   });
 
@@ -350,14 +350,14 @@ describe('M4a cash reserves and orders', () => {
     const replaced = createValidRoomWorld();
     send(replaced, { type: 'cash.order', amount: 500_000 });
     send(replaced, { type: 'cash.order', amount: 700_000 });
-    expect(replaced.pendingCashOrderPence).toBe(700_000);
+    expect(replaced.branches[0].pendingCashOrderPence).toBe(700_000);
     stepToTick(replaced, 1440);
     expect(vaultCash(replaced)).toBe(700_000);
 
     const cancelled = createValidRoomWorld();
     send(cancelled, { type: 'cash.order', amount: 500_000 });
     send(cancelled, { type: 'cash.order', amount: 0 });
-    expect(cancelled.pendingCashOrderPence).toBe(0);
+    expect(cancelled.branches[0].pendingCashOrderPence).toBe(0);
     stepToTick(cancelled, 1440);
     expect(vaultCash(cancelled)).toBe(0);
   });
@@ -372,7 +372,7 @@ describe('M4a cash reserves and orders', () => {
     step(world);
     expect(vaultCash(world)).toBe(10_000_000);
     expect(reserves(world)).toBe(reservesBefore - 500_000);
-    expect(world.pendingCashOrderPence).toBe(0);
+    expect(world.branches[0].pendingCashOrderPence).toBe(0);
   });
 
   it('drops whatever remaining reserves cannot cover', () => {
@@ -386,7 +386,7 @@ describe('M4a cash reserves and orders', () => {
     step(world);
     expect(vaultCash(world)).toBe(reservesBefore);
     expect(reserves(world)).toBe(0);
-    expect(world.pendingCashOrderPence).toBe(0);
+    expect(world.branches[0].pendingCashOrderPence).toBe(0);
   });
 });
 

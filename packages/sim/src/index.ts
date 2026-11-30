@@ -123,6 +123,7 @@ export {
   getCashBalance,
   getDepositsBalance,
   getReservesBalance,
+  getTotalPendingCashOrders,
   getTotalVaultCashBalance,
   vaultCashAccountId,
   getVaultCashBalance,

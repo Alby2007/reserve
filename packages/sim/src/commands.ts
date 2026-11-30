@@ -14,7 +14,7 @@ import {
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
 } from './constants.js';
-import { enforceVaultCapacity, paymentEntries } from './banking.js';
+import { enforceVaultCapacity, paymentEntries, paymentEntriesAcrossBranches } from './banking.js';
 import { reconcileCustomersAfterLayoutChange } from './customers.js';
 import type { CommandRejectedEvent, SimEvent } from './events.js';
 import { getEnclosedAreas, isInBounds, tileIndex, type TilePosition } from './grid.js';
@@ -22,6 +22,7 @@ import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
 import { formatMoney, isMoneyValue, toMoney, type Money } from './money.js';
 import { createStaffMember, payHiredStaffIfNeeded, reconcileStaffCounters } from './staff.js';
 import {
+  getBranchCashBalance,
   getCashBalance,
   getReservesBalance,
   type FloorKind,
@@ -121,6 +122,7 @@ export interface RoomClearCommand {
 export interface CashOrderCommand {
   type: 'cash.order';
   amount: number;
+  branchId?: string;
 }
 
 export interface SavingsSetRateCommand {
@@ -242,6 +244,7 @@ const BRANCH_COMMAND_TYPES = new Set([
   'room.clear',
   'staff.hire',
   'staff.fire',
+  'cash.order',
 ]);
 
 function resolveCommandBranch(
@@ -362,7 +365,7 @@ function finishConstructionPlan(
     return { ok: false, commandType, reason: 'construction cost must be a positive safe integer' };
   }
 
-  const cash = getCashBalance(world);
+  const cash = getBranchCashBalance(world, branch);
   if (costValue > cash) {
     return {
       ok: false,
@@ -440,7 +443,7 @@ function planDebugSpend(world: World, command: DebugSpendCommand): CommandPlan {
     mutations: [],
     itemPlacements: [],
     itemRemovalIds: [],
-    entries: paymentEntries(world, world.branches[0], ACCOUNT_IDS.miscellaneousExpense, amount),
+    entries: paymentEntriesAcrossBranches(world, ACCOUNT_IDS.miscellaneousExpense, amount),
   };
 }
 
@@ -816,7 +819,7 @@ function planItemPlace(world: World, branch: Branch, command: ItemPlaceCommand):
   }
 
   const costValue = ITEM_COSTS[command.itemType];
-  const cash = getCashBalance(world);
+  const cash = getBranchCashBalance(world, branch);
   if (costValue > cash) {
     return {
       ok: false,
@@ -1114,7 +1117,7 @@ function planSavingsSetAccountLimit(command: SavingsSetAccountLimitCommand): Com
   return freeBankingPlan(command.type, { savingsAccountLimit: command.limit });
 }
 
-function planCashOrder(world: World, command: CashOrderCommand): CommandPlan {
+function planCashOrder(world: World, branch: Branch, command: CashOrderCommand): CommandPlan {
   if (!isMoneyValue(command.amount) || command.amount < 0) {
     return {
       ok: false,
@@ -1289,7 +1292,10 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
       }
     case 'cash.order':
       if (!('amount' in command)) return malformed(commandType);
-      return planCashOrder(world, command as unknown as CashOrderCommand);
+      {
+        const planned = planCashOrder(world, branch!, command as unknown as CashOrderCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'savings.set-rate':
       if (!('rateBps' in command)) return malformed(commandType);
       return planSavingsSetRate(command as unknown as SavingsSetRateCommand);
@@ -1437,7 +1443,9 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     reconcileStaffCounters(world, reconcileBranch);
     reconcileCustomersAfterLayoutChange(world, reconcileBranch);
   }
-  if (plan.cashOrderPence !== undefined) world.pendingCashOrderPence = plan.cashOrderPence;
+  if (plan.cashOrderPence !== undefined && branch !== undefined) {
+    branch.pendingCashOrderPence = plan.cashOrderPence;
+  }
   if (plan.savingsRateBps !== undefined) world.savingsRateBps = plan.savingsRateBps;
   if (plan.savingsAccountLimit !== undefined) world.savingsAccountLimit = plan.savingsAccountLimit;
   if (plan.loanRateBps !== undefined) world.loanRateBps = plan.loanRateBps;
