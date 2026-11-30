@@ -216,7 +216,7 @@ repaths when the target or layout revision changes. Failed lookups are retried d
 in a `WeakMap` cache outside the world, keyed by the layout revision, so ticks without layout
 changes do not rederive rooms or reachability. Derived data remains outside `World`.
 
-At 08:30 each hired teller is paid the placeholder £80 wage through the `wages` expense account.
+At 08:30 each hired staff member is paid through the `wages` expense account: the placeholder wages are £80 for a teller and £120 for a loan officer.
 If payment fails the teller stays home unpaid and an event is emitted. Only tellers paid for the current day
 and not fired hold counters. A teller keeps a counter while it stays usable; only unassigned tellers receive free counters, in staff id order. A usable counter belongs to a valid banking
 hall, has a staff-side chair, and has both sides inside the room and reachable. Tellers enter
@@ -235,7 +235,7 @@ when nobody is on the plot, the loop multiplies the selected speed by eight, exc
 
 ## Customers and queues
 
-`SAVE_VERSION` 7 adds plain-data customers, banking state, the next customer/queue/account
+`SAVE_VERSION` 8 adds plain-data customers, banking state, the next customer/queue/account
 numbers, pending cash orders, interest remainders, and today/yesterday customer figures.
 Customers store position, status, assigned counter, arrival tick, queue ordinal, waiting and
 patience, service timing, visit type, account reference, transaction type and amount, remaining
@@ -273,6 +273,28 @@ Daily figures are arrived, served, gave up, unserved at closing, turned away, to
 wait, accounts opened/closed/lost, paid in, withdrawn, withdrawals refused, and interest
 paid/earned. The browser shows customer purpose and amount on hover and a Today panel comparing
 current and previous figures. Overnight acceleration waits for customers as well as staff.
+
+## Loan desks and loan applicants
+
+A usable loan desk is a desk in a valid office with a chair behind it (the staff side, opposite
+its facing) and a chair in front, both reachable — the rear chair by staff, the front chair by
+customers using loan-applicant movement rules. `getUsableLoanDesks` derives them in the same
+per-world, per-layout cache as counters, and `loanDeskStatus` explains why a desk does not work
+for hover text. Office validity itself is unchanged.
+
+Loan applicants use a separate movement access: offices and banking halls are public to them,
+chairs are passable, and vault doors remain closed. Other customers cannot enter offices. They
+arrive 4 per expected day inside the same hours and midday doubling as other visits, queue for
+staffed loan desks in separate queues (patience 30–60 minutes), and the interview takes 20–40
+minutes in the front chair. No money moves. They need a staffed loan desk or they are counted as
+turned away from loans. Loan figures (arrived, interviewed, gave up, turned away) are recorded
+in separate `loanFiguresToday/Yesterday` world fields; loan customers leaving at closing are not
+counted as unserved savings customers.
+
+Loan officers are hired with `staff.hire` role `loan-officer` at the placeholder £120 daily wage.
+Their pay, shift, walking, assignment, firing and layout-change behaviour matches tellers, with
+usable loan desks as their workstations. Staff `counterId` references the workstation item — a
+teller counter for tellers or a desk for loan officers.
 
 ## Ledger
 
@@ -337,7 +359,7 @@ exactly the sums credited to accounts, and a closing account loses its fraction 
 `serialise(world)` writes a versioned JSON envelope:
 
 ```json
-{ "version": 7, "world": { "...": "..." } }
+{ "version": 8, "world": { "...": "..." } }
 ```
 
 `deserialise(text)` validates the version and reconstructs a normalized plain-data world. It
@@ -348,9 +370,9 @@ cash, item bounds/ids/overlap, item indoor-floor/structure placement, item-door 
 zone values, zones on structure tiles, the premises/tile-book invariant, the
 equipment/item-book invariant, savings-rate/limit shape, account ids and balances, account
 numbering, deposit/account ledger equality, customer visit type/transaction type/amount,
-unserved applicant and holder shape, missing or negative daily money figures, customer/account
+unserved applicant, holder and loan visit shapes, missing or negative daily money figures, loan daily figures, staff roles and role-correct workstation references, customer/account
 reference uniqueness and existence, pending-order and remainder ranges, and vault cash capacity.
-Unsupported versions and malformed saves throw errors. Save version 7 has no migration path
+Unsupported versions and malformed saves throw errors. Save version 8 has no migration path
 because earlier versions were milestone saves only.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object

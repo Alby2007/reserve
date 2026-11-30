@@ -33,4 +33,9 @@ the town limit of 2,000 and any player-set limit. Applicants are attracted by th
 and make first deposits of £100 to £2,000. Existing holders visit occasionally, pay in or
 withdraw amounts fixed on arrival, and may close below the rival rate. Withdrawals and closures
 are refused in full when the vault lacks cash. These are placeholder systems, not final economic
-balance: loans, fees, confidence, bank runs, winning and losing are still out of scope.
+balance: fees, confidence, bank runs, winning and losing are still out of scope.
+
+Loan officers work at loan desks in valid offices: a desk with a chair behind for the officer
+and a chair in front for the applicant. Loan applicants visit during opening hours, queue
+separately from savings customers, and sit through a 20–40 minute interview. No money moves yet:
+loan amounts, rates, approval, repayments and defaults are still out of scope.

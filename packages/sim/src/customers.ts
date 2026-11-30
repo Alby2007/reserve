@@ -295,10 +295,6 @@ function staffedWorkstations(world: World, kind: 'counter' | 'desk'): CounterInf
     .sort((a, b) => numberFromId(a.counterId) - numberFromId(b.counterId));
 }
 
-function staffedCounters(world: World): CounterInfo[] {
-  return staffedWorkstations(world, 'counter');
-}
-
 function queueLoad(world: World, counterId: string): number {
   return world.customers.filter(
     (customer) => customer.counterId === counterId && customer.status !== 'leaving',

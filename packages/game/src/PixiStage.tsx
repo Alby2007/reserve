@@ -32,7 +32,7 @@ import {
   type CameraState,
   type ScreenPoint,
 } from './camera';
-import { loanDeskStatus } from '@reserve/sim';
+import { loanDeskStatus, type World as SimWorld } from '@reserve/sim';
 
 import { CameraKeyInput } from './cameraInput';
 import { isEditableKeyTarget } from './keyboardTargets';
@@ -204,7 +204,7 @@ export function PixiStage({ controller }: PixiStageProps) {
               item.y === lastPointer.tile.y,
           );
           if (desk === undefined) return undefined;
-          const status = loanDeskStatus(world as unknown as import('@reserve/sim').World, desk);
+          const status = loanDeskStatus(world as unknown as SimWorld, desk);
           return status.usable
             ? 'Desk — works as a loan desk'
             : `Desk — not a loan desk: ${status.reasons.join('; ')}`;

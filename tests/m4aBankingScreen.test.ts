@@ -81,6 +81,7 @@ describe('M4a banking screen helpers', () => {
         waitedTicks: 3,
         transactionType: 'withdraw',
         transactionAmount: toMoney(12_345),
+        visitType: 'holder',
       }),
     ).toBe('Customer — queuing 3 min\nWithdrawing £123.45');
     expect(
@@ -89,6 +90,7 @@ describe('M4a banking screen helpers', () => {
         waitedTicks: 0,
         transactionType: 'close',
         transactionAmount: toMoney(10_000),
+        visitType: 'holder',
       }),
     ).toBe('Customer — walking in\nClosing an account and withdrawing £100.00');
   });

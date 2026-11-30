@@ -11,7 +11,6 @@ import {
   LOAN_OFFICER_DAILY_WAGE_PENCE,
   serialise,
   step,
-  toMoney,
   type Command,
   type World,
 } from '@reserve/sim';

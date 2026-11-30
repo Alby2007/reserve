@@ -369,7 +369,7 @@ function normalizeWorld(value: unknown): World {
     if (typeof staffValue['fired'] !== 'boolean') fail(`staff ${index} fired must be boolean`);
     return {
       id,
-      role: staffValue['role'] as StaffMember['role'],
+      role: staffValue['role'],
       name,
       x,
       y,
