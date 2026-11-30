@@ -42,7 +42,9 @@ function key(position: { x: number; y: number }): string {
 }
 
 function deriveBanking(world: World): BankingDerived {
-  const revision = world.branches.map((branch) => `${branch.id}:${branch.layoutRevision}`).join('|');
+  const revision = world.branches
+    .map((branch) => `${branch.id}:${branch.layoutRevision}`)
+    .join('|');
   const cached = bankingDerivedCache.get(world);
   if (cached?.revision === revision) return cached;
 

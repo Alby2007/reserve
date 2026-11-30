@@ -157,7 +157,10 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
   if (!Number.isSafeInteger(gridArea)) {
     fail('grid area must be a safe integer');
   }
-  if (!Array.isArray(branchValue['grid']['tiles']) || branchValue['grid']['tiles'].length !== gridArea) {
+  if (
+    !Array.isArray(branchValue['grid']['tiles']) ||
+    branchValue['grid']['tiles'].length !== gridArea
+  ) {
     fail('grid tiles length must equal width times height');
   }
 
@@ -612,15 +615,20 @@ function normalizeWorld(value: unknown): World {
     fail('world branches must be a non-empty array');
   }
   const branchIds = new Set<string>();
-  const normalizedBranches = value['branches'].map((branchValue, branchIndex): NormalizedBranchData & {
-    id: string;
-  } => {
-    if (!isRecord(branchValue)) fail(`branch ${branchIndex} must be an object`);
-    const id = requireString(branchValue['id'], `branch ${branchIndex} id`);
-    if (branchIds.has(id)) fail(`duplicate branch id: ${id}`);
-    branchIds.add(id);
-    return { id, ...normalizeBranch(branchValue, tick) };
-  });
+  const normalizedBranches = value['branches'].map(
+    (
+      branchValue,
+      branchIndex,
+    ): NormalizedBranchData & {
+      id: string;
+    } => {
+      if (!isRecord(branchValue)) fail(`branch ${branchIndex} must be an object`);
+      const id = requireString(branchValue['id'], `branch ${branchIndex} id`);
+      if (branchIds.has(id)) fail(`duplicate branch id: ${id}`);
+      branchIds.add(id);
+      return { id, ...normalizeBranch(branchValue, tick) };
+    },
+  );
 
   const allItems = normalizedBranches.flatMap((branch) => branch.items);
   const allStaff = normalizedBranches.flatMap((branch) => branch.staff);
@@ -644,8 +652,14 @@ function normalizeWorld(value: unknown): World {
     }
     queueOrdinals.add(customer.queueOrdinal);
   }
-  const highestItemNumber = Math.max(0, ...normalizedBranches.map((branch) => branch.highestItemNumber));
-  const highestStaffNumber = Math.max(0, ...normalizedBranches.map((branch) => branch.highestStaffNumber));
+  const highestItemNumber = Math.max(
+    0,
+    ...normalizedBranches.map((branch) => branch.highestItemNumber),
+  );
+  const highestStaffNumber = Math.max(
+    0,
+    ...normalizedBranches.map((branch) => branch.highestStaffNumber),
+  );
   const highestCustomerNumber = Math.max(
     0,
     ...normalizedBranches.map((branch) => branch.highestCustomerNumber),
@@ -844,7 +858,8 @@ function normalizeWorld(value: unknown): World {
   }
   const tileBookSum = normalizedBranches.reduce(
     (total, branch) =>
-      total + branch.grid.tiles.reduce((branchTotal, tile) => branchTotal + BigInt(tile.bookValue), 0n),
+      total +
+      branch.grid.tiles.reduce((branchTotal, tile) => branchTotal + BigInt(tile.bookValue), 0n),
     0n,
   );
   if (BigInt(premisesBalance) !== tileBookSum) {

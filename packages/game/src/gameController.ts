@@ -379,8 +379,8 @@ export class GameController {
 
     const time = worldTimeAtTick(this.world.tick);
     const anyoneOnPlot =
-      this.world.branches[0]!.staff.some((staff) => staff.x >= 0 && staff.y >= 0) ||
-      this.world.branches[0]!.customers.some((customer) => customer.x >= 0 && customer.y >= 0);
+      this.world.branches[0].staff.some((staff) => staff.x >= 0 && staff.y >= 0) ||
+      this.world.branches[0].customers.some((customer) => customer.x >= 0 && customer.y >= 0);
     const effectiveSpeed = effectiveGameSpeed(time.day, time.minuteOfDay, this.speed, anyoneOnPlot);
     const advance = calculateTimestepAdvance(elapsedMs, effectiveSpeed, this.accumulatorMs);
     this.accumulatorMs = advance.accumulatorMs;
@@ -448,23 +448,23 @@ export class GameController {
       loanApplications: getRecentLoanApplications(this.world),
       lendingFiguresToday: { ...this.world.lendingFiguresToday },
       lendingFiguresYesterday: { ...this.world.lendingFiguresYesterday },
-      hasLoanOfficer: this.world.branches[0]!.staff.some(
+      hasLoanOfficer: this.world.branches[0].staff.some(
         (staff) => staff.role === 'loan-officer' && !staff.fired,
       ),
       hasUsableLoanDesk: getUsableLoanDesks(this.world.branches[0]).length > 0,
       loanFiguresYesterday: { ...this.world.loanFiguresYesterday },
-      staff: this.world.branches[0]!.staff.map((staff) => ({
+      staff: this.world.branches[0].staff.map((staff) => ({
         id: staff.id,
         name: staff.name,
         role: staff.role,
         status: staff.status,
         fired: staff.fired,
       })),
-      staffedCounters: getStaffedCounterCount(this.world.branches[0]!),
-      usableCounters: getUsableCounters(this.world.branches[0]!).length,
+      staffedCounters: getStaffedCounterCount(this.world.branches[0]),
+      usableCounters: getUsableCounters(this.world.branches[0]).length,
       servedToday: this.world.customerFiguresToday.served,
       gaveUpToday: this.world.customerFiguresToday.gaveUp,
-      queuingCustomers: getQueuingCustomerCount(this.world.branches[0]!),
+      queuingCustomers: getQueuingCustomerCount(this.world.branches[0]),
       customerFiguresToday: { ...this.world.customerFiguresToday },
       customerFiguresYesterday: { ...this.world.customerFiguresYesterday },
     };

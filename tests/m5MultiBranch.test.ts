@@ -90,7 +90,7 @@ describe('M5 multi-branch commands and isolation', () => {
     });
     expect(world.branches[0]).toEqual(branch1Before);
     expect(world.branches[1]).not.toEqual(branch2Before);
-    expect(world.branches[1].grid.tiles[tileIndex(world.branches[1].grid, 1, 1)]?.structure).toBe(
+    expect(world.branches[1]!.grid.tiles[tileIndex(world.branches[1]!.grid, 1, 1)]?.structure).toBe(
       'wall',
     );
     expect(world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, 1, 1)]?.structure).toBe(

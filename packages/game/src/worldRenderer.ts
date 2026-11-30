@@ -200,12 +200,12 @@ export class WorldRenderer {
     const seen = new Set<string>();
     const amount = Math.max(0, Math.min(1, progress));
     const people = [
-      ...this.world.branches[0]!.staff
-        .filter((staff) => staff.x >= 0 && staff.y >= 0)
-        .map((person) => ({ ...person, kind: 'staff' as const })),
-      ...this.world.branches[0]!.customers
-        .filter((customer) => customer.x >= 0 && customer.y >= 0)
-        .map((person) => ({ ...person, kind: 'customer' as const })),
+      ...this.world.branches[0]!.staff.filter((staff) => staff.x >= 0 && staff.y >= 0).map(
+        (person) => ({ ...person, kind: 'staff' as const }),
+      ),
+      ...this.world.branches[0]!.customers.filter(
+        (customer) => customer.x >= 0 && customer.y >= 0,
+      ).map((person) => ({ ...person, kind: 'customer' as const })),
     ];
 
     for (const person of people) {
