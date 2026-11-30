@@ -1,7 +1,9 @@
 import type { SimEvent } from './events.js';
 import { enforceVaultCapacity, processBankingTick } from './banking.js';
+import { processLoansMidnight } from './loans.js';
 import { processCustomersTick } from './customers.js';
 import { processStaffTick } from './staff.js';
+import { worldTimeAtTick } from './time.js';
 import type { World } from './world.js';
 
 export function step(world: World): SimEvent[] {
@@ -13,6 +15,7 @@ export function step(world: World): SimEvent[] {
 
   const events = processStaffTick(world);
   processBankingTick(world);
+  if (worldTimeAtTick(world.tick).minuteOfDay === 0) processLoansMidnight(world);
   processCustomersTick(world);
   enforceVaultCapacity(world);
   return events;

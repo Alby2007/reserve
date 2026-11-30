@@ -38,12 +38,18 @@ import {
   type MovementAccess,
   type MovementOptions,
 } from './movement.js';
+import { decideLoanApplication, loanRateMultiplier } from './loans.js';
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
 import { getUsableCounters, getUsableLoanDesks } from './staff.js';
 import { worldTimeAtTick } from './time.js';
 import type { World } from './world.js';
-import { emptyCustomerDailyFigures, emptyLoanDailyFigures, type Customer } from './world.js';
+import {
+  emptyCustomerDailyFigures,
+  emptyLendingDailyFigures,
+  emptyLoanDailyFigures,
+  type Customer,
+} from './world.js';
 
 function key(position: TilePosition): string {
   return `${position.x},${position.y}`;
@@ -402,6 +408,7 @@ function completeService(world: World, customer: Customer): void {
   if (isLoanApplicant(customer)) {
     customer.served = true;
     world.loanFiguresToday.interviewed += 1;
+    decideLoanApplication(world);
     beginLeaving(customer, world);
     return;
   }
@@ -421,6 +428,8 @@ function updateDailyRollover(world: World): void {
   world.customerFiguresToday = emptyCustomerDailyFigures();
   world.loanFiguresYesterday = { ...world.loanFiguresToday };
   world.loanFiguresToday = emptyLoanDailyFigures();
+  world.lendingFiguresYesterday = { ...world.lendingFiguresToday };
+  world.lendingFiguresToday = emptyLendingDailyFigures();
 }
 
 interface VisitSpec {
@@ -568,7 +577,9 @@ function spawnArrivals(world: World): void {
   }
 
   const loanChance =
-    (LOAN_APPLICANT_BASE_DAILY_VISITS / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) * timeMultiplier;
+    ((LOAN_APPLICANT_BASE_DAILY_VISITS * loanRateMultiplier(world)) /
+      CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
+    timeMultiplier;
   if (nextPrng(world.prng) < loanChance) {
     spawnVisit(world, {
       visitType: 'loan',
