@@ -36,6 +36,10 @@ are refused in full when the vault lacks cash. These are placeholder systems, no
 balance: fees, confidence, bank runs, winning and losing are still out of scope.
 
 Loan officers work at loan desks in valid offices: a desk with a chair behind for the officer
-and a chair in front for the applicant. Loan applicants visit during opening hours, queue
-separately from savings customers, and sit through a 20–40 minute interview. No money moves yet:
-loan amounts, rates, approval, repayments and defaults are still out of scope.
+and a chair in front for the applicant. The waiting line runs from the front chair straight back
+through free floor tiles, one applicant per place, so offices with short lines turn applicants
+away once full. Applicants never walk through or wait on chairs other than the front chair of the
+desk they are heading for, and they enter offices only while those offices have a working loan
+desk. They visit during opening hours, queue separately from savings customers, and sit through a
+20–40 minute interview. No money moves yet: loan amounts, rates, approval, repayments and defaults
+are still out of scope.

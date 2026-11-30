@@ -60,5 +60,5 @@ officers take under 20 s, and everything is pushed to PR #8. Do not merge.
 - [x] Section 1 waiting places complete
 - [x] Section 2 chairs and offices complete
 - [x] Section 3 figures and wording complete
-- [ ] Section 4 tests and docs complete
-- [ ] Final verification: check/build/CI pass, perf measured
+- [x] Section 4 tests and docs complete
+- [x] Final verification: check/build pass, perf 1.84 s; CI pending on push
