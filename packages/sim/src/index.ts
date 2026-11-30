@@ -48,7 +48,6 @@ export {
   LOAN_MIN_PATIENCE_TICKS,
   LOAN_PATIENCE_SPAN_TICKS,
   MAX_SAVINGS_RATE_BPS,
-  RIVAL_SAVINGS_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
   DEFAULT_LOAN_MINIMUM_RESERVE_PENCE,
   DEFAULT_LOAN_RATE_BPS,
@@ -197,6 +196,17 @@ export {
   holderTransaction,
   completeCustomerTransaction,
 } from './banking.js';
+
+export {
+  expectedJoiners,
+  expectedLeavers,
+  getBankOpenStatus,
+  getTownAppeal,
+  savingsRateAppeal,
+  townServiceSummary,
+  trustAppealFactor,
+} from './town.js';
+export type { BankOpenStatus, TownAppealSummary, TownServiceSummary } from './town.js';
 
 export { canonicalJson, hashWorld } from './hash.js';
 

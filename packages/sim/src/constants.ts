@@ -13,7 +13,7 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 15_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -80,12 +80,14 @@ export const LOAN_APPLICATION_HISTORY_LIMIT = 200;
 export const DAYS_PER_YEAR = 28;
 export const INTEREST_DENOMINATOR = 10_000 * DAYS_PER_YEAR;
 export const RESERVE_ANNUAL_RATE_BPS = 100;
-export const RIVAL_SAVINGS_RATE_BPS = 200;
 export const DEFAULT_SAVINGS_RATE_BPS = 200;
+export const ASHCOME_POPULATION = 2_000;
+export const RIVAL_NAME = 'Castlegate Building Society';
+export const RIVAL_SAVINGS_RATE_BPS_FIXED = 200;
+export const STARTING_TRUST = 40;
 export const MAX_SAVINGS_RATE_BPS = 1000;
 export const SAVINGS_RATE_STEP_BPS = 25;
 export const ACCOUNTS_PER_FILING_CABINET = 100;
-export const TOWN_ACCOUNT_LIMIT = 2000;
 export const MIN_FIRST_DEPOSIT_PENCE = 10_000;
 export const FIRST_DEPOSIT_SPAN_PENCE = 190_001;
 export const MIN_HOLDER_TRANSACTION_PENCE = 2_000;

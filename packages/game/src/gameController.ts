@@ -78,6 +78,7 @@ export interface HudSnapshot {
   vaultCashPence: Money;
   vaultCapacityPence: Money;
   savingsRateBps: number;
+  rivalSavingsRateBps: number;
   savingsAccountsOpen: number;
   savingsAccountLimit: number | null;
   savingsAccountCapacity: number;
@@ -419,6 +420,7 @@ export class GameController {
       vaultCashPence: getVaultCashBalance(this.world, this.world.branches[0]),
       vaultCapacityPence: getBranchVaultCashCapacity(this.world.branches[0]),
       savingsRateBps: this.world.savingsRateBps,
+      rivalSavingsRateBps: this.world.town.rivalSavingsRateBps,
       savingsAccountsOpen: this.world.savingsAccounts.length,
       savingsAccountLimit: this.world.savingsAccountLimit,
       savingsAccountCapacity: getAccountCapacity(this.world),

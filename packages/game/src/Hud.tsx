@@ -7,7 +7,6 @@ import {
   MAX_SAVINGS_RATE_BPS,
   MIN_LOAN_RATE_BPS,
   RIVAL_LOAN_RATE_BPS,
-  RIVAL_SAVINGS_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
   TELLER_DAILY_WAGE_PENCE,
   toMoney,
@@ -381,7 +380,7 @@ export function Hud({ controller }: HudProps) {
                 </div>
                 <div>
                   <dt>Rival rate</dt>
-                  <dd>{formatRateBps(RIVAL_SAVINGS_RATE_BPS)}</dd>
+                  <dd>{formatRateBps(snapshot.rivalSavingsRateBps)}</dd>
                 </div>
                 <div>
                   <dt>Accounts open</dt>

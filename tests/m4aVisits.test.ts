@@ -53,7 +53,12 @@ function addAccount(world: World, id: string, balance: number): void {
     { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-balance) },
   ]);
   expect(result.ok).toBe(true);
-  world.savingsAccounts.push({ id, balance: toMoney(balance), interestRemainder: 0 });
+  world.savingsAccounts.push({
+    id,
+    balance: toMoney(balance),
+    interestRemainder: 0,
+    leaving: false,
+  });
 }
 
 function customer(
@@ -222,12 +227,11 @@ describe('M4a holder transaction choices', () => {
     }
   });
 
-  it('closes below the rival rate and increases deposits above it', () => {
+  it('does not close below the rival rate and increases deposits above it', () => {
     const below = sample(0, 10_000, 1_000);
-    const closures = below.filter((result) => result.type === 'close').length;
-    expect(closures).toBeGreaterThan(140);
-    expect(closures).toBeLessThan(260);
-    expect(below.filter((result) => result.type === 'close')).toHaveLength(closures);
+    const belowDeposits = below.filter((result) => result.type === 'deposit').length;
+    expect(belowDeposits).toBeGreaterThan(280);
+    expect(belowDeposits).toBeLessThan(420);
 
     const above = sample(500, 10_000, 1_000);
     const deposits = above.filter((result) => result.type === 'deposit').length;

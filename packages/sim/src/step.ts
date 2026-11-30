@@ -3,6 +3,7 @@ import { enforceVaultCapacity, processBankingTick } from './banking.js';
 import { processLoansMidnight } from './loans.js';
 import { processCustomersTick, rollCustomerDailyFigures } from './customers.js';
 import { processStaffTick } from './staff.js';
+import { processTownMidnight } from './town.js';
 import { worldTimeAtTick } from './time.js';
 import type { World } from './world.js';
 
@@ -20,6 +21,7 @@ export function step(world: World): SimEvent[] {
   processBankingTick(world);
   if (worldTimeAtTick(world.tick).minuteOfDay === 0) processLoansMidnight(world);
   rollCustomerDailyFigures(world);
+  if (worldTimeAtTick(world.tick).minuteOfDay === 0) processTownMidnight(world);
   for (const branch of world.branches) {
     processCustomersTick(world, branch);
   }

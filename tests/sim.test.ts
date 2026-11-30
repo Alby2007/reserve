@@ -404,6 +404,7 @@ describe('save format', () => {
         id: 'not-an-account',
         balance: toMoney(-1),
         interestRemainder: 0,
+        leaving: false,
       });
     });
     expect(() => deserialise(badAccount)).toThrow('world state is invalid');
@@ -415,6 +416,7 @@ describe('save format', () => {
         id: 'account-1',
         balance: toMoney(1_000),
         interestRemainder: 0,
+        leaving: false,
       });
       world.nextSavingsAccountNumber = 2;
     });
@@ -461,6 +463,7 @@ describe('save format', () => {
         id: 'account-1',
         balance: toMoney(1_000),
         interestRemainder: 0,
+        leaving: false,
       });
       world.nextSavingsAccountNumber = 2;
       world.ledger.balances[ACCOUNT_IDS.deposits] = toMoney(-1_000);
@@ -574,6 +577,7 @@ describe('save format', () => {
         id: 'account-1',
         balance: toMoney(1_000),
         interestRemainder: 0,
+        leaving: false,
       });
       world.nextSavingsAccountNumber = 2;
       world.ledger.balances[ACCOUNT_IDS.deposits] = toMoney(-1_000);
