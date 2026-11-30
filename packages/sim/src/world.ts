@@ -92,6 +92,7 @@ export interface LoanDailyFigures {
   interviewed: number;
   gaveUp: number;
   turnedAway: number;
+  unservedAtClosing: number;
 }
 
 export interface CustomerDailyFigures {
@@ -226,6 +227,7 @@ export function emptyLoanDailyFigures(): LoanDailyFigures {
     interviewed: 0,
     gaveUp: 0,
     turnedAway: 0,
+    unservedAtClosing: 0,
   };
 }
 

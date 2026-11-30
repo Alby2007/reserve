@@ -149,6 +149,11 @@ export function Hud({ controller }: HudProps) {
       String(snapshot.loanFiguresToday.turnedAway),
       String(snapshot.loanFiguresYesterday.turnedAway),
     ],
+    [
+      'Loans unserved at closing',
+      String(snapshot.loanFiguresToday.unservedAtClosing),
+      String(snapshot.loanFiguresYesterday.unservedAtClosing),
+    ],
   ];
 
   return (
@@ -375,7 +380,7 @@ export function Hud({ controller }: HudProps) {
                     <li key={staff.id}>
                       <span>
                         {staff.name} — {formatStaffRole(staff.role)} —{' '}
-                        {formatStaffStatus(staff.status)}
+                        {formatStaffStatus(staff.status, staff.role)}
                       </span>
                       {!staff.fired && (
                         <button type="button" onClick={() => controller.fireStaff(staff.id)}>

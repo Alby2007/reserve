@@ -32,6 +32,11 @@ export interface UsableLoanDesk {
   desk: Item;
   chair: Item;
   frontChair: Item;
+  /**
+   * Waiting places in order: the front chair, then free office floor tiles in a
+   * straight line beyond it. The line stops at a wall, the room edge or any item.
+   */
+  places: TilePosition[];
 }
 
 interface StaffDerived {
@@ -72,7 +77,6 @@ function derive(world: World): StaffDerived {
   if (cached?.revision === world.layoutRevision) return cached;
   const reachable = reachableMovementTiles(world);
   const customerReachable = reachableMovementTiles(world, 'customer');
-  const loanCustomerReachable = reachableMovementTiles(world, 'loan-applicant');
   const counters: UsableCounter[] = [];
   const loanDesks: UsableLoanDesk[] = [];
   for (const room of getRooms(world)) {
@@ -99,30 +103,74 @@ function derive(world: World): StaffDerived {
       }
     }
   }
-  for (const room of getRooms(world)) {
-    if (room.roomType !== 'office' || !room.valid) continue;
+  // Structurally valid desks determine which offices applicants may enter while
+  // reachability is measured; full usability then requires the front chair to be
+  // reachable under the applicant chair rules.
+  const offices = getRooms(world).filter((room) => room.roomType === 'office' && room.valid);
+  const itemKeys = new Set(world.items.map((item) => key(item)));
+  const structural: Array<{
+    desk: Item;
+    chair: Item;
+    frontChair: Item;
+    front: TilePosition;
+    rear: TilePosition;
+    roomKeys: Set<string>;
+    direction: TilePosition;
+  }> = [];
+  const enterableOfficeKeys = new Set<string>();
+  for (const room of offices) {
     const roomKeys = new Set(room.tiles.map(key));
     const roomDesks = world.items
       .filter((item) => item.type === 'desk' && roomKeys.has(key(item)))
       .sort((a, b) => numberFromId(a.id) - numberFromId(b.id));
     for (const desk of roomDesks) {
-      const frontOffset = facingOffset(desk.facing);
-      const front = { x: desk.x + frontOffset.x, y: desk.y + frontOffset.y };
-      const rear = { x: desk.x - frontOffset.x, y: desk.y - frontOffset.y };
+      const direction = facingOffset(desk.facing);
+      const front = { x: desk.x + direction.x, y: desk.y + direction.y };
+      const rear = { x: desk.x - direction.x, y: desk.y - direction.y };
       const frontChair = world.items.find(
         (item) => item.type === 'chair' && item.x === front.x && item.y === front.y,
       );
       const rearChair = world.items.find(
         (item) => item.type === 'chair' && item.x === rear.x && item.y === rear.y,
       );
-      if (
-        frontChair !== undefined &&
-        rearChair !== undefined &&
-        reachable.has(key(rear)) &&
-        loanCustomerReachable.has(key(front))
-      ) {
-        loanDesks.push({ desk, chair: rearChair, frontChair });
-      }
+      if (frontChair === undefined || rearChair === undefined) continue;
+      structural.push({ desk, chair: rearChair, frontChair, front, rear, roomKeys, direction });
+      for (const tile of room.tiles) enterableOfficeKeys.add(key(tile));
+    }
+  }
+  for (const candidate of structural) {
+    // The waiting line: the front chair, then free office floor tiles straight
+    // beyond it, stopping at a wall, the room edge or any item (including chairs).
+    const places: TilePosition[] = [{ ...candidate.front }];
+    for (
+      let stepIndex = 1;
+      stepIndex < Math.max(world.grid.width, world.grid.height);
+      stepIndex += 1
+    ) {
+      const position = {
+        x: candidate.front.x + candidate.direction.x * stepIndex,
+        y: candidate.front.y + candidate.direction.y * stepIndex,
+      };
+      if (!candidate.roomKeys.has(key(position))) break;
+      const tile = world.grid.tiles[position.y * world.grid.width + position.x];
+      if (tile?.structure !== 'none' || tile.floor !== 'indoor') break;
+      if (itemKeys.has(key(position))) break;
+      places.push(position);
+    }
+    const applicantOptions = {
+      extraPassable: new Set([key(candidate.front)]),
+      enterableOfficeKeys,
+    };
+    const frontReachable = reachableMovementTiles(world, 'loan-applicant', applicantOptions).has(
+      key(candidate.front),
+    );
+    if (reachable.has(key(candidate.rear)) && frontReachable && places.length > 0) {
+      loanDesks.push({
+        desk: candidate.desk,
+        chair: candidate.chair,
+        frontChair: candidate.frontChair,
+        places,
+      });
     }
   }
   const derived = { revision: world.layoutRevision, counters, loanDesks };
@@ -162,17 +210,22 @@ export function loanDeskStatus(world: World, desk: Item): { usable: boolean; rea
   if (rearChair === undefined) reasons.push('no chair behind the desk');
   if (frontChair === undefined) reasons.push('no chair in front of the desk');
   if (reasons.length > 0) return { usable: false, reasons };
-  const usable = derive(world).loanDesks.some((candidate) => candidate.desk.id === desk.id);
-  if (!usable) {
+  const usableDesk = derive(world).loanDesks.find((candidate) => candidate.desk.id === desk.id);
+  if (usableDesk === undefined) {
     if (!reachableMovementTiles(world).has(key(rear))) {
       reasons.push('chair behind the desk is not reachable by staff');
     }
-    if (!reachableMovementTiles(world, 'loan-applicant').has(key(front))) {
-      reasons.push('chair in front is not reachable by customers');
-    }
-    if (reasons.length === 0) reasons.push('not reachable');
+    if (reasons.length === 0) reasons.push('chair in front is not reachable by customers');
+    return { usable: false, reasons };
   }
-  return { usable, reasons };
+  return { usable: true, reasons };
+}
+
+/** Number of waiting places at a usable loan desk, for hover text. */
+export function loanDeskPlaceCount(world: World, desk: Item): number {
+  return (
+    derive(world).loanDesks.find((candidate) => candidate.desk.id === desk.id)?.places.length ?? 0
+  );
 }
 
 export function getStaffedCounterCount(world: World): number {

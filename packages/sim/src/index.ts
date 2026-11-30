@@ -151,6 +151,7 @@ export {
   getStaffedCounterCount,
   getUsableCounters,
   getUsableLoanDesks,
+  loanDeskPlaceCount,
   loanDeskStatus,
   staffDailyWage,
 } from './staff.js';

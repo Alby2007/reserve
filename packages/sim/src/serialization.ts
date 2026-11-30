@@ -423,15 +423,25 @@ function normalizeWorld(value: unknown): World {
         grid: { width: gridWidth, height: gridHeight, tiles },
         items,
       };
-      if (
-        !customerTileWalkable(
-          probe,
-          x,
-          y,
-          customerValue['status'] === 'leaving',
-          customerValue['visitType'] === 'loan',
-        )
-      ) {
+      const isLoan = customerValue['visitType'] === 'loan';
+      const leaving = customerValue['status'] === 'leaving';
+      let positionValid = customerTileWalkable(probe, x, y, leaving, isLoan);
+      if (!positionValid && isLoan) {
+        // A loan applicant may occupy the front chair of the desk they are
+        // heading to even though chairs otherwise block them.
+        const onChair = items.some((item) => item.type === 'chair' && item.x === x && item.y === y);
+        const deskId = customerValue['counterId'];
+        const desk =
+          typeof deskId === 'string'
+            ? items.find((item) => item.id === deskId && item.type === 'desk')
+            : undefined;
+        if (onChair && desk !== undefined) {
+          const dx = desk.facing === 'east' ? 1 : desk.facing === 'west' ? -1 : 0;
+          const dy = desk.facing === 'south' ? 1 : desk.facing === 'north' ? -1 : 0;
+          positionValid = desk.x + dx === x && desk.y + dy === y;
+        }
+      }
+      if (!positionValid) {
         fail(`customer ${index} is outside allowed customer floor`);
       }
     }
@@ -623,7 +633,13 @@ function normalizeWorld(value: unknown): World {
   const loanFigures = (field: string): World['loanFiguresToday'] => {
     const source = value[field];
     if (!isRecord(source)) fail(`${field} must be an object`);
-    for (const key of ['arrived', 'interviewed', 'gaveUp', 'turnedAway'] as const) {
+    for (const key of [
+      'arrived',
+      'interviewed',
+      'gaveUp',
+      'turnedAway',
+      'unservedAtClosing',
+    ] as const) {
       requireSafeInteger(source[key], `${field} ${key}`);
     }
     return {
@@ -631,6 +647,7 @@ function normalizeWorld(value: unknown): World {
       interviewed: source['interviewed'] as number,
       gaveUp: source['gaveUp'] as number,
       turnedAway: source['turnedAway'] as number,
+      unservedAtClosing: source['unservedAtClosing'] as number,
     };
   };
   const loanFiguresToday = loanFigures('loanFiguresToday');

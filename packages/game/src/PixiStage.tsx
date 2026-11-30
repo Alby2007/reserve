@@ -32,7 +32,7 @@ import {
   type CameraState,
   type ScreenPoint,
 } from './camera';
-import { loanDeskStatus, type World as SimWorld } from '@reserve/sim';
+import { loanDeskPlaceCount, loanDeskStatus, type World as SimWorld } from '@reserve/sim';
 
 import { CameraKeyInput } from './cameraInput';
 import { isEditableKeyTarget } from './keyboardTargets';
@@ -191,7 +191,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             (person) => person.x === lastPointer?.tile.x && person.y === lastPointer.tile.y,
           );
           if (staff !== undefined) {
-            return `${staff.name} — ${formatStaffRole(staff.role)} — ${formatStaffStatus(staff.status)}`;
+            return `${staff.name} — ${formatStaffRole(staff.role)} — ${formatStaffStatus(staff.status, staff.role)}`;
           }
           const customer = world.customers.find(
             (person) => person.x === lastPointer?.tile.x && person.y === lastPointer.tile.y,
@@ -205,9 +205,9 @@ export function PixiStage({ controller }: PixiStageProps) {
           );
           if (desk === undefined) return undefined;
           const status = loanDeskStatus(world as unknown as SimWorld, desk);
-          return status.usable
-            ? 'Desk — works as a loan desk'
-            : `Desk — not a loan desk: ${status.reasons.join('; ')}`;
+          if (!status.usable) return `Desk — not a loan desk: ${status.reasons.join('; ')}`;
+          const places = loanDeskPlaceCount(world as unknown as SimWorld, desk);
+          return `Desk — works as a loan desk (${places} ${places === 1 ? 'place' : 'places'})`;
         }
 
         function updateRoomPanel(): void {

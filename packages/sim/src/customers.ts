@@ -36,6 +36,7 @@ import {
   findPath,
   findPathToPositions,
   type MovementAccess,
+  type MovementOptions,
 } from './movement.js';
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
@@ -97,6 +98,52 @@ function isLoanApplicant(customer: Customer): boolean {
   return customer.visitType === 'loan';
 }
 
+const usableOfficeKeysCache = new WeakMap<World, { revision: number; keys: Set<string> }>();
+
+/** Tiles of offices that contain a usable loan desk; the only offices applicants may enter. */
+function usableOfficeKeys(world: World): ReadonlySet<string> {
+  const cached = usableOfficeKeysCache.get(world);
+  if (cached?.revision === world.layoutRevision) return cached.keys;
+  const keys = new Set<string>();
+  const usable = getUsableLoanDesks(world);
+  for (const room of getRooms(world)) {
+    if (room.roomType !== 'office') continue;
+    const hasUsableDesk = usable.some(({ desk }) =>
+      room.tiles.some((tile) => tile.x === desk.x && tile.y === desk.y),
+    );
+    if (hasUsableDesk) for (const tile of room.tiles) keys.add(key(tile));
+  }
+  usableOfficeKeysCache.set(world, { revision: world.layoutRevision, keys });
+  return keys;
+}
+
+function frontChairKey(world: World, deskId: string): string | null {
+  const usable = getUsableLoanDesks(world).find(({ desk }) => desk.id === deskId);
+  if (usable === undefined) return null;
+  return key({ x: usable.frontChair.x, y: usable.frontChair.y });
+}
+
+/**
+ * Movement rules for one loan applicant: chairs block them except the front
+ * chair of the desk they are heading to and any chair they are already on.
+ */
+function loanApplicantOptions(world: World, customer: Customer): MovementOptions {
+  const extraPassable = new Set<string>();
+  if (customer.counterId !== null) {
+    const chairKey = frontChairKey(world, customer.counterId);
+    if (chairKey !== null) extraPassable.add(chairKey);
+  }
+  const onChair = world.items.some(
+    (item) => item.type === 'chair' && item.x === customer.x && item.y === customer.y,
+  );
+  if (onChair) extraPassable.add(key(customer));
+  return { extraPassable, enterableOfficeKeys: usableOfficeKeys(world) };
+}
+
+function movementOptionsFor(world: World, customer: Customer): MovementOptions | undefined {
+  return isLoanApplicant(customer) ? loanApplicantOptions(world, customer) : undefined;
+}
+
 function customerAccess(customer: Customer, leaving = false): MovementAccess {
   return isLoanApplicant(customer)
     ? leaving
@@ -127,6 +174,7 @@ function moveToward(
   customer: Customer,
   target: TilePosition,
   access: MovementAccess = 'customer',
+  options?: MovementOptions,
 ): boolean {
   if (customer.x === target.x && customer.y === target.y) {
     resetPath(customer);
@@ -139,7 +187,7 @@ function moveToward(
     customer.path.length === 0
   ) {
     if (routeFailureMatches(customer, world, target)) return false;
-    const path = findPath(world, customer, target, access);
+    const path = findPath(world, customer, target, access, options);
     customer.pathTargetX = target.x;
     customer.pathTargetY = target.y;
     customer.pathLayoutRevision = world.layoutRevision;
@@ -185,6 +233,7 @@ function moveOut(world: World, customer: Customer): void {
         customer,
         bottomGoals(world),
         customerAccess(customer, true),
+        movementOptionsFor(world, customer),
       );
       if (path === null) recordRouteFailure(customer, world, null);
       else clearRouteFailure(customer);
@@ -199,7 +248,14 @@ function moveOut(world: World, customer: Customer): void {
     }
     target = path[path.length - 1] ?? null;
   }
-  if (target !== null) moveToward(world, customer, target, customerAccess(customer, true));
+  if (target !== null)
+    moveToward(
+      world,
+      customer,
+      target,
+      customerAccess(customer, true),
+      movementOptionsFor(world, customer),
+    );
   if (customer.y === world.grid.height - 1) {
     customer.x = -1;
     customer.y = -1;
@@ -238,20 +294,7 @@ function deskInfoUncached(world: World, deskId: string): CounterInfo | null {
   if (usable === undefined) return null;
   const direction = facingOffset(usable.desk.facing);
   const first = { x: usable.desk.x + direction.x, y: usable.desk.y + direction.y };
-  const deskKey = key(usable.desk);
-  const room = getRooms(world).find(
-    (candidate) =>
-      candidate.roomType === 'office' && candidate.tiles.some((tile) => key(tile) === deskKey),
-  );
-  if (room === undefined) return null;
-  const roomKeys = new Set(room.tiles.map(key));
-  const queueTiles: TilePosition[] = [];
-  for (let step = 0; step < Math.max(world.grid.width, world.grid.height); step += 1) {
-    const position = { x: first.x + direction.x * step, y: first.y + direction.y * step };
-    if (!roomKeys.has(key(position))) break;
-    if (!customerTileWalkable(world, position.x, position.y, false, true)) break;
-    queueTiles.push(position);
-  }
+  const queueTiles = usable.places.map((place) => ({ ...place }));
   if (queueTiles.length === 0) return null;
   return { counterId: deskId, kind: 'desk', counter: usable.desk, first, direction, queueTiles };
 }
@@ -405,24 +448,49 @@ function applicantHasRoom(world: World): boolean {
   return world.savingsAccounts.length + applicantsInside(world) < getSavingsAccountMaximum(world);
 }
 
+function freeWorkstations(world: World, staffed: readonly CounterInfo[]): CounterInfo[] {
+  return staffed.filter((info) => queueLoad(world, info.counterId) < info.queueTiles.length);
+}
+
 function spawnVisit(world: World, visit: VisitSpec): void {
   const kind = visit.visitType === 'loan' ? 'desk' : 'counter';
   const usable = kind === 'desk' ? getUsableLoanDesks(world) : getUsableCounters(world);
-  if (usable.length === 0) return;
+  if (usable.length === 0) {
+    if (kind === 'desk') recordTurnedAway(world, visit.visitType);
+    return;
+  }
   const staffed = staffedWorkstations(world, kind);
   if (staffed.length === 0) {
     recordTurnedAway(world, visit.visitType);
     return;
   }
-  const chosen = chooseCounter(world, staffed);
+  // Loan applicants need a free waiting place: one applicant per place,
+  // counting those still walking to it. Counter queues are uncapped.
+  const pool = kind === 'desk' ? freeWorkstations(world, staffed) : [...staffed];
+  const chosen = chooseCounter(world, pool);
   if (chosen === null) {
     recordTurnedAway(world, visit.visitType);
     return;
   }
   const access: MovementAccess = kind === 'desk' ? 'loan-applicant' : 'customer';
+  // A loan applicant targets their own waiting place at the end of the line;
+  // counter customers head for the front and are re-targeted as the queue moves.
+  const placeIndex = kind === 'desk' ? queueLoad(world, chosen.counterId) : 0;
+  const target = kind === 'desk' ? queuePosition(chosen, placeIndex) : chosen.first;
+  const spawnOptions: MovementOptions | undefined =
+    kind === 'desk'
+      ? {
+          extraPassable: new Set(
+            [frontChairKey(world, chosen.counterId)].filter(
+              (chairKey): chairKey is string => chairKey !== null,
+            ),
+          ),
+          enterableOfficeKeys: usableOfficeKeys(world),
+        }
+      : undefined;
   // One reverse flood fill from the workstation gives every bottom-tile distance in a
   // single search; undirected movement makes these the entry route lengths.
-  const targetDistances = distancesFromPositions(world, [chosen.first], access);
+  const targetDistances = distancesFromPositions(world, [target], access, spawnOptions);
   const starts = bottomGoals(world);
   const shortest = Math.min(
     ...starts.map((start) => targetDistances.get(key(start)) ?? Number.POSITIVE_INFINITY),
@@ -436,7 +504,7 @@ function spawnVisit(world: World, visit: VisitSpec): void {
     recordTurnedAway(world, visit.visitType);
     return;
   }
-  const path = findPath(world, start, chosen.first, access);
+  const path = findPath(world, start, target, access, spawnOptions);
   if (path === null) {
     recordTurnedAway(world, visit.visitType);
     return;
@@ -463,8 +531,8 @@ function spawnVisit(world: World, visit: VisitSpec): void {
     transactionType: visit.transactionType,
     transactionAmount: visit.transactionAmount,
     path,
-    pathTargetX: chosen.first.x,
-    pathTargetY: chosen.first.y,
+    pathTargetX: target.x,
+    pathTargetY: target.y,
     pathLayoutRevision: world.layoutRevision,
     routeFailedLayoutRevision: -1,
     routeFailedTargetX: null,
@@ -525,12 +593,97 @@ function spawnArrivals(world: World): void {
   }
 }
 
+function assignToWorkstation(customer: Customer, workstation: CounterInfo): void {
+  customer.counterId = workstation.counterId;
+  customer.unstaffedSinceTick = null;
+  customer.status = 'walking-in';
+  customer.queueRouteFailedSinceTick = null;
+  customer.queueOrdinal = null;
+  resetPath(customer);
+}
+
+function deskQueueIndex(world: World, customer: Customer): number {
+  if (customer.counterId === null) return -1;
+  return orderedQueueCustomers(world, customer.counterId).findIndex(
+    (candidate) => candidate.id === customer.id,
+  );
+}
+
+/** Reassigns loan applicants who lose their waiting place, enforcing one per place. */
+function updateLoanAssignments(
+  world: World,
+  candidates: readonly Customer[],
+  staffedDesks: readonly CounterInfo[],
+): void {
+  const staffedIds = new Set(staffedDesks.map((desk) => desk.counterId));
+  const usableDesks = getUsableLoanDesks(world)
+    .map(({ desk }) => counterInfo(world, desk.id))
+    .filter((info): info is CounterInfo => info !== null);
+
+  for (const customer of candidates) {
+    if (customer.status === 'leaving' || !isLoanApplicant(customer)) continue;
+    const info = customer.counterId !== null ? counterInfo(world, customer.counterId) : null;
+    const staffed = info !== null && staffedIds.has(info.counterId);
+    const index = info !== null ? deskQueueIndex(world, customer) : -1;
+    if (staffed && info !== null && index >= 0 && index < info.queueTiles.length) {
+      customer.unstaffedSinceTick = null;
+      continue;
+    }
+
+    // The applicant lost their place: layout change, a shrinking line, or the
+    // officer leaving the desk. Detach before measuring line lengths elsewhere.
+    interruptService(customer);
+    const previousInfo = info;
+    customer.counterId = null;
+
+    const nextStaffed = chooseCounter(world, freeWorkstations(world, staffedDesks));
+    if (nextStaffed !== null) {
+      assignToWorkstation(customer, nextStaffed);
+      continue;
+    }
+    if (staffedDesks.length > 0) {
+      // Staffed desks exist but every place is taken.
+      recordGaveUp(world, customer);
+      beginLeaving(customer, world);
+      continue;
+    }
+
+    // No desk is staffed: wait in a usable desk line, still one per place.
+    let waiting = false;
+    if (
+      previousInfo !== null &&
+      index >= 0 &&
+      index < previousInfo.queueTiles.length &&
+      usableDesks.some((desk) => desk.counterId === previousInfo.counterId)
+    ) {
+      customer.counterId = previousInfo.counterId;
+      waiting = true;
+    } else {
+      const waitDesk = chooseCounter(world, freeWorkstations(world, usableDesks));
+      if (waitDesk !== null) {
+        assignToWorkstation(customer, waitDesk);
+        waiting = true;
+      }
+    }
+    if (!waiting) {
+      // Nowhere unique to wait: no usable line has a free place.
+      recordGaveUp(world, customer);
+      beginLeaving(customer, world);
+      continue;
+    }
+    if (customer.unstaffedSinceTick === null) customer.unstaffedSinceTick = world.tick;
+    if (world.tick - customer.unstaffedSinceTick >= CUSTOMER_UNSTAFFED_WAIT_TICKS) {
+      recordGaveUp(world, customer);
+      beginLeaving(customer, world);
+    }
+  }
+}
+
 function updateAssignments(world: World): void {
   const staffedCountersList = staffedWorkstations(world, 'counter');
   const staffedDesks = staffedWorkstations(world, 'desk');
   const staffedIds = {
     counter: new Set(staffedCountersList.map((counter) => counter.counterId)),
-    desk: new Set(staffedDesks.map((desk) => desk.counterId)),
   };
   const candidates = [...world.customers].sort((a, b) => {
     const aq = a.queueOrdinal ?? Number.MAX_SAFE_INTEGER;
@@ -539,22 +692,16 @@ function updateAssignments(world: World): void {
     return numberFromId(a.id) - numberFromId(b.id);
   });
   for (const customer of candidates) {
-    if (customer.status === 'leaving') continue;
-    const kind = isLoanApplicant(customer) ? 'desk' : 'counter';
-    if (customer.counterId !== null && staffedIds[kind].has(customer.counterId)) {
+    if (customer.status === 'leaving' || isLoanApplicant(customer)) continue;
+    if (customer.counterId !== null && staffedIds.counter.has(customer.counterId)) {
       customer.unstaffedSinceTick = null;
       continue;
     }
     interruptService(customer);
     customer.counterId = null;
-    const next = chooseCounter(world, kind === 'desk' ? staffedDesks : staffedCountersList);
+    const next = chooseCounter(world, staffedCountersList);
     if (next !== null) {
-      customer.counterId = next.counterId;
-      customer.unstaffedSinceTick = null;
-      customer.status = 'walking-in';
-      customer.queueRouteFailedSinceTick = null;
-      customer.queueOrdinal = null;
-      resetPath(customer);
+      assignToWorkstation(customer, next);
     } else {
       if (customer.unstaffedSinceTick === null) customer.unstaffedSinceTick = world.tick;
       if (world.tick - customer.unstaffedSinceTick >= CUSTOMER_UNSTAFFED_WAIT_TICKS) {
@@ -563,6 +710,7 @@ function updateAssignments(world: World): void {
       }
     }
   }
+  updateLoanAssignments(world, candidates, staffedDesks);
 }
 
 function updateWaitingAndPatience(world: World): void {
@@ -578,8 +726,28 @@ function updateWaitingAndPatience(world: World): void {
 }
 
 function updateQueuesAndService(world: World): void {
-  const staffed = [...staffedWorkstations(world, 'counter'), ...staffedWorkstations(world, 'desk')];
+  const staffedCountersList = staffedWorkstations(world, 'counter');
+  const staffedDesks = staffedWorkstations(world, 'desk');
+  const staffed = [...staffedCountersList, ...staffedDesks];
   const staffedIds = new Set(staffed.map((counter) => counter.counterId));
+  // Loan applicants keep their places while a desk is unstaffed, so desk lines
+  // move at every usable desk with applicants; only staffed ones serve.
+  const staffedDeskIds = new Set(staffedDesks.map((desk) => desk.counterId));
+  const activeDesks = getUsableLoanDesks(world)
+    .map(({ desk }) => counterInfo(world, desk.id))
+    .filter(
+      (info): info is CounterInfo =>
+        info !== null &&
+        world.customers.some(
+          (customer) => customer.counterId === info.counterId && customer.status !== 'leaving',
+        ),
+    );
+  const movementWorkstations = [...staffedCountersList];
+  for (const desk of activeDesks) {
+    if (!movementWorkstations.some((info) => info.counterId === desk.counterId)) {
+      movementWorkstations.push(desk);
+    }
+  }
 
   // Service is valid only for the customer first in the order at the first queue tile.
   for (const customer of world.customers) {
@@ -601,12 +769,21 @@ function updateQueuesAndService(world: World): void {
     }
   }
 
-  for (const info of staffed) {
+  for (const info of movementWorkstations) {
     const customers = orderedQueueCustomers(world, info.counterId);
     customers.forEach((customer, index) => {
       if (customer.status !== 'walking-in' && customer.status !== 'queuing') return;
+      // Counter queues bunch at the end of the line; loan applicants never
+      // share a place, so overflow applicants wait for reassignment instead.
+      if (info.kind === 'desk' && index >= info.queueTiles.length) return;
       const target = queuePosition(info, index);
-      moveToward(world, customer, target, customerAccess(customer));
+      moveToward(
+        world,
+        customer,
+        target,
+        customerAccess(customer),
+        movementOptionsFor(world, customer),
+      );
       if (customer.x === target.x && customer.y === target.y) {
         if (customer.queueOrdinal === null) assignQueueOrdinal(world, customer);
         customer.status = 'queuing';
@@ -627,6 +804,8 @@ function updateQueuesAndService(world: World): void {
       }
     });
 
+    // Only staffed workstations serve.
+    if (info.kind === 'desk' && !staffedDeskIds.has(info.counterId)) continue;
     const orderedAfterMovement = orderedQueueCustomers(world, info.counterId);
     const first = orderedAfterMovement[0];
     if (first === undefined || first.status === 'leaving') continue;
@@ -659,7 +838,8 @@ function updateClosing(world: World): void {
   if (minute < SHIFT_END_MINUTE) return;
   for (const customer of world.customers) {
     if (customer.status !== 'leaving' && !customer.served) {
-      if (!isLoanApplicant(customer)) world.customerFiguresToday.unservedAtClosing += 1;
+      if (isLoanApplicant(customer)) world.loanFiguresToday.unservedAtClosing += 1;
+      else world.customerFiguresToday.unservedAtClosing += 1;
       beginLeaving(customer, world);
     }
   }
@@ -677,17 +857,40 @@ export function reconcileCustomersAfterLayoutChange(world: World): void {
       interruptService(customer);
       resetPath(customer);
     }
-    if (
-      customer.status !== 'leaving' &&
-      customer.x >= 0 &&
-      customer.y >= 0 &&
-      !customerTileWalkable(world, customer.x, customer.y, false, isLoanApplicant(customer))
-    ) {
+    if (customer.status === 'leaving' || customer.x < 0 || customer.y < 0) continue;
+    if (isLoanApplicant(customer)) {
+      const options = loanApplicantOptions(world, customer);
+      if (!customerTileWalkable(world, customer.x, customer.y, false, true, options)) {
+        // Sealed or blocked tile: no queue is reachable from here, so the only
+        // sane resolution is to leave. Walls and items can never be placed on
+        // occupied tiles, so exit pathing always escapes.
+        if (!customer.served) recordGaveUp(world, customer);
+        beginLeaving(customer, world);
+        continue;
+      }
+      // On a chair that is not their own desk's front chair they may pass or
+      // leave, but not wait: force re-pathing off it.
+      if (!loanApplicantMayOccupy(world, customer)) resetPath(customer);
+      continue;
+    }
+    if (!customerTileWalkable(world, customer.x, customer.y, false, false)) {
       if (!customer.served) recordGaveUp(world, customer);
       beginLeaving(customer, world);
     }
   }
   updateAssignments(world);
+}
+
+/** Whether a loan applicant may stay on their current tile under the chair rules. */
+function loanApplicantMayOccupy(world: World, customer: Customer): boolean {
+  const options = loanApplicantOptions(world, customer);
+  if (!customerTileWalkable(world, customer.x, customer.y, false, true, options)) return false;
+  const onChair = world.items.some(
+    (item) => item.type === 'chair' && item.x === customer.x && item.y === customer.y,
+  );
+  if (!onChair) return true;
+  // On a chair: only their own desk's front chair is a valid waiting place.
+  return customer.counterId !== null && frontChairKey(world, customer.counterId) === key(customer);
 }
 
 /** Advances customer arrivals, queues, service, patience and movement by one tick. */

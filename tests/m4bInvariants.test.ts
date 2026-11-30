@@ -23,7 +23,7 @@ function createLoanBankWorld(): World {
   send({ type: 'build.foundation', x: 11, y: 1, width: 5, height: 5 });
   send({ type: 'build.door', x: 3, y: 5 });
   send({ type: 'build.vault-door', x: 5, y: 3 });
-  send({ type: 'build.door', x: 14, y: 5 });
+  send({ type: 'build.door', x: 12, y: 5 });
   send({ type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' });
   send({ type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' });
   send({ type: 'item.place', itemType: 'safe', x: 7, y: 3, facing: 'north' });
