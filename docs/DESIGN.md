@@ -60,3 +60,35 @@ often — and on that day there is no payment and the outstanding balance is wri
 player sets the loan rate (which also drives how many applicants arrive, relative to the rival
 rate), the strictness and the minimum reserve. Early repayment, player decisions on individual
 applications and other loan types are still out of scope.
+
+## Planned design (not built yet)
+
+This section records the intended multi-branch design direction. None of it is implemented yet.
+
+### Agreed
+
+- The player starts on a region map. The starter town is open; bigger areas are visible but out
+  of reach. Each area has residents (the most customers it can give), wealth, rival share and
+  plot prices. The starter town has about 2,000 residents, most with the rival. Customers are a
+  limited pool, won and lost on rates, service and trust.
+- A branch cannot open until it has a banking hall (front door, counter, chair, queuing space),
+  a vault (vault door, safe), a records office (desk, chair, filing cabinet) and a teller. The
+  player then presses Open for business.
+- Services are switched on individually, each with a rate or fee. Local level: current accounts,
+  savings accounts, personal loans. Town level: fixed-term savings, business accounts, safe
+  deposit boxes. Regional level: mortgages.
+- Growth: fill the first branch, then open more once the town is saturated or the next licence
+  is earned.
+- Shared by the bank: money, rates, products, trust, licence. Per branch: building, staff,
+  vault cash, queues, customers. Cash moves by van. Trouble in one town can spread.
+- The player designs branches, can reuse a saved layout, and can hire a branch manager for daily
+  running. All branches keep running while the player views one.
+- No final win screen. Licence levels (local, town, regional) are the goals.
+
+### Proposed, may change
+
+- Playing well means balancing cash, cushion (own money compared with money lent) and trust.
+- Losing: a bank run (fast) or the regulator (slow), each with a warning, time to act and a way
+  out. Luck can start trouble; the player's earlier choices decide whether it ends the bank.
+- Money will be retuned so sensible play earns steadily and a first expansion comes within the
+  first hour.
