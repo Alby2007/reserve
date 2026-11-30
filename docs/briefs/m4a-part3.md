@@ -83,7 +83,7 @@ changes; decisions not covered here; anything fragile.
 - [x] Brief saved and committed
 - [x] Section 1 fixes complete
 - [x] Draft PR opened
-- [ ] Section 2 banking screen complete
+- [x] Section 2 banking screen complete
 - [ ] Section 3 documentation complete
 - [ ] Section 4 evidence complete
 - [ ] Final checks pass and PR marked ready

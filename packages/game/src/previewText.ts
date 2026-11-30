@@ -1,3 +1,28 @@
+import { formatMoney, type Customer } from '@reserve/sim';
+
+type CustomerHoverDetails = Pick<
+  Customer,
+  'status' | 'waitedTicks' | 'transactionType' | 'transactionAmount'
+>;
+
+export function customerPurposeText(customer: CustomerHoverDetails): string {
+  const amount = formatMoney(customer.transactionAmount);
+  if (customer.transactionType === 'open') return `Opening an account with ${amount}`;
+  if (customer.transactionType === 'deposit') return `Paying in ${amount}`;
+  if (customer.transactionType === 'withdraw') return `Withdrawing ${amount}`;
+  return `Closing an account and withdrawing ${amount}`;
+}
+
+/** Customer hover text: their current state, what they came to do, and the amount. */
+export function customerHoverText(customer: CustomerHoverDetails): string {
+  let status: string;
+  if (customer.status === 'walking-in') status = 'Customer — walking in';
+  else if (customer.status === 'being-served') status = 'Customer — being served';
+  else if (customer.status === 'leaving') status = 'Customer — leaving';
+  else status = `Customer — queuing ${customer.waitedTicks} min`;
+  return `${status}\n${customerPurposeText(customer)}`;
+}
+
 /** Combines person hover information with the build cost, refund or rejection preview. */
 export function combinePersonAndCommandPreview(
   personText: string | undefined,

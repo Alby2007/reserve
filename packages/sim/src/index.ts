@@ -41,6 +41,9 @@ export {
   CUSTOMER_PATIENCE_SPAN_TICKS,
   CUSTOMER_UNSTAFFED_WAIT_TICKS,
   CUSTOMER_ENTRY_EXTRA_STEPS,
+  MAX_SAVINGS_RATE_BPS,
+  RIVAL_SAVINGS_RATE_BPS,
+  SAVINGS_RATE_STEP_BPS,
 } from './constants.js';
 export type { GameSpeed } from './constants.js';
 
@@ -98,7 +101,13 @@ export type {
 export { compareTilePositions, getEnclosedAreas, isInBounds, tileIndex } from './grid.js';
 export type { EnclosedArea, ReadableGridState, TilePosition } from './grid.js';
 
-export { createWorld, getCashBalance } from './world.js';
+export {
+  createWorld,
+  getCashBalance,
+  getDepositsBalance,
+  getReservesBalance,
+  getVaultCashBalance,
+} from './world.js';
 export { getQueuingCustomerCount } from './customers.js';
 export { getRooms, getVaultCapacity } from './rooms.js';
 export { ROOM_REQUIREMENT_DEFINITIONS, requirementDefinitionsFor } from './roomRequirements.js';
