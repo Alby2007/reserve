@@ -5,6 +5,8 @@ import {
   FILING_CABINET_COST_PENCE,
   FLOOR_COST_PENCE,
   SAFE_COST_PENCE,
+  MAX_SAVINGS_RATE_BPS,
+  SAVINGS_RATE_STEP_BPS,
   TELLER_COUNTER_COST_PENCE,
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
@@ -107,6 +109,16 @@ export interface CashOrderCommand {
   amount: number;
 }
 
+export interface SavingsSetRateCommand {
+  type: 'savings.set-rate';
+  rateBps: number;
+}
+
+export interface SavingsSetAccountLimitCommand {
+  type: 'savings.set-account-limit';
+  limit: number | null;
+}
+
 export interface StaffHireCommand {
   type: 'staff.hire';
   role: 'teller';
@@ -130,6 +142,8 @@ export type Command =
   | RoomAssignCommand
   | RoomClearCommand
   | CashOrderCommand
+  | SavingsSetRateCommand
+  | SavingsSetAccountLimitCommand
   | StaffHireCommand
   | StaffFireCommand;
 
@@ -159,6 +173,8 @@ type CommandPlan =
       staffHire?: boolean;
       staffFireId?: string;
       cashOrderPence?: Money;
+      savingsRateBps?: number;
+      savingsAccountLimit?: number | null;
     }
   | { ok: false; commandType: string; reason: string };
 
@@ -916,6 +932,55 @@ function hasPositionShape(value: unknown): boolean {
   return isRecord(value) && 'x' in value && 'y' in value;
 }
 
+function freeBankingPlan(
+  commandType: string,
+  extra: { savingsRateBps?: number; savingsAccountLimit?: number | null },
+): CommandPlan {
+  return {
+    ok: true,
+    commandType,
+    description: commandType,
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: [],
+    mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [],
+    entries: [],
+    ...extra,
+  };
+}
+
+function planSavingsSetRate(command: SavingsSetRateCommand): CommandPlan {
+  if (
+    !Number.isSafeInteger(command.rateBps) ||
+    command.rateBps < 0 ||
+    command.rateBps > MAX_SAVINGS_RATE_BPS ||
+    command.rateBps % SAVINGS_RATE_STEP_BPS !== 0
+  ) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: `savings rate must be a multiple of ${SAVINGS_RATE_STEP_BPS} basis points between 0 and ${MAX_SAVINGS_RATE_BPS}`,
+    };
+  }
+  return freeBankingPlan(command.type, { savingsRateBps: command.rateBps });
+}
+
+function planSavingsSetAccountLimit(command: SavingsSetAccountLimitCommand): CommandPlan {
+  if (
+    command.limit !== null &&
+    (!Number.isSafeInteger(command.limit) || command.limit < 0 || Object.is(command.limit, -0))
+  ) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: 'savings account limit must be null or a non-negative integer',
+    };
+  }
+  return freeBankingPlan(command.type, { savingsAccountLimit: command.limit });
+}
+
 function planCashOrder(world: World, command: CashOrderCommand): CommandPlan {
   if (!isMoneyValue(command.amount) || command.amount < 0) {
     return {
@@ -1051,6 +1116,12 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
     case 'cash.order':
       if (!('amount' in command)) return malformed(commandType);
       return planCashOrder(world, command as unknown as CashOrderCommand);
+    case 'savings.set-rate':
+      if (!('rateBps' in command)) return malformed(commandType);
+      return planSavingsSetRate(command as unknown as SavingsSetRateCommand);
+    case 'savings.set-account-limit':
+      if (!('limit' in command)) return malformed(commandType);
+      return planSavingsSetAccountLimit(command as unknown as SavingsSetAccountLimitCommand);
     case 'staff.hire':
       if (!('role' in command)) return malformed(commandType);
       return planStaffHire(world, command as unknown as StaffHireCommand);
@@ -1165,6 +1236,8 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   reconcileStaffCounters(world);
   reconcileCustomersAfterLayoutChange(world);
   if (plan.cashOrderPence !== undefined) world.pendingCashOrderPence = plan.cashOrderPence;
+  if (plan.savingsRateBps !== undefined) world.savingsRateBps = plan.savingsRateBps;
+  if (plan.savingsAccountLimit !== undefined) world.savingsAccountLimit = plan.savingsAccountLimit;
   enforceVaultCapacity(world);
 
   const events: SimEvent[] = [];

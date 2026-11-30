@@ -106,6 +106,10 @@ function commandLabel(command: Command): string {
       return 'Debug spend';
     case 'cash.order':
       return 'Cash order';
+    case 'savings.set-rate':
+      return 'Set savings rate';
+    case 'savings.set-account-limit':
+      return 'Set savings account limit';
     case 'staff.hire':
       return 'Hire teller';
     case 'staff.fire':

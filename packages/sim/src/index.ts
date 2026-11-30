@@ -85,6 +85,8 @@ export type {
   ItemRemoveCommand,
   RoomAssignCommand,
   RoomClearCommand,
+  SavingsSetAccountLimitCommand,
+  SavingsSetRateCommand,
   StaffHireCommand,
   StaffFireCommand,
 } from './commands.js';

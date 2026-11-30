@@ -79,6 +79,64 @@ function forceReserveVaultSplit(world: World, targetReserves: number, targetVaul
   expect(vaultCash(world)).toBe(targetVault);
 }
 
+function createOpenBankWorld(): World {
+  const world = createValidRoomWorld();
+  send(world, { type: 'staff.hire', role: 'teller' });
+  world.tick = 30;
+  const teller = world.staff[0];
+  if (teller !== undefined) {
+    Object.assign(teller, {
+      x: 2,
+      y: 3,
+      status: 'at-counter',
+      counterId: 'item-1',
+      paidDay: 1,
+    });
+  }
+  return world;
+}
+
+function makeApplicant(amount: number): World['customers'][number] {
+  return {
+    id: 'customer-1',
+    x: 4,
+    y: 3,
+    status: 'queuing',
+    counterId: 'item-1',
+    arrivedTick: 30,
+    queueOrdinal: 1,
+    waitedTicks: 0,
+    patienceRemainingTicks: 20,
+    serviceStartedTick: null,
+    serviceDurationTicks: null,
+    served: false,
+    visitType: 'applicant',
+    accountId: null,
+    transactionType: 'open',
+    transactionAmount: toMoney(amount),
+    path: [],
+    pathTargetX: null,
+    pathTargetY: null,
+    pathLayoutRevision: -1,
+    routeFailedLayoutRevision: -1,
+    routeFailedTargetX: null,
+    routeFailedTargetY: null,
+    leavingSinceTick: null,
+    unstaffedSinceTick: null,
+    queueRouteFailedSinceTick: null,
+  };
+}
+
+function serveApplicant(world: World, amount = 10_000): World['customers'][number] {
+  const customer = makeApplicant(amount);
+  world.customers.push(customer);
+  world.nextCustomerNumber = 2;
+  world.nextCustomerQueueNumber = 2;
+  for (let index = 0; index < 12 && !customer.served; index += 1) step(world);
+  expect(customer.served).toBe(true);
+  return customer;
+}
+
 describe('M4a banking clock and exact interest', () => {
   it('posts exact savings interest at midnight and counts it for the day that ended', () => {
     const world = createWorld({ seed: 11 });
@@ -153,6 +211,100 @@ describe('M4a banking clock and exact interest', () => {
     expect(world.tick).toBe(1440);
     expect(vaultCash(world)).toBe(1_000_000);
     expect(world.pendingCashOrderPence).toBe(0);
+  });
+});
+
+describe('M4a savings rate and account limits', () => {
+  it('starts at 2% and accepts only quarter-point rates from 0% to 10%', () => {
+    const world = createWorld({ seed: 41 });
+    expect(world.savingsRateBps).toBe(200);
+
+    for (const rateBps of [0, 225, 1_000]) {
+      send(world, { type: 'savings.set-rate', rateBps });
+      expect(world.savingsRateBps).toBe(rateBps);
+    }
+
+    for (const rateBps of [-25, 210, 1_025, 1.5]) {
+      const before = hashWorld(world);
+      const events = applyCommand(world, { type: 'savings.set-rate', rateBps });
+      expect(events[0]?.type).toBe('command.rejected');
+      expect(hashWorld(world)).toBe(before);
+    }
+  });
+
+  it('uses 100 accounts per filing cabinet and applies the player limit without closing accounts', () => {
+    const world = createValidRoomWorld();
+    expect(world.savingsAccountLimit).toBeNull();
+    expect(getSavingsAccountMaximum(world)).toBe(100);
+
+    send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 14, y: 2, facing: 'north' });
+    expect(getAccountCapacity(world)).toBe(200);
+    expect(getSavingsAccountMaximum(world)).toBe(200);
+
+    const deposit = postTransaction(world.ledger, world.tick, 'Test savings deposits', [
+      { accountId: ACCOUNT_IDS.cash, amount: toMoney(20_000) },
+      { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-20_000) },
+    ]);
+    expect(deposit.ok).toBe(true);
+    world.savingsAccounts.push(
+      { id: 'account-1', balance: toMoney(10_000), interestRemainder: 0 },
+      { id: 'account-2', balance: toMoney(10_000), interestRemainder: 0 },
+    );
+
+    send(world, { type: 'savings.set-account-limit', limit: 1 });
+    expect(getSavingsAccountMaximum(world)).toBe(1);
+    expect(world.savingsAccounts).toHaveLength(2);
+
+    send(world, { type: 'savings.set-account-limit', limit: null });
+    expect(getSavingsAccountMaximum(world)).toBe(200);
+
+    const before = hashWorld(world);
+    const events = applyCommand(world, { type: 'savings.set-account-limit', limit: -1 });
+    expect(events[0]?.type).toBe('command.rejected');
+    expect(hashWorld(world)).toBe(before);
+  });
+
+  it('opens an account through service when room and vault capacity exist', () => {
+    const world = createOpenBankWorld();
+    serveApplicant(world, 10_000);
+
+    expect(world.savingsAccounts).toHaveLength(1);
+    expect(world.savingsAccounts[0]?.balance).toBe(10_000);
+    expect(world.savingsAccounts[0]?.interestRemainder).toBe(0);
+    expect(vaultCash(world)).toBe(10_000);
+    expect(world.ledger.balances[ACCOUNT_IDS.deposits]).toBe(-10_000);
+    expect(world.customerFiguresToday.accountsOpened).toBe(1);
+    expect(world.customerFiguresToday.paidIn).toBe(10_000);
+  });
+
+  it('re-checks vault capacity when service completes and counts a failed opening as lost', () => {
+    const world = createOpenBankWorld();
+    const customer = makeApplicant(10_000);
+    world.customers.push(customer);
+    world.nextCustomerNumber = 2;
+    world.nextCustomerQueueNumber = 2;
+    step(world);
+    expect(customer.status).toBe('being-served');
+
+    send(world, { type: 'item.remove', x: 7, y: 3 });
+    for (let index = 0; index < 12 && !customer.served; index += 1) step(world);
+
+    expect(customer.served).toBe(true);
+    expect(world.savingsAccounts).toHaveLength(0);
+    expect(world.customerFiguresToday.accountsLost).toBe(1);
+    expect(world.customerFiguresToday.accountsOpened).toBe(0);
+    expect(vaultCash(world)).toBe(0);
+    expect(world.ledger.balances[ACCOUNT_IDS.deposits]).toBe(0);
+  });
+
+  it('re-checks account room when service completes', () => {
+    const world = createOpenBankWorld();
+    send(world, { type: 'savings.set-account-limit', limit: 0 });
+    serveApplicant(world, 10_000);
+
+    expect(world.savingsAccounts).toHaveLength(0);
+    expect(world.customerFiguresToday.accountsLost).toBe(1);
+    expect(world.customerFiguresToday.accountsOpened).toBe(0);
   });
 });
 

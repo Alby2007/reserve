@@ -122,3 +122,5 @@ anything fragile.
   `pnpm check` passes with 189 tests.
 - Section 2 cash payment and cash-order behaviour tested; `pnpm check` passes with
   195 tests.
+- Section 3 savings-rate, account-limit and service-time opening checks implemented;
+  `pnpm check` passes with 200 tests.
