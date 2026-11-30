@@ -402,7 +402,7 @@ function normalizeWorld(value: unknown): World {
       const probe = {
         grid: { width: gridWidth, height: gridHeight, tiles },
         items,
-      } as World;
+      };
       if (!customerTileWalkable(probe, x, y, customerValue['status'] === 'leaving')) {
         fail(`customer ${index} is outside allowed customer floor`);
       }

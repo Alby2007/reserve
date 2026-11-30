@@ -71,6 +71,35 @@ describe('M3b changes while people are on site', () => {
     ticks(world, 80);
     expect(world.customers.filter((customer) => customer.status === 'leaving')).toHaveLength(0);
   });
+  it('makes customers leave when the hall is reassigned to another room type', () => {
+    const world = busyWorld();
+    send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'office' });
+    expect(
+      world.customers.some(
+        (customer) => customer.x < 8 && customer.y < 8 && customer.status === 'leaving',
+      ),
+    ).toBe(true);
+    expect(() => serialise(world)).not.toThrow();
+  });
+
+  it('lets leaving customers cross a staff-side tile that normal customers cannot use', () => {
+    const world = createWorld({ seed: 35, width: 5, height: 5 });
+    for (let x = 0; x < 5; x += 1) {
+      if (x === 2) continue;
+      const tile = world.grid.tiles[2 * 5 + x];
+      if (tile !== undefined) tile.structure = 'wall';
+    }
+    world.items.push({
+      id: 'item-1',
+      type: 'teller-counter',
+      x: 1,
+      y: 2,
+      facing: 'west',
+      bookValue: 0 as World['items'][number]['bookValue'],
+    });
+    expect(findPath(world, { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer')).toBeNull();
+    expect(findPath(world, { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer-exit')).not.toBeNull();
+  });
 });
 
 function twoCounterWorld(seed = 9): World {
@@ -271,6 +300,18 @@ function controlledCustomerWorld(): World {
 }
 
 describe('M3b service, patience and closing regressions', () => {
+  it('interrupts service immediately when the serving teller is fired', () => {
+    const world = controlledCustomerWorld();
+    const customer = world.customers[0];
+    if (customer === undefined) throw new Error('missing customer');
+    customer.status = 'being-served';
+    customer.serviceStartedTick = world.tick;
+    customer.serviceDurationTicks = 8;
+    send(world, { type: 'staff.fire', staffId: 'staff-1' });
+    expect(customer.serviceStartedTick).toBeNull();
+    expect(customer.status).not.toBe('being-served');
+  });
+
   it('restarts interrupted service after a counter is lost mid-service', () => {
     const world = controlledCustomerWorld();
     const customer = world.customers[0];
@@ -522,5 +563,24 @@ describe('M3b invalid-tile and boundary regressions', () => {
       step(world);
       expect(world.customers[0]?.serviceDurationTicks).toBe(expected);
     }
+  });
+});
+
+describe('M3b closing boundary', () => {
+  it('does not complete service exactly at 17:00', () => {
+    const world = controlledCustomerWorld();
+    const customer = world.customers[0];
+    if (customer === undefined) throw new Error('missing customer');
+    world.tick = 538;
+    customer.status = 'being-served';
+    customer.serviceStartedTick = 538;
+    customer.serviceDurationTicks = 2;
+    step(world);
+    expect(world.tick).toBe(539);
+    step(world);
+    expect(world.tick).toBe(540);
+    expect(customer.served).toBe(false);
+    expect(customer.status).toBe('leaving');
+    expect(world.customerFiguresToday.unservedAtClosing).toBeGreaterThan(0);
   });
 });

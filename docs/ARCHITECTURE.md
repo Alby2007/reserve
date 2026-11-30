@@ -206,7 +206,7 @@ The world stores plain-data tellers, the next staff number, and a layout revisio
 an id, deterministic PRNG-chosen unique name (while unused names remain), position (`-1,-1` when off plot), status, assigned counter
 id, payment day, remaining path, path target/revision, leaving timestamp and fired flag. Storing
 the remaining path is deliberate so saving mid-walk and reloading continues exactly like an
-uninterrupted run. `SAVE_VERSION` 4 validates those fields; no migration exists.
+uninterrupted run. Staff fields are validated as part of the current save format; no migration exists.
 
 Movement is deterministic 4-direction breadth-first search, one tile per tick. Walls and
 non-chair items block; doors, vault doors, floor, ground and chairs are passable, and people may
@@ -234,7 +234,7 @@ when nobody is on the plot, the loop multiplies the selected speed by eight, exc
 
 ## Customers and queues
 
-`SAVE_VERSION` 6 adds plain-data customers, the next customer number, and today/yesterday customer figures. Customers store position, status, assigned counter, arrival tick, queue ordinal, accumulated waiting and remaining patience, active service timing, remaining path and target/layout revision, route-failure revision/target, and leaving/unstaffed timestamps. The route-failure fields are deliberate world data so a blocked person does not search every tick and save/reload remains exact. No migration exists.
+`SAVE_VERSION` 6 adds plain-data customers, the next customer and queue numbers, and today/yesterday customer figures. Customers store position, status, assigned counter, arrival tick, queue ordinal, accumulated waiting and remaining patience, active service timing, remaining path and target/layout revision, route-failure revision/target, and leaving/unstaffed timestamps. The route-failure fields are deliberate world data so a blocked person does not search every tick and save/reload remains exact. No migration exists.
 
 Customer movement uses the same deterministic one-tile BFS as staff with role-dependent access. Staff may pass vault doors and chairs; customers treat vault doors, chairs, counter staff-side tiles, and indoor floor enclosed outside banking-hall areas as blocked; indoor floor outdoors is walkable. Reachability used for rooms and counters is from the bottom-edge street. Counter customer sides must be customer-reachable and staff sides staff-reachable. Entry distances use one reverse multi-source flood fill from the target rather than one search per bottom tile.
 
@@ -273,7 +273,7 @@ authoritative and are not reconstructed from the capped history.
 `serialise(world)` writes a versioned JSON envelope:
 
 ```json
-{ "version": 3, "world": { "...": "..." } }
+{ "version": 6, "world": { "...": "..." } }
 ```
 
 `deserialise(text)` validates the version and reconstructs a normalized plain-data world. It
@@ -283,7 +283,7 @@ transaction ticks, PRNG range, grid dimensions, tile array length, tile values, 
 cash, item bounds/ids/overlap, item indoor-floor/structure placement, item-door adjacency,
 zone values, zones on structure tiles, the premises/tile-book invariant, and the
 equipment/item-book invariant. Unsupported versions and malformed saves throw errors. Save
-version 4 has no migration path because earlier versions were milestone saves only.
+version 6 has no migration path because earlier versions were milestone saves only.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object
 keys, then hashes it with 64-bit FNV-1a. The hash is stable across object key insertion order

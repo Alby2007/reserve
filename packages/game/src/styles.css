@@ -239,7 +239,7 @@ button[aria-pressed='true'] {
   z-index: 3;
   top: 3rem;
   right: 0.5rem;
-  width: 17rem;
+  width: min(17rem, calc(50vw - 1rem));
   padding: 0.75rem;
   border: 1px solid rgb(255 255 255 / 20%);
   background: rgb(15 23 18 / 95%);

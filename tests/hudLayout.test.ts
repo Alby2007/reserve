@@ -14,5 +14,6 @@ describe('HUD narrow-width layout', () => {
     const css = readFileSync('packages/game/src/styles.css', 'utf8');
     expect(css).toContain('.today-panel');
     expect(css).toContain('left: 0.5rem');
+    expect(css).toContain('width: min(17rem, calc(50vw - 1rem))');
   });
 });

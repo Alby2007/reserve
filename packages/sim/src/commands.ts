@@ -1090,6 +1090,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
         staff.leavingSinceTick = world.tick;
       }
     }
+    reconcileCustomersAfterLayoutChange(world);
     return [{ type: 'command.accepted', tick: world.tick, commandType: plan.commandType }];
   }
 

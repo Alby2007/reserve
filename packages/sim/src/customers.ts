@@ -519,8 +519,8 @@ export function processCustomersTick(world: World): void {
   if (world.customers.length > 0) {
     updateAssignments(world);
     updateWaitingAndPatience(world);
-    updateQueuesAndService(world);
     updateClosing(world);
+    updateQueuesAndService(world);
     for (const customer of [...world.customers]) {
       if (customer.status === 'leaving' && onPlot(customer)) moveOut(world, customer);
     }
