@@ -5,6 +5,8 @@ import {
   applyCommand,
   createWorld,
   deserialise,
+  getAccountCapacity,
+  getVaultCashCapacity,
   hashWorld,
   serialise,
   step,
@@ -117,6 +119,33 @@ describe('M5 multi-branch commands and isolation', () => {
     send(world, { type: 'staff.hire', role: 'teller', branchId: 'branch-1' });
     expect(world.branches[0].staff.map((staff) => staff.id)).toEqual(['staff-1']);
     expect(world.branches[1]).toEqual(branch2Before);
+  });
+
+  it('keeps an empty second branch unchanged while staff and customers use branch-1', () => {
+    const world = createWorld({ seed: 44, startingCash: 80_000_000 });
+    addTestBranch(world);
+    buildOperatingBranch(world, 'branch-1');
+    const branch2Before = clone(world.branches[1]);
+    let sawBranch1Customer = false;
+    for (let index = 0; index < 600; index += 1) {
+      step(world);
+      if (world.branches[0].customers.length > 0) sawBranch1Customer = true;
+    }
+    expect(sawBranch1Customer).toBe(true);
+    expect(world.branches[0].staff.length).toBeGreaterThan(0);
+    expect(world.branches[1]).toEqual(branch2Before);
+  });
+
+  it('aggregates vault and account capacity across branches and invalidates branch-local changes', () => {
+    const world = operatingTwoBranchWorld();
+    expect(getVaultCashCapacity(world)).toBe(20_000_000);
+    expect(getAccountCapacity(world)).toBe(200);
+    send(world, { type: 'item.remove', x: 9, y: 3, branchId: 'branch-1' });
+    expect(getVaultCashCapacity(world)).toBe(10_000_000);
+    expect(getAccountCapacity(world)).toBe(200);
+    send(world, { type: 'item.remove', x: 17, y: 3, branchId: 'branch-2' });
+    expect(getVaultCashCapacity(world)).toBe(10_000_000);
+    expect(getAccountCapacity(world)).toBe(100);
   });
 });
 
