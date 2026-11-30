@@ -77,6 +77,7 @@ export type {
   BuildFloorCommand,
   BuildFoundationCommand,
   BuildWallCommand,
+  CashOrderCommand,
   Command,
   CommandQuote,
   DebugSpendCommand,
@@ -126,6 +127,7 @@ export {
 export type { MovementAccess } from './movement.js';
 export { getStaffedCounterCount, getUsableCounters } from './staff.js';
 export type { UsableCounter } from './staff.js';
+export { getAccountCapacity, getSavingsAccountMaximum, hasUsableVault } from './banking.js';
 
 export { canonicalJson, hashWorld } from './hash.js';
 

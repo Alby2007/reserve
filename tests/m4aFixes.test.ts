@@ -1,26 +1,139 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import {
+  applyCommand,
+  createWorld,
+  findPath,
+  step,
+  toMoney,
+  type Command,
+  type World,
+} from '@reserve/sim';
+
+import { measuredPanelTop } from '../packages/game/src/panelLayout';
+
+function send(world: World, command: Command) {
+  const events = applyCommand(world, command);
+  const rejection = events.find((event) => event.type === 'command.rejected');
+  if (rejection !== undefined) throw new Error(`unexpected rejection: ${rejection.reason}`);
+}
+
+function bankWorld(seed = 9): World {
+  const world = createWorld({ seed });
+  send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
+  send(world, { type: 'build.door', x: 4, y: 7 });
+  send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' });
+  send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall' });
+  send(world, { type: 'staff.hire', role: 'teller' });
+  return world;
+}
+
+function twoCounterWorld(): World {
+  const world = bankWorld();
+  send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 2, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 2, facing: 'east' });
+  send(world, { type: 'staff.hire', role: 'teller' });
+  world.tick = 30;
+  const first = world.staff[0];
+  const second = world.staff[1];
+  if (first !== undefined) {
+    Object.assign(first, {
+      x: 3,
+      y: 4,
+      status: 'at-counter',
+      counterId: 'item-1',
+      paidDay: 1,
+    });
+  }
+  if (second !== undefined) {
+    Object.assign(second, {
+      x: 3,
+      y: 2,
+      status: 'at-counter',
+      counterId: 'item-3',
+      paidDay: 1,
+    });
+  }
+  return world;
+}
+
+function makeCustomer(
+  id: string,
+  x: number,
+  y: number,
+  counterId: string,
+  queueOrdinal: number,
+): World['customers'][number] {
+  return {
+    id,
+    x,
+    y,
+    status: 'queuing',
+    counterId,
+    arrivedTick: 30,
+    queueOrdinal,
+    waitedTicks: 0,
+    patienceRemainingTicks: 20,
+    serviceStartedTick: null,
+    serviceDurationTicks: null,
+    served: false,
+    visitType: 'applicant',
+    accountId: null,
+    transactionType: 'open',
+    transactionAmount: toMoney(10_000),
+    path: [],
+    pathTargetX: null,
+    pathTargetY: null,
+    pathLayoutRevision: -1,
+    routeFailedLayoutRevision: -1,
+    routeFailedTargetX: null,
+    routeFailedTargetY: null,
+    leavingSinceTick: null,
+    unstaffedSinceTick: null,
+    queueRouteFailedSinceTick: null,
+  };
+}
+
 describe('M4a carry-over fixes', () => {
-  it('does not reserve a queue ordinal while a moved customer is still walking', () => {
-    const source = readFileSync('packages/sim/src/customers.ts', 'utf8');
-    const start = source.indexOf('const next = chooseCounter');
-    const reassignment = source.slice(start, source.indexOf('} else {', start));
-    expect(reassignment).not.toContain('assignQueueOrdinal');
+  it('does not reserve a queue ordinal while a reassigned customer is still walking', () => {
+    const world = twoCounterWorld();
+    const moved = makeCustomer('customer-1', 5, 4, 'item-1', 1);
+    const alreadyQueued = makeCustomer('customer-2', 5, 2, 'item-3', 2);
+    world.customers.push(moved, alreadyQueued);
+    world.nextCustomerNumber = 3;
+    world.nextCustomerQueueNumber = 3;
+
+    send(world, { type: 'item.remove', x: 4, y: 4 });
+    expect(moved.counterId).toBe('item-3');
+    expect(moved.queueOrdinal).toBeNull();
+
+    for (let index = 0; index < 7 && moved.queueOrdinal === null; index += 1) {
+      step(world);
+      if (moved.queueOrdinal === null) expect(moved.status).toBe('walking-in');
+    }
+
+    expect(moved.queueOrdinal).not.toBeNull();
+    expect(moved.status).toBe('queuing');
+    expect(moved.queueOrdinal).toBeGreaterThan(alreadyQueued.queueOrdinal ?? 0);
   });
 
-  it('positions panels below the measured header and keeps them on opposite sides', () => {
-    const hud = readFileSync('packages/game/src/Hud.tsx', 'utf8');
-    const css = readFileSync('packages/game/src/styles.css', 'utf8');
-    expect(hud).toContain('ResizeObserver');
-    expect(hud.match(/style=\{\{ top: panelTop \}\}/g)).toHaveLength(2);
-    expect(css).toContain('left: 0.5rem');
-    expect(css).toContain('width: min(17rem, calc(50vw - 1rem))');
+  it('keeps enclosed walking areas independent between worlds at the same layout revision', () => {
+    const enclosed = createWorld({ seed: 21, width: 6, height: 6 });
+    send(enclosed, { type: 'build.foundation', x: 1, y: 1, width: 3, height: 3 });
+    send(enclosed, { type: 'build.door', x: 2, y: 3 });
+
+    const open = createWorld({ seed: 21, width: 6, height: 6 });
+    send(open, { type: 'build.floor', x: 2, y: 2, width: 1, height: 1 });
+    send(open, { type: 'build.floor', x: 4, y: 4, width: 1, height: 1 });
+    expect(enclosed.layoutRevision).toBe(open.layoutRevision);
+
+    expect(findPath(enclosed, { x: 2, y: 5 }, { x: 2, y: 2 }, 'customer')).toBeNull();
+    expect(findPath(open, { x: 2, y: 5 }, { x: 2, y: 2 }, 'customer')).not.toBeNull();
   });
 
-  it('derives enclosed walking areas once per layout revision', () => {
-    const movement = readFileSync('packages/sim/src/movement.ts', 'utf8');
-    expect(movement).toContain('enclosedAreaCache');
-    expect(movement).toContain('cached?.revision === world.layoutRevision');
+  it('places panel tops eight pixels below the measured header bottom', () => {
+    expect(measuredPanelTop(42)).toBe('50px');
+    expect(measuredPanelTop(0)).toBe('8px');
   });
 });

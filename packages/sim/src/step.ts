@@ -1,5 +1,5 @@
 import type { SimEvent } from './events.js';
-import { processBankingTick } from './banking.js';
+import { enforceVaultCapacity, processBankingTick } from './banking.js';
 import { processCustomersTick } from './customers.js';
 import { processStaffTick } from './staff.js';
 import type { World } from './world.js';
@@ -14,5 +14,6 @@ export function step(world: World): SimEvent[] {
   const events = processStaffTick(world);
   processBankingTick(world);
   processCustomersTick(world);
+  enforceVaultCapacity(world);
   return events;
 }

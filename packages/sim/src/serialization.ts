@@ -697,7 +697,7 @@ function normalizeWorld(value: unknown): World {
     customerFiguresYesterday,
     savingsRateBps: typeof value['savingsRateBps'] === 'number' ? value['savingsRateBps'] : 200,
     savingsAccountLimit:
-      typeof value['savingsAccountLimit'] === 'number' ? value['savingsAccountLimit'] : 2000,
+      typeof value['savingsAccountLimit'] === 'number' ? value['savingsAccountLimit'] : null,
     savingsAccounts: Array.isArray(value['savingsAccounts'])
       ? (value['savingsAccounts'] as World['savingsAccounts'])
       : [],
@@ -706,14 +706,8 @@ function normalizeWorld(value: unknown): World {
     pendingCashOrderPence: isMoneyValue(value['pendingCashOrderPence'])
       ? value['pendingCashOrderPence']
       : toMoney(0),
-    reserveInterestCarryMilliPence:
-      typeof value['reserveInterestCarryMilliPence'] === 'number'
-        ? value['reserveInterestCarryMilliPence']
-        : 0,
-    savingsInterestCarryMilliPence:
-      typeof value['savingsInterestCarryMilliPence'] === 'number'
-        ? value['savingsInterestCarryMilliPence']
-        : 0,
+    reserveInterestRemainder:
+      typeof value['reserveInterestRemainder'] === 'number' ? value['reserveInterestRemainder'] : 0,
     layoutRevision,
     ledger: {
       accounts: Object.fromEntries(accountEntries),

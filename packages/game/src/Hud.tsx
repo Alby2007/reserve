@@ -2,6 +2,7 @@ import { formatMoney, GAME_SPEEDS, TELLER_DAILY_WAGE_PENCE, toMoney } from '@res
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { GameController } from './gameController';
+import { measuredPanelTop } from './panelLayout';
 import { formatStaffStatus } from './staffText';
 import { TOOL_GROUPS } from './toolGroups';
 
@@ -33,7 +34,7 @@ export function Hud({ controller }: HudProps) {
   useEffect(() => {
     const header = headerRef.current;
     if (header === null) return;
-    const update = () => setPanelTop(`${header.getBoundingClientRect().bottom + 8}px`);
+    const update = () => setPanelTop(measuredPanelTop(header.getBoundingClientRect().bottom));
     update();
     const observer = new ResizeObserver(update);
     observer.observe(header);

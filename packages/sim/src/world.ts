@@ -53,6 +53,7 @@ export interface StaffMember {
 export interface SavingsAccount {
   id: string;
   balance: Money;
+  interestRemainder: number;
 }
 
 export type CustomerStatus = 'walking-in' | 'queuing' | 'being-served' | 'leaving';
@@ -132,12 +133,11 @@ export interface World {
   customerFiguresToday: CustomerDailyFigures;
   customerFiguresYesterday: CustomerDailyFigures;
   savingsRateBps: number;
-  savingsAccountLimit: number;
+  savingsAccountLimit: number | null;
   savingsAccounts: SavingsAccount[];
   nextSavingsAccountNumber: number;
   pendingCashOrderPence: Money;
-  reserveInterestCarryMilliPence: number;
-  savingsInterestCarryMilliPence: number;
+  reserveInterestRemainder: number;
   layoutRevision: number;
   ledger: LedgerState;
 }
@@ -199,12 +199,11 @@ export function createWorld(config: WorldConfig): World {
     customerFiguresToday: emptyCustomerDailyFigures(),
     customerFiguresYesterday: emptyCustomerDailyFigures(),
     savingsRateBps: DEFAULT_SAVINGS_RATE_BPS,
-    savingsAccountLimit: 2000,
+    savingsAccountLimit: null,
     savingsAccounts: [],
     nextSavingsAccountNumber: 1,
     pendingCashOrderPence: toMoney(0),
-    reserveInterestCarryMilliPence: 0,
-    savingsInterestCarryMilliPence: 0,
+    reserveInterestRemainder: 0,
     layoutRevision: 0,
     ledger,
   };

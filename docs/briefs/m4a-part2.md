@@ -7,6 +7,7 @@ This session is `packages/sim` only. The screen is a later brief; change
 `packages/game` only as far as needed to keep checks passing.
 
 To protect your context:
+
 - First save this brief as `docs/briefs/m4a-part2.md` and commit it.
 - Commit AND push after each section, and update a short "Status" list at the
   bottom of that file.
@@ -14,6 +15,7 @@ To protect your context:
 - If running short, stop at a pushed commit and say what is left.
 
 ## Already on the branch
+
 Queue, panel and walking-cache fixes; £150,000 starting reserves; new ledger
 accounts; reserve-first payments; scaffolding for interest, the vault limit,
 accounts and saves. `SAVE_VERSION` is 7. The queue and walking-cache fixes
@@ -22,6 +24,7 @@ behaved correctly in review. The money code has the bugs in section 1.
 All numbers are placeholders held in constants. Don't weaken or delete tests.
 
 ## 1. Fix what is wrong (a behaviour test for each)
+
 - Clock: tick 0 is Day 1 08:00, so `tick % 1440` is not the time of day.
   Interest now posts at 08:00 and cash orders deliver at 16:00. Interest must
   post at 00:00 and orders deliver at 08:00; use `worldTimeAtTick`. Midnight
@@ -44,6 +47,7 @@ All numbers are placeholders held in constants. Don't weaken or delete tests.
   behaviour.
 
 ## 2. Cash
+
 - Wages and building costs use reserves then vault cash, both count as
   affordable, and refunds go to reserves. This is written; test it.
 - `cash.order` brings reserves into the vault at the next 08:00 after ordering.
@@ -51,6 +55,7 @@ All numbers are placeholders held in constants. Don't weaken or delete tests.
   reserves. On delivery move what reserves and free space allow; drop the rest.
 
 ## 3. Rate and accounts
+
 - Commands for the savings rate (0% to 10% in 0.25% steps, starts at 2%) and a
   player account limit (none by default). The rival rate is fixed at 2%.
 - Capacity is 100 per filing cabinet in valid offices. The maximum is the lowest
@@ -59,10 +64,11 @@ All numbers are placeholders held in constants. Don't weaken or delete tests.
   when service completes; if that fails, open nothing and count it lost.
 
 ## 4. Visits (replaces the flat 80 arrivals a day)
+
 Keep opening hours, midday doubling, queues, patience and turned-away rules.
 Daily figures are expected totals, spread across the day as arrivals are now.
-- Applicants: 15 a day x (1 + (rate - 2%) / 2%), multiplier kept between 0.1 and
-  3. Applicants inside count towards the maximum. With no room or no vault, they
+
+- Applicants: 15 a day x (1 + (rate - 2%) / 2%), multiplier kept between 0.1 and 3. Applicants inside count towards the maximum. With no room or no vault, they
   don't appear; count each as lost. First deposit £100 to £2,000.
 - Holders: each account has a 1 in 5 chance of a visit per day, never while its
   holder is already inside.
@@ -78,6 +84,7 @@ Daily figures are expected totals, spread across the day as arrivals are now.
   withdrawals refused; interest paid and earned.
 
 ## 5. Saves, tests, docs
+
 - No save migration. Reject missing or invalid new fields. Today a save with no
   accounts list, a negative rate or garbage accounts loads. Also reject balances
   not matching the ledger, a customer pointing at a missing account, two
@@ -91,19 +98,25 @@ Daily figures are expected totals, spread across the day as arrivals are now.
 - Update `ARCHITECTURE.md` and `DESIGN.md`.
 
 ## Out of scope
+
 Screen work, loans, other account types, fees, confidence, bank runs, win or
 fail, same-day cash.
 
 ## Done when
+
 `pnpm check`, `pnpm build` and CI pass. 100,000 ticks with a furnished bank,
 cash in the vault, 500 accounts and 4 tellers take under 20 s. Open a draft PR.
 Do not mark it ready or merge it.
 
 ## Report back
+
 PR link; what is done and not done; check results; timing; a 28-day run at 0%,
 2% and 5% (accounts, deposits, visits, refusals, vault cash, reserves, your
 money, and how you ordered cash); interface changes; decisions not covered here;
 anything fragile.
 
 ## Status
-- Brief saved; implementation not started.
+
+- Brief saved.
+- Section 1 clock, exact interest, vault-limit and capacity-cache fixes implemented;
+  `pnpm check` passes with 189 tests.

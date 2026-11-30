@@ -1,6 +1,6 @@
 import {
   ACCOUNTS_PER_FILING_CABINET,
-  DAYS_PER_YEAR,
+  INTEREST_DENOMINATOR,
   MIN_FIRST_DEPOSIT_PENCE,
   FIRST_DEPOSIT_SPAN_PENCE,
   MIN_HOLDER_TRANSACTION_PENCE,
@@ -8,18 +8,15 @@ import {
   RESERVE_ANNUAL_RATE_BPS,
   RIVAL_SAVINGS_RATE_BPS,
   TOWN_ACCOUNT_LIMIT,
+  VAULT_CAPACITY_PER_SAFE_PENCE,
 } from './constants.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
 import { toMoney, type Money } from './money.js';
+import { reachableMovementTiles } from './movement.js';
 import { nextPrng } from './prng.js';
-import { getRooms, getVaultCapacity } from './rooms.js';
-import {
-  getDepositsBalance,
-  getReservesBalance,
-  getVaultCashBalance,
-  type Customer,
-  type World,
-} from './world.js';
+import { getRooms, itemReachable } from './rooms.js';
+import { worldTimeAtTick } from './time.js';
+import { getReservesBalance, getVaultCashBalance, type Customer, type World } from './world.js';
 
 export function paymentEntries(world: World, debitAccount: string, amount: number): LedgerEntry[] {
   const cost = toMoney(amount);
@@ -31,29 +28,76 @@ export function paymentEntries(world: World, debitAccount: string, amount: numbe
   return entries;
 }
 
-export function getAccountCapacity(world: World): number {
-  let cabinets = 0;
+interface BankingDerived {
+  revision: number;
+  vaultCapacity: Money;
+  accountCapacity: number;
+  hasUsableVault: boolean;
+}
+
+const bankingDerivedCache = new WeakMap<World, BankingDerived>();
+
+function key(position: { x: number; y: number }): string {
+  return `${position.x},${position.y}`;
+}
+
+function deriveBanking(world: World): BankingDerived {
+  const cached = bankingDerivedCache.get(world);
+  if (cached?.revision === world.layoutRevision) return cached;
+
+  const reachable = reachableMovementTiles(world);
+  let vaultCapacity = 0;
+  let filingCabinets = 0;
+  let validVault = false;
+
   for (const room of getRooms(world)) {
-    if (room.roomType !== 'office' || !room.valid) continue;
-    const keys = new Set(room.tiles.map((tile) => `${tile.x},${tile.y}`));
-    cabinets += world.items.filter(
-      (item) => item.type === 'filing-cabinet' && keys.has(`${item.x},${item.y}`),
-    ).length;
+    const roomKeys = new Set(room.tiles.map(key));
+    if (room.roomType === 'office' && room.valid) {
+      filingCabinets += world.items.filter(
+        (item) => item.type === 'filing-cabinet' && roomKeys.has(key(item)),
+      ).length;
+    }
+    if (room.roomType === 'vault' && room.valid) {
+      validVault = true;
+      const reachableSafes = world.items.filter(
+        (item) => item.type === 'safe' && roomKeys.has(key(item)) && itemReachable(item, reachable),
+      ).length;
+      vaultCapacity += reachableSafes * VAULT_CAPACITY_PER_SAFE_PENCE;
+    }
   }
-  return Math.min(TOWN_ACCOUNT_LIMIT, cabinets * ACCOUNTS_PER_FILING_CABINET);
+
+  const capacity = toMoney(vaultCapacity);
+  const derived = {
+    revision: world.layoutRevision,
+    vaultCapacity: capacity,
+    accountCapacity: filingCabinets * ACCOUNTS_PER_FILING_CABINET,
+    hasUsableVault: validVault && capacity > 0,
+  };
+  bankingDerivedCache.set(world, derived);
+  return derived;
+}
+
+export function getAccountCapacity(world: World): number {
+  return deriveBanking(world).accountCapacity;
+}
+
+export function getSavingsAccountMaximum(world: World): number {
+  const playerLimit = world.savingsAccountLimit ?? Number.MAX_SAFE_INTEGER;
+  return Math.min(getAccountCapacity(world), playerLimit, TOWN_ACCOUNT_LIMIT);
 }
 
 export function hasUsableVault(world: World): boolean {
-  return (
-    getRooms(world).some((room) => room.roomType === 'vault' && room.valid) &&
-    getVaultCapacity(world) > 0
-  );
+  return deriveBanking(world).hasUsableVault;
+}
+
+function vaultCapacity(world: World): Money {
+  return deriveBanking(world).vaultCapacity;
 }
 
 export function enforceVaultCapacity(world: World): void {
   const vaultCash = getVaultCashBalance(world);
   if (vaultCash <= 0) return;
-  const excess = vaultCash - getVaultCapacity(world);
+  const excess = vaultCash - vaultCapacity(world);
   if (excess <= 0) return;
   postTransaction(world.ledger, world.tick, 'Excess vault cash transferred to reserves', [
     { accountId: ACCOUNT_IDS.reserves, amount: toMoney(excess) },
@@ -61,50 +105,67 @@ export function enforceVaultCapacity(world: World): void {
   ]);
 }
 
+const interestDenominator = BigInt(INTEREST_DENOMINATOR);
+
+function interestAccrual(
+  balance: Money,
+  rateBps: number,
+  remainder: number,
+): { interest: Money; remainder: number } {
+  const numerator = BigInt(balance) * BigInt(rateBps) + BigInt(remainder);
+  return {
+    interest: toMoney(Number(numerator / interestDenominator)),
+    remainder: Number(numerator % interestDenominator),
+  };
+}
+
 function postInterest(world: World): void {
-  const denominator = 10_000 * DAYS_PER_YEAR * 1000;
-  const reserveMilli =
-    getReservesBalance(world) * RESERVE_ANNUAL_RATE_BPS * 1000 +
-    world.reserveInterestCarryMilliPence;
-  const reserveInterest = Math.floor(reserveMilli / denominator);
-  world.reserveInterestCarryMilliPence = reserveMilli % denominator;
-  if (reserveInterest > 0) {
+  const reserveAccrual = interestAccrual(
+    getReservesBalance(world),
+    RESERVE_ANNUAL_RATE_BPS,
+    world.reserveInterestRemainder,
+  );
+  if (reserveAccrual.interest > 0) {
     postTransaction(world.ledger, world.tick, 'Central bank reserve interest', [
-      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(reserveInterest) },
-      { accountId: ACCOUNT_IDS.interestIncome, amount: toMoney(-reserveInterest) },
+      { accountId: ACCOUNT_IDS.reserves, amount: reserveAccrual.interest },
+      { accountId: ACCOUNT_IDS.interestIncome, amount: toMoney(0 - reserveAccrual.interest) },
     ]);
     world.customerFiguresToday.interestEarned = toMoney(
-      world.customerFiguresToday.interestEarned + reserveInterest,
+      world.customerFiguresToday.interestEarned + reserveAccrual.interest,
     );
   }
-  const deposits = getDepositsBalance(world);
-  const savingsMilli =
-    deposits * world.savingsRateBps * 1000 + world.savingsInterestCarryMilliPence;
-  const savingsInterest = Math.floor(savingsMilli / denominator);
-  world.savingsInterestCarryMilliPence = savingsMilli % denominator;
+  world.reserveInterestRemainder = reserveAccrual.remainder;
+
+  const credits = world.savingsAccounts.map((account) => ({
+    account,
+    accrual: interestAccrual(account.balance, world.savingsRateBps, account.interestRemainder),
+  }));
+  const savingsInterest = toMoney(
+    credits.reduce((total, credit) => total + credit.accrual.interest, 0),
+  );
   if (savingsInterest > 0) {
     postTransaction(world.ledger, world.tick, 'Savings interest', [
-      { accountId: ACCOUNT_IDS.interestExpense, amount: toMoney(savingsInterest) },
-      { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-savingsInterest) },
+      { accountId: ACCOUNT_IDS.interestExpense, amount: savingsInterest },
+      { accountId: ACCOUNT_IDS.deposits, amount: toMoney(0 - savingsInterest) },
     ]);
-    for (const account of world.savingsAccounts) {
-      const share = deposits === 0 ? 0 : Math.floor((savingsInterest * account.balance) / deposits);
-      account.balance = toMoney(account.balance + share);
-    }
     world.customerFiguresToday.interestPaid = toMoney(
       world.customerFiguresToday.interestPaid + savingsInterest,
     );
   }
+  for (const credit of credits) {
+    credit.account.balance = toMoney(credit.account.balance + credit.accrual.interest);
+    credit.account.interestRemainder = credit.accrual.remainder;
+  }
 }
 
 export function processBankingTick(world: World): void {
-  const minute = world.tick % 1440;
+  const minute = worldTimeAtTick(world.tick).minuteOfDay;
   if (minute === 0) postInterest(world);
   if (minute === 8 * 60 && world.pendingCashOrderPence > 0) {
     const amount = Math.min(
       world.pendingCashOrderPence,
       getReservesBalance(world),
-      getVaultCapacity(world) - getVaultCashBalance(world),
+      Math.max(0, vaultCapacity(world) - getVaultCashBalance(world)),
     );
     if (amount > 0)
       postTransaction(world.ledger, world.tick, 'Cash order delivery', [
@@ -113,17 +174,21 @@ export function processBankingTick(world: World): void {
       ]);
     world.pendingCashOrderPence = toMoney(0);
   }
-  enforceVaultCapacity(world);
 }
 
 export function completeCustomerTransaction(world: World, customer: Customer): void {
   const figures = world.customerFiguresToday;
   const amount = customer.transactionAmount;
-  if (amount <= 0) return;
+  if (amount < 0) return;
   if (customer.transactionType === 'open') {
+    if (amount === 0) return;
+    if (!hasUsableVault(world) || world.savingsAccounts.length >= getSavingsAccountMaximum(world)) {
+      figures.accountsLost += 1;
+      return;
+    }
     const id = `account-${world.nextSavingsAccountNumber}`;
     world.nextSavingsAccountNumber += 1;
-    world.savingsAccounts.push({ id, balance: amount });
+    world.savingsAccounts.push({ id, balance: amount, interestRemainder: 0 });
     customer.accountId = id;
     postTransaction(world.ledger, world.tick, 'Savings account opening deposit', [
       { accountId: ACCOUNT_IDS.cash, amount },
@@ -133,9 +198,11 @@ export function completeCustomerTransaction(world: World, customer: Customer): v
     figures.paidIn = toMoney(figures.paidIn + amount);
     return;
   }
+
   const account = world.savingsAccounts.find((candidate) => candidate.id === customer.accountId);
   if (account === undefined) return;
   if (customer.transactionType === 'deposit') {
+    if (amount === 0) return;
     account.balance = toMoney(account.balance + amount);
     postTransaction(world.ledger, world.tick, 'Savings deposit', [
       { accountId: ACCOUNT_IDS.cash, amount },
@@ -144,16 +211,24 @@ export function completeCustomerTransaction(world: World, customer: Customer): v
     figures.paidIn = toMoney(figures.paidIn + amount);
     return;
   }
+
   if (getVaultCashBalance(world) < amount) {
     figures.withdrawalsRefused += 1;
     return;
   }
-  account.balance = toMoney(account.balance - amount);
-  postTransaction(world.ledger, world.tick, 'Savings withdrawal', [
-    { accountId: ACCOUNT_IDS.deposits, amount },
-    { accountId: ACCOUNT_IDS.cash, amount: toMoney(0 - amount) },
-  ]);
-  figures.withdrawn = toMoney(figures.withdrawn + amount);
+  if (amount > 0) {
+    account.balance = toMoney(account.balance - amount);
+    postTransaction(
+      world.ledger,
+      world.tick,
+      customer.transactionType === 'close' ? 'Savings account closure' : 'Savings withdrawal',
+      [
+        { accountId: ACCOUNT_IDS.deposits, amount },
+        { accountId: ACCOUNT_IDS.cash, amount: toMoney(0 - amount) },
+      ],
+    );
+    figures.withdrawn = toMoney(figures.withdrawn + amount);
+  }
   if (customer.transactionType === 'close') {
     world.savingsAccounts = world.savingsAccounts.filter(
       (candidate) => candidate.id !== account.id,
@@ -168,17 +243,33 @@ export function applicantAmount(world: World): Money {
   );
 }
 
+function clampChance(value: number, minimum: number, maximum: number): number {
+  return Math.min(maximum, Math.max(minimum, value));
+}
+
 export function holderTransaction(
   world: World,
   balance: Money,
-): { type: 'deposit' | 'withdraw'; amount: Money } {
+): { type: 'deposit' | 'withdraw' | 'close'; amount: Money } {
+  if (world.savingsRateBps < RIVAL_SAVINGS_RATE_BPS) {
+    const pointsBelow = (RIVAL_SAVINGS_RATE_BPS - world.savingsRateBps) / 100;
+    if (nextPrng(world.prng) < pointsBelow * 0.1) {
+      return { type: 'close', amount: balance };
+    }
+  }
+
+  const pointsAboveRival = (world.savingsRateBps - RIVAL_SAVINGS_RATE_BPS) / 100;
+  const depositChance = clampChance(0.55 + pointsAboveRival * 0.1, 0.2, 0.8);
+  const type = balance === 0 || nextPrng(world.prng) < depositChance ? 'deposit' : 'withdraw';
   const amount = toMoney(
-    Math.min(
-      balance,
-      MIN_HOLDER_TRANSACTION_PENCE +
-        Math.floor(nextPrng(world.prng) * HOLDER_TRANSACTION_SPAN_PENCE),
-    ),
+    type === 'deposit'
+      ? MIN_HOLDER_TRANSACTION_PENCE +
+          Math.floor(nextPrng(world.prng) * HOLDER_TRANSACTION_SPAN_PENCE)
+      : Math.min(
+          balance,
+          MIN_HOLDER_TRANSACTION_PENCE +
+            Math.floor(nextPrng(world.prng) * HOLDER_TRANSACTION_SPAN_PENCE),
+        ),
   );
-  const withdrawBias = world.savingsRateBps < RIVAL_SAVINGS_RATE_BPS ? 0.55 : 0.45;
-  return { type: nextPrng(world.prng) < withdrawBias ? 'withdraw' : 'deposit', amount };
+  return { type, amount };
 }

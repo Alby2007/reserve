@@ -104,6 +104,8 @@ function commandLabel(command: Command): string {
       return 'Demolition';
     case 'debug.spend':
       return 'Debug spend';
+    case 'cash.order':
+      return 'Cash order';
     case 'staff.hire':
       return 'Hire teller';
     case 'staff.fire':

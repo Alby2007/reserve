@@ -9,7 +9,7 @@ import {
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
 } from './constants.js';
-import { paymentEntries } from './banking.js';
+import { enforceVaultCapacity, paymentEntries } from './banking.js';
 import { reconcileCustomersAfterLayoutChange } from './customers.js';
 import type { CommandRejectedEvent, SimEvent } from './events.js';
 import { getEnclosedAreas, isInBounds, tileIndex, type TilePosition } from './grid.js';
@@ -18,6 +18,7 @@ import { formatMoney, isMoneyValue, toMoney, type Money } from './money.js';
 import { createTeller, payHiredTellerIfNeeded, reconcileStaffCounters } from './staff.js';
 import {
   getCashBalance,
+  getReservesBalance,
   type FloorKind,
   type Item,
   type ItemFacing,
@@ -101,6 +102,11 @@ export interface RoomClearCommand {
   y: number;
 }
 
+export interface CashOrderCommand {
+  type: 'cash.order';
+  amount: number;
+}
+
 export interface StaffHireCommand {
   type: 'staff.hire';
   role: 'teller';
@@ -123,6 +129,7 @@ export type Command =
   | ItemRemoveCommand
   | RoomAssignCommand
   | RoomClearCommand
+  | CashOrderCommand
   | StaffHireCommand
   | StaffFireCommand;
 
@@ -151,6 +158,7 @@ type CommandPlan =
       entries: LedgerEntry[];
       staffHire?: boolean;
       staffFireId?: string;
+      cashOrderPence?: Money;
     }
   | { ok: false; commandType: string; reason: string };
 
@@ -908,6 +916,36 @@ function hasPositionShape(value: unknown): boolean {
   return isRecord(value) && 'x' in value && 'y' in value;
 }
 
+function planCashOrder(world: World, command: CashOrderCommand): CommandPlan {
+  if (!isMoneyValue(command.amount) || command.amount < 0) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: 'cash order amount must be a non-negative integer number of pence',
+    };
+  }
+  if (command.amount > getReservesBalance(world)) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: `cash order exceeds reserves: ${formatMoney(toMoney(command.amount))} requested but only ${formatMoney(getReservesBalance(world))} is available`,
+    };
+  }
+  return {
+    ok: true,
+    commandType: command.type,
+    description: 'Order cash',
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: [],
+    mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [],
+    entries: [],
+    cashOrderPence: toMoney(command.amount),
+  };
+}
+
 function freeStaffPlan(
   commandType: string,
   extra: { staffHire?: boolean; staffFireId?: string },
@@ -1010,6 +1048,9 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
         return malformed(commandType);
       }
       return planDemolish(world, command as unknown as BuildDemolishCommand);
+    case 'cash.order':
+      if (!('amount' in command)) return malformed(commandType);
+      return planCashOrder(world, command as unknown as CashOrderCommand);
     case 'staff.hire':
       if (!('role' in command)) return malformed(commandType);
       return planStaffHire(world, command as unknown as StaffHireCommand);
@@ -1068,6 +1109,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     world.staff.push(staff);
     world.nextStaffNumber += 1;
     const events = payHiredTellerIfNeeded(world, staff);
+    enforceVaultCapacity(world);
     events.push({ type: 'command.accepted', tick: world.tick, commandType: plan.commandType });
     return events;
   }
@@ -1083,6 +1125,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
       }
     }
     reconcileCustomersAfterLayoutChange(world);
+    enforceVaultCapacity(world);
     return [{ type: 'command.accepted', tick: world.tick, commandType: plan.commandType }];
   }
 
@@ -1121,6 +1164,8 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     world.layoutRevision += 1;
   reconcileStaffCounters(world);
   reconcileCustomersAfterLayoutChange(world);
+  if (plan.cashOrderPence !== undefined) world.pendingCashOrderPence = plan.cashOrderPence;
+  enforceVaultCapacity(world);
 
   const events: SimEvent[] = [];
   if (result !== null && result.ok) {

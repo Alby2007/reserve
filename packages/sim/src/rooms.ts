@@ -171,7 +171,7 @@ function createRoomAnalysisContext(world: ReadableWorld): RoomAnalysisContext {
   };
 }
 
-function itemReachable(item: Item, reachable: Set<string>): boolean {
+export function itemReachable(item: Item, reachable: ReadonlySet<string>): boolean {
   if (item.type === 'chair') {
     return reachable.has(key(item));
   }
