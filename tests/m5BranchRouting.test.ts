@@ -52,6 +52,13 @@ function twoBranchWorld(): World {
   const world = createWorld({ seed: 9, startingCash: 80_000_000 });
   const branch2 = addTestBranch(world);
   buildOperatingBranch(world, branch2.id);
+  for (let index = 0; index < 8; index += 1) {
+    world.town.pendingVisits.push({
+      kind: 'joiner',
+      accountId: null,
+      minute: 9 * 60 + index * 20,
+    });
+  }
   return world;
 }
 

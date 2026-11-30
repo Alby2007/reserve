@@ -105,7 +105,8 @@ export interface Customer {
   serviceStartedTick: number | null;
   serviceDurationTicks: number | null;
   served: boolean;
-  visitType: 'applicant' | 'holder' | 'loan';
+  joinerLossCounted: boolean;
+  visitType: 'joiner' | 'leaver' | 'holder' | 'loan';
   accountId: string | null;
   transactionType: 'open' | 'deposit' | 'withdraw' | 'close' | 'none';
   transactionAmount: Money;

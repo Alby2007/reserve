@@ -73,6 +73,7 @@ function makeLoanCustomer(
     serviceStartedTick: null,
     serviceDurationTicks: null,
     served: false,
+    joinerLossCounted: false,
     visitType: 'loan',
     accountId: null,
     transactionType: 'none',

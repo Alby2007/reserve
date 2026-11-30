@@ -186,7 +186,8 @@ function makeCustomer(
     serviceStartedTick: null,
     serviceDurationTicks: null,
     served: false,
-    visitType: 'applicant',
+    joinerLossCounted: false,
+    visitType: 'joiner',
     accountId: null,
     transactionType: 'open',
     transactionAmount: 0 as World['branches'][number]['customers'][number]['transactionAmount'],
@@ -451,6 +452,13 @@ describe('M3b persistence and random invariants', () => {
   it('saves and reloads at every tick of a busy customer scenario', () => {
     verifySaveReloadScenario(() => {
       const world = bankWorld(19);
+      for (let index = 0; index < 6; index += 1) {
+        world.town.pendingVisits.push({
+          kind: 'joiner',
+          accountId: null,
+          minute: 9 * 60 + index * 20,
+        });
+      }
       ticks(world, 150);
       expect(world.branches[0].customers.length).toBeGreaterThan(0);
       return world;
@@ -603,6 +611,7 @@ describe('M3b invalid-tile and boundary regressions', () => {
       const world = twoCounterWorld(34);
       world.tick = 59;
       world.prng.state = stateForPatience(longest);
+      world.town.pendingVisits.push({ kind: 'joiner', accountId: null, minute: 9 * 60 });
       step(world);
       const spawned = world.branches[0].customers.at(-1);
       expect(spawned?.patienceRemainingTicks).toBe(expected);

@@ -437,6 +437,7 @@ describe('save format', () => {
       serviceStartedTick: null,
       serviceDurationTicks: null,
       served: false,
+      joinerLossCounted: false,
       visitType: 'holder',
       accountId,
       transactionType: 'deposit',
@@ -481,16 +482,25 @@ describe('save format', () => {
     expect(() =>
       deserialise(
         saveWithCustomer({
-          visitType: 'applicant',
+          visitType: 'joiner',
           accountId: null,
           transactionType: 'open',
         }),
       ),
     ).not.toThrow();
 
-    for (const transactionType of ['deposit', 'withdraw', 'close'] as const) {
+    for (const transactionType of ['deposit', 'withdraw'] as const) {
       expect(() => deserialise(saveWithCustomer({ transactionType }))).not.toThrow();
     }
+
+    expect(() =>
+      deserialise(
+        saveWithCustomer({
+          visitType: 'leaver',
+          transactionType: 'close',
+        }),
+      ),
+    ).not.toThrow();
   });
 
   it.each(['visitType', 'transactionType', 'transactionAmount'] as const)(
@@ -545,7 +555,7 @@ describe('save format', () => {
     'rejects an unserved applicant %s',
     (_label, overrides) => {
       const save = saveWithCustomer({
-        visitType: 'applicant',
+        visitType: 'joiner',
         accountId: null,
         transactionType: 'open',
         ...overrides,

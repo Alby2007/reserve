@@ -517,7 +517,12 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       highestQueueOrdinal = Math.max(highestQueueOrdinal, ordinal);
     }
     const visitType = customerValue['visitType'];
-    if (visitType !== 'applicant' && visitType !== 'holder' && visitType !== 'loan') {
+    if (
+      visitType !== 'joiner' &&
+      visitType !== 'leaver' &&
+      visitType !== 'holder' &&
+      visitType !== 'loan'
+    ) {
       fail(`customer ${index} has an unknown visit type`);
     }
     const accountId = customerValue['accountId'];
@@ -539,6 +544,9 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       fail(`customer ${index} transaction amount must be a non-negative safe integer`);
     }
     const served = customerValue['served'] as boolean;
+    if (typeof customerValue['joinerLossCounted'] !== 'boolean') {
+      fail(`customer ${index} joiner loss flag must be boolean`);
+    }
     if (visitType === 'loan') {
       if (transactionType !== 'none' || accountId !== null || transactionAmount !== 0) {
         fail(`customer ${index} loan visit must not carry a savings transaction`);
@@ -547,10 +555,16 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       fail(`customer ${index} savings visit is missing its transaction`);
     }
     if (!served) {
-      if (visitType === 'applicant' && (transactionType !== 'open' || accountId !== null)) {
+      if (visitType === 'joiner' && (transactionType !== 'open' || accountId !== null)) {
         fail(`customer ${index} applicant visit is not an account opening`);
       }
-      if (visitType === 'holder' && (transactionType === 'open' || accountId === null)) {
+      if (visitType === 'leaver' && (transactionType !== 'close' || accountId === null)) {
+        fail(`customer ${index} leaver visit is not an account closure`);
+      }
+      if (
+        visitType === 'holder' &&
+        ((transactionType !== 'deposit' && transactionType !== 'withdraw') || accountId === null)
+      ) {
         fail(`customer ${index} holder visit does not use an existing account`);
       }
     }
@@ -567,6 +581,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       serviceStartedTick: customerValue['serviceStartedTick'] as number | null,
       serviceDurationTicks: customerValue['serviceDurationTicks'] as number | null,
       served,
+      joinerLossCounted: customerValue['joinerLossCounted'] as boolean,
       visitType,
       accountId,
       transactionType,

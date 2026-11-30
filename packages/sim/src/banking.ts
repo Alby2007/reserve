@@ -335,7 +335,7 @@ export function completeCustomerTransaction(
   }
 }
 
-export function applicantAmount(world: World): Money {
+export function firstDepositAmount(world: World): Money {
   return toMoney(
     MIN_FIRST_DEPOSIT_PENCE + Math.floor(nextPrng(world.prng) * FIRST_DEPOSIT_SPAN_PENCE),
   );

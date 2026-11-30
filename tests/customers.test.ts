@@ -37,6 +37,15 @@ function bankWorld(seed = 9): World {
   send(world, { type: 'staff.hire', role: 'teller' });
   return world;
 }
+function scheduleJoiners(world: World): void {
+  for (let index = 0; index < 8; index += 1) {
+    world.town.pendingVisits.push({
+      kind: 'joiner',
+      accountId: null,
+      minute: 9 * 60 + index * 30,
+    });
+  }
+}
 function ticks(world: World, count: number) {
   for (let index = 0; index < count; index += 1) step(world);
 }
@@ -44,6 +53,7 @@ function ticks(world: World, count: number) {
 describe('customers and queues', () => {
   it('generates a deterministic day of arrivals, serves customers and reconciles figures', () => {
     const world = bankWorld();
+    scheduleJoiners(world);
     ticks(world, 570);
     const figures = world.customerFiguresToday;
     expect(figures.arrived).toBeGreaterThan(5);
@@ -59,6 +69,7 @@ describe('customers and queues', () => {
 
   it('matches exactly after saving and reloading while customers are busy', () => {
     const world = bankWorld();
+    scheduleJoiners(world);
     ticks(world, 180);
     expect(world.branches[0].customers.length).toBeGreaterThan(0);
     const restored = deserialise(serialise(world));
