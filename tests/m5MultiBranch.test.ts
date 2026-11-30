@@ -237,6 +237,16 @@ describe('M5 two-branch simulation', () => {
     expect(sawCustomers).toEqual([true, true]);
     expect(world.branches[0].staff.length).toBeGreaterThan(0);
     expect(world.branches[1]?.staff.length).toBeGreaterThan(0);
+    const allItems = world.branches.flatMap((branch) => branch.items);
+    const allStaff = world.branches.flatMap((branch) => branch.staff);
+    const allCustomers = world.branches.flatMap((branch) => branch.customers);
+    expect(new Set(allItems.map((item) => item.id)).size).toBe(allItems.length);
+    expect(new Set(allStaff.map((staff) => staff.id)).size).toBe(allStaff.length);
+    expect(new Set(allCustomers.map((customer) => customer.id)).size).toBe(allCustomers.length);
+    const queueOrdinals = allCustomers
+      .map((customer) => customer.queueOrdinal)
+      .filter((ordinal): ordinal is number => ordinal !== null);
+    expect(new Set(queueOrdinals).size).toBe(queueOrdinals.length);
     expect(world.savingsAccounts.length).toBeGreaterThan(0);
     expect(world.loanApplications.length).toBeGreaterThan(0);
     expect(Object.values(world.ledger.balances).reduce((sum, balance) => sum + balance, 0)).toBe(0);
