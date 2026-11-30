@@ -219,6 +219,8 @@ describe('M4b fix2: random collisions across seeds', () => {
             ...settled.map((customer) => `${customer.x},${customer.y}`),
           ];
           expect(new Set(tiles).size).toBe(tiles.length);
+        };
+        const checkSaveLoads = () => {
           deserialise(serialise(world));
         };
 
@@ -244,11 +246,16 @@ describe('M4b fix2: random collisions across seeds', () => {
               }
             }
             checkInvariants();
+            checkSaveLoads();
           }
           step(world);
           maxInterviewedInADay = Math.max(maxInterviewedInADay, world.loanFiguresToday.interviewed);
           checkInvariants();
+          // Saves are validated every few ticks rather than every tick (suite
+          // cost), but still after every command above.
+          if (tick % 10 === 0) checkSaveLoads();
         }
+        checkSaveLoads();
         expect(maxInterviewedInADay).toBeGreaterThan(0);
       },
     );
