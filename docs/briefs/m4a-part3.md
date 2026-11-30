@@ -85,5 +85,5 @@ changes; decisions not covered here; anything fragile.
 - [x] Draft PR opened
 - [x] Section 2 banking screen complete
 - [x] Section 3 documentation complete
-- [ ] Section 4 evidence complete
-- [ ] Final checks pass and PR marked ready
+- [x] Section 4 evidence complete
+- [x] Final checks pass and PR marked ready
