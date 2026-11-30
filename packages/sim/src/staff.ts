@@ -238,23 +238,16 @@ function derive(branch: Branch): StaffDerived {
   return derived;
 }
 
-type BranchInput = Branch | World;
-
-function branchOf(input: BranchInput): Branch {
-  return 'branches' in input ? input.branches[0] : input;
+export function getUsableCounters(branch: Branch): readonly UsableCounter[] {
+  return derive(branch).counters;
 }
 
-export function getUsableCounters(input: BranchInput): readonly UsableCounter[] {
-  return derive(branchOf(input)).counters;
-}
-
-export function getUsableLoanDesks(input: BranchInput): readonly UsableLoanDesk[] {
-  return derive(branchOf(input)).loanDesks;
+export function getUsableLoanDesks(branch: Branch): readonly UsableLoanDesk[] {
+  return derive(branch).loanDesks;
 }
 
 /** Explains why an office desk does or does not work as a loan desk, for hover text. */
-export function loanDeskStatus(input: BranchInput, desk: Item): { usable: boolean; reasons: string[] } {
-  const branch = branchOf(input);
+export function loanDeskStatus(branch: Branch, desk: Item): { usable: boolean; reasons: string[] } {
   const reasons: string[] = [];
   const deskKey = key(desk);
   const office = getRooms(branch).find(
@@ -296,10 +289,9 @@ export function loanDeskStatus(input: BranchInput, desk: Item): { usable: boolea
 
 /** Explains why a banking-hall counter does or does not work, for hover text. */
 export function tellerCounterStatus(
-  input: BranchInput,
+  branch: Branch,
   counter: Item,
 ): { usable: boolean; reasons: string[] } {
-  const branch = branchOf(input);
   const reasons: string[] = [];
   const counterKey = key(counter);
   const hall = getRooms(branch).find(
@@ -341,15 +333,13 @@ export function tellerCounterStatus(
 }
 
 /** Number of waiting places at a usable loan desk, for hover text. */
-export function loanDeskPlaceCount(input: BranchInput, desk: Item): number {
-  const branch = branchOf(input);
+export function loanDeskPlaceCount(branch: Branch, desk: Item): number {
   return (
     derive(branch).loanDesks.find((candidate) => candidate.desk.id === desk.id)?.places.length ?? 0
   );
 }
 
-export function getStaffedCounterCount(input: BranchInput): number {
-  const branch = branchOf(input);
+export function getStaffedCounterCount(branch: Branch): number {
   return branch.staff.filter(
     (staff) => staff.role === 'teller' && staff.counterId !== null && staff.status === 'at-counter',
   ).length;
@@ -450,7 +440,11 @@ function moveToward(branch: Branch, staff: StaffMember, target: TilePosition): b
     return true;
   }
   const sameTarget = staff.pathTargetX === target.x && staff.pathTargetY === target.y;
-  if (!sameTarget || staff.pathLayoutRevision !== branch.layoutRevision || staff.path.length === 0) {
+  if (
+    !sameTarget ||
+    staff.pathLayoutRevision !== branch.layoutRevision ||
+    staff.path.length === 0
+  ) {
     const path = findPath(branch, staff, target);
     staff.pathTargetX = target.x;
     staff.pathTargetY = target.y;
@@ -641,7 +635,11 @@ export function createStaffMember(world: World, branch: Branch, role: StaffRole)
   };
 }
 
-export function payHiredStaffIfNeeded(world: World, branch: Branch, staff: StaffMember): SimEvent[] {
+export function payHiredStaffIfNeeded(
+  world: World,
+  branch: Branch,
+  staff: StaffMember,
+): SimEvent[] {
   const events: SimEvent[] = [];
   if (inShift(world)) payTeller(world, staff, events);
   reconcileStaffCounters(world, branch);

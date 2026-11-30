@@ -44,7 +44,8 @@ export interface BuildFoundationCommand {
   x: number;
   y: number;
   width: number;
-  height: number;  branchId?: string;
+  height: number;
+  branchId?: string;
 }
 
 export interface BuildFloorCommand {
@@ -52,19 +53,22 @@ export interface BuildFloorCommand {
   x: number;
   y: number;
   width: number;
-  height: number;  branchId?: string;
+  height: number;
+  branchId?: string;
 }
 
 export interface BuildWallCommand {
   type: 'build.wall';
   from: TilePosition;
-  to: TilePosition;  branchId?: string;
+  to: TilePosition;
+  branchId?: string;
 }
 
 export interface BuildDoorCommand {
   type: 'build.door';
   x: number;
-  y: number;  branchId?: string;
+  y: number;
+  branchId?: string;
 }
 
 export interface BuildDemolishCommand {
@@ -72,13 +76,15 @@ export interface BuildDemolishCommand {
   x: number;
   y: number;
   width: number;
-  height: number;  branchId?: string;
+  height: number;
+  branchId?: string;
 }
 
 export interface BuildVaultDoorCommand {
   type: 'build.vault-door';
   x: number;
-  y: number;  branchId?: string;
+  y: number;
+  branchId?: string;
 }
 
 export interface ItemPlaceCommand {
@@ -86,26 +92,30 @@ export interface ItemPlaceCommand {
   itemType: ItemType;
   x: number;
   y: number;
-  facing: ItemFacing;  branchId?: string;
+  facing: ItemFacing;
+  branchId?: string;
 }
 
 export interface ItemRemoveCommand {
   type: 'item.remove';
   x: number;
-  y: number;  branchId?: string;
+  y: number;
+  branchId?: string;
 }
 
 export interface RoomAssignCommand {
   type: 'room.assign';
   x: number;
   y: number;
-  roomType: RoomType;  branchId?: string;
+  roomType: RoomType;
+  branchId?: string;
 }
 
 export interface RoomClearCommand {
   type: 'room.clear';
   x: number;
-  y: number;  branchId?: string;
+  y: number;
+  branchId?: string;
 }
 
 export interface CashOrderCommand {
@@ -140,7 +150,8 @@ export interface LoansSetMinimumReserveCommand {
 
 export interface StaffHireCommand {
   type: 'staff.hire';
-  role: 'teller' | 'loan-officer';  branchId?: string;
+  role: 'teller' | 'loan-officer';
+  branchId?: string;
 }
 
 export interface StaffFireCommand {
@@ -431,7 +442,11 @@ function planDebugSpend(world: World, command: DebugSpendCommand): CommandPlan {
   };
 }
 
-function planFoundation(world: World, branch: Branch, command: BuildFoundationCommand): CommandPlan {
+function planFoundation(
+  world: World,
+  branch: Branch,
+  command: BuildFoundationCommand,
+): CommandPlan {
   const commandType = command.type;
   if (!isPositiveSafeInteger(command.width) || !isPositiveSafeInteger(command.height)) {
     return { ok: false, commandType, reason: 'foundation dimensions must be positive integers' };
@@ -1170,7 +1185,7 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
     return { ok: false, commandType, reason: `unknown command: ${commandType}` };
   }
 
-  let branch = world.branches[0];
+  let branch: Branch | undefined;
   if (BRANCH_COMMAND_TYPES.has(command['type'])) {
     const resolved = resolveCommandBranch(world, command);
     if (!resolved.ok) return { ok: false, commandType, reason: resolved.reason };
@@ -1188,41 +1203,45 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
         return malformed(commandType);
       }
       {
-      const planned = planFoundation(world, branch, command as unknown as BuildFoundationCommand);
-      return planned.ok ? { ...planned, branch } : planned;
-    }
+        const planned = planFoundation(
+          world,
+          branch!,
+          command as unknown as BuildFoundationCommand,
+        );
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'build.floor':
       if (!hasRectangleShape(command)) {
         return malformed(commandType);
       }
       {
-      const planned = planFloor(world, branch, command as unknown as BuildFloorCommand);
-      return planned.ok ? { ...planned, branch } : planned;
-    }
+        const planned = planFloor(world, branch!, command as unknown as BuildFloorCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'build.wall':
       if (!hasPositionShape(command['from']) || !hasPositionShape(command['to'])) {
         return malformed(commandType);
       }
       {
-      const planned = planWall(world, branch, command as unknown as BuildWallCommand);
-      return planned.ok ? { ...planned, branch } : planned;
-    }
+        const planned = planWall(world, branch!, command as unknown as BuildWallCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'build.door':
       if (!('x' in command) || !('y' in command)) {
         return malformed(commandType);
       }
       {
-      const planned = planDoorLike(world, branch, command as unknown as BuildDoorCommand);
-      return planned.ok ? { ...planned, branch } : planned;
-    }
+        const planned = planDoorLike(world, branch!, command as unknown as BuildDoorCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'build.vault-door':
       if (!('x' in command) || !('y' in command)) {
         return malformed(commandType);
       }
       {
-      const planned = planDoorLike(world, branch, command as unknown as BuildVaultDoorCommand);
-      return planned.ok ? { ...planned, branch } : planned;
-    }
+        const planned = planDoorLike(world, branch!, command as unknown as BuildVaultDoorCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'item.place':
       if (
         !('itemType' in command) ||
@@ -1233,41 +1252,41 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
         return malformed(commandType);
       }
       {
-      const planned = planItemPlace(world, branch, command as unknown as ItemPlaceCommand);
-      return planned.ok ? { ...planned, branch } : planned;
-    }
+        const planned = planItemPlace(world, branch!, command as unknown as ItemPlaceCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'item.remove':
       if (!('x' in command) || !('y' in command)) {
         return malformed(commandType);
       }
       {
-      const planned = planItemRemove(world, branch, command as unknown as ItemRemoveCommand);
-      return planned.ok ? { ...planned, branch } : planned;
-    }
+        const planned = planItemRemove(world, branch!, command as unknown as ItemRemoveCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'room.assign':
       if (!('x' in command) || !('y' in command) || !('roomType' in command)) {
         return malformed(commandType);
       }
       {
-      const planned = planRoomAssign(world, branch, command as unknown as RoomAssignCommand);
-      return planned.ok ? { ...planned, branch } : planned;
-    }
+        const planned = planRoomAssign(world, branch!, command as unknown as RoomAssignCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'room.clear':
       if (!('x' in command) || !('y' in command)) {
         return malformed(commandType);
       }
       {
-      const planned = planRoomClear(world, branch, command as unknown as RoomClearCommand);
-      return planned.ok ? { ...planned, branch } : planned;
-    }
+        const planned = planRoomClear(world, branch!, command as unknown as RoomClearCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'build.demolish':
       if (!hasRectangleShape(command)) {
         return malformed(commandType);
       }
       {
-      const planned = planDemolish(world, branch, command as unknown as BuildDemolishCommand);
-      return planned.ok ? { ...planned, branch } : planned;
-    }
+        const planned = planDemolish(world, branch!, command as unknown as BuildDemolishCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'cash.order':
       if (!('amount' in command)) return malformed(commandType);
       return planCashOrder(world, command as unknown as CashOrderCommand);
@@ -1289,9 +1308,9 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
     case 'staff.hire':
       if (!('role' in command)) return malformed(commandType);
       {
-      const planned = planStaffHire(world, command as unknown as StaffHireCommand);
-      return planned.ok ? { ...planned, branch } : planned;
-    }
+        const planned = planStaffHire(world, command as unknown as StaffHireCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'staff.fire':
       if (!('staffId' in command)) return malformed(commandType);
       return planStaffFire(world, command as unknown as StaffFireCommand);

@@ -32,14 +32,6 @@ type ReadableWorld = {
   items: readonly Readonly<Item>[];
 };
 
-type RoomsInput = ReadableWorld | { branches: readonly ReadableWorld[] };
-
-function roomsWorld(input: RoomsInput): ReadableWorld {
-  const branch = 'branches' in input ? input.branches[0] : input;
-  if (branch === undefined) throw new Error('world must contain at least one branch');
-  return branch;
-}
-
 interface RoomAnalysisContext {
   enclosedAreas: EnclosedArea[];
   exterior: Set<string>;
@@ -463,8 +455,7 @@ export function getRooms(world: ReadableWorld): RoomEvaluation[] {
 }
 
 /** Returns the displayed vault capacity: £100,000 per reachable safe in each valid vault. */
-export function getVaultCapacity(input: RoomsInput): Money {
-  const world = roomsWorld(input);
+export function getVaultCapacity(world: ReadableWorld): Money {
   const context = createRoomAnalysisContext(world);
   const rooms = deriveRooms(world, context);
   let total = 0;

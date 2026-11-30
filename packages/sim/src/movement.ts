@@ -5,7 +5,7 @@ import {
   type ReadableGridState,
   type TilePosition,
 } from './grid.js';
-import type { Branch, Item } from './world.js';
+import type { Item } from './world.js';
 
 const DIRECTIONS: readonly TilePosition[] = [
   { x: 0, y: -1 },
@@ -22,10 +22,10 @@ export type MovementWorld = {
   layoutRevision?: number;
 };
 
-type MovementInput = MovementWorld | { branches: [Branch, ...Branch[]] };
+type MovementInput = MovementWorld;
 
 function movementBranch(input: MovementInput): MovementWorld {
-  return 'branches' in input ? input.branches[0] : input;
+  return input;
 }
 
 export interface MovementOptions {

@@ -210,9 +210,9 @@ export function PixiStage({ controller }: PixiStageProps) {
               item.y === lastPointer.tile.y,
           );
           if (desk !== undefined) {
-            const status = loanDeskStatus(simWorld, desk);
+            const status = loanDeskStatus(simWorld.branches[0], desk);
             if (!status.usable) return `Desk — not a loan desk: ${status.reasons.join('; ')}`;
-            const places = loanDeskPlaceCount(simWorld, desk);
+            const places = loanDeskPlaceCount(simWorld.branches[0], desk);
             return `Desk — works as a loan desk (${places} ${places === 1 ? 'place' : 'places'})`;
           }
           const counter = world.branches[0]!.items.find(
@@ -222,7 +222,7 @@ export function PixiStage({ controller }: PixiStageProps) {
               item.y === lastPointer.tile.y,
           );
           if (counter === undefined) return undefined;
-          const counterStatus = tellerCounterStatus(simWorld, counter);
+          const counterStatus = tellerCounterStatus(simWorld.branches[0], counter);
           return counterStatus.usable
             ? 'Counter — works as a teller counter'
             : `Counter — not a teller counter: ${counterStatus.reasons.join('; ')}`;
@@ -238,7 +238,10 @@ export function PixiStage({ controller }: PixiStageProps) {
             isInBounds(world.branches[0]!.grid, lastPointer.tile.x, lastPointer.tile.y)
           ) {
             const pointerTile = lastPointer.tile;
-            const tile = world.branches[0]!.grid.tiles[pointerTile.y * world.branches[0]!.grid.width + pointerTile.x];
+            const tile =
+              world.branches[0]!.grid.tiles[
+                pointerTile.y * world.branches[0]!.grid.width + pointerTile.x
+              ];
             if (tile?.zone !== null && tile?.zone !== undefined) {
               hoveredRoom =
                 controller

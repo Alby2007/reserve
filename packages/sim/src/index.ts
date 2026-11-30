@@ -118,6 +118,7 @@ export { compareTilePositions, getEnclosedAreas, isInBounds, tileIndex } from '.
 export type { EnclosedArea, ReadableGridState, TilePosition } from './grid.js';
 
 export {
+  addTestBranch,
   createWorld,
   getCashBalance,
   getDepositsBalance,

@@ -504,7 +504,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): void {
       : undefined;
   // One reverse flood fill from the workstation gives every bottom-tile distance in a
   // single search; undirected movement makes these the entry route lengths.
-  const targetDistances = distancesFromPositions(world, [target], access, spawnOptions);
+  const targetDistances = distancesFromPositions(branch, [target], access, spawnOptions);
   const starts = bottomGoals(branch);
   const shortest = Math.min(
     ...starts.map((start) => targetDistances.get(key(start)) ?? Number.POSITIVE_INFINITY),
@@ -518,7 +518,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): void {
     recordTurnedAway(world, visit.visitType);
     return;
   }
-  const path = findPath(world, start, target, access, spawnOptions);
+  const path = findPath(branch, start, target, access, spawnOptions);
   if (path === null) {
     recordTurnedAway(world, visit.visitType);
     return;
@@ -598,11 +598,11 @@ function spawnArrivals(world: World, branch: Branch): void {
     (HOLDER_DAILY_VISIT_CHANCE / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) * timeMultiplier;
   for (const account of [...world.savingsAccounts]) {
     if (
-        world.branches.some((branch) =>
-          branch.customers.some((customer) => customer.accountId === account.id),
-        )
+      world.branches.some((branch) =>
+        branch.customers.some((customer) => customer.accountId === account.id),
       )
-        continue;
+    )
+      continue;
     if (nextPrng(world.prng) >= holderChance) continue;
     const transaction = holderTransaction(world, account.balance);
     spawnVisit(world, branch, {
@@ -895,7 +895,7 @@ export function reconcileCustomersAfterLayoutChange(world: World, branch: Branch
       if (!loanApplicantMayOccupy(branch, customer)) resetPath(customer);
       continue;
     }
-    if (!customerTileWalkable(world, customer.x, customer.y, false, false)) {
+    if (!customerTileWalkable(branch, customer.x, customer.y, false, false)) {
       if (!customer.served) recordGaveUp(world, customer);
       beginLeaving(customer, world);
     }
@@ -917,7 +917,6 @@ function loanApplicantMayOccupy(branch: Branch, customer: Customer): boolean {
 
 /** Advances customer arrivals, queues, service, patience and movement by one tick. */
 export function processCustomersTick(world: World, branch: Branch): void {
-  
   if (branch.customers.length > 0) {
     updateAssignments(world, branch);
     updateWaitingAndPatience(world, branch);
@@ -931,7 +930,6 @@ export function processCustomersTick(world: World, branch: Branch): void {
   spawnArrivals(world, branch);
 }
 
-export function getQueuingCustomerCount(input: World | Branch): number {
-  const branch = 'branches' in input ? input.branches[0] : input;
+export function getQueuingCustomerCount(branch: Branch): number {
   return branch.customers.filter((customer) => customer.status === 'queuing').length;
 }
