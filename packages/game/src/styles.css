@@ -84,7 +84,11 @@ button[aria-pressed='true'] {
 }
 
 .status-bar {
-  height: 2.65rem;
+  height: auto;
+  min-height: 2.65rem;
+  flex-wrap: wrap;
+  row-gap: 0.2rem;
+  padding-block: 0.2rem;
   order: -1;
   border-bottom: 1px solid rgb(255 255 255 / 16%);
   font-size: 0.9rem;
@@ -283,4 +287,9 @@ button[aria-pressed='true'] {
     flex-basis: 100%;
     order: 10;
   }
+}
+
+.today-panel {
+  right: auto;
+  left: 0.5rem;
 }
