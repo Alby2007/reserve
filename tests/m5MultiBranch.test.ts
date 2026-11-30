@@ -3,14 +3,19 @@ import {
   ACCOUNT_IDS,
   addTestBranch,
   applyCommand,
+  completeCustomerTransaction,
   createWorld,
   deserialise,
   getAccountCapacity,
+  getVaultCashBalance,
   getVaultCashCapacity,
   hashWorld,
+  postTransaction,
   serialise,
   step,
   tileIndex,
+  toMoney,
+  vaultCashAccountId,
   type Command,
   type World,
 } from '@reserve/sim';
@@ -62,6 +67,8 @@ describe('M5 multi-branch commands and isolation', () => {
     expect(branch.items).toHaveLength(0);
     expect(branch.staff).toHaveLength(0);
     expect(branch.customers).toHaveLength(0);
+    expect(world.ledger.accounts[vaultCashAccountId(branch)]).toEqual({ type: 'asset' });
+    expect(world.ledger.balances[vaultCashAccountId(branch)]).toBe(0);
     expect(world.branches[0]).toEqual(before);
     expect(() => addTestBranch(world, 'branch-2')).toThrow('Duplicate branch id');
   });
@@ -251,5 +258,152 @@ describe('M5 two-branch simulation', () => {
     expect(world.loanApplications.length).toBeGreaterThan(0);
     expect(Object.values(world.ledger.balances).reduce((sum, balance) => sum + balance, 0)).toBe(0);
     expect(world.ledger.balances[ACCOUNT_IDS.reserves]).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('M5 part 2 multi-branch cash', () => {
+  const customer = (
+    transactionType: 'open' | 'deposit' | 'withdraw' | 'close',
+    amount: number,
+    accountId: string | null = null,
+  ) =>
+    ({
+      transactionType,
+      transactionAmount: toMoney(amount),
+      accountId,
+    }) as Parameters<typeof completeCustomerTransaction>[2];
+
+  function reduceReservesTo(world: World, target: number): void {
+    const current = world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0;
+    const reduction = current - target;
+    if (reduction <= 0) return;
+    const result = postTransaction(world.ledger, world.tick, 'Test capital adjustment', [
+      { accountId: ACCOUNT_IDS.shareCapital, amount: toMoney(reduction) },
+      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(-reduction) },
+    ]);
+    expect(result.ok).toBe(true);
+  }
+
+  function moveReservesToVault(world: World, branchId: string, amount: number): void {
+    const result = postTransaction(world.ledger, world.tick, 'Test cash transfer', [
+      { accountId: `cash-${branchId}`, amount: toMoney(amount) },
+      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(-amount) },
+    ]);
+    expect(result.ok).toBe(true);
+  }
+
+  function injectVault(world: World, branchId: string, amount: number): void {
+    const result = postTransaction(world.ledger, world.tick, 'Test vault injection', [
+      { accountId: `cash-${branchId}`, amount: toMoney(amount) },
+      { accountId: ACCOUNT_IDS.shareCapital, amount: toMoney(-amount) },
+    ]);
+    expect(result.ok).toBe(true);
+  }
+
+  it('puts an opening deposit only in its own branch vault', () => {
+    const world = operatingTwoBranchWorld();
+    completeCustomerTransaction(world, world.branches[1]!, customer('open', 25_000));
+    expect(getVaultCashBalance(world, world.branches[0])).toBe(0);
+    expect(getVaultCashBalance(world, world.branches[1]!)).toBe(25_000);
+    expect(world.savingsAccounts).toHaveLength(1);
+  });
+
+  it('refuses a withdrawal from an empty branch vault even when another branch has cash', () => {
+    const world = operatingTwoBranchWorld();
+    world.savingsAccounts.push({ id: 'account-1', balance: toMoney(20_000), interestRemainder: 0 });
+    world.nextSavingsAccountNumber = 2;
+    injectVault(world, 'branch-2', 50_000);
+    completeCustomerTransaction(
+      world,
+      world.branches[0],
+      customer('withdraw', 10_000, 'account-1'),
+    );
+    expect(world.customerFiguresToday.withdrawalsRefused).toBe(1);
+    expect(world.savingsAccounts[0]?.balance).toBe(20_000);
+    expect(getVaultCashBalance(world, world.branches[1]!)).toBe(50_000);
+  });
+
+  it('applies an order only to its branch', () => {
+    const world = operatingTwoBranchWorld();
+    send(world, { type: 'cash.order', amount: 300_000, branchId: 'branch-2' });
+    expect(world.branches[0].pendingCashOrderPence).toBe(0);
+    expect(world.branches[1]?.pendingCashOrderPence).toBe(300_000);
+    world.tick = 1439;
+    step(world);
+    expect(getVaultCashBalance(world, world.branches[0])).toBe(0);
+    expect(getVaultCashBalance(world, world.branches[1]!)).toBe(300_000);
+  });
+
+  it('fills two orders in branch list order when reserves cover only part', () => {
+    const world = operatingTwoBranchWorld();
+    send(world, { type: 'cash.order', amount: 600_000, branchId: 'branch-1' });
+    send(world, { type: 'cash.order', amount: 500_000, branchId: 'branch-2' });
+    reduceReservesTo(world, 800_000);
+    world.tick = 1439;
+    step(world);
+    expect(getVaultCashBalance(world, world.branches[0])).toBe(600_000);
+    expect(getVaultCashBalance(world, world.branches[1]!)).toBe(200_000);
+    expect(world.ledger.balances[ACCOUNT_IDS.reserves]).toBe(0);
+  });
+
+  it('requires a valid branchId for cash.order with two branches', () => {
+    const world = operatingTwoBranchWorld();
+    expect(rejection(world, { type: 'cash.order', amount: 1_000 })).toBe(
+      'branchId is required when the bank has more than one branch',
+    );
+    expect(rejection(world, { type: 'cash.order', amount: 1_000, branchId: 'branch-9' })).toBe(
+      'unknown branch: branch-9',
+    );
+    expect(rejection(world, { type: 'cash.order', amount: 1_000, branchId: 3 })).toBe(
+      'branchId must be a non-empty string',
+    );
+  });
+
+  it('splits one construction payment between reserves and only that branch vault', () => {
+    const world = operatingTwoBranchWorld();
+    injectVault(world, 'branch-2', 1_000_000);
+    reduceReservesTo(world, 800_000);
+    moveReservesToVault(world, 'branch-1', 500_000);
+    const branch2Before = getVaultCashBalance(world, world.branches[1]!);
+    const transactionsBefore = world.ledger.transactions.length;
+    send(world, {
+      type: 'item.place',
+      itemType: 'safe',
+      x: 9,
+      y: 4,
+      facing: 'north',
+      branchId: 'branch-1',
+    });
+    const transaction = world.ledger.transactions[transactionsBefore];
+    expect(transaction?.entries).toEqual([
+      { accountId: ACCOUNT_IDS.equipment, amount: 800_000 },
+      { accountId: ACCOUNT_IDS.reserves, amount: -300_000 },
+      { accountId: 'cash-branch-1', amount: -500_000 },
+    ]);
+    expect(getVaultCashBalance(world, world.branches[1]!)).toBe(branch2Before);
+  });
+
+  it('cannot use another branch vault for wages', () => {
+    const world = operatingTwoBranchWorld();
+    reduceReservesTo(world, 0);
+    expect(getVaultCashBalance(world, world.branches[0])).toBe(0);
+    injectVault(world, 'branch-2', 100_000);
+    world.tick = 40;
+    send(world, { type: 'staff.hire', role: 'teller', branchId: 'branch-1' });
+    step(world);
+    step(world);
+    expect(world.branches[0].staff.some((staff) => staff.status === 'unpaid')).toBe(true);
+    expect(getVaultCashBalance(world, world.branches[1]!)).toBe(100_000);
+  });
+
+  it('moves only the altered branch excess to reserves when a safe is removed', () => {
+    const world = operatingTwoBranchWorld();
+    injectVault(world, 'branch-1', 100_000);
+    injectVault(world, 'branch-2', 100_000);
+    const reservesBefore = world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0;
+    send(world, { type: 'item.remove', x: 9, y: 3, branchId: 'branch-1' });
+    expect(getVaultCashBalance(world, world.branches[0])).toBe(0);
+    expect(getVaultCashBalance(world, world.branches[1]!)).toBe(100_000);
+    expect(world.ledger.balances[ACCOUNT_IDS.reserves]).toBe(reservesBefore + 500_000);
   });
 });

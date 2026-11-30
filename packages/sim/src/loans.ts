@@ -22,6 +22,7 @@ import { nextPrng } from './prng.js';
 import { worldTimeAtTick } from './time.js';
 import {
   getReservesBalance,
+  getTotalPendingCashOrders,
   type ActiveLoan,
   type LoanApplication,
   type LoanRisk,
@@ -80,7 +81,7 @@ export function decideLoanApplication(world: World): LoanApplication {
     result = 'declined';
     reason = 'risk';
   } else if (
-    getReservesBalance(world) - world.pendingCashOrderPence - amount <
+    getReservesBalance(world) - getTotalPendingCashOrders(world) - amount <
     world.loanMinimumReservePence
   ) {
     result = 'declined';

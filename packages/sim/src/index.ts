@@ -120,9 +120,13 @@ export type { EnclosedArea, ReadableGridState, TilePosition } from './grid.js';
 export {
   addTestBranch,
   createWorld,
+  getBranchCashBalance,
   getCashBalance,
   getDepositsBalance,
   getReservesBalance,
+  getTotalPendingCashOrders,
+  getTotalVaultCashBalance,
+  vaultCashAccountId,
   getVaultCashBalance,
   getYourMoneyBalance,
 } from './world.js';
@@ -185,10 +189,13 @@ export {
 export type { UsableCounter, UsableLoanDesk } from './staff.js';
 export {
   getAccountCapacity,
+  getBranchVaultCashCapacity,
+  getTotalVaultCashCapacity,
   getSavingsAccountMaximum,
   getVaultCashCapacity,
   hasUsableVault,
   holderTransaction,
+  completeCustomerTransaction,
 } from './banking.js';
 
 export { canonicalJson, hashWorld } from './hash.js';

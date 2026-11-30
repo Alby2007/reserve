@@ -10,7 +10,7 @@ import {
   SAVE_VERSION,
   SAVINGS_RATE_STEP_BPS,
 } from './constants.js';
-import { getVaultCashCapacity } from './banking.js';
+import { getBranchVaultCashCapacity } from './banking.js';
 import {
   ACCOUNT_IDS,
   type AccountType,
@@ -19,6 +19,7 @@ import {
 } from './ledger.js';
 import { isMoneyValue, type Money } from './money.js';
 import { customerTileWalkable } from './movement.js';
+import { vaultCashAccountId } from './world.js';
 import type {
   FloorKind,
   Item,
@@ -390,6 +391,10 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     };
   });
   const layoutRevision = requireSafeInteger(branchValue['layoutRevision'], 'layout revision');
+  const pendingCashOrderPence = branchValue['pendingCashOrderPence'];
+  if (!isMoneyValue(pendingCashOrderPence) || pendingCashOrderPence < 0) {
+    fail('branch pending cash order must be a non-negative safe integer');
+  }
 
   if (!Array.isArray(branchValue['customers'])) fail('world customers must be an array');
   const customerIds = new Set<string>();
@@ -587,6 +592,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     staff,
     customers,
     layoutRevision,
+    pendingCashOrderPence,
     highestItemNumber,
     highestStaffNumber,
     highestCustomerNumber,
@@ -845,9 +851,27 @@ function normalizeWorld(value: unknown): World {
     fail('next transaction number must be greater than every stored transaction number');
   }
 
-  const cashBalance = balanceEntries.find(([accountId]) => accountId === 'cash')?.[1];
-  if (cashBalance === undefined || cashBalance < 0) {
-    fail('cash balance must exist and must not be negative');
+  const branchCashAccountIds = new Set(
+    normalizedBranches.map((branch) => vaultCashAccountId(branch)),
+  );
+  for (const branch of normalizedBranches) {
+    const accountId = vaultCashAccountId(branch);
+    const balance = balanceEntries.find(([candidateId]) => candidateId === accountId)?.[1];
+    const account = accountEntries.find(([candidateId]) => candidateId === accountId)?.[1];
+    if (balance === undefined || account?.type !== 'asset' || balance < 0) {
+      fail(`vault cash account for ${branch.id} must exist as a non-negative asset`);
+    }
+    if (balance > getBranchVaultCashCapacity(branch)) {
+      fail(`vault cash for ${branch.id} exceeds that branch's capacity`);
+    }
+  }
+  for (const accountId of accountIds) {
+    if (
+      accountId === 'cash' ||
+      (accountId.startsWith('cash-') && !branchCashAccountIds.has(accountId))
+    ) {
+      fail(`unexpected vault cash account: ${accountId}`);
+    }
   }
 
   const premisesBalance = balanceEntries.find(
@@ -928,8 +952,6 @@ function normalizeWorld(value: unknown): World {
   ) {
     invalid();
   }
-  const pendingCashOrderPence = value['pendingCashOrderPence'];
-  if (!isMoneyValue(pendingCashOrderPence) || pendingCashOrderPence < 0) invalid();
   const reserveInterestRemainder = value['reserveInterestRemainder'];
   if (
     !Number.isSafeInteger(reserveInterestRemainder) ||
@@ -1171,7 +1193,6 @@ function normalizeWorld(value: unknown): World {
     savingsAccountLimit: savingsAccountLimit as number | null,
     savingsAccounts,
     nextSavingsAccountNumber: nextSavingsAccountNumber as number,
-    pendingCashOrderPence: pendingCashOrderPence as World['pendingCashOrderPence'],
     reserveInterestRemainder: reserveInterestRemainder as number,
     ledger: {
       accounts: Object.fromEntries(accountEntries),
@@ -1180,8 +1201,6 @@ function normalizeWorld(value: unknown): World {
       nextTransactionNumber,
     },
   };
-  if ((normalized.ledger.balances[ACCOUNT_IDS.cash] ?? 0) > getVaultCashCapacity(normalized))
-    invalid();
   return normalized;
 }
 

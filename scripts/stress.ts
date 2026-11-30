@@ -8,7 +8,8 @@ import {
   deserialise,
   getDepositsBalance,
   getVaultCashBalance,
-  getVaultCashCapacity,
+  getBranchVaultCashCapacity,
+  getTotalPendingCashOrders,
   hashWorld,
   nextPrng,
   replay,
@@ -289,14 +290,14 @@ function checkApprovalRules(
     );
     if (transaction.description.startsWith('Loan approved ')) {
       const amount = Math.abs(reservesEntry?.amount ?? 0);
-      const available = runningReserves - world.pendingCashOrderPence - amount;
+      const available = runningReserves - getTotalPendingCashOrders(world) - amount;
       if (available < preStep.minimumReserve) {
         fail(
           seed,
           tick,
           'approval-respects-minimum-reserve',
           `${transaction.description}: reserves ${runningReserves} - pending ` +
-            `${world.pendingCashOrderPence} - loan ${amount} < minimum ${preStep.minimumReserve}`,
+            `${getTotalPendingCashOrders(world)} - loan ${amount} < minimum ${preStep.minimumReserve}`,
         );
       }
     }
@@ -315,7 +316,7 @@ function checkInvariants(world: World, seed: number): void {
   }
   const reserves = balance(world, ACCOUNT_IDS.reserves);
   if (reserves < 0) fail(seed, tick, 'reserves-non-negative', `reserves ${reserves}`);
-  const cash = balance(world, ACCOUNT_IDS.cash);
+  const cash = balance(world, 'cash-branch-1');
   if (cash < 0) fail(seed, tick, 'cash-non-negative', `cash ${cash}`);
 
   const savingsTotal = world.savingsAccounts.reduce((sum, account) => sum + account.balance, 0);
@@ -340,10 +341,17 @@ function checkInvariants(world: World, seed: number): void {
       `loans account ${loansBalance} vs sum outstanding ${outstandingTotal}`,
     );
   }
-  const vaultCash = getVaultCashBalance(world);
-  const vaultCapacity = getVaultCashCapacity(world);
-  if (vaultCash > vaultCapacity) {
-    fail(seed, tick, 'vault-within-capacity', `vault ${vaultCash} over capacity ${vaultCapacity}`);
+  for (const branch of world.branches) {
+    const vaultCash = getVaultCashBalance(world, branch);
+    const vaultCapacity = getBranchVaultCashCapacity(branch);
+    if (vaultCash < 0 || vaultCash > vaultCapacity) {
+      fail(
+        seed,
+        tick,
+        'vault-within-capacity',
+        `${branch.id} vault ${vaultCash} outside 0..${vaultCapacity}`,
+      );
+    }
   }
 
   const chairOccupants = new Map<string, string>();

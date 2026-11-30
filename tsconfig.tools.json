@@ -6,7 +6,8 @@
     "noEmit": true,
     "paths": {
       "@reserve/sim": ["./packages/sim/src/index.ts"]
-    }
+    },
+    "allowImportingTsExtensions": true
   },
   "include": ["scripts/**/*.ts", "tests/**/*.ts", "vitest.config.ts"]
 }

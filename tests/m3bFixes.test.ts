@@ -506,7 +506,7 @@ describe('M3b persistence and random invariants', () => {
       expect(balanceSum).toBe(0n);
       const deposits = world.savingsAccounts.reduce((total, account) => total + account.balance, 0);
       expect((world.ledger.balances[ACCOUNT_IDS.deposits] ?? 0) + deposits).toBe(0);
-      expect(world.ledger.balances[ACCOUNT_IDS.cash]).toBeLessThanOrEqual(
+      expect(world.ledger.balances['cash-branch-1']).toBeLessThanOrEqual(
         getVaultCashCapacity(world),
       );
       expect(world.savingsAccounts.every((account) => account.balance >= 0)).toBe(true);

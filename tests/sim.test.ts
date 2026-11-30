@@ -8,6 +8,7 @@ import {
   createWorld,
   deserialise,
   getCashBalance,
+  vaultCashAccountId,
   hashWorld,
   LEDGER_TRANSACTION_HISTORY_LIMIT,
   nextPrng,
@@ -117,24 +118,26 @@ describe('ledger', () => {
   it('rejects an unbalanced transaction without mutating the ledger', () => {
     const ledger = createInitialLedger();
     const result = postTransaction(ledger, 0, 'Unbalanced', [
-      { accountId: ACCOUNT_IDS.cash, amount: toMoney(100) },
+      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(100) },
       { accountId: ACCOUNT_IDS.shareCapital, amount: toMoney(-99) },
     ]);
 
     expect(result).toMatchObject({ ok: false, reason: 'transaction entries do not sum to zero' });
-    expect(ledger.balances[ACCOUNT_IDS.cash]).toBe(0);
+    expect(ledger.balances[ACCOUNT_IDS.reserves]).toBe(0);
     expect(ledger.transactions).toHaveLength(0);
   });
 
   it('rejects a transaction that would make cash negative', () => {
     const ledger = createInitialLedger();
+    ledger.accounts['cash-branch-1'] = { type: 'asset' };
+    ledger.balances['cash-branch-1'] = toMoney(0);
     const result = postTransaction(ledger, 0, 'Overdraw', [
       { accountId: ACCOUNT_IDS.miscellaneousExpense, amount: toMoney(1) },
-      { accountId: ACCOUNT_IDS.cash, amount: toMoney(-1) },
+      { accountId: 'cash-branch-1', amount: toMoney(-1) },
     ]);
 
     expect(result).toMatchObject({ ok: false, reason: 'transaction would make cash negative' });
-    expect(ledger.balances[ACCOUNT_IDS.cash]).toBe(0);
+    expect(ledger.balances['cash-branch-1']).toBe(0);
     expect(ledger.transactions).toHaveLength(0);
   });
 
@@ -353,11 +356,11 @@ describe('save format', () => {
 
   it('rejects account balances that do not sum to zero', () => {
     const save = mutateSave((world) => {
-      const cashBalance = world.ledger.balances[ACCOUNT_IDS.cash];
+      const cashBalance = world.ledger.balances[vaultCashAccountId(world.branches[0])];
       if (cashBalance === undefined) {
         throw new Error('test save is missing its cash balance');
       }
-      world.ledger.balances[ACCOUNT_IDS.cash] = toMoney(cashBalance + 1);
+      world.ledger.balances[vaultCashAccountId(world.branches[0])] = toMoney(cashBalance + 1);
     });
 
     expect(() => deserialise(save)).toThrow('ledger account balances do not sum to zero');
@@ -414,12 +417,6 @@ describe('save format', () => {
         interestRemainder: 0,
       });
       world.nextSavingsAccountNumber = 2;
-      world.ledger.balances[ACCOUNT_IDS.cash] = toMoney(
-        (world.ledger.balances[ACCOUNT_IDS.cash] ?? 0) + 1_000,
-      );
-      world.ledger.balances[ACCOUNT_IDS.shareCapital] = toMoney(
-        (world.ledger.balances[ACCOUNT_IDS.shareCapital] ?? 0) - 1_000,
-      );
     });
     expect(() => deserialise(save)).toThrow('world state is invalid');
   });
@@ -592,14 +589,41 @@ describe('save format', () => {
     expect(() => deserialise(duplicate)).toThrow('world state is invalid');
   });
 
+  it('rejects a missing vault cash account', () => {
+    const save = mutateSave((world) => {
+      delete world.ledger.accounts['cash-branch-1'];
+      delete world.ledger.balances['cash-branch-1'];
+    });
+    expect(() => deserialise(save)).toThrow(
+      'vault cash account for branch-1 must exist as a non-negative asset',
+    );
+  });
+
+  it('rejects an extra vault cash account', () => {
+    const save = mutateSave((world) => {
+      world.ledger.accounts['cash-branch-9'] = { type: 'asset' };
+      world.ledger.balances['cash-branch-9'] = toMoney(0);
+    });
+    expect(() => deserialise(save)).toThrow('unexpected vault cash account: cash-branch-9');
+  });
+
+  it('rejects a wrongly typed vault cash account', () => {
+    const save = mutateSave((world) => {
+      world.ledger.accounts['cash-branch-1'] = { type: 'liability' };
+    });
+    expect(() => deserialise(save)).toThrow('vault cash account for branch-1');
+  });
+
   it('rejects vault cash above capacity', () => {
     const save = mutateSave((world) => {
-      world.ledger.balances[ACCOUNT_IDS.cash] = toMoney(1_000);
+      world.ledger.balances[vaultCashAccountId(world.branches[0])] = toMoney(1_000);
       world.ledger.balances[ACCOUNT_IDS.shareCapital] = toMoney(
         (world.ledger.balances[ACCOUNT_IDS.shareCapital] ?? 0) - 1_000,
       );
     });
-    expect(() => deserialise(save)).toThrow('world state is invalid');
+    expect(() => deserialise(save)).toThrow(
+      "vault cash for branch-1 exceeds that branch's capacity",
+    );
   });
 });
 

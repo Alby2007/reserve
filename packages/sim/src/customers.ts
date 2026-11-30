@@ -413,7 +413,7 @@ function completeService(world: World, branch: Branch, customer: Customer): void
     beginLeaving(customer, world);
     return;
   }
-  completeCustomerTransaction(world, customer);
+  completeCustomerTransaction(world, branch, customer);
   customer.served = true;
   world.customerFiguresToday.served += 1;
   world.customerFiguresToday.totalWaitMinutes += customer.waitedTicks;
@@ -569,7 +569,7 @@ function spawnArrivals(world: World, branch: Branch): void {
   const applicantExpected = APPLICANT_BASE_DAILY_VISITS * applicantRateMultiplier(world);
   const applicantChance = (applicantExpected / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) * timeMultiplier;
   if (nextPrng(world.prng) < applicantChance) {
-    if (hasUsableVault(world) && applicantHasRoom(world)) {
+    if (hasUsableVault(branch) && applicantHasRoom(world)) {
       spawnVisit(world, branch, {
         visitType: 'applicant',
         accountId: null,

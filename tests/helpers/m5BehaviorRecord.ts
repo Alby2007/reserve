@@ -102,7 +102,7 @@ export interface BehaviorRecordFile {
   scenarios: ScenarioRecord[];
 }
 
-function workingBankCommands(): Command[] {
+export function workingBankCommands(): Command[] {
   // Overlapping foundations form shared walls: hall x1-9, vault x9-12, office x12-19.
   return [
     { type: 'build.foundation', x: 1, y: 1, width: 9, height: 7 },
@@ -257,6 +257,17 @@ function byId<T extends { id: string }>(first: T, second: T): number {
   return numberFromId(first.id) - numberFromId(second.id);
 }
 
+function legacyCashLedgerBalances(world: World): Record<string, number> {
+  const balances: Record<string, number> = {};
+  let cash = 0;
+  for (const [accountId, balance] of Object.entries(world.ledger.balances)) {
+    if (accountId.startsWith('cash-')) cash += balance;
+    else balances[accountId] = balance;
+  }
+  balances['cash'] = cash;
+  return balances;
+}
+
 function sortedNumbers(values: Record<string, number>): Record<string, number> {
   const result: Record<string, number> = {};
   for (const key of Object.keys(values).sort()) {
@@ -315,7 +326,7 @@ function snapshotWorld(world: World): SnapshotRecord {
     tick: world.tick,
     day: time.day,
     minuteOfDay: time.minuteOfDay,
-    ledgerBalances: sortedNumbers(world.ledger.balances),
+    ledgerBalances: sortedNumbers(legacyCashLedgerBalances(world)),
     savingsAccounts: [...world.savingsAccounts].sort(byId).map((account) => ({ ...account })),
     loans: [...world.loans].sort(byId).map((loan) => ({ ...loan })),
     loanApplicationCount: world.loanApplications.length,
