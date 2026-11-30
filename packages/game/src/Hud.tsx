@@ -37,7 +37,15 @@ interface HudProps {
   controller: GameController;
 }
 
-type PanelId = 'staff' | 'today' | 'bank' | 'lending';
+type PanelId = 'staff' | 'today' | 'bank' | 'town' | 'lending';
+
+function factorText(value: number): string {
+  return value.toFixed(2);
+}
+
+function percentText(value: number): string {
+  return `${(value * 100).toFixed(1)}%`;
+}
 
 function speedLabel(speed: number): string {
   return speed === 0 ? 'Pause' : `${speed}x`;
@@ -159,7 +167,7 @@ export function Hud({ controller }: HudProps) {
       rows: [
         ['Accounts opened', String(today.accountsOpened), String(yesterday.accountsOpened)],
         ['Accounts closed', String(today.accountsClosed), String(yesterday.accountsClosed)],
-        ['Accounts lost', String(today.accountsLost), String(yesterday.accountsLost)],
+        ['Joiners lost', String(today.accountsLost), String(yesterday.accountsLost)],
         ['Paid in', formatMoney(today.paidIn), formatMoney(yesterday.paidIn)],
         ['Withdrawn', formatMoney(today.withdrawn), formatMoney(yesterday.withdrawn)],
         [
@@ -255,7 +263,7 @@ export function Hud({ controller }: HudProps) {
   const loanHigherRate = snapshot.loanRateBps + LOAN_RATE_STEP_BPS;
   const freeToLend = freeToLendPence(
     snapshot.reservesPence,
-    snapshot.pendingCashOrderPence,
+    snapshot.totalPendingCashOrderPence,
     snapshot.loanMinimumReservePence,
   );
   const lendingWarningList = lendingWarnings({
@@ -305,6 +313,14 @@ export function Hud({ controller }: HudProps) {
           onClick={() => togglePanel('bank')}
         >
           Bank
+        </button>
+        <button
+          aria-pressed={openPanel === 'town'}
+          className={openPanel === 'town' ? 'active' : ''}
+          type="button"
+          onClick={() => togglePanel('town')}
+        >
+          Town
         </button>
         <button
           aria-pressed={openPanel === 'lending'}
@@ -482,6 +498,89 @@ export function Hud({ controller }: HudProps) {
                 {snapshot.pendingCashOrderPence > 0
                   ? `Pending ${formatMoney(snapshot.pendingCashOrderPence)} — arrives 08:00`
                   : 'No cash order pending'}
+              </p>
+            </aside>
+          )}
+
+          {openPanel === 'town' && (
+            <aside className="hud-panel town-panel" aria-label="Town">
+              <div className="hud-panel-heading">
+                <strong>{snapshot.town.name}</strong>
+              </div>
+              {snapshot.town.trust < 30 && (
+                <div className="bank-warnings" role="alert">
+                  <p>Trust is dangerously low: people are much more likely to leave.</p>
+                </div>
+              )}
+              {!snapshot.town.open && (
+                <div className="bank-warnings" role="alert">
+                  <p>The bank is not open. Missing: {snapshot.town.missing.join(', ')}.</p>
+                </div>
+              )}
+              <dl className="bank-facts">
+                <div>
+                  <dt>Population</dt>
+                  <dd>{snapshot.town.population}</dd>
+                </div>
+                <div>
+                  <dt>Your customers</dt>
+                  <dd>{snapshot.town.playerCustomers}</dd>
+                </div>
+                <div>
+                  <dt>Castlegate customers</dt>
+                  <dd>{snapshot.town.castlegateCustomers}</dd>
+                </div>
+                <div>
+                  <dt>Your savings rate</dt>
+                  <dd>{formatRateBps(snapshot.town.playerRateBps)}</dd>
+                </div>
+                <div>
+                  <dt>Castlegate rate</dt>
+                  <dd>{formatRateBps(snapshot.town.rivalRateBps)}</dd>
+                </div>
+                <div>
+                  <dt>Trust</dt>
+                  <dd>{snapshot.town.trust} / 100</dd>
+                </div>
+                <div>
+                  <dt>Appeal</dt>
+                  <dd>{factorText(snapshot.town.appeal)}</dd>
+                </div>
+                <div>
+                  <dt>Rate part</dt>
+                  <dd>{factorText(snapshot.town.rate)}</dd>
+                </div>
+                <div>
+                  <dt>Service part</dt>
+                  <dd>{factorText(snapshot.town.service)}</dd>
+                </div>
+                <div>
+                  <dt>Trust part</dt>
+                  <dd>{factorText(snapshot.town.trustFactor)}</dd>
+                </div>
+                <div>
+                  <dt>Unhappy share</dt>
+                  <dd>{percentText(snapshot.town.unhappyShare)}</dd>
+                </div>
+                <div>
+                  <dt>Average wait</dt>
+                  <dd>{snapshot.town.averageWaitMinutes.toFixed(1)} min</dd>
+                </div>
+                <div>
+                  <dt>Joiners last night</dt>
+                  <dd>{snapshot.town.lastNightJoiners}</dd>
+                </div>
+                <div>
+                  <dt>Leavers last night</dt>
+                  <dd>{snapshot.town.lastNightLeavers}</dd>
+                </div>
+                <div>
+                  <dt>Waiting to close</dt>
+                  <dd>{snapshot.town.leavingAccounts}</dd>
+                </div>
+              </dl>
+              <p>
+                <small>Appeal 1.00 is level with Castlegate.</small>
               </p>
             </aside>
           )}

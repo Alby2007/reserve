@@ -21,7 +21,10 @@ import {
   getRecentLoanApplications,
   getUsableLoanDesks,
   loanRateMultiplier,
+  getBankOpenStatus,
   getBranchVaultCashCapacity,
+  getTotalPendingCashOrders,
+  getTownAppeal,
   hasUsableVault,
   hashWorld,
   quoteCommand,
@@ -69,7 +72,7 @@ export type BuildTool =
   | 'item-safe'
   | 'item-remove';
 
-export type HudPanelId = 'staff' | 'today' | 'bank' | 'lending';
+export type HudPanelId = 'staff' | 'today' | 'bank' | 'town' | 'lending';
 
 export interface HudSnapshot {
   day: number;
@@ -86,6 +89,27 @@ export interface HudSnapshot {
   savingsDepositsPence: Money;
   yourMoneyPence: Money;
   pendingCashOrderPence: Money;
+  totalPendingCashOrderPence: Money;
+  town: {
+    name: string;
+    population: number;
+    playerCustomers: number;
+    castlegateCustomers: number;
+    playerRateBps: number;
+    rivalRateBps: number;
+    trust: number;
+    open: boolean;
+    missing: string[];
+    appeal: number;
+    rate: number;
+    service: number;
+    trustFactor: number;
+    unhappyShare: number;
+    averageWaitMinutes: number;
+    lastNightJoiners: number;
+    lastNightLeavers: number;
+    leavingAccounts: number;
+  };
   hasUsableVault: boolean;
   seed: number;
   speed: GameSpeed;
@@ -428,6 +452,31 @@ export class GameController {
       savingsDepositsPence: getDepositsBalance(this.world),
       yourMoneyPence: getYourMoneyBalance(this.world),
       pendingCashOrderPence: this.world.branches[0].pendingCashOrderPence,
+      totalPendingCashOrderPence: getTotalPendingCashOrders(this.world),
+      town: (() => {
+        const appeal = getTownAppeal(this.world);
+        const open = getBankOpenStatus(this.world);
+        return {
+          name: this.world.town.name,
+          population: this.world.town.population,
+          playerCustomers: this.world.savingsAccounts.length,
+          castlegateCustomers: this.world.town.population - this.world.savingsAccounts.length,
+          playerRateBps: this.world.savingsRateBps,
+          rivalRateBps: this.world.town.rivalSavingsRateBps,
+          trust: this.world.town.trust,
+          open: open.open,
+          missing: open.missing,
+          appeal: appeal.appeal,
+          rate: appeal.rate,
+          service: appeal.service,
+          trustFactor: appeal.trustFactor,
+          unhappyShare: appeal.unhappyShare,
+          averageWaitMinutes: appeal.averageWaitMinutes,
+          lastNightJoiners: this.world.town.lastNightJoiners,
+          lastNightLeavers: this.world.town.lastNightLeavers,
+          leavingAccounts: this.world.savingsAccounts.filter((account) => account.leaving).length,
+        };
+      })(),
       hasUsableVault: hasUsableVault(this.world.branches[0]),
       seed: this.world.seed,
       speed: this.speed,
