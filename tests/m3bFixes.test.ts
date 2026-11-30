@@ -58,3 +58,156 @@ describe('M3b changes while people are on site', () => {
     expect(world.customers.filter((customer) => customer.status === 'leaving')).toHaveLength(0);
   });
 });
+
+function twoCounterWorld(seed = 9): World {
+  const world = bankWorld(seed);
+  send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 2, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 2, facing: 'east' });
+  send(world, { type: 'staff.hire', role: 'teller' });
+  world.tick = 30;
+  const first = world.staff[0];
+  const second = world.staff[1];
+  if (first !== undefined) {
+    Object.assign(first, {
+      x: 3,
+      y: 4,
+      status: 'at-counter',
+      counterId: 'item-1',
+      paidDay: 1,
+    });
+  }
+  if (second !== undefined) {
+    Object.assign(second, {
+      x: 3,
+      y: 2,
+      status: 'at-counter',
+      counterId: 'item-3',
+      paidDay: 1,
+    });
+  }
+  return world;
+}
+
+function makeCustomer(
+  id: string,
+  x: number,
+  y: number,
+  counterId: string | null,
+  overrides: Partial<World['customers'][number]> = {},
+): World['customers'][number] {
+  return {
+    id,
+    x,
+    y,
+    status: 'queuing',
+    counterId,
+    arrivedTick: 30,
+    queueOrdinal: null,
+    waitedTicks: 0,
+    patienceRemainingTicks: 20,
+    serviceStartedTick: null,
+    serviceDurationTicks: null,
+    served: false,
+    path: [],
+    pathTargetX: null,
+    pathTargetY: null,
+    pathLayoutRevision: -1,
+    routeFailedLayoutRevision: -1,
+    routeFailedTargetX: null,
+    routeFailedTargetY: null,
+    leavingSinceTick: null,
+    unstaffedSinceTick: null,
+    queueRouteFailedSinceTick: null,
+    ...overrides,
+  };
+}
+
+describe('M3b queue behaviour', () => {
+  it('stops the queue line before an unwalkable counter staff side', () => {
+    const world = bankWorld();
+    send(world, { type: 'item.place', itemType: 'teller-counter', x: 6, y: 3, facing: 'north' });
+    world.tick = 30;
+    const teller = world.staff[0];
+    if (teller !== undefined) {
+      Object.assign(teller, { x: 3, y: 4, status: 'at-counter', counterId: 'item-1', paidDay: 1 });
+    }
+    world.customers.push(
+      makeCustomer('customer-1', 5, 4, 'item-1', { queueOrdinal: 1 }),
+      makeCustomer('customer-2', 4, 29, 'item-1', { status: 'walking-in' }),
+    );
+    world.nextCustomerNumber = 3;
+    world.nextCustomerQueueNumber = 2;
+    ticks(world, 27);
+    const second = world.customers.find((customer) => customer.id === 'customer-2');
+    expect(second?.x).toBe(5);
+    expect(second?.y).toBe(4);
+    expect(second?.status).not.toBe('walking-in');
+  });
+
+  it('moves a customer with no route to their queue place after ten minutes', () => {
+    const world = twoCounterWorld();
+    world.customers.push(makeCustomer('customer-1', 4, 29, 'item-1', { status: 'walking-in' }));
+    world.nextCustomerNumber = 2;
+    const door = world.grid.tiles[7 * world.grid.width + 4];
+    if (door !== undefined) door.structure = 'wall';
+    world.layoutRevision += 1;
+    ticks(world, 12);
+    expect(world.customers.some((candidate) => candidate.id === 'customer-1')).toBe(false);
+    expect(world.customerFiguresToday.gaveUp).toBe(1);
+  });
+
+  it('removes a leaving customer with no route out after thirty minutes', () => {
+    const world = twoCounterWorld();
+    world.customers.push(
+      makeCustomer('customer-1', 5, 4, null, { status: 'leaving', counterId: null }),
+    );
+    world.nextCustomerNumber = 2;
+    const door = world.grid.tiles[7 * world.grid.width + 4];
+    if (door !== undefined) door.structure = 'wall';
+    world.layoutRevision += 1;
+    ticks(world, 35);
+    expect(world.customers.some((customer) => customer.id === 'customer-1')).toBe(false);
+  });
+
+  it('moves customers to the back of a new queue and serves only the first person', () => {
+    const world = twoCounterWorld();
+    const moved = makeCustomer('customer-1', 5, 2, 'item-1', { queueOrdinal: 1 });
+    const alreadyQueued = makeCustomer('customer-2', 5, 2, 'item-3', { queueOrdinal: 2 });
+    world.customers.push(moved, alreadyQueued);
+    world.nextCustomerNumber = 3;
+    world.nextCustomerQueueNumber = 3;
+    send(world, { type: 'item.remove', x: 4, y: 4 });
+    expect(moved.counterId).toBe('item-3');
+    expect(moved.queueOrdinal).toBeGreaterThan(alreadyQueued.queueOrdinal ?? 0);
+    step(world);
+    expect(alreadyQueued.status).toBe('being-served');
+    expect(moved.status).not.toBe('being-served');
+    expect(
+      world.customers.filter(
+        (customer) => customer.counterId === 'item-3' && customer.status === 'being-served',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('does not count service time as patience or waiting and uses accumulated waiting', () => {
+    const world = twoCounterWorld();
+    const customer = makeCustomer('customer-1', 5, 4, 'item-1', {
+      queueOrdinal: 1,
+      patienceRemainingTicks: 10,
+    });
+    world.customers.push(customer);
+    world.nextCustomerNumber = 2;
+    world.nextCustomerQueueNumber = 2;
+    step(world);
+    expect(customer.status).toBe('being-served');
+    expect(customer.waitedTicks).toBe(1);
+    expect(customer.patienceRemainingTicks).toBe(9);
+    ticks(world, 2);
+    expect(customer.waitedTicks).toBe(1);
+    expect(customer.patienceRemainingTicks).toBe(9);
+    customer.serviceStartedTick = world.tick;
+    customer.serviceDurationTicks = 1;
+    step(world);
+    expect(world.customerFiguresToday.totalWaitMinutes).toBe(1);
+  });
+});

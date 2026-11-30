@@ -424,7 +424,7 @@ function normalizeWorld(value: unknown): World {
       return { x: px, y: py };
     });
     const nullableFields = [
-      'queueJoinedTick',
+      'queueOrdinal',
       'serviceStartedTick',
       'serviceDurationTicks',
       'pathTargetX',
@@ -433,12 +433,13 @@ function normalizeWorld(value: unknown): World {
       'routeFailedTargetY',
       'leavingSinceTick',
       'unstaffedSinceTick',
+      'queueRouteFailedSinceTick',
     ] as const;
     for (const field of nullableFields) {
       if (customerValue[field] !== null)
         requireSafeInteger(customerValue[field], `customer ${index} ${field}`);
     }
-    for (const field of ['arrivedTick', 'patienceTicks'] as const) {
+    for (const field of ['arrivedTick', 'waitedTicks', 'patienceRemainingTicks'] as const) {
       requireSafeInteger(customerValue[field], `customer ${index} ${field}`);
     }
     for (const field of ['served'] as const) {
@@ -454,8 +455,9 @@ function normalizeWorld(value: unknown): World {
       status: customerValue['status'] as CustomerStatus,
       counterId: customerValue['counterId'],
       arrivedTick: customerValue['arrivedTick'] as number,
-      queueJoinedTick: customerValue['queueJoinedTick'] as number | null,
-      patienceTicks: customerValue['patienceTicks'] as number,
+      queueOrdinal: customerValue['queueOrdinal'] as number | null,
+      waitedTicks: customerValue['waitedTicks'] as number,
+      patienceRemainingTicks: customerValue['patienceRemainingTicks'] as number,
       serviceStartedTick: customerValue['serviceStartedTick'] as number | null,
       serviceDurationTicks: customerValue['serviceDurationTicks'] as number | null,
       served: customerValue['served'] as boolean,
@@ -476,6 +478,7 @@ function normalizeWorld(value: unknown): World {
       routeFailedTargetY: customerValue['routeFailedTargetY'] as number | null,
       leavingSinceTick: customerValue['leavingSinceTick'] as number | null,
       unstaffedSinceTick: customerValue['unstaffedSinceTick'] as number | null,
+      queueRouteFailedSinceTick: customerValue['queueRouteFailedSinceTick'] as number | null,
     };
   });
   const nextCustomerNumber = requireSafeInteger(
@@ -485,6 +488,11 @@ function normalizeWorld(value: unknown): World {
   );
   if (nextCustomerNumber <= highestCustomerNumber)
     fail('next customer number must be greater than every stored customer number');
+  const nextCustomerQueueNumber = requireSafeInteger(
+    value['nextCustomerQueueNumber'],
+    'next customer queue number',
+    1,
+  );
   const figures = (field: string): CustomerDailyFigures => {
     const source = value[field];
     if (!isRecord(source)) fail(`${field} must be an object`);
@@ -648,6 +656,7 @@ function normalizeWorld(value: unknown): World {
     nextStaffNumber,
     customers,
     nextCustomerNumber,
+    nextCustomerQueueNumber,
     customerFiguresToday,
     customerFiguresYesterday,
     layoutRevision,
