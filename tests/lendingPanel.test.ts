@@ -95,9 +95,7 @@ describe('applicationResultLabel', () => {
   });
 
   it('labels reserve declines', () => {
-    expect(applicationResultLabel('declined', 'reserves')).toBe(
-      'Declined: not enough reserves',
-    );
+    expect(applicationResultLabel('declined', 'reserves')).toBe('Declined: not enough reserves');
   });
 });
 

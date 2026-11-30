@@ -524,8 +524,7 @@ export function Hud({ controller }: HudProps) {
                   +
                 </button>
                 <small>
-                  0.25% steps,{' '}
-                  {applicantMultiplierText(snapshot.loanApplicantMultiplier)}
+                  0.25% steps, {applicantMultiplierText(snapshot.loanApplicantMultiplier)}
                 </small>
               </div>
 
@@ -538,7 +537,8 @@ export function Hud({ controller }: HudProps) {
                       type="button"
                       onClick={() => controller.setLoanStrictness(strictness)}
                     >
-                      {strictness[0]?.toUpperCase()}{strictness.slice(1)}
+                      {strictness[0]?.toUpperCase()}
+                      {strictness.slice(1)}
                     </button>
                     <small>{strictnessAcceptsLine(strictness)}</small>
                   </div>
