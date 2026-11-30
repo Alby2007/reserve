@@ -1,5 +1,4 @@
 import {
-  ACCOUNT_IDS,
   applyCommand,
   createWorld,
   getReservesBalance,

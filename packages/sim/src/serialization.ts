@@ -581,7 +581,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       serviceStartedTick: customerValue['serviceStartedTick'] as number | null,
       serviceDurationTicks: customerValue['serviceDurationTicks'] as number | null,
       served,
-      joinerLossCounted: customerValue['joinerLossCounted'] as boolean,
+      joinerLossCounted: customerValue['joinerLossCounted'],
       visitType,
       accountId,
       transactionType,
