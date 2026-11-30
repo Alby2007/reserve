@@ -84,20 +84,21 @@ export function savingsRateAppeal(playerRateBps: number, rivalRateBps: number): 
   return clamp(1 + 0.4 * points, 0.2, 2.5);
 }
 
-/**
- * Trust factor, normalised so the starting trust of 40 is neutral (1.0).
- * This makes a new bank exactly level with Castlegate, as the milestone
- * formula examples require; the unnormalised trust curve is 0.5 + trust/120.
- */
+/** Trust contribution to appeal. */
 export function trustAppealFactor(trust: number): number {
-  return (0.5 + trust / 120) / (0.5 + 40 / 120);
+  return 0.5 + trust / 120;
 }
 
 export function getTownAppeal(world: World): TownAppealSummary {
   const service = townServiceSummary(world.town.serviceHistory);
   const rate = savingsRateAppeal(world.savingsRateBps, world.town.rivalSavingsRateBps);
   const trustFactor = trustAppealFactor(world.town.trust);
-  return { ...service, rate, trustFactor, appeal: rate * service.service * trustFactor };
+  return {
+    ...service,
+    rate,
+    trustFactor,
+    appeal: rate * service.service * trustFactor,
+  };
 }
 
 export function expectedJoiners(world: World): number {

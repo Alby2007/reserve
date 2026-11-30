@@ -4,3 +4,9 @@ coverage/
 .vite/
 *.tsbuildinfo
 .artifacts/
+.buildout
+.buildpid
+.checkout
+.checkpid
+.stressout
+.stresspid

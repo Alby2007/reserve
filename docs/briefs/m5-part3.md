@@ -7,7 +7,7 @@ Goal: Ashcombe has 2,000 people. Each banks with the player or with Castlegate B
 - [x] Checkpoint A: town state and nightly rules; draft PR opened.
 - [x] Checkpoint B: scheduled joiner, leaver and routine visits.
 - [x] Checkpoint C: Town screen panel and HUD copy.
-- [ ] Checkpoint D: tests, pace script, stress invariants, documentation and finish.
+- [x] Checkpoint D: tests, pace script, stress invariants, documentation and finish.
 - [ ] Final verification: `pnpm check`, `pnpm build`, default `pnpm stress`, green CI, PR ready.
 
 ## Requirements

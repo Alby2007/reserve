@@ -246,10 +246,26 @@ statuses, and hire/fire controls. The status bar shows counters with seated tell
 At 1x the browser advances 5 ticks per second (10 at 2x and 20 at 4x). Between 17:00 and 08:30,
 when nobody is on the plot, the loop multiplies the selected speed by eight, except before the first shift on Day 1; pause still pauses.
 
+## Town, rivalry and switching
+
+`world.town` is plain saved state for Ashcombe: population 2,000, Castlegate Building Society at
+a fixed 2% savings rate, integer trust, the last three counter-service days, pending joiner and
+leaver visits, and the previous night's switching counts. Savings accounts carry a `leaving`
+flag. `packages/sim/src/town.ts` owns the nightly trust, service, appeal, joining, leaving and
+visit-scheduling rules; it runs at midnight after daily figures roll over.
+
+Joiner and leaver visits are saved as pending visits. Spawning is bank-wide rather than per
+branch: loan and routine visits are generated once per tick, routine visits are skipped for
+leaving accounts, and a visit chooses a branch with the world PRNG. Joiners are restricted to
+branches with usable vaults. Counter spawn failure counts as turned away; withdrawal and closure
+visits turned away for lack of a usable counter, working teller or route also count one refused
+withdrawal. Save version 12 validates the town, service history, pending visits, account leaving
+flags and customer visit shapes.
+
 ## Customers and queues
 
-`SAVE_VERSION` 11 stores one vault cash ledger account and one pending cash order per branch. Earlier
-version 9 added lending state on top of version 8, which added plain-data customers, banking state, the next customer/queue/account
+`SAVE_VERSION` 12 adds town and rival-customer state. Version 11 stored one vault cash ledger
+account and one pending cash order per branch; earlier version 9 added lending state on top of version 8, which added plain-data customers, banking state, the next customer/queue/account
 numbers, pending cash orders, interest remainders, and today/yesterday customer figures.
 Customers store position, status, assigned counter, arrival tick, queue ordinal, waiting and
 patience, service timing, visit type, account reference, transaction type and amount, remaining

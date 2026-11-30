@@ -354,6 +354,20 @@ function checkInvariants(world: World, seed: number): void {
     }
   }
 
+  if (world.savingsAccounts.length < 0 || world.savingsAccounts.length > world.town.population) {
+    fail(seed, tick, 'town-accounts-in-population', `${world.savingsAccounts.length} accounts`);
+  }
+  if (!Number.isInteger(world.town.trust) || world.town.trust < 0 || world.town.trust > 100) {
+    fail(seed, tick, 'town-trust-range', `trust ${world.town.trust}`);
+  }
+  for (const visit of world.town.pendingVisits) {
+    if (visit.accountId === null) continue;
+    const account = world.savingsAccounts.find((candidate) => candidate.id === visit.accountId);
+    if (account === undefined || !account.leaving) {
+      fail(seed, tick, 'pending-leaver-valid', `pending visit for ${visit.accountId}`);
+    }
+  }
+
   const chairOccupants = new Map<string, string>();
   const people = [
     ...world.branches[0].staff.filter((member) => member.x >= 0),
