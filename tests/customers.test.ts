@@ -82,14 +82,19 @@ describe('customers and queues', () => {
 
   it('rejects firing an already fired teller without mutation', () => {
     const world = bankWorld();
-    const before = hashWorld(world);
+    world.tick = 30;
     const staff = world.staff[0];
-    if (staff !== undefined) staff.fired = true;
+    if (staff !== undefined) {
+      Object.assign(staff, { x: 3, y: 4, status: 'at-counter', counterId: 'item-1', paidDay: 1 });
+    }
+    applyCommand(world, { type: 'staff.fire', staffId: 'staff-1' });
+    expect(staff?.fired).toBe(true);
+    const before = hashWorld(world);
     const events = applyCommand(world, { type: 'staff.fire', staffId: 'staff-1' });
     expect(events[0]?.type).toBe('command.rejected');
     expect(events[0]?.type === 'command.rejected' ? events[0].reason : '').toBe(
       'staff member already fired',
     );
-    expect(hashWorld(world)).not.toBe(before);
+    expect(hashWorld(world)).toBe(before);
   });
 });

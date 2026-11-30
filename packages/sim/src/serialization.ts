@@ -375,7 +375,9 @@ function normalizeWorld(value: unknown): World {
 
   if (!Array.isArray(value['customers'])) fail('world customers must be an array');
   const customerIds = new Set<string>();
+  const queueOrdinals = new Set<number>();
   let highestCustomerNumber = 0;
+  let highestQueueOrdinal = 0;
   const customers = value['customers'].map((customerValue, index): Customer => {
     if (!isRecord(customerValue)) fail(`customer ${index} must be an object`);
     const id = requireString(customerValue['id'], `customer ${index} id`);
@@ -448,6 +450,13 @@ function normalizeWorld(value: unknown): World {
     }
     if ((customerValue['pathTargetX'] === null) !== (customerValue['pathTargetY'] === null))
       fail(`customer ${index} path target must be wholly present or absent`);
+    if (typeof customerValue['queueOrdinal'] === 'number') {
+      const ordinal = customerValue['queueOrdinal'];
+      if (ordinal < 1) fail(`customer ${index} queue ordinal must be positive`);
+      if (queueOrdinals.has(ordinal)) fail(`duplicate customer queue ordinal: ${ordinal}`);
+      queueOrdinals.add(ordinal);
+      highestQueueOrdinal = Math.max(highestQueueOrdinal, ordinal);
+    }
     return {
       id,
       x,
@@ -493,6 +502,9 @@ function normalizeWorld(value: unknown): World {
     'next customer queue number',
     1,
   );
+  if (nextCustomerQueueNumber <= highestQueueOrdinal) {
+    fail('next customer queue number must be greater than every stored queue ordinal');
+  }
   const figures = (field: string): CustomerDailyFigures => {
     const source = value[field];
     if (!isRecord(source)) fail(`${field} must be an object`);
