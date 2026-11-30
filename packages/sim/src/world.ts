@@ -350,6 +350,9 @@ export function getDepositsBalance(world: World): Money {
 export function getYourMoneyBalance(world: World): Money {
   const outstanding = world.loans.reduce((total, loan) => total + loan.outstanding, 0);
   return toMoney(
-    getReservesBalance(world) + getVaultCashBalance(world) + outstanding - getDepositsBalance(world),
+    getReservesBalance(world) +
+      getVaultCashBalance(world) +
+      outstanding -
+      getDepositsBalance(world),
   );
 }
