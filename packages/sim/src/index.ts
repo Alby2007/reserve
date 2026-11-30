@@ -194,6 +194,7 @@ export {
   getVaultCashCapacity,
   hasUsableVault,
   holderTransaction,
+  completeCustomerTransaction,
 } from './banking.js';
 
 export { canonicalJson, hashWorld } from './hash.js';
