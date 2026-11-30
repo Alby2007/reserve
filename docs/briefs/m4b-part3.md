@@ -96,3 +96,5 @@ run passes (or its findings are reported), docs updated, PR marked ready.
 - [ ] Section 2 lending screen
 - [ ] Section 3 stress test
 - [ ] Final verification and PR ready
+
+- Section 2: done

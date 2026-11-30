@@ -1,10 +1,14 @@
 import {
   formatMoney,
   GAME_SPEEDS,
+  LOAN_OFFICER_DAILY_WAGE_PENCE,
+  LOAN_RATE_STEP_BPS,
+  MAX_LOAN_RATE_BPS,
   MAX_SAVINGS_RATE_BPS,
+  MIN_LOAN_RATE_BPS,
+  RIVAL_LOAN_RATE_BPS,
   RIVAL_SAVINGS_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
-  LOAN_OFFICER_DAILY_WAGE_PENCE,
   TELLER_DAILY_WAGE_PENCE,
   toMoney,
 } from '@reserve/sim';
@@ -18,6 +22,14 @@ import {
   wholePoundsToPence,
 } from './bankingPanel';
 import type { GameController } from './gameController';
+import {
+  applicantMultiplierText,
+  applicationResultLabel,
+  countLoansByRisk,
+  freeToLendPence,
+  lendingWarnings,
+  strictnessAcceptsLine,
+} from './lendingPanel';
 import { measuredPanelBottom, measuredPanelTop, panelAfterToggle } from './panelLayout';
 import { formatStaffRole, formatStaffStatus } from './staffText';
 import { TOOL_GROUPS } from './toolGroups';
@@ -26,7 +38,7 @@ interface HudProps {
   controller: GameController;
 }
 
-type PanelId = 'staff' | 'today' | 'bank';
+type PanelId = 'staff' | 'today' | 'bank' | 'lending';
 
 function speedLabel(speed: number): string {
   return speed === 0 ? 'Pause' : `${speed}x`;
@@ -47,6 +59,8 @@ export function Hud({ controller }: HudProps) {
   const [cashOrderPounds, setCashOrderPounds] = useState('');
   const [cashOrderError, setCashOrderError] = useState<string | null>(null);
   const [accountLimitInput, setAccountLimitInput] = useState('');
+  const [minimumReserveInput, setMinimumReserveInput] = useState('');
+  const [minimumReserveError, setMinimumReserveError] = useState<string | null>(null);
   const [accountLimitError, setAccountLimitError] = useState<string | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
   const footerRef = useRef<HTMLElement | null>(null);
@@ -97,6 +111,17 @@ export function Hud({ controller }: HudProps) {
     }
     setAccountLimitError(null);
     controller.setSavingsAccountLimit(limit);
+  };
+
+  const submitMinimumReserve = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const amount = wholePoundsToPence(minimumReserveInput);
+    if (amount === null) {
+      setMinimumReserveError('Enter a non-negative whole number of pounds.');
+      return;
+    }
+    setMinimumReserveError(null);
+    controller.setLoanMinimumReserve(amount);
   };
 
   const warnings = bankingWarnings({
@@ -154,7 +179,62 @@ export function Hud({ controller }: HudProps) {
       String(snapshot.loanFiguresToday.unservedAtClosing),
       String(snapshot.loanFiguresYesterday.unservedAtClosing),
     ],
+    [
+      'Loans approved',
+      String(snapshot.lendingFiguresToday.approved),
+      String(snapshot.lendingFiguresYesterday.approved),
+    ],
+    [
+      'Declined (risk)',
+      String(snapshot.lendingFiguresToday.declinedRisk),
+      String(snapshot.lendingFiguresYesterday.declinedRisk),
+    ],
+    [
+      'Declined (reserves)',
+      String(snapshot.lendingFiguresToday.declinedReserves),
+      String(snapshot.lendingFiguresYesterday.declinedReserves),
+    ],
+    [
+      'Amount lent',
+      formatMoney(snapshot.lendingFiguresToday.amountLent),
+      formatMoney(snapshot.lendingFiguresYesterday.amountLent),
+    ],
+    [
+      'Principal repaid',
+      formatMoney(snapshot.lendingFiguresToday.principalRepaid),
+      formatMoney(snapshot.lendingFiguresYesterday.principalRepaid),
+    ],
+    [
+      'Interest received',
+      formatMoney(snapshot.lendingFiguresToday.interestReceived),
+      formatMoney(snapshot.lendingFiguresYesterday.interestReceived),
+    ],
+    [
+      'Loan defaults',
+      String(snapshot.lendingFiguresToday.defaults),
+      String(snapshot.lendingFiguresYesterday.defaults),
+    ],
+    [
+      'Written off',
+      formatMoney(snapshot.lendingFiguresToday.amountWrittenOff),
+      formatMoney(snapshot.lendingFiguresYesterday.amountWrittenOff),
+    ],
   ];
+
+  const loanLowerRate = snapshot.loanRateBps - LOAN_RATE_STEP_BPS;
+  const loanHigherRate = snapshot.loanRateBps + LOAN_RATE_STEP_BPS;
+  const freeToLend = freeToLendPence(
+    snapshot.reservesPence,
+    snapshot.pendingCashOrderPence,
+    snapshot.loanMinimumReservePence,
+  );
+  const lendingWarningList = lendingWarnings({
+    hasLoanOfficer: snapshot.hasLoanOfficer,
+    hasUsableLoanDesk: snapshot.hasUsableLoanDesk,
+    freeToLendPence: freeToLend,
+  });
+  const riskCounts = countLoansByRisk(snapshot.activeLoans);
+  const recentApplications = [...snapshot.loanApplications].reverse().slice(0, 20);
 
   return (
     <>
@@ -195,6 +275,14 @@ export function Hud({ controller }: HudProps) {
           onClick={() => togglePanel('bank')}
         >
           Bank
+        </button>
+        <button
+          aria-pressed={openPanel === 'lending'}
+          className={openPanel === 'lending' ? 'active' : ''}
+          type="button"
+          onClick={() => togglePanel('lending')}
+        >
+          Lending
         </button>
         <span>Seed {snapshot.seed}</span>
         <div className="speed-controls" aria-label="Simulation speed">
@@ -279,6 +367,10 @@ export function Hud({ controller }: HudProps) {
                   <dt>Your money</dt>
                   <dd>{formatMoney(snapshot.yourMoneyPence)}</dd>
                 </div>
+                <div>
+                  <dt>Lent out</dt>
+                  <dd>{formatMoney(snapshot.totalOutstandingLoansPence)}</dd>
+                </div>
               </dl>
 
               <div className="rate-controls" aria-label="Savings rate controls">
@@ -356,6 +448,140 @@ export function Hud({ controller }: HudProps) {
                   ? `Pending ${formatMoney(snapshot.pendingCashOrderPence)} — arrives 08:00`
                   : 'No cash order pending'}
               </p>
+            </aside>
+          )}
+
+          {openPanel === 'lending' && (
+            <aside className="hud-panel lending-panel" aria-label="Lending">
+              <div className="hud-panel-heading">
+                <strong>Lending</strong>
+              </div>
+              {lendingWarningList.length > 0 && (
+                <div className="bank-warnings" role="alert">
+                  {lendingWarningList.map((warning) => (
+                    <p key={warning}>{warning}</p>
+                  ))}
+                </div>
+              )}
+
+              <dl className="bank-facts">
+                <div>
+                  <dt>Loan rate</dt>
+                  <dd>{formatRateBps(snapshot.loanRateBps)}</dd>
+                </div>
+                <div>
+                  <dt>Rival rate</dt>
+                  <dd>{formatRateBps(RIVAL_LOAN_RATE_BPS)}</dd>
+                </div>
+                <div>
+                  <dt>Minimum reserve</dt>
+                  <dd>{formatMoney(snapshot.loanMinimumReservePence)}</dd>
+                </div>
+                <div>
+                  <dt>Free to lend</dt>
+                  <dd>{formatMoney(toMoney(freeToLend))}</dd>
+                </div>
+                <div>
+                  <dt>Lent out</dt>
+                  <dd>{formatMoney(snapshot.totalOutstandingLoansPence)}</dd>
+                </div>
+                <div>
+                  <dt>Active loans</dt>
+                  <dd>{snapshot.activeLoans.length}</dd>
+                </div>
+                <div>
+                  <dt>By risk</dt>
+                  <dd>
+                    {riskCounts.low} low, {riskCounts.medium} medium, {riskCounts.high} high
+                  </dd>
+                </div>
+                <div>
+                  <dt>Interest received</dt>
+                  <dd>{formatMoney(snapshot.loanInterestReceivedPence)}</dd>
+                </div>
+                <div>
+                  <dt>Write-offs</dt>
+                  <dd>{formatMoney(snapshot.loanWriteOffsPence)}</dd>
+                </div>
+              </dl>
+
+              <div className="rate-controls" aria-label="Loan rate controls">
+                <button
+                  aria-label="Decrease loan rate"
+                  disabled={loanLowerRate < MIN_LOAN_RATE_BPS}
+                  type="button"
+                  onClick={() => controller.setLoanRate(loanLowerRate)}
+                >
+                  −
+                </button>
+                <span>{formatRateBps(snapshot.loanRateBps)}</span>
+                <button
+                  aria-label="Increase loan rate"
+                  disabled={loanHigherRate > MAX_LOAN_RATE_BPS}
+                  type="button"
+                  onClick={() => controller.setLoanRate(loanHigherRate)}
+                >
+                  +
+                </button>
+                <small>
+                  0.25% steps,{' '}
+                  {applicantMultiplierText(snapshot.loanApplicantMultiplier)}
+                </small>
+              </div>
+
+              <div className="strictness-controls" aria-label="Lending strictness">
+                {(['strict', 'normal', 'loose'] as const).map((strictness) => (
+                  <div key={strictness}>
+                    <button
+                      aria-pressed={snapshot.loanStrictness === strictness}
+                      className={snapshot.loanStrictness === strictness ? 'active' : ''}
+                      type="button"
+                      onClick={() => controller.setLoanStrictness(strictness)}
+                    >
+                      {strictness[0]?.toUpperCase()}{strictness.slice(1)}
+                    </button>
+                    <small>{strictnessAcceptsLine(strictness)}</small>
+                  </div>
+                ))}
+              </div>
+
+              <form className="panel-form" onSubmit={submitMinimumReserve}>
+                <label>
+                  Minimum reserve (£)
+                  <input
+                    inputMode="numeric"
+                    min="0"
+                    step="1"
+                    type="number"
+                    value={minimumReserveInput}
+                    onChange={(event) => setMinimumReserveInput(event.target.value)}
+                  />
+                </label>
+                <div className="form-buttons">
+                  <button type="submit">Set</button>
+                </div>
+                {minimumReserveError !== null && (
+                  <p className="input-error">{minimumReserveError}</p>
+                )}
+              </form>
+
+              <div className="application-history" aria-label="Recent loan applications">
+                <strong>Recent applications</strong>
+                {recentApplications.length === 0 ? (
+                  <p>No applications yet.</p>
+                ) : (
+                  <ul>
+                    {recentApplications.map((application) => (
+                      <li key={application.id}>
+                        Day {application.day}: {formatMoney(application.amount)} over{' '}
+                        {application.termDays} days, {application.risk} risk,{' '}
+                        {formatRateBps(application.rateBps)} —{' '}
+                        {applicationResultLabel(application.result, application.reason)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </aside>
           )}
 
