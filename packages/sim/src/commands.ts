@@ -9,6 +9,7 @@ import {
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
 } from './constants.js';
+import { reconcileCustomersAfterLayoutChange } from './customers.js';
 import type { CommandRejectedEvent, SimEvent } from './events.js';
 import { getEnclosedAreas, isInBounds, tileIndex, type TilePosition } from './grid.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
@@ -1126,6 +1127,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   if (plan.mutations.length > 0 || plan.itemPlacements.length > 0 || removeIds.size > 0)
     world.layoutRevision += 1;
   reconcileStaffCounters(world);
+  reconcileCustomersAfterLayoutChange(world);
 
   const events: SimEvent[] = [];
   if (result !== null && result.ok) {

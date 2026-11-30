@@ -6,6 +6,7 @@ import {
   type LedgerTransaction,
 } from './ledger.js';
 import { isMoneyValue } from './money.js';
+import { customerTileWalkable } from './movement.js';
 import type {
   FloorKind,
   Item,
@@ -393,13 +394,16 @@ function normalizeWorld(value: unknown): World {
     if ((x === -1) !== (y === -1)) fail(`customer ${index} position must be wholly on or off plot`);
     if (x >= gridWidth || y >= gridHeight) fail(`customer ${index} is out of bounds`);
     if (x >= 0) {
-      const tile = tiles[y * gridWidth + x];
-      if (tile?.structure === 'wall' || tile?.structure === 'vault-door')
-        fail(`customer ${index} is standing in a blocking structure`);
-      if (tile?.floor === 'indoor' && tile.structure === 'none' && tile.zone !== 'banking-hall')
+      // Validation mirrors the movement rules: customers who are still trying to
+      // queue must be on normally walkable tiles, while leavers may cross room and
+      // staff-side restrictions but never walls, vault doors or items.
+      const probe = {
+        grid: { width: gridWidth, height: gridHeight, tiles },
+        items,
+      } as World;
+      if (!customerTileWalkable(probe, x, y, customerValue['status'] === 'leaving')) {
         fail(`customer ${index} is outside allowed customer floor`);
-      if (items.some((item) => item.x === x && item.y === y))
-        fail(`customer ${index} is standing in an item`);
+      }
     }
     if (customerValue['counterId'] !== null && typeof customerValue['counterId'] !== 'string')
       fail(`customer ${index} counter id must be null or a string`);

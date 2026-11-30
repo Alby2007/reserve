@@ -14,7 +14,13 @@ import {
   SHIFT_END_MINUTE,
 } from './constants.js';
 import type { TilePosition } from './grid.js';
-import { distancesFromPositions, findPath, findPathToPositions } from './movement.js';
+import {
+  customerTileWalkable,
+  distancesFromPositions,
+  findPath,
+  findPathToPositions,
+  type MovementAccess,
+} from './movement.js';
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
 import { getUsableCounters } from './staff.js';
@@ -68,7 +74,12 @@ function clearRouteFailure(customer: Customer): void {
   customer.routeFailedTargetY = null;
 }
 
-function moveToward(world: World, customer: Customer, target: TilePosition): boolean {
+function moveToward(
+  world: World,
+  customer: Customer,
+  target: TilePosition,
+  access: MovementAccess = 'customer',
+): boolean {
   if (customer.x === target.x && customer.y === target.y) {
     resetPath(customer);
     return true;
@@ -80,7 +91,7 @@ function moveToward(world: World, customer: Customer, target: TilePosition): boo
     customer.path.length === 0
   ) {
     if (routeFailureMatches(customer, world, target)) return false;
-    const path = findPath(world, customer, target, 'customer');
+    const path = findPath(world, customer, target, access);
     customer.pathTargetX = target.x;
     customer.pathTargetY = target.y;
     customer.pathLayoutRevision = world.layoutRevision;
@@ -121,7 +132,7 @@ function moveOut(world: World, customer: Customer): void {
   if (target === null) {
     let path: TilePosition[] | null = null;
     if (!routeFailureMatches(customer, world, null)) {
-      path = findPathToPositions(world, customer, bottomGoals(world), 'customer');
+      path = findPathToPositions(world, customer, bottomGoals(world), 'customer-exit');
       if (path === null) recordRouteFailure(customer, world, null);
       else clearRouteFailure(customer);
     }
@@ -135,7 +146,7 @@ function moveOut(world: World, customer: Customer): void {
     }
     target = path[path.length - 1] ?? null;
   }
-  if (target !== null) moveToward(world, customer, target);
+  if (target !== null) moveToward(world, customer, target, 'customer-exit');
   if (customer.y === world.grid.height - 1) {
     customer.x = -1;
     customer.y = -1;
@@ -428,6 +439,32 @@ function updatePatienceAndClosing(world: World): void {
       beginLeaving(customer, world);
     }
   }
+}
+
+/** Reconciles customer references and positions immediately after a layout-changing command. */
+export function reconcileCustomersAfterLayoutChange(world: World): void {
+  for (const customer of world.customers) {
+    if (
+      customer.counterId !== null &&
+      !world.items.some((item) => item.id === customer.counterId && item.type === 'teller-counter')
+    ) {
+      customer.counterId = null;
+      customer.serviceStartedTick = null;
+      customer.serviceDurationTicks = null;
+      if (customer.status === 'being-served') customer.status = 'queuing';
+      resetPath(customer);
+    }
+    if (
+      customer.status !== 'leaving' &&
+      customer.x >= 0 &&
+      customer.y >= 0 &&
+      !customerTileWalkable(world, customer.x, customer.y, false)
+    ) {
+      if (!customer.served) world.customerFiguresToday.gaveUp += 1;
+      beginLeaving(customer, world);
+    }
+  }
+  updateAssignments(world);
 }
 
 /** Advances customer arrivals, queues, service, patience and movement by one tick. */
