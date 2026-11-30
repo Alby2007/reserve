@@ -86,4 +86,4 @@ merge.
 - [x] Section 3 decisions
 - [x] Section 4 repayments and defaults
 - [x] Section 5 figures, saves, tests, docs
-- [ ] Final verification and PR ready
+- [x] Final verification and PR ready
