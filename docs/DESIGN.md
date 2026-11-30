@@ -12,3 +12,25 @@ plots in busier areas. All branches share one balance sheet.
 The intended tone is light tycoon on top with believable banking underneath. The simulation
 should therefore remain legible and deterministic even when the presentation becomes more
 playful.
+
+## Current banking rules as built
+
+The current milestone implements one savings product. The bank starts with £150,000 in
+central-bank reserves. Reserves earn 1% annually; savers are paid the player-controlled savings
+rate. That rate starts at 2%, can move from 0% to 10% in 0.25% steps, and is compared with a
+fixed 2% rival rate. Interest uses exact integer pence with remainders and posts at midnight for
+the day that has just ended. The bank's money is reserves plus vault cash minus savers'
+deposits.
+
+Vault cash is physical cash available for withdrawals. Each reachable safe in a valid vault
+holds £100,000. Cash above capacity moves back to reserves. Ordering cash uses reserves and is
+delivered at the next 08:00, subject to remaining reserves and free vault space; one order is
+pending at a time and can be replaced or cancelled. Wages and construction spend reserves first
+and vault cash second, while refunds go to reserves.
+
+Savings accounts need filing capacity: 100 accounts per filing cabinet in a valid office, up to
+the town limit of 2,000 and any player-set limit. Applicants are attracted by the savings rate
+and make first deposits of £100 to £2,000. Existing holders visit occasionally, pay in or
+withdraw amounts fixed on arrival, and may close below the rival rate. Withdrawals and closures
+are refused in full when the vault lacks cash. These are placeholder systems, not final economic
+balance: loans, fees, confidence, bank runs, winning and losing are still out of scope.
