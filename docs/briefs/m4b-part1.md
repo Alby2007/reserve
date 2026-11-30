@@ -90,10 +90,10 @@ decisions not covered here; anything fragile.
 
 - [x] Brief saved and committed
 - [x] Section 1 fixes complete
-- [ ] Draft PR opened
-- [ ] Section 2 loan desks complete
-- [ ] Section 3 loan officers complete
-- [ ] Section 4 loan applicants complete
+- [x] Draft PR opened
+- [x] Section 2 loan desks complete
+- [x] Section 3 loan officers complete
+- [x] Section 4 loan applicants complete
 - [ ] Section 5 screen complete
 - [ ] Section 6 saves, tests, docs complete
 - [ ] Final checks pass and PR marked ready

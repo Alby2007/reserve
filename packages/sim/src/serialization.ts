@@ -299,7 +299,8 @@ function normalizeWorld(value: unknown): World {
     highestStaffNumber = Math.max(highestStaffNumber, Number(match[1]));
     if (staffIds.has(id)) fail(`duplicate staff id: ${id}`);
     staffIds.add(id);
-    if (staffValue['role'] !== 'teller') fail(`staff ${index} has an unknown role`);
+    if (staffValue['role'] !== 'teller' && staffValue['role'] !== 'loan-officer')
+      fail(`staff ${index} has an unknown role`);
     const name = requireString(staffValue['name'], `staff ${index} name`);
     if (
       typeof staffValue['status'] !== 'string' ||
@@ -322,7 +323,11 @@ function normalizeWorld(value: unknown): World {
       fail(`staff ${index} counter id must be null or a string`);
     if (
       typeof staffValue['counterId'] === 'string' &&
-      !items.some((item) => item.id === staffValue['counterId'] && item.type === 'teller-counter')
+      !items.some(
+        (item) =>
+          item.id === staffValue['counterId'] &&
+          item.type === (staffValue['role'] === 'loan-officer' ? 'desk' : 'teller-counter'),
+      )
     )
       fail(`staff ${index} references an unknown counter`);
     if (staffValue['paidDay'] !== null)
@@ -364,7 +369,7 @@ function normalizeWorld(value: unknown): World {
     if (typeof staffValue['fired'] !== 'boolean') fail(`staff ${index} fired must be boolean`);
     return {
       id,
-      role: 'teller',
+      role: staffValue['role'] as StaffMember['role'],
       name,
       x,
       y,
@@ -418,7 +423,15 @@ function normalizeWorld(value: unknown): World {
         grid: { width: gridWidth, height: gridHeight, tiles },
         items,
       };
-      if (!customerTileWalkable(probe, x, y, customerValue['status'] === 'leaving')) {
+      if (
+        !customerTileWalkable(
+          probe,
+          x,
+          y,
+          customerValue['status'] === 'leaving',
+          customerValue['visitType'] === 'loan',
+        )
+      ) {
         fail(`customer ${index} is outside allowed customer floor`);
       }
     }
@@ -427,7 +440,9 @@ function normalizeWorld(value: unknown): World {
     if (
       typeof customerValue['counterId'] === 'string' &&
       !items.some(
-        (item) => item.id === customerValue['counterId'] && item.type === 'teller-counter',
+        (item) =>
+          item.id === customerValue['counterId'] &&
+          item.type === (customerValue['visitType'] === 'loan' ? 'desk' : 'teller-counter'),
       )
     )
       fail(`customer ${index} references an unknown counter`);
@@ -473,7 +488,7 @@ function normalizeWorld(value: unknown): World {
       highestQueueOrdinal = Math.max(highestQueueOrdinal, ordinal);
     }
     const visitType = customerValue['visitType'];
-    if (visitType !== 'applicant' && visitType !== 'holder') {
+    if (visitType !== 'applicant' && visitType !== 'holder' && visitType !== 'loan') {
       fail(`customer ${index} has an unknown visit type`);
     }
     const accountId = customerValue['accountId'];
@@ -485,7 +500,8 @@ function normalizeWorld(value: unknown): World {
       transactionType !== 'open' &&
       transactionType !== 'deposit' &&
       transactionType !== 'withdraw' &&
-      transactionType !== 'close'
+      transactionType !== 'close' &&
+      transactionType !== 'none'
     ) {
       fail(`customer ${index} has an unknown transaction type`);
     }
@@ -494,6 +510,13 @@ function normalizeWorld(value: unknown): World {
       fail(`customer ${index} transaction amount must be a non-negative safe integer`);
     }
     const served = customerValue['served'] as boolean;
+    if (visitType === 'loan') {
+      if (transactionType !== 'none' || accountId !== null || transactionAmount !== 0) {
+        fail(`customer ${index} loan visit must not carry a savings transaction`);
+      }
+    } else if (transactionType === 'none') {
+      fail(`customer ${index} savings visit is missing its transaction`);
+    }
     if (!served) {
       if (visitType === 'applicant' && (transactionType !== 'open' || accountId !== null)) {
         fail(`customer ${index} applicant visit is not an account opening`);
@@ -596,6 +619,22 @@ function normalizeWorld(value: unknown): World {
   };
   const customerFiguresToday = figures('customerFiguresToday');
   const customerFiguresYesterday = figures('customerFiguresYesterday');
+
+  const loanFigures = (field: string): World['loanFiguresToday'] => {
+    const source = value[field];
+    if (!isRecord(source)) fail(`${field} must be an object`);
+    for (const key of ['arrived', 'interviewed', 'gaveUp', 'turnedAway'] as const) {
+      requireSafeInteger(source[key], `${field} ${key}`);
+    }
+    return {
+      arrived: source['arrived'] as number,
+      interviewed: source['interviewed'] as number,
+      gaveUp: source['gaveUp'] as number,
+      turnedAway: source['turnedAway'] as number,
+    };
+  };
+  const loanFiguresToday = loanFigures('loanFiguresToday');
+  const loanFiguresYesterday = loanFigures('loanFiguresYesterday');
 
   const nextItemNumber = requireSafeInteger(value['nextItemNumber'], 'next item number', 1);
   if (nextItemNumber <= highestItemNumber) {
@@ -813,6 +852,8 @@ function normalizeWorld(value: unknown): World {
     nextCustomerQueueNumber,
     customerFiguresToday,
     customerFiguresYesterday,
+    loanFiguresToday,
+    loanFiguresYesterday,
     savingsRateBps: savingsRateBps as number,
     savingsAccountLimit: savingsAccountLimit as number | null,
     savingsAccounts,

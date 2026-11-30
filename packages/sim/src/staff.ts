@@ -1,5 +1,6 @@
 import {
   EXIT_TIMEOUT_TICKS,
+  LOAN_OFFICER_DAILY_WAGE_PENCE,
   SHIFT_END_MINUTE,
   SHIFT_START_MINUTE,
   TELLER_DAILY_WAGE_PENCE,
@@ -17,7 +18,7 @@ import {
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
 import { worldTimeAtTick } from './time.js';
-import type { Item, StaffMember, World } from './world.js';
+import type { Item, StaffMember, StaffRole, World } from './world.js';
 
 const NAMES = ['Alice', 'Beatrice', 'Clara', 'Dorothy', 'Edith', 'Florence', 'Grace', 'Hazel'];
 const OFF_PLOT = { x: -1, y: -1 };
@@ -27,9 +28,16 @@ export interface UsableCounter {
   chair: Item;
 }
 
+export interface UsableLoanDesk {
+  desk: Item;
+  chair: Item;
+  frontChair: Item;
+}
+
 interface StaffDerived {
   revision: number;
   counters: UsableCounter[];
+  loanDesks: UsableLoanDesk[];
 }
 const derivedCache = new WeakMap<World, StaffDerived>();
 
@@ -64,7 +72,9 @@ function derive(world: World): StaffDerived {
   if (cached?.revision === world.layoutRevision) return cached;
   const reachable = reachableMovementTiles(world);
   const customerReachable = reachableMovementTiles(world, 'customer');
+  const loanCustomerReachable = reachableMovementTiles(world, 'loan-applicant');
   const counters: UsableCounter[] = [];
+  const loanDesks: UsableLoanDesk[] = [];
   for (const room of getRooms(world)) {
     if (room.roomType !== 'banking-hall' || !room.valid) continue;
     const roomKeys = new Set(room.tiles.map(key));
@@ -89,7 +99,33 @@ function derive(world: World): StaffDerived {
       }
     }
   }
-  const derived = { revision: world.layoutRevision, counters };
+  for (const room of getRooms(world)) {
+    if (room.roomType !== 'office' || !room.valid) continue;
+    const roomKeys = new Set(room.tiles.map(key));
+    const roomDesks = world.items
+      .filter((item) => item.type === 'desk' && roomKeys.has(key(item)))
+      .sort((a, b) => numberFromId(a.id) - numberFromId(b.id));
+    for (const desk of roomDesks) {
+      const frontOffset = facingOffset(desk.facing);
+      const front = { x: desk.x + frontOffset.x, y: desk.y + frontOffset.y };
+      const rear = { x: desk.x - frontOffset.x, y: desk.y - frontOffset.y };
+      const frontChair = world.items.find(
+        (item) => item.type === 'chair' && item.x === front.x && item.y === front.y,
+      );
+      const rearChair = world.items.find(
+        (item) => item.type === 'chair' && item.x === rear.x && item.y === rear.y,
+      );
+      if (
+        frontChair !== undefined &&
+        rearChair !== undefined &&
+        reachable.has(key(rear)) &&
+        loanCustomerReachable.has(key(front))
+      ) {
+        loanDesks.push({ desk, chair: rearChair, frontChair });
+      }
+    }
+  }
+  const derived = { revision: world.layoutRevision, counters, loanDesks };
   derivedCache.set(world, derived);
   return derived;
 }
@@ -98,19 +134,65 @@ export function getUsableCounters(world: World): readonly UsableCounter[] {
   return derive(world).counters;
 }
 
-export function getStaffedCounterCount(world: World): number {
-  return world.staff.filter((staff) => staff.counterId !== null && staff.status === 'at-counter')
-    .length;
+export function getUsableLoanDesks(world: World): readonly UsableLoanDesk[] {
+  return derive(world).loanDesks;
 }
 
-export function reconcileStaffCounters(world: World): void {
-  const counters = derive(world).counters;
-  const usableIds = new Set(counters.map(({ counter }) => counter.id));
+/** Explains why an office desk does or does not work as a loan desk, for hover text. */
+export function loanDeskStatus(world: World, desk: Item): { usable: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  const deskKey = key(desk);
+  const office = getRooms(world).find(
+    (room) => room.roomType === 'office' && room.tiles.some((tile) => key(tile) === deskKey),
+  );
+  if (office === undefined) {
+    reasons.push('not in an office');
+  } else if (!office.valid) {
+    reasons.push('office is not valid');
+  }
+  const frontOffset = facingOffset(desk.facing);
+  const front = { x: desk.x + frontOffset.x, y: desk.y + frontOffset.y };
+  const rear = { x: desk.x - frontOffset.x, y: desk.y - frontOffset.y };
+  const frontChair = world.items.find(
+    (item) => item.type === 'chair' && item.x === front.x && item.y === front.y,
+  );
+  const rearChair = world.items.find(
+    (item) => item.type === 'chair' && item.x === rear.x && item.y === rear.y,
+  );
+  if (rearChair === undefined) reasons.push('no chair behind the desk');
+  if (frontChair === undefined) reasons.push('no chair in front of the desk');
+  if (reasons.length > 0) return { usable: false, reasons };
+  const usable = derive(world).loanDesks.some((candidate) => candidate.desk.id === desk.id);
+  if (!usable) {
+    if (!reachableMovementTiles(world).has(key(rear))) {
+      reasons.push('chair behind the desk is not reachable by staff');
+    }
+    if (!reachableMovementTiles(world, 'loan-applicant').has(key(front))) {
+      reasons.push('chair in front is not reachable by customers');
+    }
+    if (reasons.length === 0) reasons.push('not reachable');
+  }
+  return { usable, reasons };
+}
+
+export function getStaffedCounterCount(world: World): number {
+  return world.staff.filter(
+    (staff) => staff.role === 'teller' && staff.counterId !== null && staff.status === 'at-counter',
+  ).length;
+}
+
+function reconcileRoleWorkstations(
+  world: World,
+  role: StaffRole,
+  workstationIds: readonly string[],
+): void {
+  const usableIds = new Set(workstationIds);
   const day = currentDay(world);
   const eligible = (staff: StaffMember): boolean =>
-    !staff.fired && staff.paidDay === day && staff.role === 'teller';
+    !staff.fired && staff.paidDay === day && staff.role === role;
 
   for (const staff of world.staff) {
+    if (staff.role !== role) continue;
     if (!eligible(staff) || (staff.counterId !== null && !usableIds.has(staff.counterId))) {
       if (staff.counterId !== null && staff.status === 'at-counter') staff.status = 'walking-in';
       staff.counterId = null;
@@ -120,21 +202,39 @@ export function reconcileStaffCounters(world: World): void {
   const held = new Set(
     world.staff.map((staff) => staff.counterId).filter((id): id is string => id !== null),
   );
-  const freeCounters = counters.filter(({ counter }) => !held.has(counter.id));
+  const freeWorkstations = workstationIds.filter((id) => !held.has(id));
   const unassigned = world.staff
     .filter((staff) => eligible(staff) && staff.counterId === null)
     .sort((a, b) => numberFromId(a.id) - numberFromId(b.id));
   unassigned.forEach((staff, index) => {
-    const nextCounterId = freeCounters[index]?.counter.id ?? null;
+    const nextCounterId = freeWorkstations[index] ?? null;
     if (staff.counterId !== nextCounterId && staff.status === 'at-counter')
       staff.status = 'walking-in';
     staff.counterId = nextCounterId;
   });
 }
 
+export function reconcileStaffCounters(world: World): void {
+  const derived = derive(world);
+  reconcileRoleWorkstations(
+    world,
+    'teller',
+    derived.counters.map(({ counter }) => counter.id),
+  );
+  reconcileRoleWorkstations(
+    world,
+    'loan-officer',
+    derived.loanDesks.map(({ desk }) => desk.id),
+  );
+}
+
+export function staffDailyWage(role: StaffRole): number {
+  return role === 'loan-officer' ? LOAN_OFFICER_DAILY_WAGE_PENCE : TELLER_DAILY_WAGE_PENCE;
+}
+
 function payTeller(world: World, staff: StaffMember, events: SimEvent[]): void {
   const result = postTransaction(world.ledger, world.tick, `Wages for ${staff.name}`, [
-    ...paymentEntries(world, ACCOUNT_IDS.wages, TELLER_DAILY_WAGE_PENCE),
+    ...paymentEntries(world, ACCOUNT_IDS.wages, staffDailyWage(staff.role)),
   ]);
   if (result.ok) {
     staff.paidDay = currentDay(world);
@@ -287,9 +387,11 @@ export function processStaffTick(world: World): SimEvent[] {
   for (const staff of [...world.staff]) {
     const paidToday = staff.paidDay === day;
     const canWork = inShift(world) && paidToday && !staff.fired;
-    const counter = derive(world).counters.find(
-      (candidate) => candidate.counter.id === staff.counterId,
-    );
+    const derived = derive(world);
+    const counter =
+      staff.role === 'loan-officer'
+        ? derived.loanDesks.find((candidate) => candidate.desk.id === staff.counterId)
+        : derived.counters.find((candidate) => candidate.counter.id === staff.counterId);
 
     if (staff.status === 'leaving' || staff.fired) {
       const canReturn = canWork && counter !== undefined && !staff.fired;
@@ -339,14 +441,14 @@ export function processStaffTick(world: World): SimEvent[] {
   return events;
 }
 
-export function createTeller(world: World): StaffMember {
+export function createStaffMember(world: World, role: StaffRole): StaffMember {
   const usedNames = new Set(world.staff.map((staff) => staff.name));
   const choices = NAMES.filter((name) => !usedNames.has(name));
   const pool = choices.length > 0 ? choices : NAMES;
   const index = Math.floor(nextPrng(world.prng) * pool.length) % pool.length;
   return {
     id: `staff-${world.nextStaffNumber}`,
-    role: 'teller',
+    role,
     name: pool[index] ?? 'Alice',
     x: OFF_PLOT.x,
     y: OFF_PLOT.y,
@@ -362,7 +464,7 @@ export function createTeller(world: World): StaffMember {
   };
 }
 
-export function payHiredTellerIfNeeded(world: World, staff: StaffMember): SimEvent[] {
+export function payHiredStaffIfNeeded(world: World, staff: StaffMember): SimEvent[] {
   const events: SimEvent[] = [];
   if (inShift(world)) payTeller(world, staff, events);
   reconcileStaffCounters(world);

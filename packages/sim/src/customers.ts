@@ -15,6 +15,11 @@ import {
   CUSTOMER_SERVICE_SPAN_TICKS,
   CUSTOMER_UNSTAFFED_WAIT_TICKS,
   EXIT_TIMEOUT_TICKS,
+  LOAN_APPLICANT_BASE_DAILY_VISITS,
+  LOAN_INTERVIEW_SPAN_TICKS,
+  LOAN_MIN_INTERVIEW_TICKS,
+  LOAN_MIN_PATIENCE_TICKS,
+  LOAN_PATIENCE_SPAN_TICKS,
   SHIFT_END_MINUTE,
 } from './constants.js';
 import {
@@ -34,13 +39,16 @@ import {
 } from './movement.js';
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
-import { getUsableCounters } from './staff.js';
+import { getUsableCounters, getUsableLoanDesks } from './staff.js';
 import { worldTimeAtTick } from './time.js';
-import type { Customer, World } from './world.js';
-import { emptyCustomerDailyFigures } from './world.js';
+import type { World } from './world.js';
+import { emptyCustomerDailyFigures, emptyLoanDailyFigures, type Customer } from './world.js';
 
 function key(position: TilePosition): string {
   return `${position.x},${position.y}`;
+}
+function toMoneyZero(): Customer['transactionAmount'] {
+  return 0 as Customer['transactionAmount'];
 }
 function numberFromId(id: string): number {
   return Number(id.split('-')[1] ?? 0);
@@ -83,6 +91,35 @@ function clearRouteFailure(customer: Customer): void {
   customer.routeFailedLayoutRevision = -1;
   customer.routeFailedTargetX = null;
   customer.routeFailedTargetY = null;
+}
+
+function isLoanApplicant(customer: Customer): boolean {
+  return customer.visitType === 'loan';
+}
+
+function customerAccess(customer: Customer, leaving = false): MovementAccess {
+  return isLoanApplicant(customer)
+    ? leaving
+      ? 'loan-applicant-exit'
+      : 'loan-applicant'
+    : leaving
+      ? 'customer-exit'
+      : 'customer';
+}
+
+function recordGaveUp(world: World, customer: Customer): void {
+  if (isLoanApplicant(customer)) world.loanFiguresToday.gaveUp += 1;
+  else world.customerFiguresToday.gaveUp += 1;
+}
+
+function recordTurnedAway(world: World, visitType: Customer['visitType']): void {
+  if (visitType === 'loan') world.loanFiguresToday.turnedAway += 1;
+  else world.customerFiguresToday.turnedAway += 1;
+}
+
+function recordArrived(world: World, visitType: Customer['visitType']): void {
+  if (visitType === 'loan') world.loanFiguresToday.arrived += 1;
+  else world.customerFiguresToday.arrived += 1;
 }
 
 function moveToward(
@@ -143,7 +180,12 @@ function moveOut(world: World, customer: Customer): void {
   if (target === null) {
     let path: TilePosition[] | null = null;
     if (!routeFailureMatches(customer, world, null)) {
-      path = findPathToPositions(world, customer, bottomGoals(world), 'customer-exit');
+      path = findPathToPositions(
+        world,
+        customer,
+        bottomGoals(world),
+        customerAccess(customer, true),
+      );
       if (path === null) recordRouteFailure(customer, world, null);
       else clearRouteFailure(customer);
     }
@@ -157,7 +199,7 @@ function moveOut(world: World, customer: Customer): void {
     }
     target = path[path.length - 1] ?? null;
   }
-  if (target !== null) moveToward(world, customer, target, 'customer-exit');
+  if (target !== null) moveToward(world, customer, target, customerAccess(customer, true));
   if (customer.y === world.grid.height - 1) {
     customer.x = -1;
     customer.y = -1;
@@ -167,6 +209,7 @@ function moveOut(world: World, customer: Customer): void {
 
 interface CounterInfo {
   counterId: string;
+  kind: 'counter' | 'desk';
   counter: TilePosition;
   first: TilePosition;
   direction: TilePosition;
@@ -185,9 +228,32 @@ function counterInfo(world: World, counterId: string): CounterInfo | null {
     counterInfoCache.set(world, cache);
   }
   if (cache.entries.has(counterId)) return cache.entries.get(counterId) ?? null;
-  const result = counterInfoUncached(world, counterId);
+  const result = counterInfoUncached(world, counterId) ?? deskInfoUncached(world, counterId);
   cache.entries.set(counterId, result);
   return result;
+}
+
+function deskInfoUncached(world: World, deskId: string): CounterInfo | null {
+  const usable = getUsableLoanDesks(world).find(({ desk }) => desk.id === deskId);
+  if (usable === undefined) return null;
+  const direction = facingOffset(usable.desk.facing);
+  const first = { x: usable.desk.x + direction.x, y: usable.desk.y + direction.y };
+  const deskKey = key(usable.desk);
+  const room = getRooms(world).find(
+    (candidate) =>
+      candidate.roomType === 'office' && candidate.tiles.some((tile) => key(tile) === deskKey),
+  );
+  if (room === undefined) return null;
+  const roomKeys = new Set(room.tiles.map(key));
+  const queueTiles: TilePosition[] = [];
+  for (let step = 0; step < Math.max(world.grid.width, world.grid.height); step += 1) {
+    const position = { x: first.x + direction.x * step, y: first.y + direction.y * step };
+    if (!roomKeys.has(key(position))) break;
+    if (!customerTileWalkable(world, position.x, position.y, false, true)) break;
+    queueTiles.push(position);
+  }
+  if (queueTiles.length === 0) return null;
+  return { counterId: deskId, kind: 'desk', counter: usable.desk, first, direction, queueTiles };
 }
 
 function counterInfoUncached(world: World, counterId: string): CounterInfo | null {
@@ -211,15 +277,26 @@ function counterInfoUncached(world: World, counterId: string): CounterInfo | nul
     queueTiles.push(position);
   }
   if (queueTiles.length === 0) return null;
-  return { counterId, counter: usable.counter, first, direction, queueTiles };
+  return { counterId, kind: 'counter', counter: usable.counter, first, direction, queueTiles };
+}
+
+function staffedWorkstations(world: World, kind: 'counter' | 'desk'): CounterInfo[] {
+  const role = kind === 'desk' ? 'loan-officer' : 'teller';
+  return world.staff
+    .filter(
+      (staff) =>
+        staff.role === role &&
+        staff.counterId !== null &&
+        staff.status === 'at-counter' &&
+        !staff.fired,
+    )
+    .map((staff) => counterInfo(world, staff.counterId as string))
+    .filter((info): info is CounterInfo => info !== null && info.kind === kind)
+    .sort((a, b) => numberFromId(a.counterId) - numberFromId(b.counterId));
 }
 
 function staffedCounters(world: World): CounterInfo[] {
-  return world.staff
-    .filter((staff) => staff.counterId !== null && staff.status === 'at-counter' && !staff.fired)
-    .map((staff) => counterInfo(world, staff.counterId as string))
-    .filter((info): info is CounterInfo => info !== null)
-    .sort((a, b) => numberFromId(a.counterId) - numberFromId(b.counterId));
+  return staffedWorkstations(world, 'counter');
 }
 
 function queueLoad(world: World, counterId: string): number {
@@ -283,6 +360,12 @@ function beginLeaving(customer: Customer, world: World): void {
 }
 
 function completeService(world: World, customer: Customer): void {
+  if (isLoanApplicant(customer)) {
+    customer.served = true;
+    world.loanFiguresToday.interviewed += 1;
+    beginLeaving(customer, world);
+    return;
+  }
   completeCustomerTransaction(world, customer);
   customer.served = true;
   world.customerFiguresToday.served += 1;
@@ -297,6 +380,8 @@ function updateDailyRollover(world: World): void {
   if (minute !== 0) return;
   world.customerFiguresYesterday = { ...world.customerFiguresToday };
   world.customerFiguresToday = emptyCustomerDailyFigures();
+  world.loanFiguresYesterday = { ...world.loanFiguresToday };
+  world.loanFiguresToday = emptyLoanDailyFigures();
 }
 
 interface VisitSpec {
@@ -325,21 +410,23 @@ function applicantHasRoom(world: World): boolean {
 }
 
 function spawnVisit(world: World, visit: VisitSpec): void {
-  const usable = getUsableCounters(world);
+  const kind = visit.visitType === 'loan' ? 'desk' : 'counter';
+  const usable = kind === 'desk' ? getUsableLoanDesks(world) : getUsableCounters(world);
   if (usable.length === 0) return;
-  const staffed = staffedCounters(world);
+  const staffed = staffedWorkstations(world, kind);
   if (staffed.length === 0) {
-    world.customerFiguresToday.turnedAway += 1;
+    recordTurnedAway(world, visit.visitType);
     return;
   }
   const chosen = chooseCounter(world, staffed);
   if (chosen === null) {
-    world.customerFiguresToday.turnedAway += 1;
+    recordTurnedAway(world, visit.visitType);
     return;
   }
-  // One reverse flood fill from the counter gives every bottom-tile distance in a
+  const access: MovementAccess = kind === 'desk' ? 'loan-applicant' : 'customer';
+  // One reverse flood fill from the workstation gives every bottom-tile distance in a
   // single search; undirected movement makes these the entry route lengths.
-  const targetDistances = distancesFromPositions(world, [chosen.first], 'customer');
+  const targetDistances = distancesFromPositions(world, [chosen.first], access);
   const starts = bottomGoals(world);
   const shortest = Math.min(
     ...starts.map((start) => targetDistances.get(key(start)) ?? Number.POSITIVE_INFINITY),
@@ -350,12 +437,12 @@ function spawnVisit(world: World, visit: VisitSpec): void {
   });
   const start = candidates[Math.floor(nextPrng(world.prng) * Math.max(1, candidates.length))];
   if (start === undefined) {
-    world.customerFiguresToday.turnedAway += 1;
+    recordTurnedAway(world, visit.visitType);
     return;
   }
-  const path = findPath(world, start, chosen.first, 'customer');
+  const path = findPath(world, start, chosen.first, access);
   if (path === null) {
-    world.customerFiguresToday.turnedAway += 1;
+    recordTurnedAway(world, visit.visitType);
     return;
   }
   const customer: Customer = {
@@ -368,7 +455,10 @@ function spawnVisit(world: World, visit: VisitSpec): void {
     queueOrdinal: null,
     waitedTicks: 0,
     patienceRemainingTicks:
-      CUSTOMER_MIN_PATIENCE_TICKS + Math.floor(nextPrng(world.prng) * CUSTOMER_PATIENCE_SPAN_TICKS),
+      visit.visitType === 'loan'
+        ? LOAN_MIN_PATIENCE_TICKS + Math.floor(nextPrng(world.prng) * LOAN_PATIENCE_SPAN_TICKS)
+        : CUSTOMER_MIN_PATIENCE_TICKS +
+          Math.floor(nextPrng(world.prng) * CUSTOMER_PATIENCE_SPAN_TICKS),
     serviceStartedTick: null,
     serviceDurationTicks: null,
     served: false,
@@ -389,7 +479,7 @@ function spawnVisit(world: World, visit: VisitSpec): void {
   };
   world.nextCustomerNumber += 1;
   world.customers.push(customer);
-  world.customerFiguresToday.arrived += 1;
+  recordArrived(world, visit.visitType);
 }
 
 function spawnArrivals(world: World): void {
@@ -413,6 +503,17 @@ function spawnArrivals(world: World): void {
     }
   }
 
+  const loanChance =
+    (LOAN_APPLICANT_BASE_DAILY_VISITS / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) * timeMultiplier;
+  if (nextPrng(world.prng) < loanChance) {
+    spawnVisit(world, {
+      visitType: 'loan',
+      accountId: null,
+      transactionType: 'none',
+      transactionAmount: toMoneyZero(),
+    });
+  }
+
   const holderChance =
     (HOLDER_DAILY_VISIT_CHANCE / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) * timeMultiplier;
   for (const account of [...world.savingsAccounts]) {
@@ -429,8 +530,12 @@ function spawnArrivals(world: World): void {
 }
 
 function updateAssignments(world: World): void {
-  const staffed = staffedCounters(world);
-  const staffedIds = new Set(staffed.map((counter) => counter.counterId));
+  const staffedCountersList = staffedWorkstations(world, 'counter');
+  const staffedDesks = staffedWorkstations(world, 'desk');
+  const staffedIds = {
+    counter: new Set(staffedCountersList.map((counter) => counter.counterId)),
+    desk: new Set(staffedDesks.map((desk) => desk.counterId)),
+  };
   const candidates = [...world.customers].sort((a, b) => {
     const aq = a.queueOrdinal ?? Number.MAX_SAFE_INTEGER;
     const bq = b.queueOrdinal ?? Number.MAX_SAFE_INTEGER;
@@ -439,13 +544,14 @@ function updateAssignments(world: World): void {
   });
   for (const customer of candidates) {
     if (customer.status === 'leaving') continue;
-    if (customer.counterId !== null && staffedIds.has(customer.counterId)) {
+    const kind = isLoanApplicant(customer) ? 'desk' : 'counter';
+    if (customer.counterId !== null && staffedIds[kind].has(customer.counterId)) {
       customer.unstaffedSinceTick = null;
       continue;
     }
     interruptService(customer);
     customer.counterId = null;
-    const next = chooseCounter(world, staffed);
+    const next = chooseCounter(world, kind === 'desk' ? staffedDesks : staffedCountersList);
     if (next !== null) {
       customer.counterId = next.counterId;
       customer.unstaffedSinceTick = null;
@@ -456,7 +562,7 @@ function updateAssignments(world: World): void {
     } else {
       if (customer.unstaffedSinceTick === null) customer.unstaffedSinceTick = world.tick;
       if (world.tick - customer.unstaffedSinceTick >= CUSTOMER_UNSTAFFED_WAIT_TICKS) {
-        world.customerFiguresToday.gaveUp += 1;
+        recordGaveUp(world, customer);
         beginLeaving(customer, world);
       }
     }
@@ -469,14 +575,14 @@ function updateWaitingAndPatience(world: World): void {
     customer.waitedTicks += 1;
     customer.patienceRemainingTicks -= 1;
     if (customer.patienceRemainingTicks <= 0) {
-      world.customerFiguresToday.gaveUp += 1;
+      recordGaveUp(world, customer);
       beginLeaving(customer, world);
     }
   }
 }
 
 function updateQueuesAndService(world: World): void {
-  const staffed = staffedCounters(world);
+  const staffed = [...staffedWorkstations(world, 'counter'), ...staffedWorkstations(world, 'desk')];
   const staffedIds = new Set(staffed.map((counter) => counter.counterId));
 
   // Service is valid only for the customer first in the order at the first queue tile.
@@ -504,7 +610,7 @@ function updateQueuesAndService(world: World): void {
     customers.forEach((customer, index) => {
       if (customer.status !== 'walking-in' && customer.status !== 'queuing') return;
       const target = queuePosition(info, index);
-      moveToward(world, customer, target);
+      moveToward(world, customer, target, customerAccess(customer));
       if (customer.x === target.x && customer.y === target.y) {
         if (customer.queueOrdinal === null) assignQueueOrdinal(world, customer);
         customer.status = 'queuing';
@@ -516,7 +622,7 @@ function updateQueuesAndService(world: World): void {
             customer.queueRouteFailedSinceTick = world.tick;
           }
           if (world.tick - customer.queueRouteFailedSinceTick >= CUSTOMER_UNSTAFFED_WAIT_TICKS) {
-            world.customerFiguresToday.gaveUp += 1;
+            recordGaveUp(world, customer);
             beginLeaving(customer, world);
           }
         } else {
@@ -537,8 +643,10 @@ function updateQueuesAndService(world: World): void {
     if (first.queueOrdinal === null) assignQueueOrdinal(world, first);
     if (first.serviceStartedTick === null) {
       first.serviceStartedTick = world.tick;
-      first.serviceDurationTicks =
-        CUSTOMER_MIN_SERVICE_TICKS + Math.floor(nextPrng(world.prng) * CUSTOMER_SERVICE_SPAN_TICKS);
+      first.serviceDurationTicks = isLoanApplicant(first)
+        ? LOAN_MIN_INTERVIEW_TICKS + Math.floor(nextPrng(world.prng) * LOAN_INTERVIEW_SPAN_TICKS)
+        : CUSTOMER_MIN_SERVICE_TICKS +
+          Math.floor(nextPrng(world.prng) * CUSTOMER_SERVICE_SPAN_TICKS);
       first.status = 'being-served';
     }
     if (
@@ -555,7 +663,7 @@ function updateClosing(world: World): void {
   if (minute < SHIFT_END_MINUTE) return;
   for (const customer of world.customers) {
     if (customer.status !== 'leaving' && !customer.served) {
-      world.customerFiguresToday.unservedAtClosing += 1;
+      if (!isLoanApplicant(customer)) world.customerFiguresToday.unservedAtClosing += 1;
       beginLeaving(customer, world);
     }
   }
@@ -564,9 +672,10 @@ function updateClosing(world: World): void {
 /** Reconciles customer references and positions immediately after a layout-changing command. */
 export function reconcileCustomersAfterLayoutChange(world: World): void {
   for (const customer of world.customers) {
+    const workstationType = isLoanApplicant(customer) ? 'desk' : 'teller-counter';
     if (
       customer.counterId !== null &&
-      !world.items.some((item) => item.id === customer.counterId && item.type === 'teller-counter')
+      !world.items.some((item) => item.id === customer.counterId && item.type === workstationType)
     ) {
       customer.counterId = null;
       interruptService(customer);
@@ -576,9 +685,9 @@ export function reconcileCustomersAfterLayoutChange(world: World): void {
       customer.status !== 'leaving' &&
       customer.x >= 0 &&
       customer.y >= 0 &&
-      !customerTileWalkable(world, customer.x, customer.y, false)
+      !customerTileWalkable(world, customer.x, customer.y, false, isLoanApplicant(customer))
     ) {
-      if (!customer.served) world.customerFiguresToday.gaveUp += 1;
+      if (!customer.served) recordGaveUp(world, customer);
       beginLeaving(customer, world);
     }
   }

@@ -183,6 +183,7 @@ export function processBankingTick(world: World): void {
 export function completeCustomerTransaction(world: World, customer: Customer): void {
   const figures = world.customerFiguresToday;
   const amount = customer.transactionAmount;
+  if (customer.transactionType === 'none') return;
   if (amount < 0) return;
   if (customer.transactionType === 'open') {
     if (amount === 0) return;

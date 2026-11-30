@@ -13,7 +13,7 @@ export type StructureKind = 'none' | 'wall' | 'door' | 'vault-door';
 export type RoomType = 'banking-hall' | 'vault' | 'office';
 export type ItemType = 'teller-counter' | 'chair' | 'desk' | 'filing-cabinet' | 'safe';
 export type ItemFacing = 'north' | 'east' | 'south' | 'west';
-export type StaffRole = 'teller';
+export type StaffRole = 'teller' | 'loan-officer';
 export type StaffStatus =
   'off-shift' | 'walking-in' | 'at-counter' | 'no-counter' | 'leaving' | 'unpaid';
 
@@ -71,9 +71,9 @@ export interface Customer {
   serviceStartedTick: number | null;
   serviceDurationTicks: number | null;
   served: boolean;
-  visitType: 'applicant' | 'holder';
+  visitType: 'applicant' | 'holder' | 'loan';
   accountId: string | null;
-  transactionType: 'open' | 'deposit' | 'withdraw' | 'close';
+  transactionType: 'open' | 'deposit' | 'withdraw' | 'close' | 'none';
   transactionAmount: Money;
   path: Array<{ x: number; y: number }>;
   pathTargetX: number | null;
@@ -85,6 +85,13 @@ export interface Customer {
   leavingSinceTick: number | null;
   unstaffedSinceTick: number | null;
   queueRouteFailedSinceTick: number | null;
+}
+
+export interface LoanDailyFigures {
+  arrived: number;
+  interviewed: number;
+  gaveUp: number;
+  turnedAway: number;
 }
 
 export interface CustomerDailyFigures {
@@ -132,6 +139,8 @@ export interface World {
   nextCustomerQueueNumber: number;
   customerFiguresToday: CustomerDailyFigures;
   customerFiguresYesterday: CustomerDailyFigures;
+  loanFiguresToday: LoanDailyFigures;
+  loanFiguresYesterday: LoanDailyFigures;
   savingsRateBps: number;
   savingsAccountLimit: number | null;
   savingsAccounts: SavingsAccount[];
@@ -198,6 +207,8 @@ export function createWorld(config: WorldConfig): World {
     nextCustomerQueueNumber: 1,
     customerFiguresToday: emptyCustomerDailyFigures(),
     customerFiguresYesterday: emptyCustomerDailyFigures(),
+    loanFiguresToday: emptyLoanDailyFigures(),
+    loanFiguresYesterday: emptyLoanDailyFigures(),
     savingsRateBps: DEFAULT_SAVINGS_RATE_BPS,
     savingsAccountLimit: null,
     savingsAccounts: [],
@@ -206,6 +217,15 @@ export function createWorld(config: WorldConfig): World {
     reserveInterestRemainder: 0,
     layoutRevision: 0,
     ledger,
+  };
+}
+
+export function emptyLoanDailyFigures(): LoanDailyFigures {
+  return {
+    arrived: 0,
+    interviewed: 0,
+    gaveUp: 0,
+    turnedAway: 0,
   };
 }
 

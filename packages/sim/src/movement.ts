@@ -14,7 +14,8 @@ const DIRECTIONS: readonly TilePosition[] = [
   { x: -1, y: 0 },
 ];
 
-export type MovementAccess = 'staff' | 'customer' | 'customer-exit';
+export type MovementAccess =
+  'staff' | 'customer' | 'customer-exit' | 'loan-applicant' | 'loan-applicant-exit';
 export type MovementWorld = {
   grid: ReadableGridState;
   items: readonly Readonly<Item>[];
@@ -49,22 +50,27 @@ function counterStaffSides(world: MovementWorld): Set<string> {
 }
 
 function blockingItems(world: MovementWorld, access: MovementAccess): Set<string> {
-  const customerLike = access === 'customer' || access === 'customer-exit';
+  const customerLike = access !== 'staff';
+  const loanLike = access === 'loan-applicant' || access === 'loan-applicant-exit';
   const blocked = new Set(
     world.items
-      .filter((item) => customerLike || item.type !== 'chair')
+      .filter((item) => (customerLike && !loanLike) || item.type !== 'chair')
       .map((item: Item) => key(item.x, item.y)),
   );
-  if (access === 'customer') {
+  if (access === 'customer' || access === 'loan-applicant') {
     for (const side of counterStaffSides(world)) blocked.add(side);
-    // Indoor floor enclosed in an area with no banking-hall zoning is not public
-    // circulation space. Indoor floor outdoors remains walkable.
+    // Indoor floor enclosed in an area with no public zoning is not public
+    // circulation space. Banking halls are public for everyone; offices are
+    // public only for loan applicants. Indoor floor outdoors remains walkable.
+    const publicZones: ReadonlySet<string> =
+      access === 'loan-applicant' ? new Set(['banking-hall', 'office']) : new Set(['banking-hall']);
     for (const area of enclosedAreas(world)) {
-      const isBankingHallArea = area.tiles.some(
-        (position) =>
-          world.grid.tiles[tileIndex(world.grid, position.x, position.y)]?.zone === 'banking-hall',
+      const isPublicArea = area.tiles.some((position) =>
+        publicZones.has(
+          world.grid.tiles[tileIndex(world.grid, position.x, position.y)]?.zone ?? '',
+        ),
       );
-      if (isBankingHallArea) continue;
+      if (isPublicArea) continue;
       for (const position of area.tiles) {
         const tile = world.grid.tiles[tileIndex(world.grid, position.x, position.y)];
         if (tile?.floor === 'indoor' && tile.structure === 'none')
@@ -85,7 +91,7 @@ export function movementPassable(
   if (!isInBounds(world.grid, x, y)) return false;
   const tile = world.grid.tiles[tileIndex(world.grid, x, y)];
   if (tile?.structure === 'wall') return false;
-  if (access === 'customer' || access === 'customer-exit') {
+  if (access !== 'staff') {
     if (tile?.structure === 'vault-door') return false;
   }
   return !blocked.has(key(x, y));
@@ -212,7 +218,14 @@ export function customerTileWalkable(
   x: number,
   y: number,
   leaving = false,
+  loanApplicant = false,
 ): boolean {
-  const access: MovementAccess = leaving ? 'customer-exit' : 'customer';
+  const access: MovementAccess = loanApplicant
+    ? leaving
+      ? 'loan-applicant-exit'
+      : 'loan-applicant'
+    : leaving
+      ? 'customer-exit'
+      : 'customer';
   return movementPassable(world, x, y, blockingItems(world, access), access);
 }

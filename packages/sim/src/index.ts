@@ -21,6 +21,7 @@ export {
   TELLER_COUNTER_COST_PENCE,
   TICKS_PER_SECOND_AT_1X,
   TELLER_DAILY_WAGE_PENCE,
+  LOAN_OFFICER_DAILY_WAGE_PENCE,
   SHIFT_START_MINUTE,
   SHIFT_END_MINUTE,
   VAULT_CAPACITY_PER_SAFE_PENCE,
@@ -41,6 +42,11 @@ export {
   CUSTOMER_PATIENCE_SPAN_TICKS,
   CUSTOMER_UNSTAFFED_WAIT_TICKS,
   CUSTOMER_ENTRY_EXTRA_STEPS,
+  LOAN_APPLICANT_BASE_DAILY_VISITS,
+  LOAN_MIN_INTERVIEW_TICKS,
+  LOAN_INTERVIEW_SPAN_TICKS,
+  LOAN_MIN_PATIENCE_TICKS,
+  LOAN_PATIENCE_SPAN_TICKS,
   MAX_SAVINGS_RATE_BPS,
   RIVAL_SAVINGS_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
@@ -124,6 +130,7 @@ export type {
   Customer,
   CustomerStatus,
   CustomerDailyFigures,
+  LoanDailyFigures,
   StructureKind,
   Tile,
   World,
@@ -140,8 +147,14 @@ export {
   reachableMovementTiles,
 } from './movement.js';
 export type { MovementAccess } from './movement.js';
-export { getStaffedCounterCount, getUsableCounters } from './staff.js';
-export type { UsableCounter } from './staff.js';
+export {
+  getStaffedCounterCount,
+  getUsableCounters,
+  getUsableLoanDesks,
+  loanDeskStatus,
+  staffDailyWage,
+} from './staff.js';
+export type { UsableCounter, UsableLoanDesk } from './staff.js';
 export {
   getAccountCapacity,
   getSavingsAccountMaximum,
