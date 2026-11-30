@@ -32,12 +32,20 @@ import {
   type CameraState,
   type ScreenPoint,
 } from './camera';
+import {
+  loanDeskPlaceCount,
+  loanDeskStatus,
+  tellerCounterStatus,
+  type World as SimWorld,
+} from '@reserve/sim';
+
 import { CameraKeyInput } from './cameraInput';
+import { isEditableKeyTarget } from './keyboardTargets';
 import { clampCursorPreviewPosition } from './cursorPreview';
 import { pointerReleaseTargetsCanvas } from './pointerTarget';
 import { combinePersonAndCommandPreview, customerHoverText } from './previewText';
 import { roomPanelModel, roomPanelSide } from './roomPanelModel';
-import { formatStaffStatus } from './staffText';
+import { formatStaffRole, formatStaffStatus } from './staffText';
 import { watchStageResize } from './stageResize';
 import type { GameController } from './gameController';
 import { WorldRenderer } from './worldRenderer';
@@ -187,12 +195,37 @@ export function PixiStage({ controller }: PixiStageProps) {
           const staff = world.staff.find(
             (person) => person.x === lastPointer?.tile.x && person.y === lastPointer.tile.y,
           );
-          if (staff !== undefined) return `${staff.name} — ${formatStaffStatus(staff.status)}`;
+          if (staff !== undefined) {
+            return `${staff.name} — ${formatStaffRole(staff.role)} — ${formatStaffStatus(staff.status, staff.role)}`;
+          }
           const customer = world.customers.find(
             (person) => person.x === lastPointer?.tile.x && person.y === lastPointer.tile.y,
           );
-          if (customer === undefined) return undefined;
-          return customerHoverText(customer);
+          if (customer !== undefined) return customerHoverText(customer);
+          const simWorld = world as unknown as SimWorld;
+          const desk = world.items.find(
+            (item) =>
+              item.type === 'desk' &&
+              item.x === lastPointer?.tile.x &&
+              item.y === lastPointer.tile.y,
+          );
+          if (desk !== undefined) {
+            const status = loanDeskStatus(simWorld, desk);
+            if (!status.usable) return `Desk — not a loan desk: ${status.reasons.join('; ')}`;
+            const places = loanDeskPlaceCount(simWorld, desk);
+            return `Desk — works as a loan desk (${places} ${places === 1 ? 'place' : 'places'})`;
+          }
+          const counter = world.items.find(
+            (item) =>
+              item.type === 'teller-counter' &&
+              item.x === lastPointer?.tile.x &&
+              item.y === lastPointer.tile.y,
+          );
+          if (counter === undefined) return undefined;
+          const counterStatus = tellerCounterStatus(simWorld, counter);
+          return counterStatus.usable
+            ? 'Counter — works as a teller counter'
+            : `Counter — not a teller counter: ${counterStatus.reasons.join('; ')}`;
         }
 
         function updateRoomPanel(): void {
@@ -238,8 +271,10 @@ export function PixiStage({ controller }: PixiStageProps) {
           }
           roomPanel.appendChild(list);
           roomPanel.className = 'room-panel right';
-          const side =
-            lastPointer === null
+          const panelOpen = controller.getSnapshot().openPanel !== null;
+          const side = panelOpen
+            ? 'left'
+            : lastPointer === null
               ? 'right'
               : roomPanelSide(lastPointer.point.x, stageHost.clientWidth, roomPanel.offsetWidth);
           roomPanel.className = `room-panel ${side}`;
@@ -453,6 +488,10 @@ export function PixiStage({ controller }: PixiStageProps) {
         }
 
         function onKeyDown(event: KeyboardEvent): void {
+          if (isEditableKeyTarget(event.target)) {
+            return;
+          }
+
           const key = event.key.toLowerCase();
           if (key === 'escape') {
             cancelActiveBuild();

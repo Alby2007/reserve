@@ -34,6 +34,7 @@ import {
   type RoomEvaluation,
   type StaffMember,
   type CustomerDailyFigures,
+  type LoanDailyFigures,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
@@ -57,6 +58,8 @@ export type BuildTool =
   | 'item-safe'
   | 'item-remove';
 
+export type HudPanelId = 'staff' | 'today' | 'bank';
+
 export interface HudSnapshot {
   day: number;
   timeText: string;
@@ -77,8 +80,9 @@ export interface HudSnapshot {
   tool: BuildTool;
   highlightEnclosed: boolean;
   itemFacing: ItemFacing;
+  openPanel: HudPanelId | null;
   lastMessage: string | null;
-  staff: Array<Pick<StaffMember, 'id' | 'name' | 'status' | 'fired'>>;
+  staff: Array<Pick<StaffMember, 'id' | 'name' | 'status' | 'fired' | 'role'>>;
   staffedCounters: number;
   usableCounters: number;
   servedToday: number;
@@ -86,6 +90,8 @@ export interface HudSnapshot {
   queuingCustomers: number;
   customerFiguresToday: CustomerDailyFigures;
   customerFiguresYesterday: CustomerDailyFigures;
+  loanFiguresToday: LoanDailyFigures;
+  loanFiguresYesterday: LoanDailyFigures;
 }
 
 function formatClock(time: { hour: number; minute: number }): string {
@@ -127,7 +133,7 @@ function commandLabel(command: Command): string {
     case 'savings.set-account-limit':
       return 'Set savings account limit';
     case 'staff.hire':
-      return 'Hire teller';
+      return command.role === 'loan-officer' ? 'Hire loan officer' : 'Hire teller';
     case 'staff.fire':
       return 'Fire teller';
   }
@@ -147,6 +153,7 @@ export class GameController {
   private tool: BuildTool = 'foundation';
   private highlightEnclosed = false;
   private itemFacing: ItemFacing = 'north';
+  private openPanel: HudPanelId | null = null;
   private lastMessage: string | null = null;
   private roomEvaluations: readonly RoomEvaluation[] | null = null;
   private snapshot: HudSnapshot;
@@ -232,6 +239,15 @@ export class GameController {
     this.notify();
   }
 
+  public setOpenPanel(panel: HudPanelId | null): void {
+    if (this.openPanel === panel) {
+      return;
+    }
+
+    this.openPanel = panel;
+    this.notify();
+  }
+
   public rotateItemFacing(): void {
     const order: ItemFacing[] = ['north', 'east', 'south', 'west'];
     this.itemFacing = order[(order.indexOf(this.itemFacing) + 1) % order.length] ?? 'north';
@@ -240,6 +256,10 @@ export class GameController {
 
   public hireTeller(): SimEvent[] {
     return this.sendCommand({ type: 'staff.hire', role: 'teller' });
+  }
+
+  public hireLoanOfficer(): SimEvent[] {
+    return this.sendCommand({ type: 'staff.hire', role: 'loan-officer' });
   }
 
   public fireStaff(staffId: string): SimEvent[] {
@@ -374,10 +394,14 @@ export class GameController {
       tool: this.tool,
       highlightEnclosed: this.highlightEnclosed,
       itemFacing: this.itemFacing,
+      openPanel: this.openPanel,
       lastMessage: this.lastMessage,
+      loanFiguresToday: { ...this.world.loanFiguresToday },
+      loanFiguresYesterday: { ...this.world.loanFiguresYesterday },
       staff: this.world.staff.map((staff) => ({
         id: staff.id,
         name: staff.name,
+        role: staff.role,
         status: staff.status,
         fired: staff.fired,
       })),

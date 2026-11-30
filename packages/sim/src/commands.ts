@@ -17,7 +17,7 @@ import type { CommandRejectedEvent, SimEvent } from './events.js';
 import { getEnclosedAreas, isInBounds, tileIndex, type TilePosition } from './grid.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
 import { formatMoney, isMoneyValue, toMoney, type Money } from './money.js';
-import { createTeller, payHiredTellerIfNeeded, reconcileStaffCounters } from './staff.js';
+import { createStaffMember, payHiredStaffIfNeeded, reconcileStaffCounters } from './staff.js';
 import {
   getCashBalance,
   getReservesBalance,
@@ -121,7 +121,7 @@ export interface SavingsSetAccountLimitCommand {
 
 export interface StaffHireCommand {
   type: 'staff.hire';
-  role: 'teller';
+  role: 'teller' | 'loan-officer';
 }
 
 export interface StaffFireCommand {
@@ -1031,7 +1031,7 @@ function freeStaffPlan(
 }
 function planStaffHire(world: World, command: StaffHireCommand): CommandPlan {
   void world;
-  if (command.role !== 'teller')
+  if (command.role !== 'teller' && command.role !== 'loan-officer')
     return { ok: false, commandType: command.type, reason: 'unknown staff role' };
   return freeStaffPlan(command.type, { staffHire: true });
 }
@@ -1176,10 +1176,11 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   }
 
   if (plan.staffHire === true) {
-    const staff = createTeller(world);
+    const hireCommand = command as StaffHireCommand;
+    const staff = createStaffMember(world, hireCommand.role);
     world.staff.push(staff);
     world.nextStaffNumber += 1;
-    const events = payHiredTellerIfNeeded(world, staff);
+    const events = payHiredStaffIfNeeded(world, staff);
     enforceVaultCapacity(world);
     events.push({ type: 'command.accepted', tick: world.tick, commandType: plan.commandType });
     return events;

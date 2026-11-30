@@ -45,10 +45,22 @@ function bankWorld(seed = 9): World {
 function ticks(world: World, count: number) {
   for (let index = 0; index < count; index += 1) step(world);
 }
+function deepInsideHall(world: World): boolean {
+  // Tiles strictly within the hall interior (beyond the door row), where
+  // clearing the room must strand customers.
+  return world.customers.some(
+    (customer) => customer.x >= 2 && customer.x <= 6 && customer.y >= 2 && customer.y <= 6,
+  );
+}
+
 function busyWorld(): World {
   const world = bankWorld();
-  ticks(world, 180);
-  expect(world.customers.length).toBeGreaterThan(0);
+  // Step until customers are inside the hall interior. Arrival timing varies
+  // with the visit mix, so a fixed tick count is brittle.
+  for (let index = 0; index < 2000 && !deepInsideHall(world); index += 1) {
+    step(world);
+  }
+  expect(deepInsideHall(world)).toBe(true);
   return world;
 }
 

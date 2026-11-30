@@ -37,11 +37,24 @@ export function bankingWarnings(input: BankingWarningInput): string[] {
     warnings.push('No usable vault: customers cannot open accounts or withdraw cash.');
   }
   if (input.accountsOpen >= input.savingsAccountMaximum) {
-    if (input.savingsAccountMaximum === input.filingCabinetCapacity) {
+    if (input.filingCabinetCapacity === 0) {
       warnings.push('No room for new accounts: needs a filing cabinet in a valid office.');
+    } else if (input.savingsAccountMaximum === input.filingCabinetCapacity) {
+      warnings.push(
+        'No room for new accounts: all filing cabinets are full; add another in a valid office.',
+      );
     } else {
       warnings.push('No room for new accounts: the account limit is reached.');
     }
   }
   return warnings;
+}
+
+/** Clears the account limit in the world and empties the input box together. */
+export function clearAccountLimit(
+  controller: { setSavingsAccountLimit(limit: number | null): unknown },
+  setInput: (value: string) => void,
+): void {
+  controller.setSavingsAccountLimit(null);
+  setInput('');
 }

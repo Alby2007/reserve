@@ -8,23 +8,14 @@ import {
   nonNegativeIntegerInput,
   wholePoundsToPence,
 } from '../packages/game/src/bankingPanel';
-import {
-  capOpenPanels,
-  panelsAfterOpening,
-  visiblePanelCapacity,
-} from '../packages/game/src/panelLayout';
+import { panelAfterToggle } from '../packages/game/src/panelLayout';
 import { customerHoverText } from '../packages/game/src/previewText';
 
 describe('M4a banking screen helpers', () => {
-  it('fits two panels at 600 px and three when their fixed widths fit', () => {
-    expect(visiblePanelCapacity(600)).toBe(2);
-    expect(visiblePanelCapacity(751)).toBe(2);
-    expect(visiblePanelCapacity(752)).toBe(3);
-  });
-
-  it('closes the oldest panel when opening one beyond capacity', () => {
-    expect(panelsAfterOpening(['bank', 'staff'], 'today', 2)).toEqual(['staff', 'today']);
-    expect(capOpenPanels(['today', 'bank', 'staff'], 2)).toEqual(['bank', 'staff']);
+  it('keeps only one panel open and toggles it closed', () => {
+    expect(panelAfterToggle(null, 'bank')).toBe('bank');
+    expect(panelAfterToggle('staff', 'bank')).toBe('bank');
+    expect(panelAfterToggle('bank', 'bank')).toBeNull();
   });
 
   it('parses whole-pound cash orders without rounding', () => {
@@ -51,6 +42,15 @@ describe('M4a banking screen helpers', () => {
         ...base,
         savingsAccountMaximum: 10,
         filingCabinetCapacity: 10,
+      }),
+    ).toContain(
+      'No room for new accounts: all filing cabinets are full; add another in a valid office.',
+    );
+    expect(
+      bankingWarnings({
+        ...base,
+        savingsAccountMaximum: 0,
+        filingCabinetCapacity: 0,
       }),
     ).toContain('No room for new accounts: needs a filing cabinet in a valid office.');
     expect(
@@ -81,6 +81,7 @@ describe('M4a banking screen helpers', () => {
         waitedTicks: 3,
         transactionType: 'withdraw',
         transactionAmount: toMoney(12_345),
+        visitType: 'holder',
       }),
     ).toBe('Customer — queuing 3 min\nWithdrawing £123.45');
     expect(
@@ -89,6 +90,7 @@ describe('M4a banking screen helpers', () => {
         waitedTicks: 0,
         transactionType: 'close',
         transactionAmount: toMoney(10_000),
+        visitType: 'holder',
       }),
     ).toBe('Customer — walking in\nClosing an account and withdrawing £100.00');
   });

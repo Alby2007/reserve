@@ -241,7 +241,7 @@ button[aria-pressed='true'] {
   left: 8px;
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
   pointer-events: none;
 }
@@ -250,7 +250,7 @@ button[aria-pressed='true'] {
   box-sizing: border-box;
   flex: 0 0 240px;
   width: 240px;
-  max-height: calc(100vh - 10rem);
+  max-height: 100%;
   padding: 0.75rem;
   overflow-y: auto;
   border: 1px solid rgb(255 255 255 / 20%);

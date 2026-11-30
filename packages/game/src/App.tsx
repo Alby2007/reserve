@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { GameController } from './gameController';
+import { isEditableKeyTarget } from './keyboardTargets';
 import { Hud } from './Hud';
 import { PixiStage } from './PixiStage';
 
@@ -16,6 +17,10 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (isEditableKeyTarget(event.target)) {
+        return;
+      }
+
       if (event.key === ' ') {
         controller.togglePause();
         event.preventDefault();

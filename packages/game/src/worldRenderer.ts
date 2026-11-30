@@ -222,7 +222,14 @@ export class WorldRenderer {
       let graphics = this.peopleGraphics.get(person.id);
       if (graphics === undefined) {
         graphics = new Graphics();
-        const colour = person.kind === 'staff' ? 0x2563eb : 0xf97316;
+        const colour =
+          person.kind === 'staff'
+            ? person.role === 'loan-officer'
+              ? 0x7c3aed
+              : 0x2563eb
+            : person.visitType === 'loan'
+              ? 0x10b981
+              : 0xf97316;
         graphics.circle(16, 16, 9).fill(colour).stroke({ color: 0xffffff, width: 2 });
         graphics.circle(13, 14, 2).fill(0xffffff);
         this.peopleGraphics.set(person.id, graphics);

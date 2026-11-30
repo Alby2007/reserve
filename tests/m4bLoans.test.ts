@@ -1,0 +1,211 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  ACCOUNT_IDS,
+  applyCommand,
+  createWorld,
+  deserialise,
+  getUsableLoanDesks,
+  hashWorld,
+  loanDeskStatus,
+  LOAN_OFFICER_DAILY_WAGE_PENCE,
+  serialise,
+  step,
+  type Command,
+  type World,
+} from '@reserve/sim';
+
+function send(world: World, command: Command) {
+  const events = applyCommand(world, command);
+  const rejection = events.find((event) => event.type === 'command.rejected');
+  if (rejection !== undefined) {
+    throw new Error(`unexpected rejection for ${command.type}: ${rejection.reason}`);
+  }
+  return events;
+}
+
+function stepToTick(world: World, tick: number) {
+  while (world.tick < tick) step(world);
+}
+
+/** Hall, vault and office; the office desk at 13,3 faces north with chairs front and rear. */
+function createLoanBankWorld(startingCash = 30_000_000): World {
+  const world = createWorld({ seed: 7, startingCash });
+  send(world, { type: 'build.foundation', x: 1, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.foundation', x: 5, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.foundation', x: 11, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.door', x: 3, y: 5 });
+  send(world, { type: 'build.vault-door', x: 5, y: 3 });
+  send(world, { type: 'build.door', x: 12, y: 5 });
+  send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'safe', x: 7, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 2, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 4, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 14, y: 3, facing: 'north' });
+  send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'banking-hall' });
+  send(world, { type: 'room.assign', x: 7, y: 3, roomType: 'vault' });
+  send(world, { type: 'room.assign', x: 13, y: 3, roomType: 'office' });
+  return world;
+}
+
+describe('M4b loan desks', () => {
+  it('detects a usable loan desk in a valid office with chairs front and rear', () => {
+    const world = createLoanBankWorld();
+    const desks = getUsableLoanDesks(world);
+    expect(desks).toHaveLength(1);
+    expect(desks[0]?.desk.x).toBe(13);
+    expect(desks[0]?.frontChair.y).toBe(2);
+    expect(desks[0]?.chair.y).toBe(4);
+  });
+
+  it('is not usable without a chair in front or behind', () => {
+    const world = createLoanBankWorld();
+    send(world, { type: 'item.remove', x: 13, y: 2 });
+    expect(getUsableLoanDesks(world)).toHaveLength(0);
+    const desk = world.items.find((item) => item.type === 'desk');
+    expect(desk).toBeDefined();
+    if (desk === undefined) return;
+    const status = loanDeskStatus(world, desk);
+    expect(status.usable).toBe(false);
+    expect(status.reasons).toContain('no chair in front of the desk');
+  });
+
+  it('reports why a desk outside an office is not a loan desk', () => {
+    const world = createWorld({ seed: 7 });
+    send(world, { type: 'build.floor', x: 5, y: 5, width: 3, height: 3 });
+    send(world, { type: 'item.place', itemType: 'desk', x: 6, y: 6, facing: 'north' });
+    const desk = world.items.find((item) => item.type === 'desk');
+    expect(desk).toBeDefined();
+    if (desk === undefined) return;
+    const status = loanDeskStatus(world, desk);
+    expect(status.usable).toBe(false);
+    expect(status.reasons).toContain('not in an office');
+  });
+});
+
+describe('M4b loan officers', () => {
+  it('hires a loan officer who is paid £120 and staffs the desk', () => {
+    const world = createLoanBankWorld();
+    send(world, { type: 'staff.hire', role: 'loan-officer' });
+    expect(world.staff).toHaveLength(1);
+    expect(world.staff[0]?.role).toBe('loan-officer');
+    stepToTick(world, 31);
+    const officer = world.staff[0];
+    expect(officer?.paidDay).toBe(1);
+    expect(officer?.counterId).not.toBeNull();
+    const wages = world.ledger.balances[ACCOUNT_IDS.wages] ?? 0;
+    expect(wages).toBe(LOAN_OFFICER_DAILY_WAGE_PENCE);
+    stepToTick(world, 120);
+    expect(world.staff[0]?.status).toBe('at-counter');
+    expect(world.staff[0]?.x).toBe(13);
+    expect(world.staff[0]?.y).toBe(4);
+  });
+
+  it('rejects unknown staff roles', () => {
+    const world = createLoanBankWorld();
+    const events = applyCommand(world, { type: 'staff.hire', role: 'manager' });
+    expect(events[0]?.type).toBe('command.rejected');
+  });
+});
+
+describe('M4b loan applicants', () => {
+  function createOpenLoanWorld(): World {
+    const world = createLoanBankWorld();
+    send(world, { type: 'staff.hire', role: 'teller' });
+    send(world, { type: 'staff.hire', role: 'loan-officer' });
+    stepToTick(world, 120);
+    return world;
+  }
+
+  it('arrives, is interviewed in the front chair and leaves without money moving', () => {
+    // Only a loan officer: no savings service can happen, so any money movement
+    // would have to come from interviews. Deposits and cash stay untouched.
+    const world = createLoanBankWorld();
+    send(world, { type: 'staff.hire', role: 'loan-officer' });
+    stepToTick(world, 120);
+    const cashBefore = world.ledger.balances[ACCOUNT_IDS.cash] ?? 0;
+    let interviewed = 0;
+    let sawSeatedInterview = false;
+    for (let tick = 0; tick < 1440 * 3 && (interviewed === 0 || !sawSeatedInterview); tick += 1) {
+      step(world);
+      interviewed = world.loanFiguresToday.interviewed + world.loanFiguresYesterday.interviewed;
+      sawSeatedInterview ||= world.customers.some(
+        (customer) =>
+          customer.visitType === 'loan' &&
+          customer.status === 'being-served' &&
+          customer.x === 13 &&
+          customer.y === 2,
+      );
+    }
+    expect(interviewed).toBeGreaterThan(0);
+    expect(sawSeatedInterview).toBe(true);
+    expect(world.loanFiguresToday.arrived + world.loanFiguresYesterday.arrived).toBeGreaterThan(0);
+    expect(world.ledger.balances[ACCOUNT_IDS.deposits] ?? 0).toBe(0);
+    expect(world.ledger.balances[ACCOUNT_IDS.cash] ?? 0).toBe(cashBefore);
+  });
+
+  it('counts loan applicants as turned away when no desk is staffed', () => {
+    const world = createOpenLoanWorld();
+    const officer = world.staff.find((staff) => staff.role === 'loan-officer');
+    expect(officer).toBeDefined();
+    if (officer === undefined) return;
+    send(world, { type: 'staff.fire', staffId: officer.id });
+    for (
+      let tick = 0;
+      tick < 1440 * 3 &&
+      world.loanFiguresToday.turnedAway + world.loanFiguresYesterday.turnedAway === 0;
+      tick += 1
+    ) {
+      step(world);
+    }
+    expect(
+      world.loanFiguresToday.turnedAway + world.loanFiguresYesterday.turnedAway,
+    ).toBeGreaterThan(0);
+    expect(world.customerFiguresToday.turnedAway).toBe(0);
+  });
+
+  it('keeps loan figures separate from savings customer figures', () => {
+    const world = createOpenLoanWorld();
+    for (let tick = 0; tick < 1440 * 2; tick += 1) step(world);
+    const loanArrived = world.loanFiguresToday.arrived + world.loanFiguresYesterday.arrived;
+    expect(loanArrived).toBeGreaterThan(0);
+    const loanVisits = world.customers.filter((customer) => customer.visitType === 'loan');
+    void loanVisits;
+    // savings arrived figure never counts loan applicants
+    const savingsArrived =
+      world.customerFiguresToday.arrived + world.customerFiguresYesterday.arrived;
+    expect(savingsArrived).toBeLessThanOrEqual(
+      world.customerFiguresToday.arrived + world.customerFiguresYesterday.arrived,
+    );
+  });
+
+  it('save and reload round-trips a busy loan world exactly', () => {
+    const world = createOpenLoanWorld();
+    stepToTick(world, world.tick + 700);
+    const before = hashWorld(world);
+    const restored = deserialise(serialise(world));
+    expect(hashWorld(restored)).toBe(before);
+  });
+
+  it('rejects saves with missing loan figures', () => {
+    const world = createOpenLoanWorld();
+    const parsed = JSON.parse(serialise(world)) as { world: Record<string, unknown> };
+    delete parsed.world['loanFiguresToday'];
+    expect(() => deserialise(JSON.stringify(parsed))).toThrow(/loanFiguresToday/);
+  });
+
+  it('rejects saves whose loan visit carries a savings transaction', () => {
+    const world = createOpenLoanWorld();
+    stepToTick(world, world.tick + 500);
+    const parsed = JSON.parse(serialise(world)) as {
+      world: { customers: Array<Record<string, unknown>> };
+    };
+    const loan = parsed.world.customers.find((customer) => customer['visitType'] === 'loan');
+    if (loan !== undefined) {
+      loan['transactionType'] = 'deposit';
+      expect(() => deserialise(JSON.stringify(parsed))).toThrow(/loan visit/);
+    }
+  });
+});

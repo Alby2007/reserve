@@ -4,6 +4,7 @@ import {
   MAX_SAVINGS_RATE_BPS,
   RIVAL_SAVINGS_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
+  LOAN_OFFICER_DAILY_WAGE_PENCE,
   TELLER_DAILY_WAGE_PENCE,
   toMoney,
 } from '@reserve/sim';
@@ -11,18 +12,14 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } fro
 
 import {
   bankingWarnings,
+  clearAccountLimit,
   formatRateBps,
   nonNegativeIntegerInput,
   wholePoundsToPence,
 } from './bankingPanel';
 import type { GameController } from './gameController';
-import {
-  capOpenPanels,
-  measuredPanelTop,
-  panelsAfterOpening,
-  visiblePanelCapacity,
-} from './panelLayout';
-import { formatStaffStatus } from './staffText';
+import { measuredPanelBottom, measuredPanelTop, panelAfterToggle } from './panelLayout';
+import { formatStaffRole, formatStaffStatus } from './staffText';
 import { TOOL_GROUPS } from './toolGroups';
 
 interface HudProps {
@@ -47,29 +44,28 @@ function downloadReplay(controller: GameController): void {
 
 export function Hud({ controller }: HudProps) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  const [openPanels, setOpenPanels] = useState<PanelId[]>([]);
-  const [viewportWidth, setViewportWidth] = useState(() =>
-    typeof window === 'undefined' ? 1024 : window.innerWidth,
-  );
   const [cashOrderPounds, setCashOrderPounds] = useState('');
   const [cashOrderError, setCashOrderError] = useState<string | null>(null);
   const [accountLimitInput, setAccountLimitInput] = useState('');
   const [accountLimitError, setAccountLimitError] = useState<string | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
+  const footerRef = useRef<HTMLElement | null>(null);
   const [panelTop, setPanelTop] = useState('3rem');
-
-  const panelCapacity = visiblePanelCapacity(viewportWidth);
+  const [panelBottom, setPanelBottom] = useState('6rem');
+  const openPanel = snapshot.openPanel;
 
   useEffect(() => {
     const header = headerRef.current;
-    if (header === null) return;
+    const footer = footerRef.current;
+    if (header === null || footer === null) return;
     const update = () => {
       setPanelTop(measuredPanelTop(header.getBoundingClientRect().bottom));
-      setViewportWidth(window.innerWidth);
+      setPanelBottom(measuredPanelBottom(footer.getBoundingClientRect().height));
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(header);
+    observer.observe(footer);
     window.addEventListener('resize', update);
     return () => {
       observer.disconnect();
@@ -77,16 +73,8 @@ export function Hud({ controller }: HudProps) {
     };
   }, []);
 
-  useEffect(() => {
-    setOpenPanels((current) => capOpenPanels(current, panelCapacity));
-  }, [panelCapacity]);
-
   const togglePanel = (panel: PanelId): void => {
-    setOpenPanels((current) =>
-      current.includes(panel)
-        ? current.filter((candidate) => candidate !== panel)
-        : panelsAfterOpening(current, panel, panelCapacity),
-    );
+    controller.setOpenPanel(panelAfterToggle(openPanel, panel));
   };
 
   const submitCashOrder = (event: FormEvent<HTMLFormElement>): void => {
@@ -141,6 +129,31 @@ export function Hud({ controller }: HudProps) {
     ['Withdrawals refused', String(today.withdrawalsRefused), String(yesterday.withdrawalsRefused)],
     ['Interest paid', formatMoney(today.interestPaid), formatMoney(yesterday.interestPaid)],
     ['Interest earned', formatMoney(today.interestEarned), formatMoney(yesterday.interestEarned)],
+    [
+      'Loan applicants',
+      String(snapshot.loanFiguresToday.arrived),
+      String(snapshot.loanFiguresYesterday.arrived),
+    ],
+    [
+      'Interviews',
+      String(snapshot.loanFiguresToday.interviewed),
+      String(snapshot.loanFiguresYesterday.interviewed),
+    ],
+    [
+      'Loans gave up',
+      String(snapshot.loanFiguresToday.gaveUp),
+      String(snapshot.loanFiguresYesterday.gaveUp),
+    ],
+    [
+      'Loans turned away',
+      String(snapshot.loanFiguresToday.turnedAway),
+      String(snapshot.loanFiguresYesterday.turnedAway),
+    ],
+    [
+      'Loans unserved at closing',
+      String(snapshot.loanFiguresToday.unservedAtClosing),
+      String(snapshot.loanFiguresYesterday.unservedAtClosing),
+    ],
   ];
 
   return (
@@ -160,24 +173,24 @@ export function Hud({ controller }: HudProps) {
         <span>Gave up {snapshot.gaveUpToday}</span>
         <span>Queuing {snapshot.queuingCustomers}</span>
         <button
-          aria-pressed={openPanels.includes('staff')}
-          className={openPanels.includes('staff') ? 'active' : ''}
+          aria-pressed={openPanel === 'staff'}
+          className={openPanel === 'staff' ? 'active' : ''}
           type="button"
           onClick={() => togglePanel('staff')}
         >
           Staff
         </button>
         <button
-          aria-pressed={openPanels.includes('today')}
-          className={openPanels.includes('today') ? 'active' : ''}
+          aria-pressed={openPanel === 'today'}
+          className={openPanel === 'today' ? 'active' : ''}
           type="button"
           onClick={() => togglePanel('today')}
         >
           Today
         </button>
         <button
-          aria-pressed={openPanels.includes('bank')}
-          className={openPanels.includes('bank') ? 'active' : ''}
+          aria-pressed={openPanel === 'bank'}
+          className={openPanel === 'bank' ? 'active' : ''}
           type="button"
           onClick={() => togglePanel('bank')}
         >
@@ -204,9 +217,9 @@ export function Hud({ controller }: HudProps) {
         )}
       </header>
 
-      {openPanels.length > 0 && (
-        <div className="panel-row" style={{ top: panelTop }}>
-          {openPanels.includes('today') && (
+      {openPanel !== null && (
+        <div className="panel-row" style={{ top: panelTop, bottom: panelBottom }}>
+          {openPanel === 'today' && (
             <aside className="hud-panel today-panel" aria-label="Today and yesterday">
               <div className="hud-panel-heading">
                 <strong>Today / Yesterday</strong>
@@ -224,7 +237,7 @@ export function Hud({ controller }: HudProps) {
             </aside>
           )}
 
-          {openPanels.includes('bank') && (
+          {openPanel === 'bank' && (
             <aside className="hud-panel bank-panel" aria-label="Bank">
               <div className="hud-panel-heading">
                 <strong>Bank</strong>
@@ -304,7 +317,10 @@ export function Hud({ controller }: HudProps) {
                 </label>
                 <div className="form-buttons">
                   <button type="submit">Set limit</button>
-                  <button type="button" onClick={() => controller.setSavingsAccountLimit(null)}>
+                  <button
+                    type="button"
+                    onClick={() => clearAccountLimit(controller, setAccountLimitInput)}
+                  >
                     No limit
                   </button>
                 </div>
@@ -343,15 +359,19 @@ export function Hud({ controller }: HudProps) {
             </aside>
           )}
 
-          {openPanels.includes('staff') && (
+          {openPanel === 'staff' && (
             <aside className="hud-panel staff-panel" aria-label="Staff">
               <div className="hud-panel-heading">
                 <strong>Staff</strong>
+              </div>
+              <div className="form-buttons">
                 <button type="button" onClick={() => controller.hireTeller()}>
-                  Hire teller
+                  Hire teller {formatMoney(toMoney(TELLER_DAILY_WAGE_PENCE))}/day
+                </button>
+                <button type="button" onClick={() => controller.hireLoanOfficer()}>
+                  Hire loan officer {formatMoney(toMoney(LOAN_OFFICER_DAILY_WAGE_PENCE))}/day
                 </button>
               </div>
-              <p>Daily wage {formatMoney(toMoney(TELLER_DAILY_WAGE_PENCE))}</p>
               {snapshot.staff.length === 0 ? (
                 <p>No staff hired.</p>
               ) : (
@@ -359,7 +379,8 @@ export function Hud({ controller }: HudProps) {
                   {snapshot.staff.map((staff) => (
                     <li key={staff.id}>
                       <span>
-                        {staff.name} — {formatStaffStatus(staff.status)}
+                        {staff.name} — {formatStaffRole(staff.role)} —{' '}
+                        {formatStaffStatus(staff.status, staff.role)}
                       </span>
                       {!staff.fired && (
                         <button type="button" onClick={() => controller.fireStaff(staff.id)}>
@@ -375,7 +396,7 @@ export function Hud({ controller }: HudProps) {
         </div>
       )}
 
-      <footer className="tool-bar" aria-label="Construction tools">
+      <footer ref={footerRef} className="tool-bar" aria-label="Construction tools">
         {TOOL_GROUPS.map((group) => (
           <div className="tool-group" key={group.label}>
             <span>{group.label}</span>
