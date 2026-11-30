@@ -129,7 +129,7 @@ describe('construction commands', () => {
     expect(tileAt(world, 7, 9).structure).toBe('door');
     expect(tileAt(world, 7, 9).bookValue).toBe(WALL_COST_PENCE + DOOR_COST_PREMIUM_PENCE);
     expect(world.ledger.balances[ACCOUNT_IDS.premises]).toBe(2_710_000);
-    expect(getCashBalance(world)).toBe(7_290_000);
+    expect(getCashBalance(world)).toBe(12_290_000);
     expectPremisesInvariant(world);
     expect(ledgerTotal(world)).toBe(0);
   });

@@ -9,6 +9,7 @@ import {
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
 } from './constants.js';
+import { paymentEntries } from './banking.js';
 import { reconcileCustomersAfterLayoutChange } from './customers.js';
 import type { CommandRejectedEvent, SimEvent } from './events.js';
 import { getEnclosedAreas, isInBounds, tileIndex, type TilePosition } from './grid.js';
@@ -286,10 +287,7 @@ function finishConstructionPlan(
     mutations: changed,
     itemPlacements: [],
     itemRemovalIds: [],
-    entries: [
-      { accountId: ACCOUNT_IDS.premises, amount: cost },
-      { accountId: ACCOUNT_IDS.cash, amount: toMoney(0 - cost) },
-    ],
+    entries: paymentEntries(world, ACCOUNT_IDS.premises, cost),
   };
 }
 
@@ -347,10 +345,7 @@ function planDebugSpend(world: World, command: DebugSpendCommand): CommandPlan {
     mutations: [],
     itemPlacements: [],
     itemRemovalIds: [],
-    entries: [
-      { accountId: ACCOUNT_IDS.miscellaneousExpense, amount },
-      { accountId: ACCOUNT_IDS.cash, amount: toMoney(0 - amount) },
-    ],
+    entries: paymentEntries(world, ACCOUNT_IDS.miscellaneousExpense, amount),
   };
 }
 
@@ -678,7 +673,7 @@ function planDemolish(world: World, command: BuildDemolishCommand): CommandPlan 
     itemPlacements: [],
     itemRemovalIds: removedItems.map((item) => item.id),
     entries: [
-      { accountId: ACCOUNT_IDS.cash, amount: refund },
+      { accountId: ACCOUNT_IDS.reserves, amount: refund },
       { accountId: ACCOUNT_IDS.premises, amount: toMoney(0 - toMoney(removedTileBookValue)) },
       { accountId: ACCOUNT_IDS.equipment, amount: toMoney(0 - toMoney(removedItemBookValue)) },
       { accountId: ACCOUNT_IDS.writeOffs, amount: writeOff },
@@ -746,10 +741,7 @@ function planItemPlace(world: World, command: ItemPlaceCommand): CommandPlan {
     mutations: [],
     itemPlacements: [item],
     itemRemovalIds: [],
-    entries: [
-      { accountId: ACCOUNT_IDS.equipment, amount: cost },
-      { accountId: ACCOUNT_IDS.cash, amount: toMoney(0 - cost) },
-    ],
+    entries: [...paymentEntries(world, ACCOUNT_IDS.equipment, cost)],
   };
 }
 
@@ -780,7 +772,7 @@ function planItemRemove(world: World, command: ItemRemoveCommand): CommandPlan {
     itemPlacements: [],
     itemRemovalIds: [item.id],
     entries: [
-      { accountId: ACCOUNT_IDS.cash, amount: refund },
+      { accountId: ACCOUNT_IDS.reserves, amount: refund },
       { accountId: ACCOUNT_IDS.equipment, amount: toMoney(0 - item.bookValue) },
       { accountId: ACCOUNT_IDS.writeOffs, amount: writeOff },
     ],

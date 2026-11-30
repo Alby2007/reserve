@@ -151,6 +151,10 @@ function makeCustomer(
     serviceStartedTick: null,
     serviceDurationTicks: null,
     served: false,
+    visitType: 'applicant',
+    accountId: null,
+    transactionType: 'open',
+    transactionAmount: 0 as World['customers'][number]['transactionAmount'],
     path: [],
     pathTargetX: null,
     pathTargetY: null,
@@ -221,7 +225,7 @@ describe('M3b queue behaviour', () => {
     world.nextCustomerQueueNumber = 3;
     send(world, { type: 'item.remove', x: 4, y: 4 });
     expect(moved.counterId).toBe('item-3');
-    expect(moved.queueOrdinal).toBeGreaterThan(alreadyQueued.queueOrdinal ?? 0);
+    expect(moved.queueOrdinal).toBeNull();
     step(world);
     expect(alreadyQueued.status).toBe('being-served');
     expect(moved.status).not.toBe('being-served');
@@ -341,7 +345,7 @@ describe('M3b service, patience and closing regressions', () => {
     if (moved !== undefined) moved.patienceRemainingTicks = 13;
     send(world, { type: 'item.remove', x: 4, y: 4 });
     expect(moved?.counterId).toBe('item-3');
-    expect(moved?.queueOrdinal).toBeGreaterThan(existing.queueOrdinal ?? 0);
+    expect(moved?.queueOrdinal).toBeNull();
     expect(moved?.patienceRemainingTicks).toBe(13);
   });
 

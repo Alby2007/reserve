@@ -105,7 +105,7 @@ describe('ledger', () => {
   it('posts opening capital through the ledger', () => {
     const world = createWorld({ seed: 42 });
 
-    expect(getCashBalance(world)).toBe(10_000_000);
+    expect(getCashBalance(world)).toBe(15_000_000);
     expect(world.ledger.transactions).toHaveLength(1);
     expect(world.ledger.transactions[0]).toMatchObject({
       tick: 0,
@@ -156,7 +156,7 @@ describe('commands', () => {
     const world = createWorld({ seed: 42 });
     const events = applyCommand(world, spend(125));
 
-    expect(getCashBalance(world)).toBe(9_999_875);
+    expect(getCashBalance(world)).toBe(14_999_875);
     expect(world.ledger.balances[ACCOUNT_IDS.miscellaneousExpense]).toBe(125);
     expect(events.map((event) => event.type)).toEqual([
       'ledger.transaction-posted',
@@ -249,25 +249,25 @@ describe('determinism and replay', () => {
   });
 
   it('preserves the order of multiple paused commands at one tick', () => {
-    const sixMillion = { tick: 20, command: spend(6_000_000) };
-    const fiveMillion = { tick: 20, command: spend(5_000_000) };
+    const nineMillion = { tick: 20, command: spend(9_000_000) };
+    const sevenMillion = { tick: 20, command: spend(7_000_000) };
 
     const manual = createWorld({ seed: 42 });
     while (manual.tick < 20) {
       step(manual);
     }
-    applyCommand(manual, sixMillion.command);
-    applyCommand(manual, fiveMillion.command);
+    applyCommand(manual, nineMillion.command);
+    applyCommand(manual, sevenMillion.command);
     while (manual.tick < 50) {
       step(manual);
     }
 
-    const replayed = replay({ seed: 42 }, [sixMillion, fiveMillion], 50);
-    const reversed = replay({ seed: 42 }, [fiveMillion, sixMillion], 50);
+    const replayed = replay({ seed: 42 }, [nineMillion, sevenMillion], 50);
+    const reversed = replay({ seed: 42 }, [sevenMillion, nineMillion], 50);
 
     expect(replayed.hash).toBe(hashWorld(manual));
-    expect(getCashBalance(replayed.world)).toBe(4_000_000);
-    expect(getCashBalance(reversed.world)).toBe(5_000_000);
+    expect(getCashBalance(replayed.world)).toBe(6_000_000);
+    expect(getCashBalance(reversed.world)).toBe(8_000_000);
     expect(reversed.hash).not.toBe(replayed.hash);
   });
 
@@ -275,7 +275,7 @@ describe('determinism and replay', () => {
     const result = replay({ seed: 42 }, [{ tick: 10, command: spend(1_000) }], 10);
 
     expect(result.world.tick).toBe(10);
-    expect(getCashBalance(result.world)).toBe(9_999_000);
+    expect(getCashBalance(result.world)).toBe(14_999_000);
   });
 });
 

@@ -5,7 +5,7 @@ import {
   type LedgerEntry,
   type LedgerTransaction,
 } from './ledger.js';
-import { isMoneyValue } from './money.js';
+import { isMoneyValue, toMoney } from './money.js';
 import { customerTileWalkable } from './movement.js';
 import type {
   FloorKind,
@@ -470,6 +470,16 @@ function normalizeWorld(value: unknown): World {
       serviceStartedTick: customerValue['serviceStartedTick'] as number | null,
       serviceDurationTicks: customerValue['serviceDurationTicks'] as number | null,
       served: customerValue['served'] as boolean,
+      visitType: customerValue['visitType'] === 'holder' ? 'holder' : 'applicant',
+      accountId: typeof customerValue['accountId'] === 'string' ? customerValue['accountId'] : null,
+      transactionType: (['open', 'deposit', 'withdraw', 'close'].includes(
+        String(customerValue['transactionType']),
+      )
+        ? customerValue['transactionType']
+        : 'open') as Customer['transactionType'],
+      transactionAmount: isMoneyValue(customerValue['transactionAmount'])
+        ? customerValue['transactionAmount']
+        : toMoney(0),
       path,
       pathTargetX: customerValue['pathTargetX'] as number | null,
       pathTargetY: customerValue['pathTargetY'] as number | null,
@@ -515,6 +525,10 @@ function normalizeWorld(value: unknown): World {
       'unservedAtClosing',
       'turnedAway',
       'totalWaitMinutes',
+      'accountsOpened',
+      'accountsClosed',
+      'accountsLost',
+      'withdrawalsRefused',
     ] as const)
       requireSafeInteger(source[key], `${field} ${key}`);
     if (
@@ -531,6 +545,16 @@ function normalizeWorld(value: unknown): World {
       turnedAway: source['turnedAway'] as number,
       totalWaitMinutes: source['totalWaitMinutes'] as number,
       averageWaitMinutes: source['averageWaitMinutes'],
+      accountsOpened: source['accountsOpened'] as number,
+      accountsClosed: source['accountsClosed'] as number,
+      accountsLost: source['accountsLost'] as number,
+      paidIn: isMoneyValue(source['paidIn']) ? source['paidIn'] : toMoney(0),
+      withdrawn: isMoneyValue(source['withdrawn']) ? source['withdrawn'] : toMoney(0),
+      withdrawalsRefused: source['withdrawalsRefused'] as number,
+      interestPaid: isMoneyValue(source['interestPaid']) ? source['interestPaid'] : toMoney(0),
+      interestEarned: isMoneyValue(source['interestEarned'])
+        ? source['interestEarned']
+        : toMoney(0),
     };
   };
   const customerFiguresToday = figures('customerFiguresToday');
@@ -671,6 +695,25 @@ function normalizeWorld(value: unknown): World {
     nextCustomerQueueNumber,
     customerFiguresToday,
     customerFiguresYesterday,
+    savingsRateBps: typeof value['savingsRateBps'] === 'number' ? value['savingsRateBps'] : 200,
+    savingsAccountLimit:
+      typeof value['savingsAccountLimit'] === 'number' ? value['savingsAccountLimit'] : 2000,
+    savingsAccounts: Array.isArray(value['savingsAccounts'])
+      ? (value['savingsAccounts'] as World['savingsAccounts'])
+      : [],
+    nextSavingsAccountNumber:
+      typeof value['nextSavingsAccountNumber'] === 'number' ? value['nextSavingsAccountNumber'] : 1,
+    pendingCashOrderPence: isMoneyValue(value['pendingCashOrderPence'])
+      ? value['pendingCashOrderPence']
+      : toMoney(0),
+    reserveInterestCarryMilliPence:
+      typeof value['reserveInterestCarryMilliPence'] === 'number'
+        ? value['reserveInterestCarryMilliPence']
+        : 0,
+    savingsInterestCarryMilliPence:
+      typeof value['savingsInterestCarryMilliPence'] === 'number'
+        ? value['savingsInterestCarryMilliPence']
+        : 0,
     layoutRevision,
     ledger: {
       accounts: Object.fromEntries(accountEntries),

@@ -13,6 +13,7 @@ import {
   EXIT_TIMEOUT_TICKS,
   SHIFT_END_MINUTE,
 } from './constants.js';
+import { applicantAmount, completeCustomerTransaction } from './banking.js';
 import type { TilePosition } from './grid.js';
 import {
   customerTileWalkable,
@@ -272,6 +273,7 @@ function beginLeaving(customer: Customer, world: World): void {
 }
 
 function completeService(world: World, customer: Customer): void {
+  completeCustomerTransaction(world, customer);
   customer.served = true;
   world.customerFiguresToday.served += 1;
   world.customerFiguresToday.totalWaitMinutes += customer.waitedTicks;
@@ -340,6 +342,10 @@ function spawnArrival(world: World): void {
     serviceStartedTick: null,
     serviceDurationTicks: null,
     served: false,
+    visitType: 'applicant',
+    accountId: null,
+    transactionType: 'open',
+    transactionAmount: applicantAmount(world),
     path,
     pathTargetX: chosen.first.x,
     pathTargetY: chosen.first.y,
@@ -379,6 +385,7 @@ function updateAssignments(world: World): void {
       customer.unstaffedSinceTick = null;
       customer.status = 'walking-in';
       customer.queueRouteFailedSinceTick = null;
+      customer.queueOrdinal = null;
       resetPath(customer);
     } else {
       if (customer.unstaffedSinceTick === null) customer.unstaffedSinceTick = world.tick;
