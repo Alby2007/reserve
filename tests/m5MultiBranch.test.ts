@@ -140,6 +140,13 @@ describe('M5 multi-branch save validation and determinism', () => {
     expect(() => deserialise(JSON.stringify(save))).toThrow('duplicate branch id: branch-1');
   });
 
+  it('rejects an empty branch id', () => {
+    const world = emptyTwoBranchWorld();
+    const save = serialized(world);
+    save.world.branches[1]!.id = '';
+    expect(() => deserialise(JSON.stringify(save))).toThrow(/branch 1 id/);
+  });
+
   it('rejects duplicate item, staff and customer ids across branches', () => {
     const world = operatingTwoBranchWorld();
     for (let index = 0; index < 500 && world.branches[0].customers.length === 0; index += 1)
