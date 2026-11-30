@@ -235,7 +235,7 @@ when nobody is on the plot, the loop multiplies the selected speed by eight, exc
 
 ## Customers and queues
 
-`SAVE_VERSION` 8 adds plain-data customers, banking state, the next customer/queue/account
+`SAVE_VERSION` 9 adds lending state on top of version 8, which added plain-data customers, banking state, the next customer/queue/account
 numbers, pending cash orders, interest remainders, and today/yesterday customer figures.
 Customers store position, status, assigned counter, arrival tick, queue ordinal, waiting and
 patience, service timing, visit type, account reference, transaction type and amount, remaining
@@ -311,6 +311,37 @@ interviewed, gave up, turned away, unserved at closing) are recorded in separate
 interviewed, gave up or unserved at closing. Walls and items can never be placed on occupied
 tiles, and a layout change either re-paths applicants or sends them home, so nobody is ever stuck.
 
+## Lending
+
+`loans.set-rate` (100–2000 basis points in steps of 25, starting at 700), `loans.set-strictness`
+(`strict`/`normal`/`loose`, starting `normal`) and `loans.set-minimum-reserve` (whole pounds,
+starting £10,000) are free settings commands in the same shape as the savings settings. The
+expected number of loan applicants per day is 4 times a rate multiplier: 1, less 0.10 per
+percentage point above the rival loan rate (700), plus 0.20 per point below, clamped to [0.1, 2].
+
+When a loan interview finishes, `decideLoanApplication` in `packages/sim/src/loans.ts` — the
+single decision point, so a later milestone can let the player override some outcomes — draws
+amount (£1,000–£15,000 in whole hundreds), term (28, 56 or 84 days) and risk (low 45%, medium
+30%, high 25%) from the seeded generator. Strictness is checked first (strict approves low only,
+normal low and medium, loose everything), then the reserve rule: central bank reserves minus any
+pending cash order minus the loan amount must not fall below the minimum reserve. Approved loans
+post a double-entry transfer from `central-bank-reserves` to the `loans` asset account at the
+current rate, fixed for that loan; the application is recorded (day, amount, term, risk, rate,
+result, reason) in a log capped at the latest 200.
+
+Default behaviour is drawn at approval: low/medium/high loans default with 2%/8%/60% probability
+over the whole term, on a uniformly drawn day of the term. `processLoansMidnight` runs at minute
+0: each active loan pays interest on its outstanding balance at annual rate / 28 days using the
+same integer remainder method as savings interest (per-loan remainder), plus an equal daily
+share of the original principal with the final day taking the remainder — one ledger transaction
+debiting reserves and crediting `loans` and `loan-interest-income`. On the default day there is
+no payment and the outstanding balance is written off against `loan-losses`. Repaid and
+written-off loans leave `world.loans`. Lending figures (approved, declined for risk, declined
+for reserves, amount lent, principal repaid, interest received, defaults, amount written off)
+are kept in `lendingFiguresToday/Yesterday` and roll over at midnight with the other daily
+figures. The serialization validates every loan and application field, and requires the `loans`
+ledger balance to equal the sum of outstanding principal exactly.
+
 Loan officers are hired with `staff.hire` role `loan-officer` at the placeholder £120 daily wage.
 Their pay, shift, walking, assignment, firing and layout-change behaviour matches tellers, with
 usable loan desks as their workstations. Staff `counterId` references the workstation item — a
@@ -379,7 +410,7 @@ exactly the sums credited to accounts, and a closing account loses its fraction 
 `serialise(world)` writes a versioned JSON envelope:
 
 ```json
-{ "version": 8, "world": { "...": "..." } }
+{ "version": 9, "world": { "...": "..." } }
 ```
 
 `deserialise(text)` validates the version and reconstructs a normalized plain-data world. It
@@ -396,7 +427,7 @@ Loan applicants walking in or leaving may transiently stand on any chair (for ex
 chair of a desk that was just removed or whose officer was fired), but a queuing or interviewed
 applicant may only ever be on the front chair of the desk their `counterId` references; any other
 chair position is rejected as outside the allowed customer floor. Unsupported versions and
-malformed saves throw errors. Save version 8 has no migration path
+malformed saves throw errors. Save version 9 has no migration path
 because earlier versions were milestone saves only.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object

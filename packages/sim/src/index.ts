@@ -50,6 +50,15 @@ export {
   MAX_SAVINGS_RATE_BPS,
   RIVAL_SAVINGS_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
+  DEFAULT_LOAN_MINIMUM_RESERVE_PENCE,
+  DEFAULT_LOAN_RATE_BPS,
+  LOAN_APPLICATION_HISTORY_LIMIT,
+  LOAN_MAX_RATE_MULTIPLIER,
+  LOAN_MIN_RATE_MULTIPLIER,
+  LOAN_RATE_STEP_BPS,
+  MAX_LOAN_RATE_BPS,
+  MIN_LOAN_RATE_BPS,
+  RIVAL_LOAN_RATE_BPS,
 } from './constants.js';
 export type { GameSpeed } from './constants.js';
 
@@ -130,7 +139,12 @@ export type {
   Customer,
   CustomerStatus,
   CustomerDailyFigures,
+  LendingDailyFigures,
   LoanDailyFigures,
+  ActiveLoan,
+  LoanApplication,
+  LoanRisk,
+  LoanStrictness,
   StructureKind,
   Tile,
   World,
@@ -139,6 +153,14 @@ export type {
 export type { RoomEvaluation, RoomRequirementStatus } from './rooms.js';
 export type { RoomRequirementDefinition } from './roomRequirements.js';
 
+export {
+  decideLoanApplication,
+  getActiveLoans,
+  getRecentLoanApplications,
+  getTotalOutstandingLoans,
+  loanRateMultiplier,
+  processLoansMidnight,
+} from './loans.js';
 export { step } from './step.js';
 export {
   distancesFromPositions,

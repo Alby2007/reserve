@@ -1,7 +1,12 @@
 import {
   INTEREST_DENOMINATOR,
   LEDGER_TRANSACTION_HISTORY_LIMIT,
+  LOAN_APPLICATION_HISTORY_LIMIT,
+  LOAN_RATE_STEP_BPS,
+  LOAN_TERM_CHOICES_DAYS,
+  MAX_LOAN_RATE_BPS,
   MAX_SAVINGS_RATE_BPS,
+  MIN_LOAN_RATE_BPS,
   SAVE_VERSION,
   SAVINGS_RATE_STEP_BPS,
 } from './constants.js';
@@ -54,6 +59,7 @@ const CUSTOMER_STATUSES = new Set<CustomerStatus>([
   'leaving',
 ]);
 const TRANSACTION_ID_PATTERN = /^tx-([1-9]\d*)$/;
+const LOAN_ID_PATTERN = /^loan-([1-9]\d*)$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -847,6 +853,182 @@ function normalizeWorld(value: unknown): World {
     invalid();
   }
 
+  const loanRateBps = value['loanRateBps'];
+  if (
+    !Number.isSafeInteger(loanRateBps) ||
+    (loanRateBps as number) < MIN_LOAN_RATE_BPS ||
+    (loanRateBps as number) > MAX_LOAN_RATE_BPS ||
+    (loanRateBps as number) % LOAN_RATE_STEP_BPS !== 0
+  )
+    invalid();
+  const loanStrictness = value['loanStrictness'];
+  if (loanStrictness !== 'strict' && loanStrictness !== 'normal' && loanStrictness !== 'loose')
+    invalid();
+  const loanMinimumReservePence = value['loanMinimumReservePence'];
+  if (
+    !isMoneyValue(loanMinimumReservePence) ||
+    loanMinimumReservePence < 0 ||
+    (loanMinimumReservePence as number) % 100 !== 0
+  )
+    invalid();
+
+  const loanNumbers: number[] = [];
+  if (!Array.isArray(value['loans'])) invalid();
+  const loans = (value['loans'] as unknown[]).map((loanValue, loanIndex) => {
+    if (!isRecord(loanValue) || typeof loanValue['id'] !== 'string') invalid();
+    const record = loanValue as Record<string, unknown>;
+    const idMatch = LOAN_ID_PATTERN.exec(record['id'] as string);
+    if (idMatch === null) invalid();
+    loanNumbers.push(Number((idMatch as RegExpExecArray)[1]));
+    const amount = record['amount'];
+    if (!isMoneyValue(amount) || (amount as number) <= 0) invalid();
+    const outstanding = record['outstanding'];
+    if (!isMoneyValue(outstanding) || (outstanding as number) < 0) invalid();
+    const principalRepaid = record['principalRepaid'];
+    if (!isMoneyValue(principalRepaid) || (principalRepaid as number) < 0) invalid();
+    if ((outstanding as number) + (principalRepaid as number) !== (amount as number)) invalid();
+    const rateBpsValue = record['rateBps'];
+    if (
+      !Number.isSafeInteger(rateBpsValue) ||
+      (rateBpsValue as number) < MIN_LOAN_RATE_BPS ||
+      (rateBpsValue as number) > MAX_LOAN_RATE_BPS ||
+      (rateBpsValue as number) % LOAN_RATE_STEP_BPS !== 0
+    )
+      invalid();
+    const termDays = record['termDays'];
+    if (!LOAN_TERM_CHOICES_DAYS.includes(termDays as (typeof LOAN_TERM_CHOICES_DAYS)[number]))
+      invalid();
+    const risk = record['risk'];
+    if (risk !== 'low' && risk !== 'medium' && risk !== 'high') invalid();
+    requireSafeInteger(record['approvedDay'], `loan ${loanIndex} approved day`, 1);
+    const interestRemainder = record['interestRemainder'];
+    if (
+      !Number.isSafeInteger(interestRemainder) ||
+      (interestRemainder as number) < 0 ||
+      (interestRemainder as number) >= INTEREST_DENOMINATOR
+    )
+      invalid();
+    if (typeof record['defaults'] !== 'boolean') invalid();
+    const defaultDayOfTerm = record['defaultDayOfTerm'];
+    if (record['defaults'] === true) {
+      if (
+        !Number.isSafeInteger(defaultDayOfTerm) ||
+        (defaultDayOfTerm as number) < 1 ||
+        (defaultDayOfTerm as number) > (termDays as number)
+      )
+        invalid();
+    } else if (defaultDayOfTerm !== null) invalid();
+    const daysElapsed = record['daysElapsed'];
+    if (
+      !Number.isSafeInteger(daysElapsed) ||
+      (daysElapsed as number) < 0 ||
+      (daysElapsed as number) > (termDays as number)
+    )
+      invalid();
+    return {
+      id: record['id'] as string,
+      amount: amount as World['loans'][number]['amount'],
+      outstanding: outstanding as World['loans'][number]['outstanding'],
+      rateBps: rateBpsValue as number,
+      termDays: termDays as number,
+      risk: risk as World['loans'][number]['risk'],
+      approvedDay: record['approvedDay'] as number,
+      interestRemainder: interestRemainder as number,
+      defaults: record['defaults'] as boolean,
+      defaultDayOfTerm: defaultDayOfTerm as number | null,
+      daysElapsed: daysElapsed as number,
+      principalRepaid: principalRepaid as World['loans'][number]['principalRepaid'],
+    };
+  });
+
+  if (!Array.isArray(value['loanApplications'])) invalid();
+  if ((value['loanApplications'] as unknown[]).length > LOAN_APPLICATION_HISTORY_LIMIT) invalid();
+  const loanApplications = (value['loanApplications'] as unknown[]).map((applicationValue) => {
+    if (!isRecord(applicationValue) || typeof applicationValue['id'] !== 'string') invalid();
+    const record = applicationValue as Record<string, unknown>;
+    const idMatch = LOAN_ID_PATTERN.exec(record['id'] as string);
+    if (idMatch === null) invalid();
+    loanNumbers.push(Number((idMatch as RegExpExecArray)[1]));
+    requireSafeInteger(record['day'], 'loan application day', 1);
+    if (!isMoneyValue(record['amount']) || (record['amount'] as number) <= 0) invalid();
+    if (
+      !LOAN_TERM_CHOICES_DAYS.includes(
+        record['termDays'] as (typeof LOAN_TERM_CHOICES_DAYS)[number],
+      )
+    )
+      invalid();
+    const risk = record['risk'];
+    if (risk !== 'low' && risk !== 'medium' && risk !== 'high') invalid();
+    const rateBpsValue = record['rateBps'];
+    if (
+      !Number.isSafeInteger(rateBpsValue) ||
+      (rateBpsValue as number) < MIN_LOAN_RATE_BPS ||
+      (rateBpsValue as number) > MAX_LOAN_RATE_BPS ||
+      (rateBpsValue as number) % LOAN_RATE_STEP_BPS !== 0
+    )
+      invalid();
+    const result = record['result'];
+    if (result !== 'approved' && result !== 'declined') invalid();
+    const reason = record['reason'];
+    if (result === 'approved' && reason !== null) invalid();
+    if (result === 'declined' && reason !== 'risk' && reason !== 'reserves') invalid();
+    return {
+      id: record['id'] as string,
+      day: record['day'] as number,
+      amount: record['amount'] as World['loanApplications'][number]['amount'],
+      termDays: record['termDays'] as number,
+      risk: risk as World['loanApplications'][number]['risk'],
+      rateBps: rateBpsValue as number,
+      result: result as World['loanApplications'][number]['result'],
+      reason: reason as World['loanApplications'][number]['reason'],
+    };
+  });
+
+  const nextLoanNumber = requireSafeInteger(value['nextLoanNumber'], 'next loan number', 1);
+  if (loanNumbers.some((number) => number >= nextLoanNumber)) {
+    fail('next loan number must be greater than every stored loan number');
+  }
+
+  const lendingFigures = (field: string): World['lendingFiguresToday'] => {
+    const source = value[field];
+    if (!isRecord(source)) invalid();
+    const figuresRecord = source as Record<string, unknown>;
+    for (const key of ['approved', 'declinedRisk', 'declinedReserves', 'defaults'] as const) {
+      requireSafeInteger(figuresRecord[key], `${field} ${key}`, 0);
+    }
+    for (const key of [
+      'amountLent',
+      'principalRepaid',
+      'interestReceived',
+      'amountWrittenOff',
+    ] as const) {
+      if (!isMoneyValue(figuresRecord[key]) || (figuresRecord[key] as number) < 0) invalid();
+    }
+    return {
+      approved: figuresRecord['approved'] as number,
+      declinedRisk: figuresRecord['declinedRisk'] as number,
+      declinedReserves: figuresRecord['declinedReserves'] as number,
+      amountLent: figuresRecord['amountLent'] as World['lendingFiguresToday']['amountLent'],
+      principalRepaid: figuresRecord[
+        'principalRepaid'
+      ] as World['lendingFiguresToday']['principalRepaid'],
+      interestReceived: figuresRecord[
+        'interestReceived'
+      ] as World['lendingFiguresToday']['interestReceived'],
+      defaults: figuresRecord['defaults'] as number,
+      amountWrittenOff: figuresRecord[
+        'amountWrittenOff'
+      ] as World['lendingFiguresToday']['amountWrittenOff'],
+    };
+  };
+  const lendingFiguresToday = lendingFigures('lendingFiguresToday');
+  const lendingFiguresYesterday = lendingFigures('lendingFiguresYesterday');
+
+  const outstandingTotal = loans.reduce((total, loan) => total + (loan.outstanding as number), 0);
+  if ((Object.fromEntries(balanceEntries)[ACCOUNT_IDS.loans] as number) !== outstandingTotal) {
+    invalid();
+  }
+
   const depositTotal = savingsAccounts.reduce(
     (total, account) => total + (account.balance as number),
     0,
@@ -883,6 +1065,14 @@ function normalizeWorld(value: unknown): World {
     loanFiguresToday,
     loanFiguresYesterday,
     savingsRateBps: savingsRateBps as number,
+    loanRateBps: loanRateBps as number,
+    loanStrictness: loanStrictness as World['loanStrictness'],
+    loanMinimumReservePence: loanMinimumReservePence as World['loanMinimumReservePence'],
+    loans,
+    loanApplications,
+    nextLoanNumber,
+    lendingFiguresToday,
+    lendingFiguresYesterday,
     savingsAccountLimit: savingsAccountLimit as number | null,
     savingsAccounts,
     nextSavingsAccountNumber: nextSavingsAccountNumber as number,

@@ -1,4 +1,7 @@
 import {
+  LOAN_RATE_STEP_BPS,
+  MAX_LOAN_RATE_BPS,
+  MIN_LOAN_RATE_BPS,
   CHAIR_COST_PENCE,
   DESK_COST_PENCE,
   DOOR_COST_PREMIUM_PENCE,
@@ -119,6 +122,21 @@ export interface SavingsSetAccountLimitCommand {
   limit: number | null;
 }
 
+export interface LoansSetRateCommand {
+  type: 'loans.set-rate';
+  rateBps: number;
+}
+
+export interface LoansSetStrictnessCommand {
+  type: 'loans.set-strictness';
+  strictness: 'strict' | 'normal' | 'loose';
+}
+
+export interface LoansSetMinimumReserveCommand {
+  type: 'loans.set-minimum-reserve';
+  amount: number;
+}
+
 export interface StaffHireCommand {
   type: 'staff.hire';
   role: 'teller' | 'loan-officer';
@@ -144,6 +162,9 @@ export type Command =
   | CashOrderCommand
   | SavingsSetRateCommand
   | SavingsSetAccountLimitCommand
+  | LoansSetRateCommand
+  | LoansSetStrictnessCommand
+  | LoansSetMinimumReserveCommand
   | StaffHireCommand
   | StaffFireCommand;
 
@@ -175,6 +196,9 @@ type CommandPlan =
       cashOrderPence?: Money;
       savingsRateBps?: number;
       savingsAccountLimit?: number | null;
+      loanRateBps?: number;
+      loanStrictness?: 'strict' | 'normal' | 'loose';
+      loanMinimumReservePence?: Money;
     }
   | { ok: false; commandType: string; reason: string };
 
@@ -934,7 +958,13 @@ function hasPositionShape(value: unknown): boolean {
 
 function freeBankingPlan(
   commandType: string,
-  extra: { savingsRateBps?: number; savingsAccountLimit?: number | null },
+  extra: {
+    savingsRateBps?: number;
+    savingsAccountLimit?: number | null;
+    loanRateBps?: number;
+    loanStrictness?: 'strict' | 'normal' | 'loose';
+    loanMinimumReservePence?: Money;
+  },
 ): CommandPlan {
   return {
     ok: true,
@@ -965,6 +995,53 @@ function planSavingsSetRate(command: SavingsSetRateCommand): CommandPlan {
     };
   }
   return freeBankingPlan(command.type, { savingsRateBps: command.rateBps });
+}
+
+function planLoansSetRate(command: LoansSetRateCommand): CommandPlan {
+  if (
+    !Number.isSafeInteger(command.rateBps) ||
+    command.rateBps < MIN_LOAN_RATE_BPS ||
+    command.rateBps > MAX_LOAN_RATE_BPS ||
+    command.rateBps % LOAN_RATE_STEP_BPS !== 0
+  ) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: `loan rate must be a multiple of ${LOAN_RATE_STEP_BPS} basis points between ${MIN_LOAN_RATE_BPS} and ${MAX_LOAN_RATE_BPS}`,
+    };
+  }
+  return freeBankingPlan(command.type, { loanRateBps: command.rateBps });
+}
+
+function planLoansSetStrictness(command: LoansSetStrictnessCommand): CommandPlan {
+  if (
+    command.strictness !== 'strict' &&
+    command.strictness !== 'normal' &&
+    command.strictness !== 'loose'
+  ) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: 'loan strictness must be strict, normal or loose',
+    };
+  }
+  return freeBankingPlan(command.type, { loanStrictness: command.strictness });
+}
+
+function planLoansSetMinimumReserve(command: LoansSetMinimumReserveCommand): CommandPlan {
+  if (
+    !Number.isSafeInteger(command.amount) ||
+    command.amount < 0 ||
+    Object.is(command.amount, -0) ||
+    command.amount % 100 !== 0
+  ) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: 'minimum reserve must be a non-negative integer number of whole pounds',
+    };
+  }
+  return freeBankingPlan(command.type, { loanMinimumReservePence: toMoney(command.amount) });
 }
 
 function planSavingsSetAccountLimit(command: SavingsSetAccountLimitCommand): CommandPlan {
@@ -1119,6 +1196,15 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
     case 'savings.set-rate':
       if (!('rateBps' in command)) return malformed(commandType);
       return planSavingsSetRate(command as unknown as SavingsSetRateCommand);
+    case 'loans.set-rate':
+      if (!('rateBps' in command)) return malformed(commandType);
+      return planLoansSetRate(command as unknown as LoansSetRateCommand);
+    case 'loans.set-strictness':
+      if (!('strictness' in command)) return malformed(commandType);
+      return planLoansSetStrictness(command as unknown as LoansSetStrictnessCommand);
+    case 'loans.set-minimum-reserve':
+      if (!('amount' in command)) return malformed(commandType);
+      return planLoansSetMinimumReserve(command as unknown as LoansSetMinimumReserveCommand);
     case 'savings.set-account-limit':
       if (!('limit' in command)) return malformed(commandType);
       return planSavingsSetAccountLimit(command as unknown as SavingsSetAccountLimitCommand);
@@ -1239,6 +1325,11 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   if (plan.cashOrderPence !== undefined) world.pendingCashOrderPence = plan.cashOrderPence;
   if (plan.savingsRateBps !== undefined) world.savingsRateBps = plan.savingsRateBps;
   if (plan.savingsAccountLimit !== undefined) world.savingsAccountLimit = plan.savingsAccountLimit;
+  if (plan.loanRateBps !== undefined) world.loanRateBps = plan.loanRateBps;
+  if (plan.loanStrictness !== undefined) world.loanStrictness = plan.loanStrictness;
+  if (plan.loanMinimumReservePence !== undefined) {
+    world.loanMinimumReservePence = plan.loanMinimumReservePence;
+  }
   enforceVaultCapacity(world);
 
   const events: SimEvent[] = [];

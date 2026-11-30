@@ -128,6 +128,12 @@ function commandLabel(command: Command): string {
       return 'Debug spend';
     case 'cash.order':
       return 'Cash order';
+    case 'loans.set-rate':
+      return 'Loan rate';
+    case 'loans.set-strictness':
+      return 'Loan strictness';
+    case 'loans.set-minimum-reserve':
+      return 'Loan minimum reserve';
     case 'savings.set-rate':
       return 'Set savings rate';
     case 'savings.set-account-limit':

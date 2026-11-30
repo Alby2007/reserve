@@ -1,4 +1,6 @@
 import {
+  DEFAULT_LOAN_MINIMUM_RESERVE_PENCE,
+  DEFAULT_LOAN_RATE_BPS,
   DEFAULT_PLOT_HEIGHT,
   DEFAULT_SAVINGS_RATE_BPS,
   DEFAULT_PLOT_WIDTH,
@@ -95,6 +97,46 @@ export interface LoanDailyFigures {
   unservedAtClosing: number;
 }
 
+export type LoanStrictness = 'strict' | 'normal' | 'loose';
+export type LoanRisk = 'low' | 'medium' | 'high';
+
+export interface ActiveLoan {
+  id: string;
+  amount: Money;
+  outstanding: Money;
+  rateBps: number;
+  termDays: number;
+  risk: LoanRisk;
+  approvedDay: number;
+  interestRemainder: number;
+  defaults: boolean;
+  defaultDayOfTerm: number | null;
+  daysElapsed: number;
+  principalRepaid: Money;
+}
+
+export interface LoanApplication {
+  id: string;
+  day: number;
+  amount: Money;
+  termDays: number;
+  risk: LoanRisk;
+  rateBps: number;
+  result: 'approved' | 'declined';
+  reason: 'risk' | 'reserves' | null;
+}
+
+export interface LendingDailyFigures {
+  approved: number;
+  declinedRisk: number;
+  declinedReserves: number;
+  amountLent: Money;
+  principalRepaid: Money;
+  interestReceived: Money;
+  defaults: number;
+  amountWrittenOff: Money;
+}
+
 export interface CustomerDailyFigures {
   arrived: number;
   served: number;
@@ -143,6 +185,14 @@ export interface World {
   loanFiguresToday: LoanDailyFigures;
   loanFiguresYesterday: LoanDailyFigures;
   savingsRateBps: number;
+  loanRateBps: number;
+  loanStrictness: LoanStrictness;
+  loanMinimumReservePence: Money;
+  loans: ActiveLoan[];
+  loanApplications: LoanApplication[];
+  nextLoanNumber: number;
+  lendingFiguresToday: LendingDailyFigures;
+  lendingFiguresYesterday: LendingDailyFigures;
   savingsAccountLimit: number | null;
   savingsAccounts: SavingsAccount[];
   nextSavingsAccountNumber: number;
@@ -211,6 +261,14 @@ export function createWorld(config: WorldConfig): World {
     loanFiguresToday: emptyLoanDailyFigures(),
     loanFiguresYesterday: emptyLoanDailyFigures(),
     savingsRateBps: DEFAULT_SAVINGS_RATE_BPS,
+    loanRateBps: DEFAULT_LOAN_RATE_BPS,
+    loanStrictness: 'normal',
+    loanMinimumReservePence: toMoney(DEFAULT_LOAN_MINIMUM_RESERVE_PENCE),
+    loans: [],
+    loanApplications: [],
+    nextLoanNumber: 1,
+    lendingFiguresToday: emptyLendingDailyFigures(),
+    lendingFiguresYesterday: emptyLendingDailyFigures(),
     savingsAccountLimit: null,
     savingsAccounts: [],
     nextSavingsAccountNumber: 1,
@@ -218,6 +276,19 @@ export function createWorld(config: WorldConfig): World {
     reserveInterestRemainder: 0,
     layoutRevision: 0,
     ledger,
+  };
+}
+
+export function emptyLendingDailyFigures(): LendingDailyFigures {
+  return {
+    approved: 0,
+    declinedRisk: 0,
+    declinedReserves: 0,
+    amountLent: toMoney(0),
+    principalRepaid: toMoney(0),
+    interestReceived: toMoney(0),
+    defaults: 0,
+    amountWrittenOff: toMoney(0),
   };
 }
 
