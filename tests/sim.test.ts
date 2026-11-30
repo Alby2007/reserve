@@ -473,7 +473,7 @@ describe('save format', () => {
       world.nextCustomerNumber = 2;
       const visiting = { ...savedCustomer('account-1'), ...customerOverrides };
       mutateCustomer?.(visiting);
-      world.customers.push(visiting);
+      world.branches[0].customers.push(visiting);
     });
   }
 
@@ -567,7 +567,7 @@ describe('save format', () => {
   it('rejects missing and duplicate customer account references', () => {
     const missing = mutateSave((world) => {
       world.nextCustomerNumber = 3;
-      world.customers.push(savedCustomer('account-1'));
+      world.branches[0].customers.push(savedCustomer('account-1'));
     });
     expect(() => deserialise(missing)).toThrow('world state is invalid');
 
@@ -583,7 +583,7 @@ describe('save format', () => {
         (world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0) + 1_000,
       );
       world.nextCustomerNumber = 3;
-      world.customers.push(savedCustomer('account-1'), {
+      world.branches[0].customers.push(savedCustomer('account-1'), {
         ...savedCustomer('account-1'),
         id: 'customer-2',
       });

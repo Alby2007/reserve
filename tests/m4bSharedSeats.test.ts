@@ -51,7 +51,7 @@ describe('M4b fix2: one seat, one workstation', () => {
     const desks = getUsableLoanDesks(world);
     expect(desks).toHaveLength(1);
     expect(desks[0]?.desk.x).toBe(13);
-    const blocked = world.items.find((item) => item.type === 'desk' && item.x === 15);
+    const blocked = world.branches[0].items.find((item) => item.type === 'desk' && item.x === 15);
     expect(blocked).toBeDefined();
     if (blocked !== undefined) {
       const status = loanDeskStatus(world, blocked);
@@ -71,7 +71,7 @@ describe('M4b fix2: one seat, one workstation', () => {
     const counters = getUsableCounters(world);
     expect(counters).toHaveLength(1);
     expect(counters[0]?.counter.id).toBe('item-1');
-    const blocked = world.items.find(
+    const blocked = world.branches[0].items.find(
       (item) => item.type === 'teller-counter' && item.id !== 'item-1',
     );
     expect(blocked).toBeDefined();
@@ -118,7 +118,7 @@ describe('M4b fix2: saving after any command', () => {
     for (let tick = 0; tick < 1440 * 3 && interviewing === null; tick += 1) {
       step(world);
       interviewing =
-        world.customers.find(
+        world.branches[0].customers.find(
           (customer) => customer.visitType === 'loan' && customer.status === 'being-served',
         ) ?? null;
     }
@@ -128,10 +128,10 @@ describe('M4b fix2: saving after any command', () => {
 
   it('loads a save made straight after firing the interviewing officer', () => {
     const world = interviewWorld();
-    const interviewing = world.customers.find(
+    const interviewing = world.branches[0].customers.find(
       (customer) => customer.visitType === 'loan' && customer.status === 'being-served',
     );
-    const officer = world.staff.find((staff) => staff.counterId === interviewing?.counterId);
+    const officer = world.branches[0].staff.find((staff) => staff.counterId === interviewing?.counterId);
     expect(officer).toBeDefined();
     if (officer === undefined) return;
     send(world, { type: 'staff.fire', staffId: officer.id });
@@ -140,10 +140,10 @@ describe('M4b fix2: saving after any command', () => {
 
   it('loads a save made straight after removing the interview desk', () => {
     const world = interviewWorld();
-    const interviewing = world.customers.find(
+    const interviewing = world.branches[0].customers.find(
       (customer) => customer.visitType === 'loan' && customer.status === 'being-served',
     );
-    const desk = world.items.find((item) => item.id === interviewing?.counterId);
+    const desk = world.branches[0].items.find((item) => item.id === interviewing?.counterId);
     expect(desk).toBeDefined();
     if (desk === undefined) return;
     send(world, { type: 'item.remove', x: desk.x, y: desk.y });
@@ -152,7 +152,7 @@ describe('M4b fix2: saving after any command', () => {
 
   it('still rejects a queuing applicant saved on a foreign chair', () => {
     const world = interviewWorld();
-    const interviewing = world.customers.find(
+    const interviewing = world.branches[0].customers.find(
       (customer) => customer.visitType === 'loan' && customer.status === 'being-served',
     );
     expect(interviewing).toBeDefined();
@@ -160,7 +160,7 @@ describe('M4b fix2: saving after any command', () => {
     const parsed = JSON.parse(serialise(world)) as {
       world: { customers: Array<Record<string, unknown>> };
     };
-    const saved = parsed.world.customers.find((customer) => customer['id'] === interviewing.id);
+    const saved = parsed.world.branches[0].customers.find((customer) => customer['id'] === interviewing.id);
     expect(saved).toBeDefined();
     if (saved === undefined) return;
     saved['status'] = 'queuing';
@@ -206,10 +206,10 @@ describe('M4b fix2: random collisions across seeds', () => {
         let maxInterviewedInADay = 0;
 
         const checkInvariants = () => {
-          const seatedStaff = world.staff.filter(
+          const seatedStaff = world.branches[0].staff.filter(
             (staff) => staff.status === 'at-counter' && staff.x >= 0,
           );
-          const settled = world.customers.filter(
+          const settled = world.branches[0].customers.filter(
             (customer) =>
               customer.x >= 0 &&
               (customer.status === 'queuing' || customer.status === 'being-served'),
@@ -237,7 +237,7 @@ describe('M4b fix2: random collisions across seeds', () => {
               const itemType = nextPrng(random) < 0.5 ? 'chair' : 'desk';
               applyCommand(world, { type: 'item.place', itemType, x, y, facing: 'north' });
             } else {
-              const officers = world.staff.filter((staff) => !staff.fired);
+              const officers = world.branches[0].staff.filter((staff) => !staff.fired);
               const victim = officers[Math.floor(nextPrng(random) * Math.max(1, officers.length))];
               if (victim !== undefined && nextPrng(random) < 0.5) {
                 applyCommand(world, { type: 'staff.fire', staffId: victim.id });

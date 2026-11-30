@@ -29,7 +29,7 @@ export function paymentEntries(world: World, debitAccount: string, amount: numbe
 }
 
 interface BankingDerived {
-  revision: number;
+  revision: string;
   vaultCapacity: Money;
   accountCapacity: number;
   hasUsableVault: boolean;
@@ -42,33 +42,37 @@ function key(position: { x: number; y: number }): string {
 }
 
 function deriveBanking(world: World): BankingDerived {
+  const revision = world.branches.map((branch) => `${branch.id}:${branch.layoutRevision}`).join('|');
   const cached = bankingDerivedCache.get(world);
-  if (cached?.revision === world.layoutRevision) return cached;
+  if (cached?.revision === revision) return cached;
 
-  const reachable = reachableMovementTiles(world);
   let vaultCapacity = 0;
   let filingCabinets = 0;
   let validVault = false;
 
-  for (const room of getRooms(world)) {
-    const roomKeys = new Set(room.tiles.map(key));
-    if (room.roomType === 'office' && room.valid) {
-      filingCabinets += world.items.filter(
-        (item) => item.type === 'filing-cabinet' && roomKeys.has(key(item)),
-      ).length;
-    }
-    if (room.roomType === 'vault' && room.valid) {
-      validVault = true;
-      const reachableSafes = world.items.filter(
-        (item) => item.type === 'safe' && roomKeys.has(key(item)) && itemReachable(item, reachable),
-      ).length;
-      vaultCapacity += reachableSafes * VAULT_CAPACITY_PER_SAFE_PENCE;
+  for (const branch of world.branches) {
+    const reachable = reachableMovementTiles(branch);
+    for (const room of getRooms(branch)) {
+      const roomKeys = new Set(room.tiles.map(key));
+      if (room.roomType === 'office' && room.valid) {
+        filingCabinets += branch.items.filter(
+          (item) => item.type === 'filing-cabinet' && roomKeys.has(key(item)),
+        ).length;
+      }
+      if (room.roomType === 'vault' && room.valid) {
+        validVault = true;
+        const reachableSafes = branch.items.filter(
+          (item) =>
+            item.type === 'safe' && roomKeys.has(key(item)) && itemReachable(item, reachable),
+        ).length;
+        vaultCapacity += reachableSafes * VAULT_CAPACITY_PER_SAFE_PENCE;
+      }
     }
   }
 
   const capacity = toMoney(vaultCapacity);
   const derived = {
-    revision: world.layoutRevision,
+    revision,
     vaultCapacity: capacity,
     accountCapacity: filingCabinets * ACCOUNTS_PER_FILING_CABINET,
     hasUsableVault: validVault && capacity > 0,

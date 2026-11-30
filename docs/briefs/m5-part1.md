@@ -85,3 +85,8 @@ The behaviour record from section 2 still matches exactly, `pnpm check` and `pnp
 - Interface changes.
 - Decisions made.
 - Anything fragile.
+
+
+## Section 3 implementation checkpoint
+
+Core branch state and simulation refactoring are in progress. The fixed behaviour record currently still matches in the single test file, but repository-wide typechecking, tests, second-branch coverage, and documentation are not finished. Do not treat this checkpoint as complete.

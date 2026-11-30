@@ -63,8 +63,8 @@ export class WorldRenderer {
     this.worldContainer.addChild(this.ghostGraphics);
     this.app.stage.addChild(this.worldContainer);
 
-    for (let y = 0; y < world.grid.height; y += 1) {
-      for (let x = 0; x < world.grid.width; x += 1) {
+    for (let y = 0; y < world.branches[0]!.grid.height; y += 1) {
+      for (let x = 0; x < world.branches[0]!.grid.width; x += 1) {
         const graphics = new Graphics();
         graphics.position.set(x * TILE_SIZE_PX, y * TILE_SIZE_PX);
         this.tileContainer.addChild(graphics);
@@ -102,11 +102,11 @@ export class WorldRenderer {
   }
 
   public get plotWidthPx(): number {
-    return this.world.grid.width * TILE_SIZE_PX;
+    return this.world.branches[0]!.grid.width * TILE_SIZE_PX;
   }
 
   public get plotHeightPx(): number {
-    return this.world.grid.height * TILE_SIZE_PX;
+    return this.world.branches[0]!.grid.height * TILE_SIZE_PX;
   }
 
   public setCamera(camera: CameraState): void {
@@ -123,8 +123,8 @@ export class WorldRenderer {
 
   public redrawTiles(positions: readonly TilePosition[]): void {
     for (const position of positions) {
-      if (isInBounds(this.world.grid, position.x, position.y)) {
-        this.drawTile(tileIndex(this.world.grid, position.x, position.y));
+      if (isInBounds(this.world.branches[0]!.grid, position.x, position.y)) {
+        this.drawTile(tileIndex(this.world.branches[0]!.grid, position.x, position.y));
       }
     }
   }
@@ -144,7 +144,7 @@ export class WorldRenderer {
       return;
     }
 
-    for (const area of getEnclosedAreas(this.world)) {
+    for (const area of getEnclosedAreas(this.world.branches[0]!)) {
       for (const position of area.tiles) {
         this.highlightGraphics
           .rect(
@@ -163,7 +163,7 @@ export class WorldRenderer {
       child.destroy();
     }
 
-    for (const item of this.world.items) {
+    for (const item of this.world.branches[0]!.items) {
       const graphics = new Graphics();
       graphics.position.set(item.x * TILE_SIZE_PX, item.y * TILE_SIZE_PX);
       if (item.type === 'teller-counter') {
@@ -200,10 +200,10 @@ export class WorldRenderer {
     const seen = new Set<string>();
     const amount = Math.max(0, Math.min(1, progress));
     const people = [
-      ...this.world.staff
+      ...this.world.branches[0]!.staff
         .filter((staff) => staff.x >= 0 && staff.y >= 0)
         .map((person) => ({ ...person, kind: 'staff' as const })),
-      ...this.world.customers
+      ...this.world.branches[0]!.customers
         .filter((customer) => customer.x >= 0 && customer.y >= 0)
         .map((person) => ({ ...person, kind: 'customer' as const })),
     ];
@@ -252,7 +252,7 @@ export class WorldRenderer {
       child.destroy();
     }
     const stacks = new Map<string, number>();
-    for (const customer of this.world.customers) {
+    for (const customer of this.world.branches[0]!.customers) {
       if (customer.x < 0 || customer.y < 0) continue;
       const tileKey = `${customer.x},${customer.y}`;
       stacks.set(tileKey, (stacks.get(tileKey) ?? 0) + 1);
@@ -274,7 +274,7 @@ export class WorldRenderer {
     }
   }
 
-  public redrawRooms(rooms: readonly RoomEvaluation[] = getRooms(this.world)): void {
+  public redrawRooms(rooms: readonly RoomEvaluation[] = getRooms(this.world.branches[0]!)): void {
     this.roomGraphics.clear();
     for (const child of this.roomLabels.removeChildren()) {
       child.destroy();
@@ -338,7 +338,7 @@ export class WorldRenderer {
     this.ghostGraphics.clear();
     const colour = ok ? COLOURS.validGhost : COLOURS.invalidGhost;
     for (const position of positions) {
-      if (!isInBounds(this.world.grid, position.x, position.y)) {
+      if (!isInBounds(this.world.branches[0]!.grid, position.x, position.y)) {
         continue;
       }
       const left = position.x * TILE_SIZE_PX;
@@ -392,7 +392,7 @@ export class WorldRenderer {
   }
 
   private drawTile(index: number): void {
-    const tile = this.world.grid.tiles[index];
+    const tile = this.world.branches[0]!.grid.tiles[index];
     const graphics = this.tileGraphics[index];
     if (tile === undefined || graphics === undefined) {
       return;
@@ -419,10 +419,10 @@ export class WorldRenderer {
     const widthPx = this.plotWidthPx;
     const heightPx = this.plotHeightPx;
     this.gridGraphics.clear();
-    for (let x = 0; x <= this.world.grid.width; x += 1) {
+    for (let x = 0; x <= this.world.branches[0]!.grid.width; x += 1) {
       this.gridGraphics.moveTo(x * TILE_SIZE_PX, 0).lineTo(x * TILE_SIZE_PX, heightPx);
     }
-    for (let y = 0; y <= this.world.grid.height; y += 1) {
+    for (let y = 0; y <= this.world.branches[0]!.grid.height; y += 1) {
       this.gridGraphics.moveTo(0, y * TILE_SIZE_PX).lineTo(widthPx, y * TILE_SIZE_PX);
     }
 

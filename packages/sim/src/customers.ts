@@ -49,6 +49,7 @@ import {
   emptyLendingDailyFigures,
   emptyLoanDailyFigures,
   type Customer,
+  type Branch,
 } from './world.js';
 
 function key(position: TilePosition): string {
@@ -60,8 +61,8 @@ function toMoneyZero(): Customer['transactionAmount'] {
 function numberFromId(id: string): number {
   return Number(id.split('-')[1] ?? 0);
 }
-function bottomGoals(world: World): TilePosition[] {
-  return Array.from({ length: world.grid.width }, (_, x) => ({ x, y: world.grid.height - 1 }));
+function bottomGoals(branch: Branch): TilePosition[] {
+  return Array.from({ length: branch.grid.width }, (_, x) => ({ x, y: branch.grid.height - 1 }));
 }
 function facingOffset(facing: string): TilePosition {
   if (facing === 'north') return { x: 0, y: -1 };
@@ -80,17 +81,17 @@ function resetPath(customer: Customer): void {
 }
 function routeFailureMatches(
   customer: Customer,
-  world: World,
+  branch: Branch,
   target: TilePosition | null,
 ): boolean {
   return (
-    customer.routeFailedLayoutRevision === world.layoutRevision &&
+    customer.routeFailedLayoutRevision === branch.layoutRevision &&
     customer.routeFailedTargetX === (target?.x ?? null) &&
     customer.routeFailedTargetY === (target?.y ?? null)
   );
 }
-function recordRouteFailure(customer: Customer, world: World, target: TilePosition | null): void {
-  customer.routeFailedLayoutRevision = world.layoutRevision;
+function recordRouteFailure(customer: Customer, branch: Branch, target: TilePosition | null): void {
+  customer.routeFailedLayoutRevision = branch.layoutRevision;
   customer.routeFailedTargetX = target?.x ?? null;
   customer.routeFailedTargetY = target?.y ?? null;
 }
@@ -104,27 +105,27 @@ function isLoanApplicant(customer: Customer): boolean {
   return customer.visitType === 'loan';
 }
 
-const usableOfficeKeysCache = new WeakMap<World, { revision: number; keys: Set<string> }>();
+const usableOfficeKeysCache = new WeakMap<Branch, { revision: number; keys: Set<string> }>();
 
 /** Tiles of offices that contain a usable loan desk; the only offices applicants may enter. */
-function usableOfficeKeys(world: World): ReadonlySet<string> {
-  const cached = usableOfficeKeysCache.get(world);
-  if (cached?.revision === world.layoutRevision) return cached.keys;
+function usableOfficeKeys(branch: Branch): ReadonlySet<string> {
+  const cached = usableOfficeKeysCache.get(branch);
+  if (cached?.revision === branch.layoutRevision) return cached.keys;
   const keys = new Set<string>();
-  const usable = getUsableLoanDesks(world);
-  for (const room of getRooms(world)) {
+  const usable = getUsableLoanDesks(branch);
+  for (const room of getRooms(branch)) {
     if (room.roomType !== 'office') continue;
     const hasUsableDesk = usable.some(({ desk }) =>
       room.tiles.some((tile) => tile.x === desk.x && tile.y === desk.y),
     );
     if (hasUsableDesk) for (const tile of room.tiles) keys.add(key(tile));
   }
-  usableOfficeKeysCache.set(world, { revision: world.layoutRevision, keys });
+  usableOfficeKeysCache.set(branch, { revision: branch.layoutRevision, keys });
   return keys;
 }
 
-function frontChairKey(world: World, deskId: string): string | null {
-  const usable = getUsableLoanDesks(world).find(({ desk }) => desk.id === deskId);
+function frontChairKey(branch: Branch, deskId: string): string | null {
+  const usable = getUsableLoanDesks(branch).find(({ desk }) => desk.id === deskId);
   if (usable === undefined) return null;
   return key({ x: usable.frontChair.x, y: usable.frontChair.y });
 }
@@ -133,21 +134,21 @@ function frontChairKey(world: World, deskId: string): string | null {
  * Movement rules for one loan applicant: chairs block them except the front
  * chair of the desk they are heading to and any chair they are already on.
  */
-function loanApplicantOptions(world: World, customer: Customer): MovementOptions {
+function loanApplicantOptions(branch: Branch, customer: Customer): MovementOptions {
   const extraPassable = new Set<string>();
   if (customer.counterId !== null) {
-    const chairKey = frontChairKey(world, customer.counterId);
+    const chairKey = frontChairKey(branch, customer.counterId);
     if (chairKey !== null) extraPassable.add(chairKey);
   }
-  const onChair = world.items.some(
+  const onChair = branch.items.some(
     (item) => item.type === 'chair' && item.x === customer.x && item.y === customer.y,
   );
   if (onChair) extraPassable.add(key(customer));
-  return { extraPassable, enterableOfficeKeys: usableOfficeKeys(world) };
+  return { extraPassable, enterableOfficeKeys: usableOfficeKeys(branch) };
 }
 
-function movementOptionsFor(world: World, customer: Customer): MovementOptions | undefined {
-  return isLoanApplicant(customer) ? loanApplicantOptions(world, customer) : undefined;
+function movementOptionsFor(branch: Branch, customer: Customer): MovementOptions | undefined {
+  return isLoanApplicant(customer) ? loanApplicantOptions(branch, customer) : undefined;
 }
 
 function customerAccess(customer: Customer, leaving = false): MovementAccess {
@@ -176,7 +177,7 @@ function recordArrived(world: World, visitType: Customer['visitType']): void {
 }
 
 function moveToward(
-  world: World,
+  branch: Branch,
   customer: Customer,
   target: TilePosition,
   access: MovementAccess = 'customer',
@@ -189,17 +190,17 @@ function moveToward(
   const sameTarget = customer.pathTargetX === target.x && customer.pathTargetY === target.y;
   if (
     !sameTarget ||
-    customer.pathLayoutRevision !== world.layoutRevision ||
+    customer.pathLayoutRevision !== branch.layoutRevision ||
     customer.path.length === 0
   ) {
-    if (routeFailureMatches(customer, world, target)) return false;
-    const path = findPath(world, customer, target, access, options);
+    if (routeFailureMatches(customer, branch, target)) return false;
+    const path = findPath(branch, customer, target, access, options);
     customer.pathTargetX = target.x;
     customer.pathTargetY = target.y;
-    customer.pathLayoutRevision = world.layoutRevision;
+    customer.pathLayoutRevision = branch.layoutRevision;
     if (path === null) {
       customer.path = [];
-      recordRouteFailure(customer, world, target);
+      recordRouteFailure(customer, branch, target);
       return false;
     }
     clearRouteFailure(customer);
@@ -214,34 +215,34 @@ function moveToward(
   return arrived;
 }
 
-function moveOut(world: World, customer: Customer): void {
+function moveOut(world: World, branch: Branch, customer: Customer): void {
   if (!onPlot(customer)) return;
   if (customer.leavingSinceTick === null) customer.leavingSinceTick = world.tick;
-  if (customer.y === world.grid.height - 1) {
+  if (customer.y === branch.grid.height - 1) {
     customer.x = -1;
     customer.y = -1;
     resetPath(customer);
     return;
   }
   const storedTarget =
-    customer.pathTargetY === world.grid.height - 1 &&
+    customer.pathTargetY === branch.grid.height - 1 &&
     customer.pathTargetX !== null &&
-    customer.pathLayoutRevision === world.layoutRevision &&
+    customer.pathLayoutRevision === branch.layoutRevision &&
     customer.path.length > 0;
   let target = storedTarget
-    ? { x: customer.pathTargetX as number, y: world.grid.height - 1 }
+    ? { x: customer.pathTargetX as number, y: branch.grid.height - 1 }
     : null;
   if (target === null) {
     let path: TilePosition[] | null = null;
-    if (!routeFailureMatches(customer, world, null)) {
+    if (!routeFailureMatches(customer, branch, null)) {
       path = findPathToPositions(
-        world,
+        branch,
         customer,
-        bottomGoals(world),
+        bottomGoals(branch),
         customerAccess(customer, true),
-        movementOptionsFor(world, customer),
+        movementOptionsFor(branch, customer),
       );
-      if (path === null) recordRouteFailure(customer, world, null);
+      if (path === null) recordRouteFailure(customer, branch, null);
       else clearRouteFailure(customer);
     }
     if (path === null) {
@@ -256,13 +257,13 @@ function moveOut(world: World, customer: Customer): void {
   }
   if (target !== null)
     moveToward(
-      world,
+      branch,
       customer,
       target,
       customerAccess(customer, true),
-      movementOptionsFor(world, customer),
+      movementOptionsFor(branch, customer),
     );
-  if (customer.y === world.grid.height - 1) {
+  if (customer.y === branch.grid.height - 1) {
     customer.x = -1;
     customer.y = -1;
     resetPath(customer);
@@ -279,24 +280,24 @@ interface CounterInfo {
 }
 
 const counterInfoCache = new WeakMap<
-  World,
+  Branch,
   { revision: number; entries: Map<string, CounterInfo | null> }
 >();
 
-function counterInfo(world: World, counterId: string): CounterInfo | null {
-  let cache = counterInfoCache.get(world);
-  if (cache?.revision !== world.layoutRevision) {
-    cache = { revision: world.layoutRevision, entries: new Map() };
-    counterInfoCache.set(world, cache);
+function counterInfo(branch: Branch, counterId: string): CounterInfo | null {
+  let cache = counterInfoCache.get(branch);
+  if (cache?.revision !== branch.layoutRevision) {
+    cache = { revision: branch.layoutRevision, entries: new Map() };
+    counterInfoCache.set(branch, cache);
   }
   if (cache.entries.has(counterId)) return cache.entries.get(counterId) ?? null;
-  const result = counterInfoUncached(world, counterId) ?? deskInfoUncached(world, counterId);
+  const result = counterInfoUncached(branch, counterId) ?? deskInfoUncached(branch, counterId);
   cache.entries.set(counterId, result);
   return result;
 }
 
-function deskInfoUncached(world: World, deskId: string): CounterInfo | null {
-  const usable = getUsableLoanDesks(world).find(({ desk }) => desk.id === deskId);
+function deskInfoUncached(branch: Branch, deskId: string): CounterInfo | null {
+  const usable = getUsableLoanDesks(branch).find(({ desk }) => desk.id === deskId);
   if (usable === undefined) return null;
   const direction = facingOffset(usable.desk.facing);
   const first = { x: usable.desk.x + direction.x, y: usable.desk.y + direction.y };
@@ -305,13 +306,13 @@ function deskInfoUncached(world: World, deskId: string): CounterInfo | null {
   return { counterId: deskId, kind: 'desk', counter: usable.desk, first, direction, queueTiles };
 }
 
-function counterInfoUncached(world: World, counterId: string): CounterInfo | null {
-  const usable = getUsableCounters(world).find(({ counter }) => counter.id === counterId);
+function counterInfoUncached(branch: Branch, counterId: string): CounterInfo | null {
+  const usable = getUsableCounters(branch).find(({ counter }) => counter.id === counterId);
   if (usable === undefined) return null;
   const direction = facingOffset(usable.counter.facing);
   const first = { x: usable.counter.x + direction.x, y: usable.counter.y + direction.y };
   const counterKey = key(usable.counter);
-  const room = getRooms(world).find(
+  const room = getRooms(branch).find(
     (candidate) =>
       candidate.roomType === 'banking-hall' &&
       candidate.tiles.some((tile) => key(tile) === counterKey),
@@ -319,19 +320,19 @@ function counterInfoUncached(world: World, counterId: string): CounterInfo | nul
   if (room === undefined) return null;
   const roomKeys = new Set(room.tiles.map(key));
   const queueTiles: TilePosition[] = [];
-  for (let step = 0; step < Math.max(world.grid.width, world.grid.height); step += 1) {
+  for (let step = 0; step < Math.max(branch.grid.width, branch.grid.height); step += 1) {
     const position = { x: first.x + direction.x * step, y: first.y + direction.y * step };
     if (!roomKeys.has(key(position))) break;
-    if (!customerTileWalkable(world, position.x, position.y, false)) break;
+    if (!customerTileWalkable(branch, position.x, position.y, false)) break;
     queueTiles.push(position);
   }
   if (queueTiles.length === 0) return null;
   return { counterId, kind: 'counter', counter: usable.counter, first, direction, queueTiles };
 }
 
-function staffedWorkstations(world: World, kind: 'counter' | 'desk'): CounterInfo[] {
+function staffedWorkstations(branch: Branch, kind: 'counter' | 'desk'): CounterInfo[] {
   const role = kind === 'desk' ? 'loan-officer' : 'teller';
-  return world.staff
+  return branch.staff
     .filter(
       (staff) =>
         staff.role === role &&
@@ -339,21 +340,21 @@ function staffedWorkstations(world: World, kind: 'counter' | 'desk'): CounterInf
         staff.status === 'at-counter' &&
         !staff.fired,
     )
-    .map((staff) => counterInfo(world, staff.counterId as string))
+    .map((staff) => counterInfo(branch, staff.counterId as string))
     .filter((info): info is CounterInfo => info !== null && info.kind === kind)
     .sort((a, b) => numberFromId(a.counterId) - numberFromId(b.counterId));
 }
 
-function queueLoad(world: World, counterId: string): number {
-  return world.customers.filter(
+function queueLoad(branch: Branch, counterId: string): number {
+  return branch.customers.filter(
     (customer) => customer.counterId === counterId && customer.status !== 'leaving',
   ).length;
 }
-function chooseCounter(world: World, counters: readonly CounterInfo[]): CounterInfo | null {
+function chooseCounter(branch: Branch, counters: readonly CounterInfo[]): CounterInfo | null {
   let best: CounterInfo | null = null;
   let bestLoad = 0;
   for (const counter of counters) {
-    const load = queueLoad(world, counter.counterId);
+    const load = queueLoad(branch, counter.counterId);
     if (
       best === null ||
       load < bestLoad ||
@@ -366,8 +367,8 @@ function chooseCounter(world: World, counters: readonly CounterInfo[]): CounterI
   return best;
 }
 
-function orderedQueueCustomers(world: World, counterId: string): Customer[] {
-  return world.customers
+function orderedQueueCustomers(branch: Branch, counterId: string): Customer[] {
+  return branch.customers
     .filter((customer) => customer.counterId === counterId && customer.status !== 'leaving')
     .sort((a, b) => {
       const aq = a.queueOrdinal ?? Number.MAX_SAFE_INTEGER;
@@ -404,7 +405,7 @@ function beginLeaving(customer: Customer, world: World): void {
   resetPath(customer);
 }
 
-function completeService(world: World, customer: Customer): void {
+function completeService(world: World, branch: Branch, customer: Customer): void {
   if (isLoanApplicant(customer)) {
     customer.served = true;
     world.loanFiguresToday.interviewed += 1;
@@ -421,7 +422,7 @@ function completeService(world: World, customer: Customer): void {
   beginLeaving(customer, world);
 }
 
-function updateDailyRollover(world: World): void {
+export function rollCustomerDailyFigures(world: World): void {
   const minute = worldTimeAtTick(world.tick).minuteOfDay;
   if (minute !== 0) return;
   world.customerFiguresYesterday = { ...world.customerFiguresToday };
@@ -440,9 +441,13 @@ interface VisitSpec {
 }
 
 function applicantsInside(world: World): number {
-  return world.customers.filter(
-    (customer) => customer.visitType === 'applicant' && !customer.served,
-  ).length;
+  return world.branches.reduce(
+    (total, branch) =>
+      total +
+      branch.customers.filter((customer) => customer.visitType === 'applicant' && !customer.served)
+        .length,
+    0,
+  );
 }
 
 function applicantRateMultiplier(world: World): number {
@@ -457,26 +462,26 @@ function applicantHasRoom(world: World): boolean {
   return world.savingsAccounts.length + applicantsInside(world) < getSavingsAccountMaximum(world);
 }
 
-function freeWorkstations(world: World, staffed: readonly CounterInfo[]): CounterInfo[] {
-  return staffed.filter((info) => queueLoad(world, info.counterId) < info.queueTiles.length);
+function freeWorkstations(branch: Branch, staffed: readonly CounterInfo[]): CounterInfo[] {
+  return staffed.filter((info) => queueLoad(branch, info.counterId) < info.queueTiles.length);
 }
 
-function spawnVisit(world: World, visit: VisitSpec): void {
+function spawnVisit(world: World, branch: Branch, visit: VisitSpec): void {
   const kind = visit.visitType === 'loan' ? 'desk' : 'counter';
-  const usable = kind === 'desk' ? getUsableLoanDesks(world) : getUsableCounters(world);
+  const usable = kind === 'desk' ? getUsableLoanDesks(branch) : getUsableCounters(branch);
   if (usable.length === 0) {
     if (kind === 'desk') recordTurnedAway(world, visit.visitType);
     return;
   }
-  const staffed = staffedWorkstations(world, kind);
+  const staffed = staffedWorkstations(branch, kind);
   if (staffed.length === 0) {
     recordTurnedAway(world, visit.visitType);
     return;
   }
   // Loan applicants need a free waiting place: one applicant per place,
   // counting those still walking to it. Counter queues are uncapped.
-  const pool = kind === 'desk' ? freeWorkstations(world, staffed) : [...staffed];
-  const chosen = chooseCounter(world, pool);
+  const pool = kind === 'desk' ? freeWorkstations(branch, staffed) : [...staffed];
+  const chosen = chooseCounter(branch, pool);
   if (chosen === null) {
     recordTurnedAway(world, visit.visitType);
     return;
@@ -484,23 +489,23 @@ function spawnVisit(world: World, visit: VisitSpec): void {
   const access: MovementAccess = kind === 'desk' ? 'loan-applicant' : 'customer';
   // A loan applicant targets their own waiting place at the end of the line;
   // counter customers head for the front and are re-targeted as the queue moves.
-  const placeIndex = kind === 'desk' ? queueLoad(world, chosen.counterId) : 0;
+  const placeIndex = kind === 'desk' ? queueLoad(branch, chosen.counterId) : 0;
   const target = kind === 'desk' ? queuePosition(chosen, placeIndex) : chosen.first;
   const spawnOptions: MovementOptions | undefined =
     kind === 'desk'
       ? {
           extraPassable: new Set(
-            [frontChairKey(world, chosen.counterId)].filter(
+            [frontChairKey(branch, chosen.counterId)].filter(
               (chairKey): chairKey is string => chairKey !== null,
             ),
           ),
-          enterableOfficeKeys: usableOfficeKeys(world),
+          enterableOfficeKeys: usableOfficeKeys(branch),
         }
       : undefined;
   // One reverse flood fill from the workstation gives every bottom-tile distance in a
   // single search; undirected movement makes these the entry route lengths.
   const targetDistances = distancesFromPositions(world, [target], access, spawnOptions);
-  const starts = bottomGoals(world);
+  const starts = bottomGoals(branch);
   const shortest = Math.min(
     ...starts.map((start) => targetDistances.get(key(start)) ?? Number.POSITIVE_INFINITY),
   );
@@ -542,7 +547,7 @@ function spawnVisit(world: World, visit: VisitSpec): void {
     path,
     pathTargetX: target.x,
     pathTargetY: target.y,
-    pathLayoutRevision: world.layoutRevision,
+    pathLayoutRevision: branch.layoutRevision,
     routeFailedLayoutRevision: -1,
     routeFailedTargetX: null,
     routeFailedTargetY: null,
@@ -551,11 +556,11 @@ function spawnVisit(world: World, visit: VisitSpec): void {
     queueRouteFailedSinceTick: null,
   };
   world.nextCustomerNumber += 1;
-  world.customers.push(customer);
+  branch.customers.push(customer);
   recordArrived(world, visit.visitType);
 }
 
-function spawnArrivals(world: World): void {
+function spawnArrivals(world: World, branch: Branch): void {
   const minute = worldTimeAtTick(world.tick).minuteOfDay;
   if (minute < CUSTOMER_ARRIVAL_START_MINUTE || minute >= CUSTOMER_ARRIVAL_END_MINUTE) return;
   const peak = minute >= CUSTOMER_PEAK_START_MINUTE && minute < CUSTOMER_PEAK_END_MINUTE;
@@ -565,7 +570,7 @@ function spawnArrivals(world: World): void {
   const applicantChance = (applicantExpected / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) * timeMultiplier;
   if (nextPrng(world.prng) < applicantChance) {
     if (hasUsableVault(world) && applicantHasRoom(world)) {
-      spawnVisit(world, {
+      spawnVisit(world, branch, {
         visitType: 'applicant',
         accountId: null,
         transactionType: 'open',
@@ -581,7 +586,7 @@ function spawnArrivals(world: World): void {
       CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
     timeMultiplier;
   if (nextPrng(world.prng) < loanChance) {
-    spawnVisit(world, {
+    spawnVisit(world, branch, {
       visitType: 'loan',
       accountId: null,
       transactionType: 'none',
@@ -592,10 +597,15 @@ function spawnArrivals(world: World): void {
   const holderChance =
     (HOLDER_DAILY_VISIT_CHANCE / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) * timeMultiplier;
   for (const account of [...world.savingsAccounts]) {
-    if (world.customers.some((customer) => customer.accountId === account.id)) continue;
+    if (
+        world.branches.some((branch) =>
+          branch.customers.some((customer) => customer.accountId === account.id),
+        )
+      )
+        continue;
     if (nextPrng(world.prng) >= holderChance) continue;
     const transaction = holderTransaction(world, account.balance);
-    spawnVisit(world, {
+    spawnVisit(world, branch, {
       visitType: 'holder',
       accountId: account.id,
       transactionType: transaction.type,
@@ -613,9 +623,9 @@ function assignToWorkstation(customer: Customer, workstation: CounterInfo): void
   resetPath(customer);
 }
 
-function deskQueueIndex(world: World, customer: Customer): number {
+function deskQueueIndex(branch: Branch, customer: Customer): number {
   if (customer.counterId === null) return -1;
-  return orderedQueueCustomers(world, customer.counterId).findIndex(
+  return orderedQueueCustomers(branch, customer.counterId).findIndex(
     (candidate) => candidate.id === customer.id,
   );
 }
@@ -623,19 +633,20 @@ function deskQueueIndex(world: World, customer: Customer): number {
 /** Reassigns loan applicants who lose their waiting place, enforcing one per place. */
 function updateLoanAssignments(
   world: World,
+  branch: Branch,
   candidates: readonly Customer[],
   staffedDesks: readonly CounterInfo[],
 ): void {
   const staffedIds = new Set(staffedDesks.map((desk) => desk.counterId));
-  const usableDesks = getUsableLoanDesks(world)
-    .map(({ desk }) => counterInfo(world, desk.id))
+  const usableDesks = getUsableLoanDesks(branch)
+    .map(({ desk }) => counterInfo(branch, desk.id))
     .filter((info): info is CounterInfo => info !== null);
 
   for (const customer of candidates) {
     if (customer.status === 'leaving' || !isLoanApplicant(customer)) continue;
-    const info = customer.counterId !== null ? counterInfo(world, customer.counterId) : null;
+    const info = customer.counterId !== null ? counterInfo(branch, customer.counterId) : null;
     const staffed = info !== null && staffedIds.has(info.counterId);
-    const index = info !== null ? deskQueueIndex(world, customer) : -1;
+    const index = info !== null ? deskQueueIndex(branch, customer) : -1;
     if (staffed && info !== null && index >= 0 && index < info.queueTiles.length) {
       customer.unstaffedSinceTick = null;
       continue;
@@ -647,7 +658,7 @@ function updateLoanAssignments(
     const previousInfo = info;
     customer.counterId = null;
 
-    const nextStaffed = chooseCounter(world, freeWorkstations(world, staffedDesks));
+    const nextStaffed = chooseCounter(branch, freeWorkstations(branch, staffedDesks));
     if (nextStaffed !== null) {
       assignToWorkstation(customer, nextStaffed);
       continue;
@@ -670,7 +681,7 @@ function updateLoanAssignments(
       customer.counterId = previousInfo.counterId;
       waiting = true;
     } else {
-      const waitDesk = chooseCounter(world, freeWorkstations(world, usableDesks));
+      const waitDesk = chooseCounter(branch, freeWorkstations(branch, usableDesks));
       if (waitDesk !== null) {
         assignToWorkstation(customer, waitDesk);
         waiting = true;
@@ -690,13 +701,13 @@ function updateLoanAssignments(
   }
 }
 
-function updateAssignments(world: World): void {
-  const staffedCountersList = staffedWorkstations(world, 'counter');
-  const staffedDesks = staffedWorkstations(world, 'desk');
+function updateAssignments(world: World, branch: Branch): void {
+  const staffedCountersList = staffedWorkstations(branch, 'counter');
+  const staffedDesks = staffedWorkstations(branch, 'desk');
   const staffedIds = {
     counter: new Set(staffedCountersList.map((counter) => counter.counterId)),
   };
-  const candidates = [...world.customers].sort((a, b) => {
+  const candidates = [...branch.customers].sort((a, b) => {
     const aq = a.queueOrdinal ?? Number.MAX_SAFE_INTEGER;
     const bq = b.queueOrdinal ?? Number.MAX_SAFE_INTEGER;
     if (aq !== bq) return aq - bq;
@@ -710,7 +721,7 @@ function updateAssignments(world: World): void {
     }
     interruptService(customer);
     customer.counterId = null;
-    const next = chooseCounter(world, staffedCountersList);
+    const next = chooseCounter(branch, staffedCountersList);
     if (next !== null) {
       assignToWorkstation(customer, next);
     } else {
@@ -721,11 +732,11 @@ function updateAssignments(world: World): void {
       }
     }
   }
-  updateLoanAssignments(world, candidates, staffedDesks);
+  updateLoanAssignments(world, branch, candidates, staffedDesks);
 }
 
-function updateWaitingAndPatience(world: World): void {
-  for (const customer of world.customers) {
+function updateWaitingAndPatience(world: World, branch: Branch): void {
+  for (const customer of branch.customers) {
     if (customer.status !== 'queuing' || customer.serviceStartedTick !== null) continue;
     customer.waitedTicks += 1;
     customer.patienceRemainingTicks -= 1;
@@ -736,20 +747,20 @@ function updateWaitingAndPatience(world: World): void {
   }
 }
 
-function updateQueuesAndService(world: World): void {
-  const staffedCountersList = staffedWorkstations(world, 'counter');
-  const staffedDesks = staffedWorkstations(world, 'desk');
+function updateQueuesAndService(world: World, branch: Branch): void {
+  const staffedCountersList = staffedWorkstations(branch, 'counter');
+  const staffedDesks = staffedWorkstations(branch, 'desk');
   const staffed = [...staffedCountersList, ...staffedDesks];
   const staffedIds = new Set(staffed.map((counter) => counter.counterId));
   // Loan applicants keep their places while a desk is unstaffed, so desk lines
   // move at every usable desk with applicants; only staffed ones serve.
   const staffedDeskIds = new Set(staffedDesks.map((desk) => desk.counterId));
-  const activeDesks = getUsableLoanDesks(world)
-    .map(({ desk }) => counterInfo(world, desk.id))
+  const activeDesks = getUsableLoanDesks(branch)
+    .map(({ desk }) => counterInfo(branch, desk.id))
     .filter(
       (info): info is CounterInfo =>
         info !== null &&
-        world.customers.some(
+        branch.customers.some(
           (customer) => customer.counterId === info.counterId && customer.status !== 'leaving',
         ),
     );
@@ -761,13 +772,13 @@ function updateQueuesAndService(world: World): void {
   }
 
   // Service is valid only for the customer first in the order at the first queue tile.
-  for (const customer of world.customers) {
+  for (const customer of branch.customers) {
     if (customer.status !== 'being-served' || customer.counterId === null) continue;
     if (!staffedIds.has(customer.counterId)) {
       interruptService(customer);
       continue;
     }
-    const customers = orderedQueueCustomers(world, customer.counterId);
+    const customers = orderedQueueCustomers(branch, customer.counterId);
     const info = staffed.find((counter) => counter.counterId === customer.counterId);
     const firstPosition = info === undefined ? null : queuePosition(info, 0);
     if (
@@ -781,7 +792,7 @@ function updateQueuesAndService(world: World): void {
   }
 
   for (const info of movementWorkstations) {
-    const customers = orderedQueueCustomers(world, info.counterId);
+    const customers = orderedQueueCustomers(branch, info.counterId);
     customers.forEach((customer, index) => {
       if (customer.status !== 'walking-in' && customer.status !== 'queuing') return;
       // Counter queues bunch at the end of the line; loan applicants never
@@ -789,11 +800,11 @@ function updateQueuesAndService(world: World): void {
       if (info.kind === 'desk' && index >= info.queueTiles.length) return;
       const target = queuePosition(info, index);
       moveToward(
-        world,
+        branch,
         customer,
         target,
         customerAccess(customer),
-        movementOptionsFor(world, customer),
+        movementOptionsFor(branch, customer),
       );
       if (customer.x === target.x && customer.y === target.y) {
         if (customer.queueOrdinal === null) assignQueueOrdinal(world, customer);
@@ -801,7 +812,7 @@ function updateQueuesAndService(world: World): void {
         customer.queueRouteFailedSinceTick = null;
       } else {
         if (customer.queueOrdinal === null) customer.status = 'walking-in';
-        if (routeFailureMatches(customer, world, target)) {
+        if (routeFailureMatches(customer, branch, target)) {
           if (customer.queueRouteFailedSinceTick === null) {
             customer.queueRouteFailedSinceTick = world.tick;
           }
@@ -817,7 +828,7 @@ function updateQueuesAndService(world: World): void {
 
     // Only staffed workstations serve.
     if (info.kind === 'desk' && !staffedDeskIds.has(info.counterId)) continue;
-    const orderedAfterMovement = orderedQueueCustomers(world, info.counterId);
+    const orderedAfterMovement = orderedQueueCustomers(branch, info.counterId);
     const first = orderedAfterMovement[0];
     if (first === undefined || first.status === 'leaving') continue;
     const firstPosition = queuePosition(info, 0);
@@ -839,15 +850,15 @@ function updateQueuesAndService(world: World): void {
       first.serviceDurationTicks !== null &&
       world.tick - first.serviceStartedTick >= first.serviceDurationTicks
     ) {
-      completeService(world, first);
+      completeService(world, branch, first);
     }
   }
 }
 
-function updateClosing(world: World): void {
+function updateClosing(world: World, branch: Branch): void {
   const minute = worldTimeAtTick(world.tick).minuteOfDay;
   if (minute < SHIFT_END_MINUTE) return;
-  for (const customer of world.customers) {
+  for (const customer of branch.customers) {
     if (customer.status !== 'leaving' && !customer.served) {
       if (isLoanApplicant(customer)) world.loanFiguresToday.unservedAtClosing += 1;
       else world.customerFiguresToday.unservedAtClosing += 1;
@@ -857,12 +868,12 @@ function updateClosing(world: World): void {
 }
 
 /** Reconciles customer references and positions immediately after a layout-changing command. */
-export function reconcileCustomersAfterLayoutChange(world: World): void {
-  for (const customer of world.customers) {
+export function reconcileCustomersAfterLayoutChange(world: World, branch: Branch): void {
+  for (const customer of branch.customers) {
     const workstationType = isLoanApplicant(customer) ? 'desk' : 'teller-counter';
     if (
       customer.counterId !== null &&
-      !world.items.some((item) => item.id === customer.counterId && item.type === workstationType)
+      !branch.items.some((item) => item.id === customer.counterId && item.type === workstationType)
     ) {
       customer.counterId = null;
       interruptService(customer);
@@ -870,8 +881,8 @@ export function reconcileCustomersAfterLayoutChange(world: World): void {
     }
     if (customer.status === 'leaving' || customer.x < 0 || customer.y < 0) continue;
     if (isLoanApplicant(customer)) {
-      const options = loanApplicantOptions(world, customer);
-      if (!customerTileWalkable(world, customer.x, customer.y, false, true, options)) {
+      const options = loanApplicantOptions(branch, customer);
+      if (!customerTileWalkable(branch, customer.x, customer.y, false, true, options)) {
         // Sealed or blocked tile: no queue is reachable from here, so the only
         // sane resolution is to leave. Walls and items can never be placed on
         // occupied tiles, so exit pathing always escapes.
@@ -881,7 +892,7 @@ export function reconcileCustomersAfterLayoutChange(world: World): void {
       }
       // On a chair that is not their own desk's front chair they may pass or
       // leave, but not wait: force re-pathing off it.
-      if (!loanApplicantMayOccupy(world, customer)) resetPath(customer);
+      if (!loanApplicantMayOccupy(branch, customer)) resetPath(customer);
       continue;
     }
     if (!customerTileWalkable(world, customer.x, customer.y, false, false)) {
@@ -889,37 +900,38 @@ export function reconcileCustomersAfterLayoutChange(world: World): void {
       beginLeaving(customer, world);
     }
   }
-  updateAssignments(world);
+  updateAssignments(world, branch);
 }
 
 /** Whether a loan applicant may stay on their current tile under the chair rules. */
-function loanApplicantMayOccupy(world: World, customer: Customer): boolean {
-  const options = loanApplicantOptions(world, customer);
-  if (!customerTileWalkable(world, customer.x, customer.y, false, true, options)) return false;
-  const onChair = world.items.some(
+function loanApplicantMayOccupy(branch: Branch, customer: Customer): boolean {
+  const options = loanApplicantOptions(branch, customer);
+  if (!customerTileWalkable(branch, customer.x, customer.y, false, true, options)) return false;
+  const onChair = branch.items.some(
     (item) => item.type === 'chair' && item.x === customer.x && item.y === customer.y,
   );
   if (!onChair) return true;
   // On a chair: only their own desk's front chair is a valid waiting place.
-  return customer.counterId !== null && frontChairKey(world, customer.counterId) === key(customer);
+  return customer.counterId !== null && frontChairKey(branch, customer.counterId) === key(customer);
 }
 
 /** Advances customer arrivals, queues, service, patience and movement by one tick. */
-export function processCustomersTick(world: World): void {
-  updateDailyRollover(world);
-  if (world.customers.length > 0) {
-    updateAssignments(world);
-    updateWaitingAndPatience(world);
-    updateClosing(world);
-    updateQueuesAndService(world);
-    for (const customer of [...world.customers]) {
-      if (customer.status === 'leaving' && onPlot(customer)) moveOut(world, customer);
+export function processCustomersTick(world: World, branch: Branch): void {
+  
+  if (branch.customers.length > 0) {
+    updateAssignments(world, branch);
+    updateWaitingAndPatience(world, branch);
+    updateClosing(world, branch);
+    updateQueuesAndService(world, branch);
+    for (const customer of [...branch.customers]) {
+      if (customer.status === 'leaving' && onPlot(customer)) moveOut(world, branch, customer);
     }
-    world.customers = world.customers.filter((customer) => onPlot(customer));
+    branch.customers = branch.customers.filter((customer) => onPlot(customer));
   }
-  spawnArrivals(world);
+  spawnArrivals(world, branch);
 }
 
-export function getQueuingCustomerCount(world: World): number {
-  return world.customers.filter((customer) => customer.status === 'queuing').length;
+export function getQueuingCustomerCount(input: World | Branch): number {
+  const branch = 'branches' in input ? input.branches[0] : input;
+  return branch.customers.filter((customer) => customer.status === 'queuing').length;
 }

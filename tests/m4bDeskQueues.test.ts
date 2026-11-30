@@ -96,7 +96,7 @@ function staffBothDesks(world: World): void {
   send(world, { type: 'staff.hire', role: 'loan-officer' });
   world.tick = 30;
   const desks = getUsableLoanDesks(world);
-  world.staff.forEach((staff, index) => {
+  world.branches[0].staff.forEach((staff, index) => {
     const desk = desks[index];
     if (desk === undefined) return;
     Object.assign(staff, {
@@ -137,7 +137,7 @@ describe('M4b fix: waiting places', () => {
     staffBothDesks(world);
     const [deskA, deskB] = deskIds(world);
     // Three applicants at a two-place desk: the last must move to the other desk.
-    world.customers.push(
+    world.branches[0].customers.push(
       makeLoanCustomer('customer-91', 13, 4, deskA ?? null, { queueOrdinal: 1 }),
       makeLoanCustomer('customer-92', 13, 5, deskA ?? null, { queueOrdinal: 2 }),
       makeLoanCustomer('customer-93', 12, 5, deskA ?? null, { queueOrdinal: 3 }),
@@ -145,7 +145,7 @@ describe('M4b fix: waiting places', () => {
     world.nextCustomerNumber = 94;
     world.nextCustomerQueueNumber = 4;
     step(world);
-    const overflow = world.customers.find((customer) => customer.id === 'customer-93');
+    const overflow = world.branches[0].customers.find((customer) => customer.id === 'customer-93');
     expect(overflow?.counterId).toBe(deskB);
   });
 
@@ -156,7 +156,7 @@ describe('M4b fix: waiting places', () => {
     send(world, { type: 'item.remove', x: 15, y: 3 });
     const deskA = deskIds(world)[0];
     const gaveUpBefore = world.loanFiguresToday.gaveUp;
-    world.customers.push(
+    world.branches[0].customers.push(
       makeLoanCustomer('customer-91', 13, 4, deskA ?? null, { queueOrdinal: 1 }),
       makeLoanCustomer('customer-92', 13, 5, deskA ?? null, { queueOrdinal: 2 }),
       makeLoanCustomer('customer-93', 12, 5, deskA ?? null, { queueOrdinal: 3 }),
@@ -164,7 +164,7 @@ describe('M4b fix: waiting places', () => {
     world.nextCustomerNumber = 94;
     world.nextCustomerQueueNumber = 4;
     step(world);
-    const overflow = world.customers.find((customer) => customer.id === 'customer-93');
+    const overflow = world.branches[0].customers.find((customer) => customer.id === 'customer-93');
     expect(overflow?.status).toBe('leaving');
     expect(world.loanFiguresToday.gaveUp).toBe(gaveUpBefore + 1);
   });
@@ -173,16 +173,16 @@ describe('M4b fix: waiting places', () => {
     const world = createTwoDeskWorld();
     staffBothDesks(world);
     const [deskA] = deskIds(world);
-    world.customers.push(
+    world.branches[0].customers.push(
       makeLoanCustomer('customer-91', 13, 4, deskA ?? null, { queueOrdinal: 1 }),
       makeLoanCustomer('customer-92', 13, 5, deskA ?? null, { queueOrdinal: 2 }),
     );
     world.nextCustomerNumber = 93;
     world.nextCustomerQueueNumber = 3;
-    for (const staff of world.staff) send(world, { type: 'staff.fire', staffId: staff.id });
+    for (const staff of world.branches[0].staff) send(world, { type: 'staff.fire', staffId: staff.id });
     for (let tick = 0; tick < 30; tick += 1) {
       step(world);
-      const waitingNow = world.customers.filter(
+      const waitingNow = world.branches[0].customers.filter(
         (customer) => customer.visitType === 'loan' && customer.status !== 'leaving',
       );
       const tiles = waitingNow.map((customer) => `${customer.x},${customer.y}`);
@@ -190,7 +190,7 @@ describe('M4b fix: waiting places', () => {
       // They wait in line for the unstaffed timeout before giving up.
       if (tick === 5) expect(waitingNow.length).toBe(2);
     }
-    const waiting = world.customers.filter(
+    const waiting = world.branches[0].customers.filter(
       (customer) => customer.visitType === 'loan' && customer.status !== 'leaving',
     );
     expect(waiting).toHaveLength(0);
@@ -228,7 +228,7 @@ describe('M4b fix: chairs, offices and figures', () => {
     const violations: string[] = [];
     for (let tick = 0; tick < 1440 * 2; tick += 1) {
       step(world);
-      for (const customer of world.customers) {
+      for (const customer of world.branches[0].customers) {
         if (customer.visitType !== 'loan' || customer.x < 0) continue;
         const tileKey = `${customer.x},${customer.y}`;
         if (!forbiddenChairTiles.has(tileKey)) continue;
@@ -347,7 +347,7 @@ describe('M4b fix: 28 days of random office layout changes', () => {
       step(world);
 
       // No two waiting or interviewed applicants share a tile.
-      const settled = world.customers.filter(
+      const settled = world.branches[0].customers.filter(
         (customer) =>
           customer.visitType === 'loan' &&
           customer.x >= 0 &&
@@ -358,7 +358,7 @@ describe('M4b fix: 28 days of random office layout changes', () => {
 
       // No applicant waits on a chair other than their own desk's front chair.
       for (const customer of settled) {
-        const chair = world.items.find(
+        const chair = world.branches[0].items.find(
           (item) => item.type === 'chair' && item.x === customer.x && item.y === customer.y,
         );
         if (chair === undefined) continue;
@@ -387,7 +387,7 @@ describe('M4b fix: 28 days of random office layout changes', () => {
     }
     expect(totals.arrived).toBeGreaterThan(0);
     // Nobody stuck: after the final closing everyone is off the plot.
-    for (const customer of world.customers) {
+    for (const customer of world.branches[0].customers) {
       expect(customer.x).toBe(-1);
     }
   });

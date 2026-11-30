@@ -64,7 +64,7 @@ describe('M4b loan desks', () => {
     const world = createLoanBankWorld();
     send(world, { type: 'item.remove', x: 13, y: 2 });
     expect(getUsableLoanDesks(world)).toHaveLength(0);
-    const desk = world.items.find((item) => item.type === 'desk');
+    const desk = world.branches[0].items.find((item) => item.type === 'desk');
     expect(desk).toBeDefined();
     if (desk === undefined) return;
     const status = loanDeskStatus(world, desk);
@@ -76,7 +76,7 @@ describe('M4b loan desks', () => {
     const world = createWorld({ seed: 7 });
     send(world, { type: 'build.floor', x: 5, y: 5, width: 3, height: 3 });
     send(world, { type: 'item.place', itemType: 'desk', x: 6, y: 6, facing: 'north' });
-    const desk = world.items.find((item) => item.type === 'desk');
+    const desk = world.branches[0].items.find((item) => item.type === 'desk');
     expect(desk).toBeDefined();
     if (desk === undefined) return;
     const status = loanDeskStatus(world, desk);
@@ -89,18 +89,18 @@ describe('M4b loan officers', () => {
   it('hires a loan officer who is paid £120 and staffs the desk', () => {
     const world = createLoanBankWorld();
     send(world, { type: 'staff.hire', role: 'loan-officer' });
-    expect(world.staff).toHaveLength(1);
-    expect(world.staff[0]?.role).toBe('loan-officer');
+    expect(world.branches[0].staff).toHaveLength(1);
+    expect(world.branches[0].staff[0]?.role).toBe('loan-officer');
     stepToTick(world, 31);
-    const officer = world.staff[0];
+    const officer = world.branches[0].staff[0];
     expect(officer?.paidDay).toBe(1);
     expect(officer?.counterId).not.toBeNull();
     const wages = world.ledger.balances[ACCOUNT_IDS.wages] ?? 0;
     expect(wages).toBe(LOAN_OFFICER_DAILY_WAGE_PENCE);
     stepToTick(world, 120);
-    expect(world.staff[0]?.status).toBe('at-counter');
-    expect(world.staff[0]?.x).toBe(13);
-    expect(world.staff[0]?.y).toBe(4);
+    expect(world.branches[0].staff[0]?.status).toBe('at-counter');
+    expect(world.branches[0].staff[0]?.x).toBe(13);
+    expect(world.branches[0].staff[0]?.y).toBe(4);
   });
 
   it('rejects unknown staff roles', () => {
@@ -131,7 +131,7 @@ describe('M4b loan applicants', () => {
     for (let tick = 0; tick < 1440 * 3 && (interviewed === 0 || !sawSeatedInterview); tick += 1) {
       step(world);
       interviewed = world.loanFiguresToday.interviewed + world.loanFiguresYesterday.interviewed;
-      sawSeatedInterview ||= world.customers.some(
+      sawSeatedInterview ||= world.branches[0].customers.some(
         (customer) =>
           customer.visitType === 'loan' &&
           customer.status === 'being-served' &&
@@ -148,7 +148,7 @@ describe('M4b loan applicants', () => {
 
   it('counts loan applicants as turned away when no desk is staffed', () => {
     const world = createOpenLoanWorld();
-    const officer = world.staff.find((staff) => staff.role === 'loan-officer');
+    const officer = world.branches[0].staff.find((staff) => staff.role === 'loan-officer');
     expect(officer).toBeDefined();
     if (officer === undefined) return;
     send(world, { type: 'staff.fire', staffId: officer.id });
@@ -171,7 +171,7 @@ describe('M4b loan applicants', () => {
     for (let tick = 0; tick < 1440 * 2; tick += 1) step(world);
     const loanArrived = world.loanFiguresToday.arrived + world.loanFiguresYesterday.arrived;
     expect(loanArrived).toBeGreaterThan(0);
-    const loanVisits = world.customers.filter((customer) => customer.visitType === 'loan');
+    const loanVisits = world.branches[0].customers.filter((customer) => customer.visitType === 'loan');
     void loanVisits;
     // savings arrived figure never counts loan applicants
     const savingsArrived =
@@ -202,7 +202,7 @@ describe('M4b loan applicants', () => {
     const parsed = JSON.parse(serialise(world)) as {
       world: { customers: Array<Record<string, unknown>> };
     };
-    const loan = parsed.world.customers.find((customer) => customer['visitType'] === 'loan');
+    const loan = parsed.world.branches[0].customers.find((customer) => customer['visitType'] === 'loan');
     if (loan !== undefined) {
       loan['transactionType'] = 'deposit';
       expect(() => deserialise(JSON.stringify(parsed))).toThrow(/loan visit/);

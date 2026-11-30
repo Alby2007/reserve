@@ -130,6 +130,7 @@ export { getRooms, getVaultCapacity } from './rooms.js';
 export { ROOM_REQUIREMENT_DEFINITIONS, requirementDefinitionsFor } from './roomRequirements.js';
 export type {
   FloorKind,
+  Branch,
   GridState,
   Item,
   ItemFacing,

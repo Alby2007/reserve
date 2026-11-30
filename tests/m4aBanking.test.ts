@@ -83,7 +83,7 @@ function createOpenBankWorld(): World {
   const world = createValidRoomWorld();
   send(world, { type: 'staff.hire', role: 'teller' });
   world.tick = 30;
-  const teller = world.staff[0];
+  const teller = world.branches[0].staff[0];
   if (teller !== undefined) {
     Object.assign(teller, {
       x: 2,
@@ -129,7 +129,7 @@ function makeApplicant(amount: number): World['customers'][number] {
 
 function serveApplicant(world: World, amount = 10_000): World['customers'][number] {
   const customer = makeApplicant(amount);
-  world.customers.push(customer);
+  world.branches[0].customers.push(customer);
   world.nextCustomerNumber = 2;
   world.nextCustomerQueueNumber = 2;
   for (let index = 0; index < 12 && !customer.served; index += 1) step(world);
@@ -280,7 +280,7 @@ describe('M4a savings rate and account limits', () => {
   it('re-checks vault capacity when service completes and counts a failed opening as lost', () => {
     const world = createOpenBankWorld();
     const customer = makeApplicant(10_000);
-    world.customers.push(customer);
+    world.branches[0].customers.push(customer);
     world.nextCustomerNumber = 2;
     world.nextCustomerQueueNumber = 2;
     step(world);

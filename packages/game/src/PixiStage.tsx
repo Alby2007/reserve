@@ -180,8 +180,8 @@ export function PixiStage({ controller }: PixiStageProps) {
           const result = retargetBuildInput(
             buildInputState,
             lastPointer.tile,
-            world.grid.width,
-            world.grid.height,
+            world.branches[0]!.grid.width,
+            world.branches[0]!.grid.height,
           );
           buildInputState = result.state;
           applyBuildAction(result.action);
@@ -192,18 +192,18 @@ export function PixiStage({ controller }: PixiStageProps) {
 
         function personPreviewText(): string | undefined {
           if (lastPointer === null) return undefined;
-          const staff = world.staff.find(
+          const staff = world.branches[0]!.staff.find(
             (person) => person.x === lastPointer?.tile.x && person.y === lastPointer.tile.y,
           );
           if (staff !== undefined) {
             return `${staff.name} — ${formatStaffRole(staff.role)} — ${formatStaffStatus(staff.status, staff.role)}`;
           }
-          const customer = world.customers.find(
+          const customer = world.branches[0]!.customers.find(
             (person) => person.x === lastPointer?.tile.x && person.y === lastPointer.tile.y,
           );
           if (customer !== undefined) return customerHoverText(customer);
           const simWorld = world as unknown as SimWorld;
-          const desk = world.items.find(
+          const desk = world.branches[0]!.items.find(
             (item) =>
               item.type === 'desk' &&
               item.x === lastPointer?.tile.x &&
@@ -215,7 +215,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             const places = loanDeskPlaceCount(simWorld, desk);
             return `Desk — works as a loan desk (${places} ${places === 1 ? 'place' : 'places'})`;
           }
-          const counter = world.items.find(
+          const counter = world.branches[0]!.items.find(
             (item) =>
               item.type === 'teller-counter' &&
               item.x === lastPointer?.tile.x &&
@@ -235,10 +235,10 @@ export function PixiStage({ controller }: PixiStageProps) {
 
           if (
             lastPointer !== null &&
-            isInBounds(world.grid, lastPointer.tile.x, lastPointer.tile.y)
+            isInBounds(world.branches[0]!.grid, lastPointer.tile.x, lastPointer.tile.y)
           ) {
             const pointerTile = lastPointer.tile;
-            const tile = world.grid.tiles[pointerTile.y * world.grid.width + pointerTile.x];
+            const tile = world.branches[0]!.grid.tiles[pointerTile.y * world.branches[0]!.grid.width + pointerTile.x];
             if (tile?.zone !== null && tile?.zone !== undefined) {
               hoveredRoom =
                 controller
@@ -285,7 +285,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             return;
           }
 
-          if (!isInBounds(world.grid, lastPointer.tile.x, lastPointer.tile.y)) {
+          if (!isInBounds(world.branches[0]!.grid, lastPointer.tile.x, lastPointer.tile.y)) {
             clearPreview();
             return;
           }
@@ -362,8 +362,8 @@ export function PixiStage({ controller }: PixiStageProps) {
           const result = handleBuildPointerDown(
             buildInputState,
             { button: event.button, buttons: event.buttons, tile: snapshot.tile },
-            world.grid.width,
-            world.grid.height,
+            world.branches[0]!.grid.width,
+            world.branches[0]!.grid.height,
           );
           buildInputState = result.state;
           applyBuildAction(result.action);
@@ -402,8 +402,8 @@ export function PixiStage({ controller }: PixiStageProps) {
           const result = handleBuildPointerMove(
             buildInputState,
             { button: event.button, buttons: event.buttons, tile: snapshot.tile },
-            world.grid.width,
-            world.grid.height,
+            world.branches[0]!.grid.width,
+            world.branches[0]!.grid.height,
           );
           buildInputState = result.state;
           applyBuildAction(result.action);

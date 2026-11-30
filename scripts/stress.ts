@@ -156,7 +156,7 @@ function randomSettingsMutation(random: MutationRandom): Command {
  * capped so wages cannot spiral in long runs.
  */
 function randomStaffMutation(random: MutationRandom, world: World): Command {
-  const active = world.staff.filter((member) => !member.fired);
+  const active = world.branches[0].staff.filter((member) => !member.fired);
   const victim = active[Math.floor(nextPrng(random) * Math.max(1, active.length))];
   if (
     victim !== undefined &&
@@ -348,11 +348,11 @@ function checkInvariants(world: World, seed: number): void {
 
   const chairOccupants = new Map<string, string>();
   const people = [
-    ...world.staff.filter((member) => member.x >= 0),
-    ...world.customers.filter((customer) => customer.x >= 0),
+    ...world.branches[0].staff.filter((member) => member.x >= 0),
+    ...world.branches[0].customers.filter((customer) => customer.x >= 0),
   ];
   for (const person of people) {
-    const chair = world.items.find(
+    const chair = world.branches[0].items.find(
       (item) => item.type === 'chair' && item.x === person.x && item.y === person.y,
     );
     if (chair === undefined) continue;
@@ -366,7 +366,7 @@ function checkInvariants(world: World, seed: number): void {
   // Teller queue overflow is a known deferred problem and deliberately
   // excluded: only loan applicants are checked for tile sharing.
   const loanTiles = new Map<string, string>();
-  for (const customer of world.customers) {
+  for (const customer of world.branches[0].customers) {
     if (customer.x < 0) continue;
     if (customer.visitType !== 'loan') continue;
     if (customer.status !== 'queuing' && customer.status !== 'being-served') continue;
@@ -379,7 +379,7 @@ function checkInvariants(world: World, seed: number): void {
   }
 
   if (tick % 1440 === 0) {
-    for (const person of world.customers) {
+    for (const person of world.branches[0].customers) {
       if (person.x >= 0) {
         fail(
           seed,
@@ -389,7 +389,7 @@ function checkInvariants(world: World, seed: number): void {
         );
       }
     }
-    for (const person of world.staff) {
+    for (const person of world.branches[0].staff) {
       if (person.x >= 0) {
         fail(
           seed,
@@ -732,7 +732,7 @@ function timedRun(seed: number): {
   while (worldTimeAtTick(world.tick).minuteOfDay !== 720) {
     step(world);
   }
-  const active = world.staff.filter((member) => !member.fired);
+  const active = world.branches[0].staff.filter((member) => !member.fired);
   const seated = active.filter((member) => member.status === 'at-counter').length;
 
   const approved = world.loanApplications.filter(

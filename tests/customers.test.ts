@@ -49,18 +49,18 @@ describe('customers and queues', () => {
     expect(figures.arrived).toBeGreaterThan(5);
     expect(figures.arrived).toBeLessThan(30);
     expect(figures.served).toBeGreaterThan(0);
-    const onSite = world.customers.length;
+    const onSite = world.branches[0].customers.length;
     expect(figures.arrived).toBe(
       figures.served + figures.gaveUp + figures.unservedAtClosing + onSite,
     );
     ticks(world, 60);
-    expect(world.customers).toHaveLength(0);
+    expect(world.branches[0].customers).toHaveLength(0);
   });
 
   it('matches exactly after saving and reloading while customers are busy', () => {
     const world = bankWorld();
     ticks(world, 180);
-    expect(world.customers.length).toBeGreaterThan(0);
+    expect(world.branches[0].customers.length).toBeGreaterThan(0);
     const restored = deserialise(serialise(world));
     expect(hashWorld(restored)).toBe(hashWorld(world));
     for (let index = 0; index < 80; index += 1) {
@@ -73,7 +73,7 @@ describe('customers and queues', () => {
   it('treats vault doors as staff-only in pathfinding', () => {
     const world = createWorld({ seed: 3, width: 5, height: 5 });
     for (let x = 0; x < 5; x += 1) {
-      const tile = world.grid.tiles[2 * 5 + x];
+      const tile = world.branches[0].grid.tiles[2 * 5 + x];
       if (tile !== undefined) tile.structure = x === 2 ? 'vault-door' : 'wall';
     }
     expect(findPath(world, { x: 2, y: 4 }, { x: 2, y: 0 }, 'staff')).not.toBeNull();
@@ -82,18 +82,18 @@ describe('customers and queues', () => {
 
   it('does not count a bank unreachable from the street as usable', () => {
     const world = bankWorld();
-    for (let x = 0; x < world.grid.width; x += 1) {
-      const tile = world.grid.tiles[(world.grid.height - 1) * world.grid.width + x];
+    for (let x = 0; x < world.branches[0].grid.width; x += 1) {
+      const tile = world.branches[0].grid.tiles[(world.branches[0].grid.height - 1) * world.branches[0].grid.width + x];
       if (tile !== undefined) tile.structure = 'wall';
     }
-    world.layoutRevision += 1;
+    world.branches[0].layoutRevision += 1;
     expect(getUsableCounters(world)).toHaveLength(0);
   });
 
   it('rejects firing an already fired teller without mutation', () => {
     const world = bankWorld();
     world.tick = 30;
-    const staff = world.staff[0];
+    const staff = world.branches[0].staff[0];
     if (staff !== undefined) {
       Object.assign(staff, { x: 3, y: 4, status: 'at-counter', counterId: 'item-1', paidDay: 1 });
     }

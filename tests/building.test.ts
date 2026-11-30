@@ -46,7 +46,7 @@ function demolish(x: number, y: number, width: number, height: number): BuildDem
 }
 
 function tileAt(world: World, x: number, y: number) {
-  const tile = world.grid.tiles[tileIndex(world.grid, x, y)];
+  const tile = world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, x, y)];
   if (tile === undefined) {
     throw new Error(`missing tile ${x},${y}`);
   }
@@ -54,7 +54,7 @@ function tileAt(world: World, x: number, y: number) {
 }
 
 function tileBookSum(world: World): number {
-  return world.grid.tiles.reduce((total, tile) => total + tile.bookValue, 0);
+  return world.branches[0].grid.tiles.reduce((total, tile) => total + tile.bookValue, 0);
 }
 
 function ledgerTotal(world: World): number {

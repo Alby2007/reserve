@@ -217,7 +217,7 @@ export class GameController {
 
   /** Derived room data cached outside the mutable simulation world. */
   public getRoomEvaluations(): readonly RoomEvaluation[] {
-    this.roomEvaluations ??= getRooms(this.world);
+    this.roomEvaluations ??= getRooms(this.world.branches[0]);
     return this.roomEvaluations;
   }
 
@@ -379,8 +379,8 @@ export class GameController {
 
     const time = worldTimeAtTick(this.world.tick);
     const anyoneOnPlot =
-      this.world.staff.some((staff) => staff.x >= 0 && staff.y >= 0) ||
-      this.world.customers.some((customer) => customer.x >= 0 && customer.y >= 0);
+      this.world.branches[0]!.staff.some((staff) => staff.x >= 0 && staff.y >= 0) ||
+      this.world.branches[0]!.customers.some((customer) => customer.x >= 0 && customer.y >= 0);
     const effectiveSpeed = effectiveGameSpeed(time.day, time.minuteOfDay, this.speed, anyoneOnPlot);
     const advance = calculateTimestepAdvance(elapsedMs, effectiveSpeed, this.accumulatorMs);
     this.accumulatorMs = advance.accumulatorMs;
@@ -448,12 +448,12 @@ export class GameController {
       loanApplications: getRecentLoanApplications(this.world),
       lendingFiguresToday: { ...this.world.lendingFiguresToday },
       lendingFiguresYesterday: { ...this.world.lendingFiguresYesterday },
-      hasLoanOfficer: this.world.staff.some(
+      hasLoanOfficer: this.world.branches[0]!.staff.some(
         (staff) => staff.role === 'loan-officer' && !staff.fired,
       ),
-      hasUsableLoanDesk: getUsableLoanDesks(this.world).length > 0,
+      hasUsableLoanDesk: getUsableLoanDesks(this.world.branches[0]).length > 0,
       loanFiguresYesterday: { ...this.world.loanFiguresYesterday },
-      staff: this.world.staff.map((staff) => ({
+      staff: this.world.branches[0]!.staff.map((staff) => ({
         id: staff.id,
         name: staff.name,
         role: staff.role,
@@ -461,7 +461,7 @@ export class GameController {
         fired: staff.fired,
       })),
       staffedCounters: getStaffedCounterCount(this.world),
-      usableCounters: getUsableCounters(this.world).length,
+      usableCounters: getUsableCounters(this.world.branches[0]).length,
       servedToday: this.world.customerFiguresToday.served,
       gaveUpToday: this.world.customerFiguresToday.gaveUp,
       queuingCustomers: getQueuingCustomerCount(this.world),

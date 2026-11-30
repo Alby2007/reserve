@@ -90,7 +90,7 @@ function customer(overrides: Partial<World['customers'][number]>): World['custom
 
 function staffedAtCounter(world: World): void {
   world.tick = 30;
-  const teller = world.staff[0];
+  const teller = world.branches[0].staff[0];
   if (teller !== undefined) {
     Object.assign(teller, {
       x: 3,
@@ -104,7 +104,7 @@ function staffedAtCounter(world: World): void {
 
 function serve(world: World, visiting: World['customers'][number]): void {
   staffedAtCounter(world);
-  world.customers.push(visiting);
+  world.branches[0].customers.push(visiting);
   world.nextCustomerNumber = 2;
   world.nextCustomerQueueNumber = 2;
   for (let index = 0; index < 12 && !visiting.served; index += 1) step(world);
@@ -150,7 +150,7 @@ describe('M4a rate-driven visits', () => {
     ticks(world, 570);
 
     expect(world.customerFiguresToday.arrived).toBe(0);
-    expect(world.customers).toHaveLength(0);
+    expect(world.branches[0].customers).toHaveLength(0);
     expect(world.customerFiguresToday.accountsLost).toBeGreaterThan(0);
   });
 
@@ -158,8 +158,8 @@ describe('M4a rate-driven visits', () => {
     const world = bankWorld(13);
     send(world, { type: 'savings.set-rate', rateBps: 1_000 });
     send(world, { type: 'savings.set-account-limit', limit: 1 });
-    world.staff = [];
-    world.customers.push(
+    world.branches[0].staff = [];
+    world.branches[0].customers.push(
       customer({
         visitType: 'applicant',
         accountId: null,
@@ -168,7 +168,7 @@ describe('M4a rate-driven visits', () => {
       }),
     );
     ticks(world, 570, () => {
-      const insideApplicant = world.customers.find(
+      const insideApplicant = world.branches[0].customers.find(
         (visiting) => visiting.visitType === 'applicant',
       );
       if (insideApplicant !== undefined) {
@@ -189,7 +189,7 @@ describe('M4a rate-driven visits', () => {
     let sawHolder = false;
     ticks(world, 570, () => {
       const inside = new Set<string>();
-      for (const visiting of world.customers) {
+      for (const visiting of world.branches[0].customers) {
         if (visiting.visitType === 'holder') sawHolder = true;
         if (visiting.accountId !== null) {
           expect(inside.has(visiting.accountId)).toBe(false);
@@ -293,7 +293,7 @@ describe('M4a transaction completion visits', () => {
     moveCash(world, 10_000);
     const visiting = customer({ transactionType: 'close', transactionAmount: toMoney(10_000) });
     staffedAtCounter(world);
-    world.customers.push(visiting);
+    world.branches[0].customers.push(visiting);
     world.nextCustomerNumber = 2;
     world.nextCustomerQueueNumber = 2;
 
@@ -318,7 +318,7 @@ describe('M4a transaction completion visits', () => {
     moveCash(world, 10_000);
     const visiting = customer({ x: 6, patienceRemainingTicks: 1 });
     staffedAtCounter(world);
-    world.customers.push(visiting);
+    world.branches[0].customers.push(visiting);
     step(world);
 
     expect(visiting.served).toBe(false);

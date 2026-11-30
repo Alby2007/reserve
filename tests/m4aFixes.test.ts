@@ -35,8 +35,8 @@ function twoCounterWorld(): World {
   send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 2, facing: 'east' });
   send(world, { type: 'staff.hire', role: 'teller' });
   world.tick = 30;
-  const first = world.staff[0];
-  const second = world.staff[1];
+  const first = world.branches[0].staff[0];
+  const second = world.branches[0].staff[1];
   if (first !== undefined) {
     Object.assign(first, {
       x: 3,
@@ -100,7 +100,7 @@ describe('M4a carry-over fixes', () => {
     const world = twoCounterWorld();
     const moved = makeCustomer('customer-1', 5, 4, 'item-1', 1);
     const alreadyQueued = makeCustomer('customer-2', 5, 2, 'item-3', 2);
-    world.customers.push(moved, alreadyQueued);
+    world.branches[0].customers.push(moved, alreadyQueued);
     world.nextCustomerNumber = 3;
     world.nextCustomerQueueNumber = 3;
 

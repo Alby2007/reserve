@@ -325,8 +325,8 @@ function snapshotWorld(world: World): SnapshotRecord {
     loanFiguresYesterday: figuresRecord(world.loanFiguresYesterday),
     lendingFiguresToday: figuresRecord(world.lendingFiguresToday),
     lendingFiguresYesterday: figuresRecord(world.lendingFiguresYesterday),
-    staff: [...world.staff].sort(byId).map(staffRecord),
-    customers: [...world.customers].sort(byId).map(customerRecord),
+    staff: world.branches.flatMap((branch) => branch.staff).sort(byId).map(staffRecord),
+    customers: world.branches.flatMap((branch) => branch.customers).sort(byId).map(customerRecord),
   };
 }
 
