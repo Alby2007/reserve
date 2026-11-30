@@ -14,7 +14,6 @@ import {
   loanRateMultiplier,
   processLoansMidnight,
   serialise,
-  step,
   toMoney,
   type ActiveLoan,
   type Command,
@@ -215,16 +214,12 @@ describe('M4b part 2: repayments and defaults', () => {
     fundLoan(world, loan);
     const reservesBefore = getReservesBalance(world);
     const share = Math.floor(281_401 / 28);
-    let totalPrincipal = 0;
-    let totalInterest = 0;
     for (let day = 0; day < 27; day += 1) {
       processLoansMidnight(world);
       expect(world.loans).toHaveLength(1);
     }
-    totalPrincipal = world.lendingFiguresToday.principalRepaid;
-    totalInterest = world.lendingFiguresToday.interestReceived;
-    expect(totalPrincipal).toBe(share * 27);
-    expect(totalInterest).toBeGreaterThan(0);
+    expect(world.lendingFiguresToday.principalRepaid).toBe(share * 27);
+    expect(world.lendingFiguresToday.interestReceived).toBeGreaterThan(0);
     // Final day: remainder of principal.
     processLoansMidnight(world);
     expect(world.loans).toHaveLength(0);
@@ -369,7 +364,7 @@ describe('M4b part 2: 10,000 application economics at 7%', () => {
           guard += 1;
         }
         expect(world.loans).toHaveLength(0);
-        const interest = -(world.ledger.balances[ACCOUNT_IDS.loanInterestIncome] ?? 0);
+        const interest = 0 - (world.ledger.balances[ACCOUNT_IDS.loanInterestIncome] ?? 0);
         const writtenOff = world.ledger.balances[ACCOUNT_IDS.loanLosses] ?? 0;
         const net = interest - writtenOff;
         expect(interest).toBeGreaterThan(0);

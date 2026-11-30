@@ -1,0 +1,3 @@
+strict: approved=63 lent=£425500 interest=£23127.30 writeoffs=£0.00 net=£23127.30 reserves=£25025.10 activeLoans=53 defaults=0
+normal: approved=87 lent=£517000 interest=£25809.32 writeoffs=£5857.16 net=£19952.16 reserves=£18964.71 activeLoans=68 defaults=1
+loose: approved=84 lent=£480100 interest=£24169.36 writeoffs=£26244.86 net=£-2075.50 reserves=£19149.65 activeLoans=59 defaults=10

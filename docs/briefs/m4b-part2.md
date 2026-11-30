@@ -81,9 +81,9 @@ merge.
 ## Status
 
 - [x] Brief saved and committed
-- [ ] Section 1 faster tests + draft PR
-- [ ] Section 2 settings
-- [ ] Section 3 decisions
-- [ ] Section 4 repayments and defaults
-- [ ] Section 5 figures, saves, tests, docs
+- [x] Section 1 faster tests + draft PR
+- [x] Section 2 settings
+- [x] Section 3 decisions
+- [x] Section 4 repayments and defaults
+- [x] Section 5 figures, saves, tests, docs
 - [ ] Final verification and PR ready
