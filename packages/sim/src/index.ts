@@ -122,6 +122,7 @@ export {
   getDepositsBalance,
   getReservesBalance,
   getVaultCashBalance,
+  getYourMoneyBalance,
 } from './world.js';
 export { getQueuingCustomerCount } from './customers.js';
 export { getRooms, getVaultCapacity } from './rooms.js';

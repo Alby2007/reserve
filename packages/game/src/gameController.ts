@@ -14,6 +14,7 @@ import {
   getQueuingCustomerCount,
   getSavingsAccountMaximum,
   getVaultCashBalance,
+  getYourMoneyBalance,
   getVaultCashCapacity,
   hasUsableVault,
   hashWorld,
@@ -388,11 +389,7 @@ export class GameController {
       savingsAccountCapacity: getAccountCapacity(this.world),
       savingsAccountMaximum: getSavingsAccountMaximum(this.world),
       savingsDepositsPence: getDepositsBalance(this.world),
-      yourMoneyPence: toMoney(
-        getReservesBalance(this.world) +
-          getVaultCashBalance(this.world) -
-          getDepositsBalance(this.world),
-      ),
+      yourMoneyPence: getYourMoneyBalance(this.world),
       pendingCashOrderPence: this.world.pendingCashOrderPence,
       hasUsableVault: hasUsableVault(this.world),
       seed: this.world.seed,

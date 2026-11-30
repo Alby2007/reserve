@@ -9,6 +9,7 @@ import {
   decideLoanApplication,
   deserialise,
   getReservesBalance,
+  getYourMoneyBalance,
   getTotalOutstandingLoans,
   hashWorld,
   loanRateMultiplier,
@@ -391,5 +392,64 @@ describe('M4b part 2: replay with lending commands', () => {
     expect(first.world.loanRateBps).toBe(900);
     expect(first.world.loanStrictness).toBe('loose');
     expect(first.world.loanMinimumReservePence).toBe(200_000);
+  });
+});
+
+describe('M4b part 3: your money and save validation fixes', () => {
+  it('computes your money as reserves + vault cash + outstanding - deposits', () => {
+    const world = fundedWorld(13);
+    send(world, { type: 'loans.set-strictness', strictness: 'loose' });
+    const before = getYourMoneyBalance(world);
+    // Approving a loan only moves money between reserves and loans.
+    const application = decideLoanApplication(world);
+    expect(application.result).toBe('approved');
+    expect(getYourMoneyBalance(world)).toBe(before);
+    // Interest payments raise it.
+    processLoansMidnight(world);
+    const afterInterest = getYourMoneyBalance(world);
+    expect(afterInterest).toBeGreaterThan(before);
+    expect(afterInterest - before).toBe(world.lendingFiguresToday.interestReceived);
+  });
+
+  it('lowers your money when a loan is written off', () => {
+    const world = fundedWorld(7);
+    const loan = makeLoan({ defaults: true, defaultDayOfTerm: 1 });
+    fundLoan(world, loan);
+    const before = getYourMoneyBalance(world);
+    processLoansMidnight(world);
+    const after = getYourMoneyBalance(world);
+    expect(before - after).toBe(world.lendingFiguresToday.amountWrittenOff);
+    expect(after).toBeLessThan(before);
+  });
+
+  it('rejects a save with two active loans sharing an id', () => {
+    const world = fundedWorld(29);
+    send(world, { type: 'loans.set-strictness', strictness: 'loose' });
+    decideLoanApplication(world);
+    decideLoanApplication(world);
+    const parsed = JSON.parse(serialise(world)) as {
+      world: { loans: Array<Record<string, unknown>> };
+    };
+    expect(parsed.world.loans.length).toBeGreaterThanOrEqual(2);
+    const first = parsed.world.loans[0];
+    const second = parsed.world.loans[1];
+    if (first === undefined || second === undefined) return;
+    second['id'] = first['id'];
+    expect(() => deserialise(JSON.stringify(parsed))).toThrow(/Invalid save/);
+  });
+
+  it('rejects a save with two applications sharing an id', () => {
+    const world = fundedWorld(29);
+    send(world, { type: 'loans.set-strictness', strictness: 'loose' });
+    decideLoanApplication(world);
+    decideLoanApplication(world);
+    const parsed = JSON.parse(serialise(world)) as {
+      world: { loanApplications: Array<Record<string, unknown>> };
+    };
+    const first = parsed.world.loanApplications[0];
+    const second = parsed.world.loanApplications[1];
+    if (first === undefined || second === undefined) return;
+    second['id'] = first['id'];
+    expect(() => deserialise(JSON.stringify(parsed))).toThrow(/Invalid save/);
   });
 });

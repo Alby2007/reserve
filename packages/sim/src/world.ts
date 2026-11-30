@@ -340,3 +340,16 @@ export function getReservesBalance(world: World): Money {
 export function getDepositsBalance(world: World): Money {
   return toMoney(0 - (world.ledger.balances[ACCOUNT_IDS.deposits] ?? toMoney(0)));
 }
+
+/**
+ * What the bank is worth in liquid-ish terms: central bank reserves plus vault
+ * cash plus outstanding loans minus savings deposits. Approving a loan moves
+ * money between reserves and loans without changing it; interest raises it;
+ * write-offs lower it.
+ */
+export function getYourMoneyBalance(world: World): Money {
+  const outstanding = world.loans.reduce((total, loan) => total + loan.outstanding, 0);
+  return toMoney(
+    getReservesBalance(world) + getVaultCashBalance(world) + outstanding - getDepositsBalance(world),
+  );
+}

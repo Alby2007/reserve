@@ -109,9 +109,8 @@ describe('M4b mixed random commands and ticks', () => {
       const restored = deserialise(saved);
       step(world);
       step(restored);
-      // Hash comparisons run every few ticks rather than twice per tick (suite
-      // cost); a divergence persists, so this catches the same failures.
-      if (tick % 3 === 0) expect(hashWorld(restored)).toBe(hashWorld(world));
+      // The reloaded copy must evolve identically on every tick.
+      expect(hashWorld(restored)).toBe(hashWorld(world));
     }
     expect(hashWorld(world)).toBe(hashWorld(uninterrupted));
   });
