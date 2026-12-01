@@ -87,7 +87,15 @@ interface DoorArt {
   readonly vertical: Texture;
 }
 
+export interface ItemArt {
+  readonly chair: Texture | null;
+  readonly desk: Texture | null;
+  /** Taller than one tile (64x96 source): drawn bottom-aligned, overlapping northwards. */
+  readonly filingCabinet: Texture | null;
+}
+
 export interface GameArt {
+  readonly items: ItemArt;
   readonly ground: FloorArt | null;
   readonly indoor: FloorArt | null;
   readonly wall: WallArt | null;
@@ -291,16 +299,39 @@ function buildDoorArt(catalog: ArtCatalog): DoorArt | null {
   return { horizontal: flat, vertical: rotatedLeaf(flat, Math.PI / 2) };
 }
 
+function itemTexture(catalog: ArtCatalog, name: string, tileWidthOnly: boolean): Texture | null {
+  const resolution = findObjectSprite(catalog, name);
+  const image = resolution === null ? null : catalog.sheets[resolution.sheet];
+  if (resolution === null || image === null || !resolution.insideSheet) {
+    warnOnce(`${name} sprite not available; item draws flat`);
+    return null;
+  }
+  const { rect } = resolution;
+  // Desks are two tiles wide in the source; items are one tile for now, so
+  // take the left tile-wide half (monitor end).
+  return objectTexture(image, tileWidthOnly ? { ...rect, w: 64 } : rect);
+}
+
+function buildItemArt(catalog: ArtCatalog): ItemArt {
+  return {
+    chair: itemTexture(catalog, 'OfficeChair', false),
+    desk: itemTexture(catalog, 'OfficeDesk', true),
+    filingCabinet: itemTexture(catalog, 'FilingCabinet', false),
+  };
+}
+
 /** Build pixi textures for the chosen materials from a loaded catalog. */
 export function loadGameArt(catalog: ArtCatalog, choices: ArtChoices): GameArt {
   const warnings: string[] = [];
   const door = buildDoorArt(catalog);
+  const items = buildItemArt(catalog);
   if (catalog.tileset === null) {
     warnOnce('tilesetpadded.png not loaded; drawing flat colours');
-    return { ground: null, indoor: null, wall: null, door, warnings };
+    return { items, ground: null, indoor: null, wall: null, door, warnings };
   }
   const sheet = catalog.tileset;
   return {
+    items,
     ground: buildFloorArt(catalog, choices.ground, sheet),
     indoor: buildFloorArt(catalog, choices.indoor, sheet),
     wall: buildWallArt(catalog, choices.wall, sheet),

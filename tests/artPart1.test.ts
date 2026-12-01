@@ -265,4 +265,17 @@ describe('art tile drawing regression', () => {
     expect(source).toContain('doorArt.horizontal');
     expect(source).toContain('doorArt.vertical');
   });
+  it('renderer draws chairs, desks and filing cabinets from item art', () => {
+    const source = fs.readFileSync(
+      path.join(
+        path.dirname(fileURLToPath(import.meta.url)),
+        '../packages/game/src/worldRenderer.ts',
+      ),
+      'utf-8',
+    );
+    expect(source).toContain('itemArt?.chair');
+    expect(source).toContain('itemArt?.desk');
+    expect(source).toContain('itemArt?.filingCabinet');
+    expect(source).toMatch(/setArt[\s\S]*this\.redrawItems\(\)/);
+  });
 });
