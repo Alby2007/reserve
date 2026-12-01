@@ -40,15 +40,15 @@ function buildWideOffice(world: World): void {
 }
 
 function buildOpeningBasics(world: World): void {
-  send(world, { type: 'build.foundation', x: 1, y: 1, width: 5, height: 5 });
-  send(world, { type: 'build.foundation', x: 5, y: 1, width: 5, height: 5 });
-  send(world, { type: 'build.door', x: 3, y: 5 });
-  send(world, { type: 'build.vault-door', x: 5, y: 3 });
+  send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
+  send(world, { type: 'build.foundation', x: 7, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.door', x: 3, y: 7 });
+  send(world, { type: 'build.vault-door', x: 7, y: 3 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' });
   send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'safe', x: 7, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
   send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'banking-hall' });
-  send(world, { type: 'room.assign', x: 7, y: 3, roomType: 'vault' });
+  send(world, { type: 'room.assign', x: 9, y: 3, roomType: 'vault' });
   send(world, { type: 'staff.hire', role: 'teller' });
 }
 

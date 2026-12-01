@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { testPerson } from './helpers/people.js';
+import { minimumAreaBankWorld } from './helpers/minimumAreaBanks.js';
 
 import {
   ACCOUNT_IDS,
   applyCommand,
   createWorld,
   getAccountCapacity,
+  getRooms,
   getSavingsAccountMaximum,
+  getVaultCapacity,
   hashWorld,
   postTransaction,
   step,
@@ -30,20 +33,20 @@ function stepToTick(world: World, tick: number) {
 
 function createValidRoomWorld(startingCash = 30_000_000): World {
   const world = createWorld({ seed: 7, startingCash });
-  send(world, { type: 'build.foundation', x: 1, y: 1, width: 5, height: 5 });
-  send(world, { type: 'build.foundation', x: 5, y: 1, width: 5, height: 5 });
-  send(world, { type: 'build.foundation', x: 11, y: 1, width: 6, height: 5 });
-  send(world, { type: 'build.door', x: 3, y: 5 });
-  send(world, { type: 'build.vault-door', x: 5, y: 3 });
+  send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
+  send(world, { type: 'build.foundation', x: 7, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.foundation', x: 11, y: 1, width: 8, height: 5 });
+  send(world, { type: 'build.door', x: 3, y: 7 });
+  send(world, { type: 'build.vault-door', x: 7, y: 3 });
   send(world, { type: 'build.door', x: 13, y: 5 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' });
   send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'safe', x: 7, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'chair', x: 12, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 15, y: 3, facing: 'north' });
   send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'banking-hall' });
-  send(world, { type: 'room.assign', x: 7, y: 3, roomType: 'vault' });
+  send(world, { type: 'room.assign', x: 9, y: 3, roomType: 'vault' });
   send(world, { type: 'room.assign', x: 13, y: 3, roomType: 'office' });
   return world;
 }
@@ -334,7 +337,7 @@ describe('M4a savings rate and account limits', () => {
     step(world);
     expect(customer.status).toBe('being-served');
 
-    send(world, { type: 'item.remove', x: 7, y: 3 });
+    send(world, { type: 'item.remove', x: 9, y: 3 });
     for (let index = 0; index < 12 && !customer.served; index += 1) step(world);
 
     expect(customer.served).toBe(true);
@@ -372,11 +375,11 @@ describe('M4a cash reserves and orders', () => {
     const world = createValidRoomWorld();
     forceReserveVaultSplit(world, 500_000, 400_000);
 
-    send(world, { type: 'item.place', itemType: 'safe', x: 6, y: 2, facing: 'north' });
+    send(world, { type: 'item.place', itemType: 'safe', x: 8, y: 2, facing: 'north' });
     expect(reserves(world)).toBe(0);
     expect(vaultCash(world)).toBe(100_000);
 
-    send(world, { type: 'item.remove', x: 7, y: 3 });
+    send(world, { type: 'item.remove', x: 9, y: 3 });
     expect(reserves(world)).toBe(400_000);
     expect(vaultCash(world)).toBe(100_000);
   });
@@ -449,7 +452,7 @@ describe('M4a vault capacity enforcement and derived capacity', () => {
   it('enforces the smaller capacity immediately when a safe is removed', () => {
     const world = createValidRoomWorld();
     moveReservesToVault(world, 10_000_000);
-    send(world, { type: 'item.remove', x: 7, y: 3 });
+    send(world, { type: 'item.remove', x: 9, y: 3 });
 
     expect(vaultCash(world)).toBe(0);
   });
@@ -464,13 +467,31 @@ describe('M4a vault capacity enforcement and derived capacity', () => {
     expect(getSavingsAccountMaximum(world)).toBe(0);
   });
 
+  it.each([
+    ['vault', 'vault-minimum-area'],
+    ['office', 'office-minimum-area'],
+  ] as const)('an undersized %s contributes no equipment capacity', (roomType, requirementCode) => {
+    const world = minimumAreaBankWorld(roomType);
+    const room = getRooms(world.branches[0]).find((candidate) => candidate.roomType === roomType);
+    expect(room?.valid).toBe(false);
+    expect(room?.unmetRequirements.map((requirement) => requirement.code)).toEqual([
+      requirementCode,
+    ]);
+    expect(getVaultCapacity(world.branches[0])).toBe(roomType === 'vault' ? 0 : 10_000_000);
+    expect(getAccountCapacity(world)).toBe(roomType === 'office' ? 0 : 100);
+
+    const enlarged = minimumAreaBankWorld();
+    expect(getVaultCapacity(enlarged.branches[0])).toBe(10_000_000);
+    expect(getAccountCapacity(enlarged)).toBe(100);
+  });
+
   it('does not share capacity cache entries between worlds at the same layout revision', () => {
     const first = createValidRoomWorld();
     const second = createValidRoomWorld();
     expect(first.branches[0].layoutRevision).toBe(second.branches[0].layoutRevision);
 
-    send(first, { type: 'item.place', itemType: 'safe', x: 6, y: 2, facing: 'north' });
-    send(second, { type: 'item.place', itemType: 'chair', x: 6, y: 2, facing: 'north' });
+    send(first, { type: 'item.place', itemType: 'safe', x: 8, y: 2, facing: 'north' });
+    send(second, { type: 'item.place', itemType: 'chair', x: 8, y: 2, facing: 'north' });
     expect(first.branches[0].layoutRevision).toBe(second.branches[0].layoutRevision);
 
     moveReservesToVault(first, 15_000_000);

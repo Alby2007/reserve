@@ -10,7 +10,7 @@ export function operatingBranchCommands(branchId: string, openBranch = true): Co
   const commands: Command[] = [
     { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7, branchId },
     { type: 'build.foundation', x: 7, y: 1, width: 5, height: 5, branchId },
-    { type: 'build.foundation', x: 14, y: 1, width: 6, height: 5, branchId },
+    { type: 'build.foundation', x: 14, y: 1, width: 8, height: 5, branchId },
     { type: 'build.door', x: 4, y: 7, branchId },
     { type: 'build.vault-door', x: 7, y: 4, branchId },
     { type: 'build.door', x: 16, y: 5, branchId },

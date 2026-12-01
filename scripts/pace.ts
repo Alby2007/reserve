@@ -33,7 +33,7 @@ function buildPaceBank(world: World, withCurrent: boolean): void {
       type: 'build.foundation',
       x: 14,
       y: 1,
-      width: withCurrent ? 10 : 7,
+      width: withCurrent ? 10 : 8,
       height: withCurrent ? 7 : 5,
       branchId,
     },
@@ -69,10 +69,10 @@ function buildPaceBank(world: World, withCurrent: boolean): void {
   } else {
     commands.push(
       { type: 'item.place', itemType: 'filing-cabinet', x: 17, y: 3, facing: 'north', branchId },
-      { type: 'item.place', itemType: 'filing-cabinet', x: 17, y: 2, facing: 'north', branchId },
-      { type: 'item.place', itemType: 'filing-cabinet', x: 17, y: 4, facing: 'north', branchId },
-      { type: 'item.place', itemType: 'filing-cabinet', x: 18, y: 2, facing: 'north', branchId },
       { type: 'item.place', itemType: 'filing-cabinet', x: 18, y: 3, facing: 'north', branchId },
+      { type: 'item.place', itemType: 'filing-cabinet', x: 20, y: 2, facing: 'north', branchId },
+      { type: 'item.place', itemType: 'filing-cabinet', x: 20, y: 3, facing: 'north', branchId },
+      { type: 'item.place', itemType: 'filing-cabinet', x: 20, y: 4, facing: 'north', branchId },
     );
   }
   commands.push(
