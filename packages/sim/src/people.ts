@@ -1,13 +1,13 @@
 import { nextPrng, type PrngState } from './prng.js';
 import type { Person, Personality } from './world.js';
 
-export const PERSONALITIES = [
-  'ordinary',
-  'loyal',
-  'bargain',
-  'impatient',
-  'worrier',
-] as const;
+export const PERSONALITIES = ['ordinary', 'loyal', 'bargain', 'impatient', 'worrier'] as const;
+
+export type MoodBand = 'content' | 'unhappy' | 'fed up';
+
+export function moodBand(mood: number): MoodBand {
+  return mood >= 50 ? 'content' : mood >= 25 ? 'unhappy' : 'fed up';
+}
 
 const FIRST_NAMES = [
   'Alice',

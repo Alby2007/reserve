@@ -127,7 +127,13 @@ describe('M5 part 3 town behaviour', () => {
     const world = openWorld(6);
     world.branches[0].staff = [];
     world.town.pendingVisits = [
-      { kind: 'joiner', product: 'savings', accountId: null, person: testPerson(), minute: 10 * 60 },
+      {
+        kind: 'joiner',
+        product: 'savings',
+        accountId: null,
+        person: testPerson(),
+        minute: 10 * 60,
+      },
     ];
     stepToTick(world, 10 * 60 - 8 * 60);
     expect(world.customerFiguresToday.turnedAway).toBe(1);
@@ -144,7 +150,13 @@ describe('M5 part 3 town behaviour', () => {
     ]);
     expect(drain.ok).toBe(true);
     world.town.pendingVisits = [
-      { kind: 'leaver', product: 'savings', accountId: 'account-1', person: testPerson(), minute: 10 * 60 },
+      {
+        kind: 'leaver',
+        product: 'savings',
+        accountId: 'account-1',
+        person: testPerson(),
+        minute: 10 * 60,
+      },
     ];
     stepToTick(world, 960);
     expect(world.customerFiguresYesterday.withdrawalsRefused).toBe(1);
@@ -161,7 +173,13 @@ describe('M5 part 3 town behaviour', () => {
     addAccount(world, 'account-1', 50_000, true);
     world.branches[0].staff = [];
     world.town.pendingVisits = [
-      { kind: 'leaver', product: 'savings', accountId: 'account-1', person: testPerson(), minute: 10 * 60 },
+      {
+        kind: 'leaver',
+        product: 'savings',
+        accountId: 'account-1',
+        person: testPerson(),
+        minute: 10 * 60,
+      },
     ];
     stepToTick(world, 10 * 60 - 8 * 60);
     expect(world.customerFiguresToday.turnedAway).toBe(1);

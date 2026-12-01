@@ -126,10 +126,7 @@ function requirePerson(value: unknown, name: string): Person {
     fail(`${name} must be an object`);
   }
   const personality = value['personality'];
-  if (
-    typeof personality !== 'string' ||
-    !PERSONALITY_SET.has(personality as Personality)
-  ) {
+  if (typeof personality !== 'string' || !PERSONALITY_SET.has(personality as Personality)) {
     fail(`${name} has an unknown personality`);
   }
   return {

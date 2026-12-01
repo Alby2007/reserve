@@ -243,7 +243,8 @@ export {
   visitDayMultiplier,
 } from './town.js';
 export type { DayKind } from './town.js';
-export { PERSONALITIES } from './people.js';
+export { moodBand, PERSONALITIES } from './people.js';
+export type { MoodBand } from './people.js';
 export type { TownAppealSummary, TownServiceSummary } from './town.js';
 
 export { canonicalJson, hashWorld } from './hash.js';

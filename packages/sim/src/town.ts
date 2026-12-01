@@ -11,13 +11,7 @@ import { nextPrng } from './prng.js';
 import { drawPerson } from './people.js';
 import { getPlotDefinition } from './plots.js';
 import { worldTimeAtTick } from './time.js';
-import type {
-  DepositProduct,
-  Person,
-  Personality,
-  TownServiceHistoryDay,
-  World,
-} from './world.js';
+import type { DepositProduct, Person, Personality, TownServiceHistoryDay, World } from './world.js';
 
 export interface TownServiceSummary {
   service: number;

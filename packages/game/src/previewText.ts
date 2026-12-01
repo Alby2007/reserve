@@ -1,8 +1,14 @@
-import { formatMoney, type Customer } from '@reserve/sim';
+import { formatMoney, type Customer, type MoodBand } from '@reserve/sim';
 
 type CustomerHoverDetails = Pick<
   Customer,
-  'status' | 'waitedTicks' | 'transactionType' | 'transactionAmount' | 'visitType' | 'product'
+  | 'status'
+  | 'waitedTicks'
+  | 'transactionType'
+  | 'transactionAmount'
+  | 'visitType'
+  | 'product'
+  | 'person'
 >;
 
 export function customerPurposeText(customer: CustomerHoverDetails): string {
@@ -17,14 +23,19 @@ export function customerPurposeText(customer: CustomerHoverDetails): string {
   return `Closing a ${product} and withdrawing ${amount}`;
 }
 
-/** Customer hover text: their current state, what they came to do, and the amount. */
-export function customerHoverText(customer: CustomerHoverDetails): string {
+/** Customer hover text: name and personality, mood for account holders, then state and purpose. */
+export function customerHoverText(customer: CustomerHoverDetails, mood?: MoodBand): string {
+  const identity =
+    customer.visitType === 'joiner'
+      ? `${customer.person.name} — ${customer.person.personality} — New customer`
+      : `${customer.person.name} — ${customer.person.personality}`;
+  const moodText = mood === undefined ? '' : ` — ${mood}`;
   let status: string;
-  if (customer.status === 'walking-in') status = 'Customer — walking in';
-  else if (customer.status === 'being-served') status = 'Customer — being served';
-  else if (customer.status === 'leaving') status = 'Customer — leaving';
-  else status = `Customer — queuing ${customer.waitedTicks} min`;
-  return `${status}\n${customerPurposeText(customer)}`;
+  if (customer.status === 'walking-in') status = 'walking in';
+  else if (customer.status === 'being-served') status = 'being served';
+  else if (customer.status === 'leaving') status = 'leaving';
+  else status = `queuing ${customer.waitedTicks} min`;
+  return `${identity}${moodText}\n${status}\n${customerPurposeText(customer)}`;
 }
 
 /** Combines person hover information with the build cost, refund or rejection preview. */

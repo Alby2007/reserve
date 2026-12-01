@@ -74,17 +74,23 @@ describe('M4a banking screen helpers', () => {
     expect(warnings[1]).toContain('No usable vault');
   });
 
-  it('shows customer purpose and amount on hover', () => {
+  it('shows name, personality, mood, purpose and amount on hover', () => {
     expect(
-      customerHoverText({
-        status: 'queuing',
-        waitedTicks: 3,
-        transactionType: 'withdraw',
-        transactionAmount: toMoney(12_345),
-        visitType: 'holder',
-        product: 'savings',
-      }),
-    ).toBe('Customer — queuing 3 min\nWithdrawing £123.45 from a savings account');
+      customerHoverText(
+        {
+          status: 'queuing',
+          waitedTicks: 3,
+          transactionType: 'withdraw',
+          transactionAmount: toMoney(12_345),
+          visitType: 'holder',
+          product: 'savings',
+          person: { name: 'Alice Baker', personality: 'impatient' },
+        },
+        'unhappy',
+      ),
+    ).toBe(
+      'Alice Baker — impatient — unhappy\nqueuing 3 min\nWithdrawing £123.45 from a savings account',
+    );
     expect(
       customerHoverText({
         status: 'walking-in',
@@ -93,7 +99,23 @@ describe('M4a banking screen helpers', () => {
         transactionAmount: toMoney(10_000),
         visitType: 'holder',
         product: 'savings',
+        person: { name: 'Alice Baker', personality: 'impatient' },
       }),
-    ).toBe('Customer — walking in\nClosing a savings account and withdrawing £100.00');
+    ).toBe(
+      'Alice Baker — impatient\nwalking in\nClosing a savings account and withdrawing £100.00',
+    );
+    expect(
+      customerHoverText({
+        status: 'walking-in',
+        waitedTicks: 0,
+        transactionType: 'open',
+        transactionAmount: toMoney(10_000),
+        visitType: 'joiner',
+        product: 'savings',
+        person: { name: 'Bob Carter', personality: 'bargain' },
+      }),
+    ).toBe(
+      'Bob Carter — bargain — New customer\nwalking in\nJoining from Castlegate for a savings account',
+    );
   });
 });
