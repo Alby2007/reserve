@@ -7,6 +7,7 @@ import {
   createWorld,
   deserialise,
   getDepositsBalance,
+  getPlotDefinition,
   getVaultCashBalance,
   getBranchVaultCashCapacity,
   getTotalPendingCashOrders,
@@ -18,6 +19,7 @@ import {
   worldTimeAtTick,
   type Command,
   type CommandLogEntry,
+  type PlotId,
   type World,
   type WorldConfig,
 } from '@reserve/sim';
@@ -566,14 +568,18 @@ const SAVE_CHECK_INTERVAL = 500;
 const SHADOW_REFRESH_INTERVAL = 2000;
 const MUTATION_PROBABILITY = 0.003;
 
+function plotForSeed(seed: number): PlotId {
+  return seed % 2 === 0 ? 'high-street' : 'edge-of-town';
+}
+
 function startingCashForChaosSeed(seed: number): number {
-  // The working bank costs £79,900 to build, so band 0 starts almost nothing
-  // behind the counter while band 3 is flush.
+  // The working bank costs £79,900 to build. Add the plot price so each cash
+  // band keeps the same post-purchase pressure on either plot: band 0 starts
+  // almost nothing behind the counter while band 3 is flush.
   const band = seed % 4;
-  if (band === 0) return 85_000_00;
-  if (band === 1) return 110_000_00;
-  if (band === 2) return 180_000_00;
-  return 280_000_00;
+  const baseCash =
+    band === 0 ? 85_000_00 : band === 1 ? 110_000_00 : band === 2 ? 180_000_00 : 280_000_00;
+  return baseCash + getPlotDefinition(plotForSeed(seed)).pricePence;
 }
 
 function runWorld(
@@ -583,7 +589,7 @@ function runWorld(
   startingCash: number,
   mutationFor: (random: MutationRandom, world: World) => Command,
 ): RunStats {
-  const config: WorldConfig = { seed, startingCash };
+  const config: WorldConfig = { seed, startingCash, plotId: plotForSeed(seed) };
   const world = createWorld(config);
   const random = createPrngState(seed * 1000 + (kind === 'chaos' ? 7 : 8));
   const commandLog: CommandLogEntry[] = [];
@@ -723,7 +729,7 @@ function timedRun(seed: number): {
   staffWithWorkstation: number;
   staffTotal: number;
 } {
-  const world = createWorld({ seed, startingCash: 280_000_00 });
+  const world = createWorld({ seed, startingCash: 280_000_00, plotId: plotForSeed(seed) });
   // buildWorkingBank hires 2 tellers and 2 loan officers and applies its
   // commands itself; add two more counters with chairs and two more tellers
   // so all 4 tellers have a workstation.
@@ -806,7 +812,7 @@ function main(): void {
       longStats.push(long);
       seedsCompleted += 1;
       console.log(
-        `seed ${seed}: chaos ${chaos.ticksRun} ticks (${chaos.customersServed} served), ` +
+        `seed ${seed} (${plotForSeed(seed)}): chaos ${chaos.ticksRun} ticks (${chaos.customersServed} served), ` +
           `long ${long.ticksRun} ticks (${long.customersServed} served, ` +
           `${long.loansApproved} approved, ${long.loansRepaid} repaid, ${long.loansDefaulted} defaulted), ` +
           `${((performance.now() - seedStarted) / 1000).toFixed(1)}s`,
