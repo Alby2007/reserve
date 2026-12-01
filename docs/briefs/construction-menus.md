@@ -8,11 +8,11 @@ This should be a game-package presentation milestone. It must not change simulat
 
 ## Status checklist
 
-- [ ] Brief recorded on `construction-menus`.
-- [ ] Checkpoint A: data-driven menu model, functional category rail/flyout, tool migration and unit tests.
-- [ ] Draft PR opened after Checkpoint A.
-- [ ] Checkpoint B: icons, detail panel, styling, responsive behaviour, keyboard/pointer interaction and browser verification.
-- [ ] Checkpoint C: documentation, final regression pass and ready PR.
+- [x] Brief recorded on `construction-menus`.
+- [x] Checkpoint A: data-driven menu model, functional category rail/flyout, tool migration and unit tests.
+- [x] Draft PR opened after Checkpoint A.
+- [x] Checkpoint B: icons, detail panel, styling, responsive behaviour, keyboard/pointer interaction and browser verification.
+- [x] Checkpoint C: documentation, final regression pass and ready PR.
 
 ## Agreed category organisation
 
