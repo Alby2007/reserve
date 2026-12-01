@@ -838,3 +838,28 @@ button:disabled {
   margin-top: 4px;
   max-width: 640px;
 }
+
+.art-choices {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  margin: 10px 0 4px;
+  padding: 10px 14px;
+  background: #262626;
+  border: 1px solid #444;
+  border-radius: 6px;
+}
+
+.art-choice select {
+  margin-left: 6px;
+  background: #111;
+  color: #e5e5e5;
+  border: 1px solid #555;
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+
+.art-choice-note {
+  color: #999;
+  font-size: 12px;
+}

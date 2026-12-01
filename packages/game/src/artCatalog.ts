@@ -36,12 +36,6 @@ export interface ArtCatalog {
   readonly people: Readonly<Record<string, HTMLImageElement | null>>;
 }
 
-const SHEET_FILES: Record<SheetId, { image: string; bank: string }> = {
-  objects: { image: 'objects.png', bank: 'objects.spritebank' },
-  objects_d11: { image: 'objectsTexture_d11.png', bank: 'objects_d11.spritebank' },
-  objects_d11_2: { image: 'objects_d11_2.png', bank: 'objects_d11_2.spritebank' },
-};
-
 export const PEOPLE_ROLES = [
   'Accountant',
   'Lawyer',

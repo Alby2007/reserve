@@ -33,6 +33,14 @@ import {
   type ScreenPoint,
 } from './camera';
 import {
+  ART_CHANGED_EVENT,
+  loadArtCatalog,
+  loadGameArt,
+  markCatalogLoaded,
+  readArtChoices,
+  readArtEnabled,
+} from './artState';
+import {
   loanDeskPlaceCount,
   loanDeskStatus,
   moodBand,
@@ -87,6 +95,23 @@ export function PixiStage({ controller }: PixiStageProps) {
           renderer.destroy();
           return;
         }
+
+        const applyArt = async (notify: boolean): Promise<void> => {
+          if (!readArtEnabled()) {
+            renderer.setArt(null);
+          } else {
+            const catalog = await loadArtCatalog();
+            markCatalogLoaded(catalog);
+            if (destroyed) return;
+            renderer.setArt(catalog.folderPresent ? loadGameArt(catalog, readArtChoices()) : null);
+          }
+          if (notify) window.dispatchEvent(new Event(ART_CHANGED_EVENT));
+        };
+        void applyArt(true);
+        const onArtChanged = (): void => {
+          void applyArt(false);
+        };
+        window.addEventListener(ART_CHANGED_EVENT, onArtChanged);
 
         let camera: CameraState = { x: 0, y: 0, zoom: 1 };
         let cameraFrame = 0;
@@ -602,6 +627,7 @@ export function PixiStage({ controller }: PixiStageProps) {
         cameraFrame = requestAnimationFrame(updateCamera);
 
         cleanupStage = () => {
+          window.removeEventListener(ART_CHANGED_EVENT, onArtChanged);
           unsubscribeEvents();
           unsubscribeState();
           cancelAnimationFrame(cameraFrame);

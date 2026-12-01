@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { readArtChoices, writeArtChoices, type ArtChoices } from './artState';
+
 import { WALL_AUTOTILE_CELLS, tilesetCellSource, TILESET_CELL_ART_PX } from './artFormat';
 import {
   findObjectSprite,
@@ -368,8 +370,33 @@ function PersonSheet(props: { catalog: ArtCatalog; role: string }): React.JSX.El
   );
 }
 
+const GROUND_OPTIONS = ['Grass', 'Dirt', 'PavingStone'];
+const FLOOR_OPTIONS = ['WoodenFloor', 'MarbleTiles', 'CeramicFloor', 'ConcreteFloor', 'BlueCarpet'];
+const WALL_OPTIONS = ['BrickWall', 'BurgundyWall', 'NewTiledWall', 'ArtDecoWall'];
+
+function ChoiceSelect(props: {
+  label: string;
+  value: string;
+  options: readonly string[];
+  onChange: (value: string) => void;
+}): React.JSX.Element {
+  return (
+    <label className="art-choice">
+      {props.label}{' '}
+      <select value={props.value} onChange={(event) => props.onChange(event.target.value)}>
+        {props.options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function ArtPreview(): React.JSX.Element {
   const [catalog, setCatalog] = useState<ArtCatalog | null>(null);
+  const [choices, setChoices] = useState<ArtChoices>(readArtChoices());
   useEffect(() => {
     let cancelled = false;
     void loadArtCatalog().then((result) => {
@@ -395,9 +422,36 @@ export function ArtPreview(): React.JSX.Element {
     );
   }
 
+  const updateChoice = (key: keyof ArtChoices, value: string): void => {
+    const next = { ...choices, [key]: value };
+    setChoices(next);
+    writeArtChoices(next);
+  };
+
   return (
     <div className="art-preview">
       <h1>Local art preview</h1>
+      <div className="art-choices">
+        <ChoiceSelect
+          label="Ground"
+          value={choices.ground}
+          options={GROUND_OPTIONS}
+          onChange={(value) => updateChoice('ground', value)}
+        />
+        <ChoiceSelect
+          label="Indoor floor"
+          value={choices.indoor}
+          options={FLOOR_OPTIONS}
+          onChange={(value) => updateChoice('indoor', value)}
+        />
+        <ChoiceSelect
+          label="Wall"
+          value={choices.wall}
+          options={WALL_OPTIONS}
+          onChange={(value) => updateChoice('wall', value)}
+        />
+        <span className="art-choice-note">The game uses this choice on its next load.</span>
+      </div>
       {catalog.missingFiles.length > 0 && (
         <p className="art-warning">Missing files: {catalog.missingFiles.join(', ')}</p>
       )}

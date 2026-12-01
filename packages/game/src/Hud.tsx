@@ -35,6 +35,7 @@ import {
 import { measuredPanelBottom, measuredPanelTop, panelAfterToggle } from './panelLayout';
 import { formatStaffRole, formatStaffStatus } from './staffText';
 import { TOOL_GROUPS } from './toolGroups';
+import { ART_CHANGED_EVENT, isArtLoaded, readArtEnabled, writeArtEnabled } from './artState';
 
 interface HudProps {
   controller: GameController;
@@ -74,6 +75,16 @@ function downloadReplay(controller: GameController): void {
 
 export function Hud({ controller }: HudProps) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  const [artVisible, setArtVisible] = useState(isArtLoaded());
+  const [artOn, setArtOn] = useState(readArtEnabled());
+  useEffect(() => {
+    const refresh = (): void => {
+      setArtVisible(isArtLoaded());
+      setArtOn(readArtEnabled());
+    };
+    window.addEventListener(ART_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(ART_CHANGED_EVENT, refresh);
+  }, []);
   const [cashOrderPounds, setCashOrderPounds] = useState('');
   const [cashOrderError, setCashOrderError] = useState<string | null>(null);
   const [accountLimitInput, setAccountLimitInput] = useState('');
@@ -363,6 +374,19 @@ export function Hud({ controller }: HudProps) {
         >
           Lending
         </button>
+        {artVisible && (
+          <button
+            aria-pressed={artOn}
+            className={artOn ? 'active' : ''}
+            type="button"
+            onClick={() => {
+              writeArtEnabled(!artOn);
+              window.dispatchEvent(new Event(ART_CHANGED_EVENT));
+            }}
+          >
+            Art: {artOn ? 'on' : 'off'}
+          </button>
+        )}
         <span>Seed {snapshot.seed}</span>
         <div className="speed-controls" aria-label="Simulation speed">
           {GAME_SPEEDS.map((speed) => (
