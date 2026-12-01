@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { roomPanelModel, roomPanelSide } from '../packages/game/src/roomPanelModel';
+import {
+  roomPanelLeftTop,
+  roomPanelModel,
+  roomPanelSide,
+} from '../packages/game/src/roomPanelModel';
 import {
   applyCommand,
   createWorld,
@@ -125,5 +129,27 @@ describe('inside-foundation popup rows', () => {
       met: false,
       text: 'The room is within a building foundation (currently 32 of 35 tiles).',
     });
+  });
+});
+
+describe('room popup yielding to the opening checklist card', () => {
+  it('uses the default top offset when the card is absent after opening', () => {
+    expect(roomPanelLeftTop(null)).toBe('9.6px');
+  });
+
+  it('positions the popup below the expanded card bottom edge with a margin', () => {
+    expect(roomPanelLeftTop(180)).toBe('188px');
+    expect(roomPanelLeftTop(120)).toBe('128px');
+  });
+
+  it('never positions the popup above the default offset', () => {
+    expect(roomPanelLeftTop(0)).toBe('9.6px');
+    expect(roomPanelLeftTop(-50)).toBe('9.6px');
+  });
+
+  it('yields less for a minimised card because its measured bottom is smaller', () => {
+    const expanded = parseFloat(roomPanelLeftTop(180));
+    const minimised = parseFloat(roomPanelLeftTop(40));
+    expect(minimised).toBeLessThan(expanded);
   });
 });
