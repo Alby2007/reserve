@@ -6,7 +6,7 @@ import {
   WALL_AUTOTILE_CELLS,
   type MaterialEntry,
 } from './artFormat';
-import { floorBlockFor, loadArtCatalog, type ArtCatalog } from './artCatalog';
+import { findObjectSprite, floorBlockFor, loadArtCatalog, type ArtCatalog } from './artCatalog';
 
 /**
  * Shared art state for the game: the loaded catalog, the owner's material
@@ -80,10 +80,18 @@ interface WallArt {
   readonly cells: Readonly<Record<number, Texture>>;
 }
 
+interface DoorArt {
+  /** Leaf for a door in a horizontal wall line (wall neighbours east/west). */
+  readonly horizontal: Texture;
+  /** Leaf for a door in a vertical wall line (wall neighbours north/south). */
+  readonly vertical: Texture;
+}
+
 export interface GameArt {
   readonly ground: FloorArt | null;
   readonly indoor: FloorArt | null;
   readonly wall: WallArt | null;
+  readonly door: DoorArt | null;
   readonly warnings: readonly string[];
 }
 
@@ -179,18 +187,79 @@ function buildWallArt(catalog: ArtCatalog, name: string, sheet: HTMLImageElement
   return { cells };
 }
 
+/**
+ * Copy an object-sheet rectangle into its own canvas texture. Object sprites
+ * are unpadded direct rectangles, unlike the padded tileset cells.
+ */
+function objectTexture(
+  image: HTMLImageElement,
+  rect: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  },
+): Texture {
+  const canvas = document.createElement('canvas');
+  canvas.width = rect.w;
+  canvas.height = rect.h;
+  const context = canvas.getContext('2d');
+  if (context !== null) {
+    context.drawImage(image, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h);
+  }
+  return new Texture({
+    source: new CanvasSource({ resource: canvas, autoGenerateMipmaps: true }),
+  });
+}
+
+/** Rotate a texture 90 degrees clockwise into a new canvas texture. */
+function rotatedQuarterTurn(texture: Texture): Texture {
+  const width = texture.width;
+  const height = texture.height;
+  const canvas = document.createElement('canvas');
+  canvas.width = height;
+  canvas.height = width;
+  const context = canvas.getContext('2d');
+  if (context !== null) {
+    context.translate(height / 2, width / 2);
+    context.rotate(Math.PI / 2);
+    context.drawImage(texture.source.resource as CanvasImageSource, -width / 2, -height / 2);
+  }
+  return new Texture({
+    source: new CanvasSource({ resource: canvas, autoGenerateMipmaps: true }),
+  });
+}
+
+/**
+ * Door leaf art from the object sheets. The source sprite is a single
+ * diagonal leaf; the vertical-wall variant is the same leaf turned a quarter
+ * turn, which mirrors the diagonal into the perpendicular wall line.
+ */
+function buildDoorArt(catalog: ArtCatalog): DoorArt | null {
+  const resolution = findObjectSprite(catalog, 'Door');
+  const image = resolution === null ? null : catalog.sheets[resolution.sheet];
+  if (resolution === null || image === null || !resolution.insideSheet) {
+    warnOnce('door sprite not available; doors draw flat');
+    return null;
+  }
+  const horizontal = objectTexture(image, resolution.rect);
+  return { horizontal, vertical: rotatedQuarterTurn(horizontal) };
+}
+
 /** Build pixi textures for the chosen materials from a loaded catalog. */
 export function loadGameArt(catalog: ArtCatalog, choices: ArtChoices): GameArt {
   const warnings: string[] = [];
+  const door = buildDoorArt(catalog);
   if (catalog.tileset === null) {
     warnOnce('tilesetpadded.png not loaded; drawing flat colours');
-    return { ground: null, indoor: null, wall: null, warnings };
+    return { ground: null, indoor: null, wall: null, door, warnings };
   }
   const sheet = catalog.tileset;
   return {
     ground: buildFloorArt(catalog, choices.ground, sheet),
     indoor: buildFloorArt(catalog, choices.indoor, sheet),
     wall: buildWallArt(catalog, choices.wall, sheet),
+    door,
     warnings,
   };
 }

@@ -248,4 +248,21 @@ describe('art tile drawing regression', () => {
     expect(source).toContain('new Sprite()');
     expect(source).toContain('sprite.texture = artTexture');
   });
+
+  it('renderer composites door leaves over the doorway floor', () => {
+    // Door leaves are mostly transparent, so drawing them as the tile texture
+    // would erase the floor underneath. They must overlay on top of the
+    // floor treatment, in both wall orientations.
+    const source = fs.readFileSync(
+      path.join(
+        path.dirname(fileURLToPath(import.meta.url)),
+        '../packages/game/src/worldRenderer.ts',
+      ),
+      'utf-8',
+    );
+    expect(source).toContain('doorSprites');
+    expect(source).toContain('doorOrientation');
+    expect(source).toContain('doorArt.horizontal');
+    expect(source).toContain('doorArt.vertical');
+  });
 });

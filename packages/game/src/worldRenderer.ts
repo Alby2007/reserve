@@ -47,6 +47,8 @@ export class WorldRenderer {
   private readonly ghostGraphics = new Graphics();
   private readonly tileGraphics: Graphics[] = [];
   private readonly tileSprites: Sprite[] = [];
+  private readonly doorContainer = new Container();
+  private readonly doorSprites: Sprite[] = [];
   private highlightEnclosed = false;
   private art: GameArt | null = null;
   private gridZoom = Number.NaN;
@@ -57,6 +59,7 @@ export class WorldRenderer {
     this.app = app;
     this.world = world;
     this.worldContainer.addChild(this.tileContainer);
+    this.worldContainer.addChild(this.doorContainer);
     this.worldContainer.addChild(this.roomGraphics);
     this.worldContainer.addChild(this.itemContainer);
     this.worldContainer.addChild(this.peopleContainer);
@@ -82,6 +85,16 @@ export class WorldRenderer {
         sprite.visible = false;
         this.tileContainer.addChild(sprite);
         this.tileSprites.push(sprite);
+        // One reused overlay sprite per tile for the door leaf. Door leaves
+        // are mostly transparent, so they draw over the tile's own floor
+        // rather than replacing it.
+        const doorSprite = new Sprite();
+        doorSprite.position.set(x * TILE_SIZE_PX, y * TILE_SIZE_PX);
+        doorSprite.width = TILE_SIZE_PX;
+        doorSprite.height = TILE_SIZE_PX;
+        doorSprite.visible = false;
+        this.doorContainer.addChild(doorSprite);
+        this.doorSprites.push(doorSprite);
       }
     }
 
@@ -445,14 +458,28 @@ export class WorldRenderer {
     const y = Math.floor(index / grid.width);
     const sprite = this.tileSprites[index];
 
+    // Door leaves are transparent overlays: the doorway keeps its own floor
+    // underneath, drawn exactly as if the tile were open floor.
+    const doorArt = tile.structure === 'door' ? (this.art?.door ?? null) : null;
+    const doorOverlay = this.doorSprites[index];
+    if (doorOverlay !== undefined) {
+      doorOverlay.visible = false;
+    }
+
     let artTexture = null;
     if (tile.structure === 'wall' && this.art?.wall != null) {
       artTexture = wallTextureAt(this.art.wall, this.wallMask(x, y));
-    } else if (tile.structure === 'none' && this.art != null) {
+    } else if ((tile.structure === 'none' || doorArt !== null) && this.art != null) {
       const floor = tile.floor === 'indoor' ? this.art.indoor : this.art.ground;
       if (floor != null) {
         artTexture = floorTextureAt(floor, x, y);
       }
+    }
+
+    if (doorArt !== null && doorOverlay !== undefined) {
+      doorOverlay.texture =
+        this.doorOrientation(x, y) === 'horizontal' ? doorArt.horizontal : doorArt.vertical;
+      doorOverlay.visible = true;
     }
 
     if (artTexture !== null && sprite !== undefined) {
@@ -469,7 +496,7 @@ export class WorldRenderer {
     let colour = tile.floor === 'indoor' ? COLOURS.indoor : COLOURS.ground;
     if (tile.structure === 'wall') {
       colour = COLOURS.wall;
-    } else if (tile.structure === 'door') {
+    } else if (tile.structure === 'door' && doorArt === null) {
       colour = COLOURS.door;
     } else if (tile.structure === 'vault-door') {
       colour = COLOURS.vaultDoor;
@@ -496,6 +523,20 @@ export class WorldRenderer {
     if (connects(x, y + 1)) mask |= 4;
     if (connects(x - 1, y)) mask |= 8;
     return mask;
+  }
+
+  /**
+   * Wall line orientation for a door tile: neighbours east or west mean the
+   * wall runs horizontally, so the passage crosses it north-south.
+   */
+  private doorOrientation(x: number, y: number): 'horizontal' | 'vertical' {
+    const grid = this.world.branches[0]!.grid;
+    const connects = (nx: number, ny: number): boolean => {
+      if (!isInBounds(grid, nx, ny)) return false;
+      const structure = grid.tiles[tileIndex(grid, nx, ny)]?.structure;
+      return structure === 'wall' || structure === 'door' || structure === 'vault-door';
+    };
+    return connects(x - 1, y) || connects(x + 1, y) ? 'horizontal' : 'vertical';
   }
 
   private redrawGrid(): void {
