@@ -152,7 +152,9 @@ describe('M6 unopened and trading behaviour', () => {
     expect(world.town.lastNightJoiners).toBeGreaterThan(0);
     expect(world.town.pendingVisits).toHaveLength(world.town.lastNightJoiners);
 
-    world.town.pendingVisits = [{ kind: 'joiner', accountId: null, minute: 9 * 60 }];
+    world.town.pendingVisits = [
+      { kind: 'joiner', product: 'savings', accountId: null, minute: 9 * 60 },
+    ];
     stepToTick(world, 960 + 12 * 60);
     expect(world.savingsAccounts.length).toBe(1);
     expect(world.customerFiguresToday.accountsOpened).toBe(1);
@@ -160,6 +162,7 @@ describe('M6 unopened and trading behaviour', () => {
 
   it('allows loan applicants to arrive after opening', () => {
     const world = openWorld(7);
+    send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
     let arrivals = 0;
     for (let day = 0; day < 4 && arrivals === 0; day += 1) {
       stepToTick(world, world.tick + 1440);
@@ -192,7 +195,9 @@ describe('M6 unopened and trading behaviour', () => {
     expect(isBranchTrading(world.branches[0])).toBe(false);
     expect(expectedJoiners(world)).toBe(0);
 
-    world.town.pendingVisits = [{ kind: 'joiner', accountId: null, minute: 10 * 60 }];
+    world.town.pendingVisits = [
+      { kind: 'joiner', product: 'savings', accountId: null, minute: 10 * 60 },
+    ];
     stepToTick(world, 10 * 60 - 8 * 60);
     expect(world.customerFiguresToday.accountsLost).toBe(1);
     expect(world.customerFiguresToday.arrived).toBe(0);
@@ -207,6 +212,7 @@ describe('M6 unopened and trading behaviour', () => {
 
     world.town.pendingVisits = Array.from({ length: 8 }, () => ({
       kind: 'joiner' as const,
+      product: 'savings' as const,
       accountId: null,
       minute: 12 * 60,
     }));
@@ -257,13 +263,17 @@ describe('M6 opening persistence', () => {
     expect(deposit.ok).toBe(true);
     world.savingsAccounts.push({
       id: 'account-1',
+      product: 'savings',
+      openedDay: 1,
       balance: toMoney(50_000),
       interestRemainder: 0,
       leaving: true,
     });
     send(world, { type: 'item.remove', x: 4, y: 4, branchId: 'branch-1' });
 
-    world.town.pendingVisits = [{ kind: 'leaver', accountId: 'account-1', minute: 10 * 60 }];
+    world.town.pendingVisits = [
+      { kind: 'leaver', product: 'savings', accountId: 'account-1', minute: 10 * 60 },
+    ];
     stepToTick(world, 10 * 60 - 8 * 60);
     expect(world.customerFiguresToday.withdrawalsRefused).toBe(1);
     expect(world.savingsAccounts[0]?.leaving).toBe(true);

@@ -15,12 +15,17 @@ playful.
 
 ## Current banking rules as built
 
-The current milestone implements one savings product. The bank starts with £150,000 in
-central-bank reserves. Reserves earn 1% annually; savers are paid the player-controlled savings
-rate. That rate starts at 2%, can move from 0% to 10% in 0.25% steps, and is compared with a
-fixed 2% rival rate. Interest uses exact integer pence with remainders and posts at midnight for
-the day that has just ended. The bank's money is reserves plus vault cash minus savers'
-deposits.
+The bank can offer savings accounts, current accounts and personal loans as separate services.
+New banks start with savings on and the other two off; switches prevent only new customers or loan
+applicants, so existing products and already scheduled joiners continue. The bank starts with
+£150,000 in central-bank reserves. Reserves earn 1% annually; savers are paid the
+player-controlled savings rate. That rate starts at 2%, can move from 0% to 10% in 0.25% steps,
+and is compared with a fixed 2% rival rate. Savings interest uses exact integer pence with
+remainders and posts at midnight for the day that has just ended. Current accounts pay no
+interest and charge a weekly fee set from £0 to £3 in £0.25 steps, starting at £1; Castlegate's
+fee is fixed at £1. At every seventh midnight after opening, each current account pays the
+smaller of the fee and its balance into fee income. The bank's money is reserves plus vault cash
+minus all customer deposits.
 
 Vault cash is physical cash available for withdrawals in one branch. Each branch has its own
 vault cash account, and each reachable safe in a valid vault in that branch holds £100,000. Cash
@@ -31,12 +36,14 @@ Deposits enter the customer's branch vault, and withdrawals and closures are pai
 vault. Wages and construction spend reserves first and the relevant branch's vault cash second;
 debug spending uses reserves then vaults in branch list order, while refunds go to reserves.
 
-Savings accounts need filing capacity: 100 accounts per filing cabinet in a valid office, up to
-the town limit of 2,000 and any player-set limit. Applicants are attracted by the savings rate
-and make first deposits of £100 to £2,000. Existing holders visit occasionally, pay in or
-withdraw amounts fixed on arrival. Account closures come from Castlegate switching rather than random holder decisions. Withdrawals and closures
-are refused in full when the vault lacks cash. These are placeholder systems, not final economic
-balance: fees, confidence, bank runs, winning and losing are still out of scope.
+Savings and current accounts share filing capacity: 100 accounts per filing cabinet in a valid
+office, up to the town limit of 2,000 and any player-set limit. Savings applicants are attracted
+by the savings rate and make first deposits of £100 to £2,000; current applicants compare the
+weekly fee with Castlegate's and deposit £50 to £800. Existing holders visit occasionally, pay in
+or withdraw product-sized amounts fixed on arrival. Account closures come from Castlegate
+switching rather than random holder decisions. Withdrawals and closures are refused in full when
+the vault lacks cash. These are placeholder systems, not final economic balance: confidence,
+bank runs, winning and losing are still out of scope.
 
 A chair never serves two workstations at once: the counter or desk placed first keeps a shared
 chair, and the other one does not work — the same goes for queue floor tiles, which each belong to
@@ -88,34 +95,40 @@ as before. The Town panel shows the plot name and joiner effect.
 
 ## Town and rival customers as built
 
-Ashcombe has 2,000 people. Every savings customer banks with the player; everyone else is
-counted with Castlegate Building Society, whose savings rate is fixed at 2% for now. Trust is a
+Ashcombe has 2,000 people. Every deposit-account customer banks with the player for either or
+both products; everyone else is counted with Castlegate Building Society, whose savings rate is
+fixed at 2% and current-account fee at £1. Trust is a
 whole number from 0 to 100 and starts at 40. A branch does not trade until the player completes
 its opening checklist and presses Open for business: banking hall with a working teller counter,
 usable vault, records office with a filing cabinet, and a hired teller. Opening is permanent.
 After opening, a branch is trading only while it still has a usable vault, usable counter and
 hired teller; the bank trades when at least one branch is trading and it has filing-cabinet
 account capacity. Until opening, the branch receives no visitors of any kind. The screen shows a
-minimisable opening checklist card, removes it after opening, and reports "Open. Savers can join
-from tomorrow."
+minimisable opening checklist card, removes it after opening, and reports "Open. Customers can
+join from tomorrow." The Services panel switches savings, current accounts and personal loans,
+moves the savings-rate control from Bank, and sets the current-account fee.
 
 Each midnight, refused withdrawals reduce trust by 3 each, capped at 30; otherwise a trading bank
 gains 1 trust, or 4 below 30. Service pools the last three days with counter visits: unhappiness
 is the share who gave up, were turned away or were unserved, and average wait is total waiting
-time divided by served customers. Appeal multiplies the savings-rate factor, service and trust.
-Nightly joiners come from Castlegate customers. The expected count is 0.4% of those customers
-multiplied by appeal and by the best joiner factor among trading branches (1.30 on
-High Street, 1.00 at Edge of town). There are no joiners while no branch is trading, including
-when filing-cabinet capacity is zero. Nightly leavers come from accounts not already leaving,
-with extra losses while trust is below 30 and a 15% cap; plot choice does not alter leavers. Fractional people are rounded
-by seeded chance. Joiners and leaving accounts receive scheduled visits in the 09:00-16:30
+time divided by served customers. Each product's appeal multiplies its price factor by shared
+service and trust. Savings keeps its rate factor; current accounts use
+`1 + 0.4 x (Castlegate fee - player fee)`, clamped from 0.2 to 2.5. Nightly joiners come from
+Castlegate customers only while the corresponding service is enabled. Each product's expected
+count is 0.4% of those customers multiplied by its appeal and by the best joiner factor among
+trading branches (1.30 on High Street, 1.00 at Edge of town). There are no joiners while no
+branch is trading, including when filing-cabinet capacity is zero. Nightly leavers are chosen
+from each product's accounts whether that service is on or off, with extra losses while trust is
+below 30 and a 15% cap; plot choice does not alter leavers. Fractional people are rounded by
+seeded chance. Joiners and leaving accounts receive product-tagged visits in the 09:00-16:30
 arrival window, with peak minutes twice as likely.
 
-Joiners open accounts with the usual first deposit. If they cannot open one, they stay with
-Castlegate and count as a lost joiner. Leavers close their account for its balance at arrival;
-if refused or unserved they keep the leaving flag and return the next day. Routine holder visits
-happen once per account across the bank, never once per branch, and leaving accounts do not make
-them. Visits choose an opened branch with the seeded PRNG; joiners choose only opened branches with
+Joiners open the product carried by their visit. If they cannot open one, they stay with
+Castlegate and count as a lost joiner. Leavers close that product's account for its balance at
+arrival; if refused or unserved they keep the leaving flag and return the next day. Routine
+holder visits happen once per account across the bank, never once per branch, and leaving
+accounts do not make them; current accounts visit at 0.4 per day, twice the 0.2 savings chance.
+Visits choose an opened branch with the seeded PRNG; joiners choose only opened branches with
 usable vaults.
 
 ## Planned design direction

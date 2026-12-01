@@ -1,4 +1,5 @@
 import {
+  CURRENT_ACCOUNT_FEE_STEP_PENCE,
   CUSTOMER_ARRIVAL_END_MINUTE,
   CUSTOMER_ARRIVAL_START_MINUTE,
   INTEREST_DENOMINATOR,
@@ -6,6 +7,7 @@ import {
   LOAN_APPLICATION_HISTORY_LIMIT,
   LOAN_RATE_STEP_BPS,
   LOAN_TERM_CHOICES_DAYS,
+  MAX_CURRENT_ACCOUNT_FEE_PENCE,
   MAX_LOAN_RATE_BPS,
   MAX_SAVINGS_RATE_BPS,
   MIN_LOAN_RATE_BPS,
@@ -22,6 +24,7 @@ import {
 import { isMoneyValue, type Money } from './money.js';
 import { customerTileWalkable } from './movement.js';
 import { isPlotId } from './plots.js';
+import { worldTimeAtTick } from './time.js';
 import { vaultCashAccountId } from './world.js';
 import type {
   FloorKind,
@@ -35,6 +38,8 @@ import type {
   Customer,
   CustomerDailyFigures,
   CustomerStatus,
+  DepositProduct,
+  ServiceId,
   Tile,
   Branch,
   TownServiceHistoryDay,
@@ -534,6 +539,16 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     ) {
       fail(`customer ${index} has an unknown visit type`);
     }
+    const product = customerValue['product'];
+    if (product !== null && product !== 'savings' && product !== 'current') {
+      fail(`customer ${index} has an unknown product`);
+    }
+    if (visitType === 'loan' && product !== null) {
+      fail(`customer ${index} loan visit must not carry a product`);
+    }
+    if (visitType !== 'loan' && product !== 'savings' && product !== 'current') {
+      fail(`customer ${index} counter visit needs a product`);
+    }
     const accountId = customerValue['accountId'];
     if (accountId !== null && typeof accountId !== 'string') {
       fail(`customer ${index} account id must be null or a string`);
@@ -592,6 +607,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       served,
       joinerLossCounted: customerValue['joinerLossCounted'],
       visitType,
+      product,
       accountId,
       transactionType,
       transactionAmount,
@@ -765,6 +781,7 @@ function normalizeWorld(value: unknown): World {
       withdrawalsRefused: source['withdrawalsRefused'] as number,
       interestPaid: requireNonNegativeMoney(source['interestPaid'], `${field} interest paid`),
       interestEarned: requireNonNegativeMoney(source['interestEarned'], `${field} interest earned`),
+      feesCollected: requireNonNegativeMoney(source['feesCollected'], `${field} fees collected`),
     };
   };
   const customerFiguresToday = figures('customerFiguresToday');
@@ -949,6 +966,26 @@ function normalizeWorld(value: unknown): World {
   ) {
     invalid();
   }
+  const servicesValue = value['services'];
+  if (!isRecord(servicesValue)) invalid();
+  const serviceRecord = servicesValue as Record<string, unknown>;
+  for (const service of ['savings', 'current', 'personal-loans'] as const) {
+    if (typeof serviceRecord[service] !== 'boolean') invalid();
+  }
+  const services: Record<ServiceId, boolean> = {
+    savings: serviceRecord['savings'] as boolean,
+    current: serviceRecord['current'] as boolean,
+    'personal-loans': serviceRecord['personal-loans'] as boolean,
+  };
+  const currentAccountFeePence = value['currentAccountFeePence'];
+  if (
+    !isMoneyValue(currentAccountFeePence) ||
+    currentAccountFeePence < 0 ||
+    currentAccountFeePence > MAX_CURRENT_ACCOUNT_FEE_PENCE ||
+    currentAccountFeePence % CURRENT_ACCOUNT_FEE_STEP_PENCE !== 0
+  ) {
+    invalid();
+  }
   if (!Array.isArray(value['savingsAccounts'])) invalid();
   const savingsAccountIds = new Set<string>();
   let highestSavingsAccountNumber = 0;
@@ -956,6 +993,8 @@ function normalizeWorld(value: unknown): World {
     if (!isRecord(account) || typeof account['id'] !== 'string') invalid();
     const record = account as {
       id: string;
+      product: unknown;
+      openedDay: unknown;
       balance: unknown;
       interestRemainder: unknown;
       leaving: unknown;
@@ -967,6 +1006,14 @@ function normalizeWorld(value: unknown): World {
       highestSavingsAccountNumber,
       Number((match as RegExpExecArray)[1]),
     );
+    if (record.product !== 'savings' && record.product !== 'current') invalid();
+    if (
+      !Number.isSafeInteger(record.openedDay) ||
+      (record.openedDay as number) < 1 ||
+      (record.openedDay as number) > worldTimeAtTick(tick).day
+    ) {
+      invalid();
+    }
     if (!isMoneyValue(record.balance) || record.balance < 0) invalid();
     if (typeof record.leaving !== 'boolean') invalid();
     if (
@@ -976,8 +1023,11 @@ function normalizeWorld(value: unknown): World {
     ) {
       invalid();
     }
+    if (record.product === 'current' && record.interestRemainder !== 0) invalid();
     return {
       id: record.id,
+      product: record.product as DepositProduct,
+      openedDay: record.openedDay as number,
       balance: record.balance as World['savingsAccounts'][number]['balance'],
       interestRemainder: record.interestRemainder as number,
       leaving: record.leaving as boolean,
@@ -1033,6 +1083,8 @@ function normalizeWorld(value: unknown): World {
       const visitRecord = visit as Record<string, unknown>;
       const kind = visitRecord['kind'];
       if (kind !== 'joiner' && kind !== 'leaver') invalid();
+      const product = visitRecord['product'];
+      if (product !== 'savings' && product !== 'current') invalid();
       const accountId = visitRecord['accountId'];
       const minute = visitRecord['minute'];
       if (
@@ -1047,11 +1099,12 @@ function normalizeWorld(value: unknown): World {
       } else {
         if (typeof accountId !== 'string' || pendingLeaverIds.has(accountId)) invalid();
         const account = savingsAccounts.find((candidate) => candidate.id === accountId);
-        if (account === undefined || !account.leaving) invalid();
+        if (account === undefined || !account.leaving || account.product !== product) invalid();
         pendingLeaverIds.add(accountId as string);
       }
       return {
         kind: kind as 'joiner' | 'leaver',
+        product: product as DepositProduct,
         accountId: accountId as string | null,
         minute: minute as number,
       };
@@ -1059,6 +1112,25 @@ function normalizeWorld(value: unknown): World {
   );
   for (const key of ['lastNightJoiners', 'lastNightLeavers'] as const) {
     if (!Number.isSafeInteger(townRecord[key]) || (townRecord[key] as number) < 0) invalid();
+  }
+  const productTotals = (field: string): Record<DepositProduct, number> => {
+    const source = townRecord[field];
+    if (!isRecord(source)) invalid();
+    const totals = source as Record<string, unknown>;
+    for (const product of ['savings', 'current'] as const) {
+      if (!Number.isSafeInteger(totals[product]) || (totals[product] as number) < 0) invalid();
+    }
+    return { savings: totals['savings'] as number, current: totals['current'] as number };
+  };
+  const lastNightJoinersByProduct = productTotals('lastNightJoinersByProduct');
+  const lastNightLeaversByProduct = productTotals('lastNightLeaversByProduct');
+  if (
+    townRecord['lastNightJoiners'] !==
+      lastNightJoinersByProduct.savings + lastNightJoinersByProduct.current ||
+    townRecord['lastNightLeavers'] !==
+      lastNightLeaversByProduct.savings + lastNightLeaversByProduct.current
+  ) {
+    invalid();
   }
   const town: TownState = {
     id: 'ashcombe',
@@ -1071,6 +1143,8 @@ function normalizeWorld(value: unknown): World {
     pendingVisits,
     lastNightJoiners: townRecord['lastNightJoiners'] as number,
     lastNightLeavers: townRecord['lastNightLeavers'] as number,
+    lastNightJoinersByProduct,
+    lastNightLeaversByProduct,
   };
 
   const reserveInterestRemainder = value['reserveInterestRemainder'];
@@ -1262,19 +1336,22 @@ function normalizeWorld(value: unknown): World {
     invalid();
   }
 
-  const depositTotal = savingsAccounts.reduce(
-    (total, account) => total + (account.balance as number),
-    0,
-  );
-  if ((Object.fromEntries(balanceEntries)[ACCOUNT_IDS.deposits] as number) !== -depositTotal) {
-    invalid();
+  const balancesByAccount = Object.fromEntries(balanceEntries);
+  for (const product of ['savings', 'current'] as const) {
+    const depositTotal = savingsAccounts
+      .filter((account) => account.product === product)
+      .reduce((total, account) => total + (account.balance as number), 0);
+    const ledgerId = product === 'savings' ? ACCOUNT_IDS.deposits : ACCOUNT_IDS.currentDeposits;
+    if ((balancesByAccount[ledgerId] as number) !== -depositTotal) invalid();
   }
   const accountIdsWithCustomers = new Set<string>();
   for (const customer of allCustomers) {
     if (customer.accountId === null) continue;
+    const account = savingsAccounts.find((candidate) => candidate.id === customer.accountId);
     if (
-      !savingsAccountIds.has(customer.accountId) ||
-      accountIdsWithCustomers.has(customer.accountId)
+      account === undefined ||
+      accountIdsWithCustomers.has(customer.accountId) ||
+      customer.product !== account.product
     ) {
       invalid();
     }
@@ -1312,7 +1389,9 @@ function normalizeWorld(value: unknown): World {
     nextLoanNumber,
     lendingFiguresToday,
     lendingFiguresYesterday,
+    services,
     savingsAccountLimit: savingsAccountLimit as number | null,
+    currentAccountFeePence: currentAccountFeePence as World['currentAccountFeePence'],
     savingsAccounts,
     nextSavingsAccountNumber: nextSavingsAccountNumber as number,
     reserveInterestRemainder: reserveInterestRemainder as number,

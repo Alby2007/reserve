@@ -56,6 +56,8 @@ function addAccount(world: World, id: string, balance: number, leaving = false):
   expect(result.ok).toBe(true);
   world.savingsAccounts.push({
     id,
+    product: 'savings',
+    openedDay: 1,
     balance: toMoney(balance),
     interestRemainder: 0,
     leaving,
@@ -80,6 +82,7 @@ function customer(
     served: false,
     joinerLossCounted: false,
     visitType: 'holder',
+    product: 'savings',
     accountId: 'account-1',
     transactionType: 'withdraw',
     transactionAmount: toMoney(5_000),
@@ -130,7 +133,12 @@ function moveCash(world: World, amount: number): void {
 describe('M4a rate-driven visits', () => {
   it('uses first deposits in range for scheduled joiner visits', () => {
     const world = bankWorld(9);
-    world.town.pendingVisits.push({ kind: 'joiner', accountId: null, minute: 10 * 60 });
+    world.town.pendingVisits.push({
+      kind: 'joiner',
+      product: 'savings',
+      accountId: null,
+      minute: 10 * 60,
+    });
     ticks(world, 10 * 60 - 8 * 60);
 
     const joining = world.branches[0].customers.find((visiting) => visiting.visitType === 'joiner');
@@ -146,7 +154,12 @@ describe('M4a rate-driven visits', () => {
   ] as const)('counts applicants as lost without a valid %s', (_label, x, y) => {
     const world = bankWorld(12);
     send(world, { type: 'room.clear', x, y });
-    world.town.pendingVisits.push({ kind: 'joiner', accountId: null, minute: 10 * 60 });
+    world.town.pendingVisits.push({
+      kind: 'joiner',
+      product: 'savings',
+      accountId: null,
+      minute: 10 * 60,
+    });
     ticks(world, 570);
 
     expect(world.customerFiguresToday.arrived).toBe(0);
@@ -157,11 +170,17 @@ describe('M4a rate-driven visits', () => {
   it('counts unserved applicants inside towards the account maximum', () => {
     const world = bankWorld(13);
     send(world, { type: 'savings.set-account-limit', limit: 1 });
-    world.town.pendingVisits.push({ kind: 'joiner', accountId: null, minute: 10 * 60 });
+    world.town.pendingVisits.push({
+      kind: 'joiner',
+      product: 'savings',
+      accountId: null,
+      minute: 10 * 60,
+    });
     world.branches[0].staff = [];
     world.branches[0].customers.push(
       customer({
         visitType: 'joiner',
+        product: 'savings',
         accountId: null,
         transactionType: 'open',
         transactionAmount: toMoney(10_000),
@@ -205,7 +224,9 @@ describe('M4a holder transaction choices', () => {
   function sample(rateBps: number, balance: number, count: number) {
     const world = createWorld({ seed: 77 });
     world.savingsRateBps = rateBps;
-    return Array.from({ length: count }, () => holderTransaction(world, toMoney(balance)));
+    return Array.from({ length: count }, () =>
+      holderTransaction(world, toMoney(balance), 'savings'),
+    );
   }
 
   it('uses the rival-rate deposit probability and transaction ranges', () => {
@@ -278,6 +299,7 @@ describe('M4a transaction completion visits', () => {
     moveCash(world, 10_000);
     const visiting = customer({
       visitType: 'leaver',
+      product: 'savings',
       transactionType: 'close',
       transactionAmount: toMoney(10_000),
     });
@@ -296,6 +318,7 @@ describe('M4a transaction completion visits', () => {
     moveCash(world, 10_000);
     const visiting = customer({
       visitType: 'leaver',
+      product: 'savings',
       transactionType: 'close',
       transactionAmount: toMoney(10_000),
     });

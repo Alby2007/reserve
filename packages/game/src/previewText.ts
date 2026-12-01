@@ -2,18 +2,19 @@ import { formatMoney, type Customer } from '@reserve/sim';
 
 type CustomerHoverDetails = Pick<
   Customer,
-  'status' | 'waitedTicks' | 'transactionType' | 'transactionAmount' | 'visitType'
+  'status' | 'waitedTicks' | 'transactionType' | 'transactionAmount' | 'visitType' | 'product'
 >;
 
 export function customerPurposeText(customer: CustomerHoverDetails): string {
   if (customer.visitType === 'loan') return 'Applying for a loan';
-  if (customer.visitType === 'joiner') return 'Joining from Castlegate';
-  if (customer.visitType === 'leaver') return 'Moving to Castlegate';
+  const product = customer.product === 'current' ? 'current account' : 'savings account';
+  if (customer.visitType === 'joiner') return `Joining from Castlegate for a ${product}`;
+  if (customer.visitType === 'leaver') return `Moving to Castlegate from a ${product}`;
   const amount = formatMoney(customer.transactionAmount);
-  if (customer.transactionType === 'open') return `Opening an account with ${amount}`;
-  if (customer.transactionType === 'deposit') return `Paying in ${amount}`;
-  if (customer.transactionType === 'withdraw') return `Withdrawing ${amount}`;
-  return `Closing an account and withdrawing ${amount}`;
+  if (customer.transactionType === 'open') return `Opening a ${product} with ${amount}`;
+  if (customer.transactionType === 'deposit') return `Paying ${amount} into a ${product}`;
+  if (customer.transactionType === 'withdraw') return `Withdrawing ${amount} from a ${product}`;
+  return `Closing a ${product} and withdrawing ${amount}`;
 }
 
 /** Customer hover text: their current state, what they came to do, and the amount. */

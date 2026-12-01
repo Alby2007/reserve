@@ -1,11 +1,14 @@
 import {
+  CURRENT_ACCOUNT_FEE_STEP_PENCE,
   formatMoney,
   GAME_SPEEDS,
   LOAN_OFFICER_DAILY_WAGE_PENCE,
   LOAN_RATE_STEP_BPS,
+  MAX_CURRENT_ACCOUNT_FEE_PENCE,
   MAX_LOAN_RATE_BPS,
   MAX_SAVINGS_RATE_BPS,
   MIN_LOAN_RATE_BPS,
+  RIVAL_CURRENT_ACCOUNT_FEE_PENCE,
   RIVAL_LOAN_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
   TELLER_DAILY_WAGE_PENCE,
@@ -37,7 +40,7 @@ interface HudProps {
   controller: GameController;
 }
 
-type PanelId = 'staff' | 'today' | 'bank' | 'town' | 'lending';
+type PanelId = 'staff' | 'today' | 'bank' | 'services' | 'town' | 'lending';
 
 function factorText(value: number): string {
   return value.toFixed(2);
@@ -145,6 +148,13 @@ export function Hud({ controller }: HudProps) {
   });
   const lowerRate = snapshot.savingsRateBps - SAVINGS_RATE_STEP_BPS;
   const higherRate = snapshot.savingsRateBps + SAVINGS_RATE_STEP_BPS;
+  const lowerFee = snapshot.currentAccountFeePence - CURRENT_ACCOUNT_FEE_STEP_PENCE;
+  const higherFee = snapshot.currentAccountFeePence + CURRENT_ACCOUNT_FEE_STEP_PENCE;
+  const serviceRows = [
+    ['savings', 'Savings accounts'],
+    ['current', 'Current accounts'],
+    ['personal-loans', 'Personal loans'],
+  ] as const;
   const today = snapshot.customerFiguresToday;
   const yesterday = snapshot.customerFiguresYesterday;
   const todayGroups: Array<{ heading: string; rows: Array<[string, string, string]> }> = [
@@ -190,6 +200,7 @@ export function Hud({ controller }: HudProps) {
           formatMoney(today.interestEarned),
           formatMoney(yesterday.interestEarned),
         ],
+        ['Fees collected', formatMoney(today.feesCollected), formatMoney(yesterday.feesCollected)],
       ],
     },
     {
@@ -320,6 +331,14 @@ export function Hud({ controller }: HudProps) {
           Bank
         </button>
         <button
+          aria-pressed={openPanel === 'services'}
+          className={openPanel === 'services' ? 'active' : ''}
+          type="button"
+          onClick={() => togglePanel('services')}
+        >
+          Services
+        </button>
+        <button
           aria-pressed={openPanel === 'town'}
           className={openPanel === 'town' ? 'active' : ''}
           type="button"
@@ -433,14 +452,6 @@ export function Hud({ controller }: HudProps) {
 
               <dl className="bank-facts">
                 <div>
-                  <dt>Savings rate</dt>
-                  <dd>{formatRateBps(snapshot.savingsRateBps)}</dd>
-                </div>
-                <div>
-                  <dt>Rival rate</dt>
-                  <dd>{formatRateBps(snapshot.rivalSavingsRateBps)}</dd>
-                </div>
-                <div>
                   <dt>Accounts open</dt>
                   <dd>{snapshot.savingsAccountsOpen}</dd>
                 </div>
@@ -453,8 +464,16 @@ export function Hud({ controller }: HudProps) {
                   <dd>{snapshot.savingsAccountCapacity}</dd>
                 </div>
                 <div>
-                  <dt>Savers' deposits</dt>
+                  <dt>Savings deposits</dt>
                   <dd>{formatMoney(snapshot.savingsDepositsPence)}</dd>
+                </div>
+                <div>
+                  <dt>Current deposits</dt>
+                  <dd>{formatMoney(snapshot.currentDepositsPence)}</dd>
+                </div>
+                <div>
+                  <dt>Fee income</dt>
+                  <dd>{formatMoney(snapshot.feeIncomePence)}</dd>
                 </div>
                 <div>
                   <dt>Your money</dt>
@@ -465,27 +484,6 @@ export function Hud({ controller }: HudProps) {
                   <dd>{formatMoney(snapshot.totalOutstandingLoansPence)}</dd>
                 </div>
               </dl>
-
-              <div className="rate-controls" aria-label="Savings rate controls">
-                <button
-                  aria-label="Decrease savings rate"
-                  disabled={lowerRate < 0}
-                  type="button"
-                  onClick={() => controller.setSavingsRate(lowerRate)}
-                >
-                  −
-                </button>
-                <span>{formatRateBps(snapshot.savingsRateBps)}</span>
-                <button
-                  aria-label="Increase savings rate"
-                  disabled={higherRate > MAX_SAVINGS_RATE_BPS}
-                  type="button"
-                  onClick={() => controller.setSavingsRate(higherRate)}
-                >
-                  +
-                </button>
-                <small>0.25% steps</small>
-              </div>
 
               <form className="panel-form" onSubmit={submitAccountLimit}>
                 <label>
@@ -544,6 +542,85 @@ export function Hud({ controller }: HudProps) {
             </aside>
           )}
 
+          {openPanel === 'services' && (
+            <aside className="hud-panel services-panel" aria-label="Services">
+              <div className="hud-panel-heading">
+                <strong>Services</strong>
+              </div>
+              <ul className="service-list">
+                {serviceRows.map(([service, label]) => (
+                  <li key={service}>
+                    <span>{label}</span>
+                    <button
+                      aria-pressed={snapshot.services[service]}
+                      className={snapshot.services[service] ? 'active' : ''}
+                      type="button"
+                      onClick={() => controller.setService(service, !snapshot.services[service])}
+                    >
+                      {snapshot.services[service] ? 'On' : 'Off'}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+
+              <section>
+                <p className="figures-heading">Savings</p>
+                <div className="rate-controls" aria-label="Savings rate controls">
+                  <button
+                    aria-label="Decrease savings rate"
+                    disabled={lowerRate < 0}
+                    type="button"
+                    onClick={() => controller.setSavingsRate(lowerRate)}
+                  >
+                    −
+                  </button>
+                  <span>{formatRateBps(snapshot.savingsRateBps)}</span>
+                  <button
+                    aria-label="Increase savings rate"
+                    disabled={higherRate > MAX_SAVINGS_RATE_BPS}
+                    type="button"
+                    onClick={() => controller.setSavingsRate(higherRate)}
+                  >
+                    +
+                  </button>
+                  <small>Castlegate {formatRateBps(snapshot.rivalSavingsRateBps)}</small>
+                </div>
+              </section>
+
+              <section>
+                <p className="figures-heading">Current accounts</p>
+                <div className="rate-controls" aria-label="Current account fee controls">
+                  <button
+                    aria-label="Decrease current account fee"
+                    disabled={lowerFee < 0}
+                    type="button"
+                    onClick={() => controller.setCurrentAccountFee(lowerFee)}
+                  >
+                    −
+                  </button>
+                  <span>{formatMoney(snapshot.currentAccountFeePence)}</span>
+                  <button
+                    aria-label="Increase current account fee"
+                    disabled={higherFee > MAX_CURRENT_ACCOUNT_FEE_PENCE}
+                    type="button"
+                    onClick={() => controller.setCurrentAccountFee(higherFee)}
+                  >
+                    +
+                  </button>
+                  <small>Castlegate {formatMoney(toMoney(RIVAL_CURRENT_ACCOUNT_FEE_PENCE))}</small>
+                </div>
+                <small>Weekly fee in 25p steps.</small>
+              </section>
+
+              <section>
+                <p className="figures-heading">Personal loans</p>
+                <p>
+                  <small>The loan rate is set in Lending.</small>
+                </p>
+              </section>
+            </aside>
+          )}
+
           {openPanel === 'town' && (
             <aside className="hud-panel town-panel" aria-label="Town">
               <div className="hud-panel-heading">
@@ -578,32 +655,50 @@ export function Hud({ controller }: HudProps) {
                   <dd>{snapshot.town.plotJoinerEffect}</dd>
                 </div>
                 <div>
-                  <dt>Your customers</dt>
-                  <dd>{snapshot.town.playerCustomers}</dd>
+                  <dt>Savings customers</dt>
+                  <dd>{snapshot.town.products.savings.customers}</dd>
+                </div>
+                <div>
+                  <dt>Current customers</dt>
+                  <dd>{snapshot.town.products.current.customers}</dd>
                 </div>
                 <div>
                   <dt>Castlegate customers</dt>
                   <dd>{snapshot.town.castlegateCustomers}</dd>
                 </div>
                 <div>
-                  <dt>Your savings rate</dt>
-                  <dd>{formatRateBps(snapshot.town.playerRateBps)}</dd>
+                  <dt>Your prices</dt>
+                  <dd>
+                    {formatRateBps(snapshot.savingsRateBps)} /{' '}
+                    {formatMoney(snapshot.currentAccountFeePence)} weekly
+                  </dd>
                 </div>
                 <div>
-                  <dt>Castlegate rate</dt>
-                  <dd>{formatRateBps(snapshot.town.rivalRateBps)}</dd>
+                  <dt>Castlegate prices</dt>
+                  <dd>
+                    {formatRateBps(snapshot.rivalSavingsRateBps)} /{' '}
+                    {formatMoney(toMoney(RIVAL_CURRENT_ACCOUNT_FEE_PENCE))} weekly
+                  </dd>
                 </div>
                 <div>
                   <dt>Trust</dt>
                   <dd>{snapshot.town.trust} / 100</dd>
                 </div>
                 <div>
-                  <dt>Appeal</dt>
-                  <dd>{factorText(snapshot.town.appeal)}</dd>
+                  <dt>Savings appeal</dt>
+                  <dd>{factorText(snapshot.town.products.savings.appeal)}</dd>
                 </div>
                 <div>
-                  <dt>Rate part</dt>
-                  <dd>{factorText(snapshot.town.rate)}</dd>
+                  <dt>Current appeal</dt>
+                  <dd>{factorText(snapshot.town.products.current.appeal)}</dd>
+                </div>
+                <div>
+                  <dt>Savings price part</dt>
+                  <dd>{factorText(snapshot.town.products.savings.price)}</dd>
+                </div>
+                <div>
+                  <dt>Current price part</dt>
+                  <dd>{factorText(snapshot.town.products.current.price)}</dd>
                 </div>
                 <div>
                   <dt>Service part</dt>
@@ -622,16 +717,25 @@ export function Hud({ controller }: HudProps) {
                   <dd>{snapshot.town.averageWaitMinutes.toFixed(1)} min</dd>
                 </div>
                 <div>
-                  <dt>Joiners last night</dt>
-                  <dd>{snapshot.town.lastNightJoiners}</dd>
+                  <dt>Savings last night</dt>
+                  <dd>
+                    +{snapshot.town.products.savings.lastNightJoiners} / −
+                    {snapshot.town.products.savings.lastNightLeavers}
+                  </dd>
                 </div>
                 <div>
-                  <dt>Leavers last night</dt>
-                  <dd>{snapshot.town.lastNightLeavers}</dd>
+                  <dt>Current last night</dt>
+                  <dd>
+                    +{snapshot.town.products.current.lastNightJoiners} / −
+                    {snapshot.town.products.current.lastNightLeavers}
+                  </dd>
                 </div>
                 <div>
                   <dt>Waiting to close</dt>
-                  <dd>{snapshot.town.leavingAccounts}</dd>
+                  <dd>
+                    {snapshot.town.products.savings.leavingAccounts} savings /{' '}
+                    {snapshot.town.products.current.leavingAccounts} current
+                  </dd>
                 </div>
               </dl>
               <p>

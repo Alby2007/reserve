@@ -4,10 +4,9 @@ import { useEffect, useState } from 'react';
 import { GameController } from './gameController';
 import { isEditableKeyTarget } from './keyboardTargets';
 import { Hud } from './Hud';
+import { newGameSeed } from './newGameSeed';
 import { PixiStage } from './PixiStage';
 import { RegionMap } from './RegionMap';
-
-const GAME_SEED = 42;
 
 export function App() {
   const [controller, setController] = useState<GameController | null>(null);
@@ -43,7 +42,7 @@ export function App() {
   }, [controller]);
 
   const startGame = (plotId: PlotId): void => {
-    setController(new GameController(GAME_SEED, plotId));
+    setController(new GameController(newGameSeed(), plotId));
   };
 
   return (

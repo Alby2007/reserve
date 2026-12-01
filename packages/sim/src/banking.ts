@@ -1,10 +1,14 @@
 import {
   ACCOUNTS_PER_FILING_CABINET,
+  CURRENT_FIRST_DEPOSIT_SPAN_PENCE,
+  MIN_CURRENT_FIRST_DEPOSIT_PENCE,
   INTEREST_DENOMINATOR,
   MIN_FIRST_DEPOSIT_PENCE,
   FIRST_DEPOSIT_SPAN_PENCE,
   MIN_HOLDER_TRANSACTION_PENCE,
   HOLDER_TRANSACTION_SPAN_PENCE,
+  MIN_CURRENT_HOLDER_TRANSACTION_PENCE,
+  CURRENT_HOLDER_TRANSACTION_SPAN_PENCE,
   RESERVE_ANNUAL_RATE_BPS,
   VAULT_CAPACITY_PER_SAFE_PENCE,
 } from './constants.js';
@@ -20,6 +24,7 @@ import {
   vaultCashAccountId,
   type Branch,
   type Customer,
+  type DepositProduct,
   type World,
 } from './world.js';
 
@@ -222,10 +227,12 @@ function postInterest(world: World): void {
   }
   world.reserveInterestRemainder = reserveAccrual.remainder;
 
-  const credits = world.savingsAccounts.map((account) => ({
-    account,
-    accrual: interestAccrual(account.balance, world.savingsRateBps, account.interestRemainder),
-  }));
+  const credits = world.savingsAccounts
+    .filter((account) => account.product === 'savings')
+    .map((account) => ({
+      account,
+      accrual: interestAccrual(account.balance, world.savingsRateBps, account.interestRemainder),
+    }));
   const savingsInterest = toMoney(
     credits.reduce((total, credit) => total + credit.accrual.interest, 0),
   );
@@ -244,9 +251,35 @@ function postInterest(world: World): void {
   }
 }
 
+function depositLedgerAccount(product: DepositProduct): string {
+  return product === 'savings' ? ACCOUNT_IDS.deposits : ACCOUNT_IDS.currentDeposits;
+}
+
+function postCurrentAccountFees(world: World): void {
+  const day = worldTimeAtTick(world.tick).day;
+  for (const account of world.savingsAccounts) {
+    if (account.product !== 'current') continue;
+    const daysSinceOpening = day - account.openedDay;
+    if (daysSinceOpening <= 0 || daysSinceOpening % 7 !== 0) continue;
+    const amount = toMoney(Math.min(world.currentAccountFeePence, account.balance));
+    if (amount === 0) continue;
+    account.balance = toMoney(account.balance - amount);
+    postTransaction(world.ledger, world.tick, 'Current account weekly fee', [
+      { accountId: ACCOUNT_IDS.currentDeposits, amount },
+      { accountId: ACCOUNT_IDS.feeIncome, amount: toMoney(0 - amount) },
+    ]);
+    world.customerFiguresToday.feesCollected = toMoney(
+      world.customerFiguresToday.feesCollected + amount,
+    );
+  }
+}
+
 export function processBankingTick(world: World): void {
   const minute = worldTimeAtTick(world.tick).minuteOfDay;
-  if (minute === 0) postInterest(world);
+  if (minute === 0) {
+    postCurrentAccountFees(world);
+    postInterest(world);
+  }
   if (minute !== 8 * 60) return;
   for (const branch of world.branches) {
     if (branch.pendingCashOrderPence <= 0) continue;
@@ -283,14 +316,27 @@ export function completeCustomerTransaction(
       figures.accountsLost += 1;
       return;
     }
+    const product = customer.product ?? 'savings';
     const id = `account-${world.nextSavingsAccountNumber}`;
     world.nextSavingsAccountNumber += 1;
-    world.savingsAccounts.push({ id, balance: amount, interestRemainder: 0, leaving: false });
+    world.savingsAccounts.push({
+      id,
+      product,
+      openedDay: worldTimeAtTick(world.tick).day,
+      balance: amount,
+      interestRemainder: 0,
+      leaving: false,
+    });
     customer.accountId = id;
-    postTransaction(world.ledger, world.tick, 'Savings account opening deposit', [
-      { accountId: vaultCashAccountId(branch), amount },
-      { accountId: ACCOUNT_IDS.deposits, amount: toMoney(0 - amount) },
-    ]);
+    postTransaction(
+      world.ledger,
+      world.tick,
+      `${product === 'savings' ? 'Savings' : 'Current'} account opening deposit`,
+      [
+        { accountId: vaultCashAccountId(branch), amount },
+        { accountId: depositLedgerAccount(product), amount: toMoney(0 - amount) },
+      ],
+    );
     figures.accountsOpened += 1;
     figures.paidIn = toMoney(figures.paidIn + amount);
     return;
@@ -298,12 +344,14 @@ export function completeCustomerTransaction(
 
   const account = world.savingsAccounts.find((candidate) => candidate.id === customer.accountId);
   if (account === undefined) return;
+  const product = account.product;
+  const productName = product === 'savings' ? 'Savings' : 'Current';
   if (customer.transactionType === 'deposit') {
     if (amount === 0) return;
     account.balance = toMoney(account.balance + amount);
-    postTransaction(world.ledger, world.tick, 'Savings deposit', [
+    postTransaction(world.ledger, world.tick, `${productName} deposit`, [
       { accountId: vaultCashAccountId(branch), amount },
-      { accountId: ACCOUNT_IDS.deposits, amount: toMoney(0 - amount) },
+      { accountId: depositLedgerAccount(product), amount: toMoney(0 - amount) },
     ]);
     figures.paidIn = toMoney(figures.paidIn + amount);
     return;
@@ -318,9 +366,11 @@ export function completeCustomerTransaction(
     postTransaction(
       world.ledger,
       world.tick,
-      customer.transactionType === 'close' ? 'Savings account closure' : 'Savings withdrawal',
+      customer.transactionType === 'close'
+        ? `${productName} account closure`
+        : `${productName} withdrawal`,
       [
-        { accountId: ACCOUNT_IDS.deposits, amount },
+        { accountId: depositLedgerAccount(product), amount },
         { accountId: vaultCashAccountId(branch), amount: toMoney(0 - amount) },
       ],
     );
@@ -335,10 +385,10 @@ export function completeCustomerTransaction(
   }
 }
 
-export function firstDepositAmount(world: World): Money {
-  return toMoney(
-    MIN_FIRST_DEPOSIT_PENCE + Math.floor(nextPrng(world.prng) * FIRST_DEPOSIT_SPAN_PENCE),
-  );
+export function firstDepositAmount(world: World, product: DepositProduct): Money {
+  const minimum = product === 'savings' ? MIN_FIRST_DEPOSIT_PENCE : MIN_CURRENT_FIRST_DEPOSIT_PENCE;
+  const span = product === 'savings' ? FIRST_DEPOSIT_SPAN_PENCE : CURRENT_FIRST_DEPOSIT_SPAN_PENCE;
+  return toMoney(minimum + Math.floor(nextPrng(world.prng) * span));
 }
 
 function clampChance(value: number, minimum: number, maximum: number): number {
@@ -348,19 +398,20 @@ function clampChance(value: number, minimum: number, maximum: number): number {
 export function holderTransaction(
   world: World,
   balance: Money,
+  product: DepositProduct,
 ): { type: 'deposit' | 'withdraw'; amount: Money } {
   const pointsAboveRival = (world.savingsRateBps - world.town.rivalSavingsRateBps) / 100;
-  const depositChance = clampChance(0.55 + pointsAboveRival * 0.1, 0.2, 0.8);
+  const depositChance =
+    product === 'savings' ? clampChance(0.55 + pointsAboveRival * 0.1, 0.2, 0.8) : 0.55;
   const type = balance === 0 || nextPrng(world.prng) < depositChance ? 'deposit' : 'withdraw';
+  const minimum =
+    product === 'savings' ? MIN_HOLDER_TRANSACTION_PENCE : MIN_CURRENT_HOLDER_TRANSACTION_PENCE;
+  const span =
+    product === 'savings' ? HOLDER_TRANSACTION_SPAN_PENCE : CURRENT_HOLDER_TRANSACTION_SPAN_PENCE;
   const amount = toMoney(
     type === 'deposit'
-      ? MIN_HOLDER_TRANSACTION_PENCE +
-          Math.floor(nextPrng(world.prng) * HOLDER_TRANSACTION_SPAN_PENCE)
-      : Math.min(
-          balance,
-          MIN_HOLDER_TRANSACTION_PENCE +
-            Math.floor(nextPrng(world.prng) * HOLDER_TRANSACTION_SPAN_PENCE),
-        ),
+      ? minimum + Math.floor(nextPrng(world.prng) * span)
+      : Math.min(balance, minimum + Math.floor(nextPrng(world.prng) * span)),
   );
   return { type, amount };
 }

@@ -108,6 +108,8 @@ function buildWorkingBank(world: World): Command[] {
     { type: 'staff.hire', role: 'teller' },
     { type: 'staff.hire', role: 'loan-officer' },
     { type: 'staff.hire', role: 'loan-officer' },
+    { type: 'service.set', service: 'current', enabled: true },
+    { type: 'service.set', service: 'personal-loans', enabled: true },
   ];
   for (const command of commands) {
     const events = applyCommand(world, command);
@@ -149,12 +151,23 @@ function randomSettingsMutation(random: MutationRandom): Command {
   if (choice < 0.7) {
     return { type: 'loans.set-rate', rateBps: 100 + Math.floor(nextPrng(random) * 77) * 25 };
   }
-  if (choice < 0.85) {
+  if (choice < 0.82) {
     const strictnesses = ['strict', 'normal', 'loose'] as const;
     const strictness = strictnesses[Math.floor(nextPrng(random) * 3)] ?? 'normal';
     return { type: 'loans.set-strictness', strictness };
   }
-  return { type: 'loans.set-minimum-reserve', amount: Math.floor(nextPrng(random) * 30000) * 100 };
+  if (choice < 0.88) {
+    return {
+      type: 'loans.set-minimum-reserve',
+      amount: Math.floor(nextPrng(random) * 30000) * 100,
+    };
+  }
+  if (choice < 0.94) {
+    return { type: 'current.set-fee', feePence: Math.floor(nextPrng(random) * 13) * 25 };
+  }
+  const services = ['savings', 'current', 'personal-loans'] as const;
+  const service = services[Math.floor(nextPrng(random) * services.length)] ?? 'savings';
+  return { type: 'service.set', service, enabled: nextPrng(random) < 0.75 };
 }
 
 /**
@@ -254,6 +267,8 @@ interface PreStepState {
   strictness: string;
   minimumReserve: number;
   reserves: number;
+  loansEnabled: boolean;
+  nextCustomerNumber: number;
 }
 
 /**
@@ -325,17 +340,27 @@ function checkInvariants(world: World, seed: number): void {
   const cash = balance(world, 'cash-branch-1');
   if (cash < 0) fail(seed, tick, 'cash-non-negative', `cash ${cash}`);
 
-  const savingsTotal = world.savingsAccounts.reduce((sum, account) => sum + account.balance, 0);
-  // savings-deposits is a liability: the ledger carries it negated, and
-  // getDepositsBalance flips it back to positive.
+  for (const product of ['savings', 'current'] as const) {
+    const productTotal = world.savingsAccounts
+      .filter((account) => account.product === product)
+      .reduce((sum, account) => sum + account.balance, 0);
+    const ledgerId = product === 'savings' ? ACCOUNT_IDS.deposits : ACCOUNT_IDS.currentDeposits;
+    if (balance(world, ledgerId) !== -productTotal) {
+      fail(seed, tick, `${product}-deposits-match-accounts`, `${productTotal} account pence`);
+    }
+  }
   const depositsBalance = getDepositsBalance(world);
+  const savingsTotal = world.savingsAccounts.reduce((sum, account) => sum + account.balance, 0);
   if (depositsBalance !== savingsTotal) {
-    fail(
-      seed,
-      tick,
-      'deposits-match-accounts',
-      `deposits account ${depositsBalance} vs sum of accounts ${savingsTotal}`,
-    );
+    fail(seed, tick, 'deposits-match-accounts', `deposits ${depositsBalance} vs ${savingsTotal}`);
+  }
+  if (
+    !Number.isSafeInteger(world.currentAccountFeePence) ||
+    world.currentAccountFeePence < 0 ||
+    world.currentAccountFeePence > 300 ||
+    world.currentAccountFeePence % 25 !== 0
+  ) {
+    fail(seed, tick, 'current-fee-range', `fee ${world.currentAccountFeePence}`);
   }
   const outstandingTotal = world.loans.reduce((sum, loan) => sum + loan.outstanding, 0);
   const loansBalance = balance(world, ACCOUNT_IDS.loans);
@@ -383,7 +408,7 @@ function checkInvariants(world: World, seed: number): void {
   for (const visit of world.town.pendingVisits) {
     if (visit.accountId === null) continue;
     const account = world.savingsAccounts.find((candidate) => candidate.id === visit.accountId);
-    if (account === undefined || !account.leaving) {
+    if (account === undefined || !account.leaving || account.product !== visit.product) {
       fail(seed, tick, 'pending-leaver-valid', `pending visit for ${visit.accountId}`);
     }
   }
@@ -677,6 +702,8 @@ function runWorld(
       strictness: world.loanStrictness,
       minimumReserve: world.loanMinimumReservePence,
       reserves: balance(world, ACCOUNT_IDS.reserves),
+      loansEnabled: world.services['personal-loans'],
+      nextCustomerNumber: world.nextCustomerNumber,
     };
     // Midnight processing happens inside the step that reaches minuteOfDay 0
     // (tick 0 is 08:00, so this is not a round multiple of 1440).
@@ -687,6 +714,18 @@ function runWorld(
     if (shadow !== null) step(shadow);
 
     const newApplications = collectNewApplications();
+    if (!preStep.loansEnabled) {
+      const spawnedLoanWhileOff = world.branches.some((branch) =>
+        branch.customers.some((customer) => {
+          if (customer.visitType !== 'loan') return false;
+          const customerNumber = Number(customer.id.replace('customer-', ''));
+          return customerNumber >= preStep.nextCustomerNumber;
+        }),
+      );
+      if (spawnedLoanWhileOff) {
+        fail(seed, world.tick, 'loans-off-no-applicant', 'loan applicant spawned with service off');
+      }
+    }
     checkInvariants(world, seed);
     checkApprovalRules(world, seed, preStep, newApplications);
 

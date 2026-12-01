@@ -116,6 +116,7 @@ describe('M4b loan applicants', () => {
     send(world, { type: 'staff.hire', role: 'teller' });
     send(world, { type: 'staff.hire', role: 'loan-officer' });
     send(world, { type: 'branch.open' });
+    send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
     send(world, { type: 'savings.set-account-limit', limit: 0 });
     stepToTick(world, 120);
     return world;

@@ -4,11 +4,12 @@ import {
   CUSTOMER_ARRIVAL_WEIGHTED_MINUTES,
   CUSTOMER_PEAK_END_MINUTE,
   CUSTOMER_PEAK_START_MINUTE,
+  RIVAL_CURRENT_ACCOUNT_FEE_PENCE,
 } from './constants.js';
 import { isBankTrading, isBranchTrading } from './opening.js';
 import { nextPrng } from './prng.js';
 import { getPlotDefinition } from './plots.js';
-import type { TownServiceHistoryDay, World } from './world.js';
+import type { DepositProduct, TownServiceHistoryDay, World } from './world.js';
 
 export interface TownServiceSummary {
   service: number;
@@ -17,7 +18,7 @@ export interface TownServiceSummary {
 }
 
 export interface TownAppealSummary extends TownServiceSummary {
-  rate: number;
+  price: number;
   trustFactor: number;
   appeal: number;
 }
@@ -65,31 +66,56 @@ export function savingsRateAppeal(playerRateBps: number, rivalRateBps: number): 
   return clamp(1 + 0.4 * points, 0.2, 2.5);
 }
 
+export function currentFeeAppeal(playerFeePence: number, rivalFeePence: number): number {
+  const poundsDifference = (rivalFeePence - playerFeePence) / 100;
+  return clamp(1 + 0.4 * poundsDifference, 0.2, 2.5);
+}
+
 /** Trust contribution to appeal. */
 export function trustAppealFactor(trust: number): number {
   return 0.5 + trust / 120;
 }
 
-export function getTownAppeal(world: World): TownAppealSummary {
+export function productPricePart(world: World, product: DepositProduct): number {
+  return product === 'savings'
+    ? savingsRateAppeal(world.savingsRateBps, world.town.rivalSavingsRateBps)
+    : currentFeeAppeal(world.currentAccountFeePence, RIVAL_CURRENT_ACCOUNT_FEE_PENCE);
+}
+
+export function getTownAppeal(
+  world: World,
+  product: DepositProduct = 'savings',
+): TownAppealSummary {
   const service = townServiceSummary(world.town.serviceHistory);
-  const rate = savingsRateAppeal(world.savingsRateBps, world.town.rivalSavingsRateBps);
+  const price = productPricePart(world, product);
   const trustFactor = trustAppealFactor(world.town.trust);
   return {
     ...service,
-    rate,
+    price,
     trustFactor,
-    appeal: rate * service.service * trustFactor,
+    appeal: price * service.service * trustFactor,
   };
 }
 
-export function expectedJoiners(world: World): number {
-  if (!isBankTrading(world)) return 0;
+export function expectedJoiners(world: World, product: DepositProduct = 'savings'): number {
+  if (!world.services[product] || !isBankTrading(world)) return 0;
   const castlegate = world.town.population - world.savingsAccounts.length;
-  return castlegate * 0.004 * getTownAppeal(world).appeal * highestTradingPlotJoinerFactor(world);
+  return (
+    castlegate *
+    0.004 *
+    getTownAppeal(world, product).appeal *
+    highestTradingPlotJoinerFactor(world)
+  );
 }
 
-export function expectedLeavers(world: World, appeal = getTownAppeal(world).appeal): number {
-  const staying = world.savingsAccounts.filter((account) => !account.leaving).length;
+export function expectedLeavers(
+  world: World,
+  product: DepositProduct = 'savings',
+  appeal = getTownAppeal(world, product).appeal,
+): number {
+  const staying = world.savingsAccounts.filter(
+    (account) => account.product === product && !account.leaving,
+  ).length;
   let expected = (staying * 0.004) / (appeal * appeal);
   if (world.town.trust < 30) expected += staying * 0.004 * (30 - world.town.trust);
   return Math.min(expected, staying * 0.15);
@@ -115,8 +141,10 @@ function randomArrivalMinute(world: World): number {
   return CUSTOMER_ARRIVAL_END_MINUTE - 1;
 }
 
-function flagRandomStayingAccounts(world: World, count: number): void {
-  const staying = world.savingsAccounts.filter((account) => !account.leaving);
+function flagRandomStayingAccounts(world: World, count: number, product: DepositProduct): void {
+  const staying = world.savingsAccounts.filter(
+    (account) => account.product === product && !account.leaving,
+  );
   for (let index = 0; index < count; index += 1) {
     const choice = index + Math.floor(nextPrng(world.prng) * (staying.length - index));
     const chosen = staying[choice];
@@ -152,27 +180,43 @@ export function processTownMidnight(world: World): void {
     world.town.serviceHistory = world.town.serviceHistory.slice(-3);
   }
 
-  const appeal = getTownAppeal(world).appeal;
-  const joinerExpectation = expectedJoiners(world);
-  const leaverExpectation = expectedLeavers(world, appeal);
-  const joiners = roundByChance(world, joinerExpectation);
-  const leavers = roundByChance(world, leaverExpectation);
-  world.town.lastNightJoiners = joiners;
-  world.town.lastNightLeavers = leavers;
+  const products = ['savings', 'current'] as const;
+  const joinersByProduct = { savings: 0, current: 0 };
+  const leaversByProduct = { savings: 0, current: 0 };
+  for (const product of products) {
+    const joinerExpectation = expectedJoiners(world, product);
+    joinersByProduct[product] =
+      joinerExpectation === 0 ? 0 : roundByChance(world, joinerExpectation);
 
-  flagRandomStayingAccounts(world, leavers);
+    const staying = world.savingsAccounts.filter(
+      (account) => account.product === product && !account.leaving,
+    ).length;
+    const leaverExpectation = staying === 0 ? 0 : expectedLeavers(world, product);
+    leaversByProduct[product] =
+      leaverExpectation === 0 ? 0 : roundByChance(world, leaverExpectation);
+    flagRandomStayingAccounts(world, leaversByProduct[product], product);
+  }
+
+  world.town.lastNightJoiners = joinersByProduct.savings + joinersByProduct.current;
+  world.town.lastNightLeavers = leaversByProduct.savings + leaversByProduct.current;
+  world.town.lastNightJoinersByProduct = joinersByProduct;
+  world.town.lastNightLeaversByProduct = leaversByProduct;
   world.town.pendingVisits = [];
-  for (let index = 0; index < joiners; index += 1) {
-    world.town.pendingVisits.push({
-      kind: 'joiner',
-      accountId: null,
-      minute: randomArrivalMinute(world),
-    });
+  for (const product of products) {
+    for (let index = 0; index < joinersByProduct[product]; index += 1) {
+      world.town.pendingVisits.push({
+        kind: 'joiner',
+        product,
+        accountId: null,
+        minute: randomArrivalMinute(world),
+      });
+    }
   }
   for (const account of world.savingsAccounts) {
     if (!account.leaving) continue;
     world.town.pendingVisits.push({
       kind: 'leaver',
+      product: account.product,
       accountId: account.id,
       minute: randomArrivalMinute(world),
     });

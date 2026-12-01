@@ -189,6 +189,7 @@ function makeCustomer(
     served: false,
     joinerLossCounted: false,
     visitType: 'joiner',
+    product: 'savings',
     accountId: null,
     transactionType: 'open',
     transactionAmount: 0 as World['branches'][number]['customers'][number]['transactionAmount'],
@@ -456,6 +457,7 @@ describe('M3b persistence and random invariants', () => {
       for (let index = 0; index < 6; index += 1) {
         world.town.pendingVisits.push({
           kind: 'joiner',
+          product: 'savings',
           accountId: null,
           minute: 9 * 60 + index * 20,
         });
@@ -612,7 +614,12 @@ describe('M3b invalid-tile and boundary regressions', () => {
       const world = twoCounterWorld(34);
       world.tick = 59;
       world.prng.state = stateForPatience(longest);
-      world.town.pendingVisits.push({ kind: 'joiner', accountId: null, minute: 9 * 60 });
+      world.town.pendingVisits.push({
+        kind: 'joiner',
+        product: 'savings',
+        accountId: null,
+        minute: 9 * 60,
+      });
       step(world);
       const spawned = world.branches[0].customers.at(-1);
       expect(spawned?.patienceRemainingTicks).toBe(expected);

@@ -285,6 +285,13 @@ button[aria-pressed='true'] {
   margin-top: 0.3rem;
 }
 
+.service-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .figures-list span:last-child,
 .bank-facts dd {
   font-variant-numeric: tabular-nums;

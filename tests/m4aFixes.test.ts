@@ -80,6 +80,7 @@ function makeCustomer(
     served: false,
     joinerLossCounted: false,
     visitType: 'joiner',
+    product: 'savings',
     accountId: null,
     transactionType: 'open',
     transactionAmount: toMoney(10_000),
