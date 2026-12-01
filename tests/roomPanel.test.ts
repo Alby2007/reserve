@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { roomPanelLeftTop, roomPanelModel, roomPanelSide } from '../packages/game/src/roomPanelModel';
+import {
+  roomPanelLeftTop,
+  roomPanelModel,
+  roomPanelSide,
+} from '../packages/game/src/roomPanelModel';
 import {
   applyCommand,
   createWorld,

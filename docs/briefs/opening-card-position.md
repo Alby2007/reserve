@@ -8,8 +8,8 @@ Branch: `opening-card-position` from current `main`. Small presentation-only cha
 
 - [x] Brief recorded on `opening-card-position`.
 - [x] Checklist card repositioned and room-popup collision handled, with regression tests.
-- [ ] Browser verification at 1280x720 and approximately 800px complete.
-- [ ] Documentation updated, `pnpm check` and `pnpm build` green, PR opened.
+- [x] Browser verification at 1280x720 and approximately 800px complete.
+- [x] Documentation updated, `pnpm check` and `pnpm build` green, PR opened.
 
 ## Required changes
 
