@@ -107,11 +107,16 @@ Construction, item, room and staff hire/fire commands accept an optional `branch
 be omitted only while the bank has one branch; with several branches omitting it is rejected,
 as is an unknown or invalid id. Construction commands are:
 
-- `build.foundation {x, y, width, height}` — minimum 3 x 3. Perimeter tiles become walls and
-  open interior tiles receive indoor floor. Existing walls and doors are retained and are not
-  charged again. Existing interior walls also remain, so they can divide a larger building.
-- `build.floor {x, y, width, height}` — adds indoor floor to every unfloored tile without a
-  structure in the rectangle. Existing floor and structural tiles are skipped.
+- `build.foundation {x, y, width, height}` — minimum 3 x 3. Every tile in the rectangle,
+  including perimeter walls, existing interior walls and existing doors, receives indoor floor
+  and `foundation: true` where missing; perimeter tiles without a structure also become walls.
+  Existing walls and doors are retained and never charged again, and already complete tiles cost
+  nothing, so overlapping foundations union without double charging. Existing interior walls
+  also remain, so they can divide a larger building. Floor/foundation work over a zoned tile
+  preserves the zone; newly built walls still clear zones as wall construction does.
+- `build.floor {x, y, width, height}` — adds ordinary indoor floor to every unfloored tile
+  without a structure in the rectangle. Ordinary floor is paving, not a building: it stays
+  outdoor and never sets `foundation`. Existing floor and structural tiles are skipped.
 - `build.wall {from, to}` — an inclusive horizontal or vertical line. Tiles that already hold
   a wall or door are skipped.
 - `build.door {x, y}` — replaces a wall tile only when wall or door neighbours exist on two
@@ -119,10 +124,11 @@ as is an unknown or invalid id. Construction commands are:
 - `build.vault-door {x, y}` — like a door, but uses the vault-door structure and premium. Both
   door kinds count as support and room boundaries.
 - `build.demolish {x, y, width, height}` — resets structures and floors to open ground, clears
-  zones, and removes items in the rectangle. A door left unsupported by later demolition is not
+  foundation flags and zones, and removes items in the rectangle. A door left unsupported by later demolition is not
   automatically removed.
-- `item.place {itemType, x, y, facing}` — places one item on open indoor floor. Items cannot
-  overlap and cannot be orthogonally next to either door kind.
+- `item.place {itemType, x, y, facing}` — places one item on open indoor floor inside a
+  building foundation: every footprint tile must have `floor: 'indoor'`, `foundation: true` and
+  no structure. Items cannot overlap and cannot be orthogonally next to either door kind.
 - `item.remove {x, y}` — removes the item on a tile.
 - `room.assign {x, y, roomType}` — assigns every tile in the enclosed area containing the tile.
 - `room.clear {x, y}` — clears the connected same-type zoned group containing the tile.
@@ -149,9 +155,14 @@ ledger events and unpaid-wage events during a step.
 
 Placeholder prices live in `packages/sim/src/constants.ts`:
 
-- floor: £200 per tile;
+- ordinary floor: £100 per tile;
+- foundation premium: £100 per tile in addition to ordinary floor, so a foundation floor tile on
+  bare ground costs £200;
 - wall: £500 per tile;
 - door: £1,500 in addition to the wall it replaces.
+
+A bare-ground 3 x 3 foundation therefore costs £5,800: one £200 interior tile plus eight £700
+perimeter tiles (floor + premium + wall).
 
 Construction is capitalised. The ledger debits the `premises` asset and credits cash. The tile
 book-value increase exactly matches the capitalised cost, even when an existing floor remains
