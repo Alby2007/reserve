@@ -20,7 +20,7 @@ export interface ArtChoices {
   wall: string;
 }
 
-const DEFAULT_CHOICES: ArtChoices = { ground: 'Grass', indoor: 'WoodenFloor', wall: 'BrickWall' };
+const DEFAULT_CHOICES: ArtChoices = { ground: 'Dirt', indoor: 'WoodenFloor', wall: 'BrickWall' };
 const CHOICE_KEY = 'reserve.artChoices';
 const ENABLED_KEY = 'reserve.artEnabled';
 
