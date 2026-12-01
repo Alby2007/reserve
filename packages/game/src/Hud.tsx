@@ -14,7 +14,14 @@ import {
   TELLER_DAILY_WAGE_PENCE,
   toMoney,
 } from '@reserve/sim';
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactElement,
+} from 'react';
 
 import {
   bankingWarnings,
@@ -83,7 +90,7 @@ function downloadReplay(controller: GameController): void {
 
 /** Simple dependency-free schematic pictograms for menu categories and entries. */
 function MenuIcon({ id }: { id: string }) {
-  const shapes: Record<string, import('react').ReactElement> = {
+  const shapes: Record<string, ReactElement> = {
     foundation: (
       <>
         <rect x="3" y="7" width="18" height="14" fill="none" strokeWidth="2" />
