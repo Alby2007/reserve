@@ -103,7 +103,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             const catalog = await loadArtCatalog();
             markCatalogLoaded(catalog);
             if (destroyed) return;
-            renderer.setArt(catalog.folderPresent ? loadGameArt(catalog, readArtChoices()) : null);
+            renderer.setArt(loadGameArt(catalog, readArtChoices()));
           }
           if (notify) window.dispatchEvent(new Event(ART_CHANGED_EVENT));
         };
