@@ -6,10 +6,10 @@ Branch: continue directly on `construction-menus`; do not create a separate PR. 
 
 ## Status checklist
 
-- [ ] Brief recorded on `construction-menus`.
-- [ ] Distinct room icons implemented with regression tests.
-- [ ] Narrow-width rail label behaviour fixed and browser-verified.
-- [ ] Architecture documentation corrected and the fix pushed to PR #31.
+- [x] Brief recorded on `construction-menus`.
+- [x] Distinct room icons implemented with regression tests.
+- [x] Narrow-width rail label behaviour fixed and browser-verified.
+- [x] Architecture documentation corrected and the fix pushed to PR #31.
 
 ## Required fixes
 

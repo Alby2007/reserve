@@ -297,12 +297,35 @@ button[aria-pressed='true'] {
 }
 
 @media (max-width: 900px) {
-  .menu-category span {
-    display: none;
+  .menu-rail {
+    gap: 0.3rem;
+    padding: 0.1rem 0.3rem;
+  }
+
+  .menu-category {
+    gap: 0.18rem;
+    font-size: 0.78rem;
+  }
+
+  .menu-category .menu-icon {
+    width: 0.9rem;
+    height: 0.9rem;
+  }
+
+  .active-tool-summary {
+    max-width: 8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .menu-detail {
     width: 10rem;
+  }
+}
+
+@media (max-width: 700px) {
+  .active-tool-summary {
+    display: none;
   }
 }
 

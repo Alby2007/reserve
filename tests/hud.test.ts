@@ -87,6 +87,42 @@ describe('construction menu categories', () => {
   });
 });
 
+describe('room entry icons', () => {
+  it('uses distinct reused pictograms for the three room-assignment entries', () => {
+    const rooms = BUILD_MENU.find((category) => category.id === 'rooms');
+    const assign = rooms?.sections.find((section) => section.label === 'Assign');
+    const icons = Object.fromEntries(
+      (assign?.entries ?? []).map((menuEntry) => [menuEntry.tool, menuEntry.icon]),
+    );
+    expect(icons['room-banking-hall']).toBe('counter');
+    expect(icons['room-vault']).toBe('safe');
+    expect(icons['room-office']).toBe('desk');
+    expect(new Set(Object.values(icons)).size).toBe(3);
+  });
+
+  it('keeps the dashed room icon for the category and the clear icon for Clear room', () => {
+    const rooms = BUILD_MENU.find((category) => category.id === 'rooms');
+    expect(rooms?.icon).toBe('room');
+    const clear = rooms?.sections
+      .flatMap((section) => section.entries)
+      .find((menuEntry) => menuEntry.tool === 'room-clear');
+    expect(clear?.icon).toBe('clear');
+  });
+
+  it('every menu entry and category has a non-empty icon id and accessible label', () => {
+    for (const category of BUILD_MENU) {
+      expect(category.icon.length).toBeGreaterThan(0);
+      expect(category.label.length).toBeGreaterThan(0);
+      for (const section of category.sections) {
+        for (const menuEntry of section.entries) {
+          expect(menuEntry.icon.length).toBeGreaterThan(0);
+          expect(menuEntry.label.length).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+});
+
 describe('menu open/close state transitions', () => {
   it('opens a closed category, closes the open one and switches between categories', () => {
     expect(nextOpenCategory(null, 'flooring')).toBe('flooring');

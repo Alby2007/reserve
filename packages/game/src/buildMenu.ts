@@ -136,13 +136,13 @@ export const BUILD_MENU: BuildMenuCategory[] = [
       {
         label: 'Assign',
         entries: [
-          entry('room-banking-hall', 'Banking hall', 'room', 'Zoning for customer service.', {
+          entry('room-banking-hall', 'Banking hall', 'counter', 'Zoning for customer service.', {
             roomType: 'banking-hall',
           }),
-          entry('room-vault', 'Vault', 'room', 'Zoning for secure cash storage.', {
+          entry('room-vault', 'Vault', 'safe', 'Zoning for secure cash storage.', {
             roomType: 'vault',
           }),
-          entry('room-office', 'Office', 'room', 'Zoning for records and loan work.', {
+          entry('room-office', 'Office', 'desk', 'Zoning for records and loan work.', {
             roomType: 'office',
           }),
         ],

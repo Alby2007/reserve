@@ -705,8 +705,9 @@ quote's affected tiles rather than the geometric drag rectangle, so demolish hig
 structure tiles and selling a desk highlights its whole footprint. Cursor previews are formatted
 by a shared pure helper: cost-bearing commands show `Cost £X`, sales show
 `Refund £X, write-off £Y`, no-refund demolition shows `No refund, write-off £Y`, and bulldozing
-items appends an honest `, destroys N items` count. The shell is a vertical flex layout: the toolbar may wrap
-to additional rows at 800 px, and the canvas host simply takes the remaining space, so neither
+items appends an honest `, destroys N items` count. The shell is a vertical flex layout: the construction rail remains one row, using compact spacing and
+horizontal scrolling at narrower widths rather than wrapping into a taller toolbar, and the
+canvas host simply takes the remaining space, so neither
 bar can cover plot tiles. HUD elements still use normal DOM pointer handling and never build
 underneath.
 
