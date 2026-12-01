@@ -10,6 +10,8 @@ import { useEffect, useRef } from 'react';
 import {
   commandForCommit,
   commandForDrag,
+  isMovedSellDrag,
+  MOVED_SELL_DRAG_TEXT,
   commandForHover,
   ghostFacingForCommand,
   positionsForCommand,
@@ -172,6 +174,10 @@ export function PixiStage({ controller }: PixiStageProps) {
           cursorPreview.className = quote.ok
             ? 'cursor-preview preview-valid'
             : 'cursor-preview preview-invalid';
+          placeCursorPreview(point);
+        }
+
+        function placeCursorPreview(point: ScreenPoint): void {
           cursorPreview.style.transform = `translate(${Math.round(point.x + 14)}px, ${Math.round(point.y + 14)}px)`;
           const previewRect = cursorPreview.getBoundingClientRect();
           const position = clampCursorPreviewPosition(
@@ -182,6 +188,14 @@ export function PixiStage({ controller }: PixiStageProps) {
             previewRect.height,
           );
           cursorPreview.style.transform = `translate(${Math.round(position.x)}px, ${Math.round(position.y)}px)`;
+        }
+
+        /** A moved sell drag commits nothing: highlight the pressed tile red with the no-sale text. */
+        function showMovedSellDragPreview(pressed: TilePosition, point: ScreenPoint): void {
+          renderer.drawGhost([pressed], false, null);
+          cursorPreview.textContent = MOVED_SELL_DRAG_TEXT;
+          cursorPreview.className = 'cursor-preview preview-invalid';
+          placeCursorPreview(point);
         }
 
         function clearPreview(): void {
@@ -340,6 +354,12 @@ export function PixiStage({ controller }: PixiStageProps) {
 
         function showDragPreview(drag: BuildDragState): void {
           if (lastPointer === null) {
+            return;
+          }
+
+          if (isMovedSellDrag(controller.getSnapshot().tool, drag.start, drag.current)) {
+            showMovedSellDragPreview(drag.start, lastPointer.point);
+            updateRoomPanel();
             return;
           }
 

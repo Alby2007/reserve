@@ -152,13 +152,24 @@ export function ghostFacingForCommand(command: Command): ItemFacing | null {
  * The command a completed drag commits, or null when the drag must commit nothing.
  * Sell is click-only protection: a drag that moves to another tile sells nothing.
  */
+/** Exact preview text shown while a sell drag is moved away from its pressed tile. */
+export const MOVED_SELL_DRAG_TEXT = 'No sale: release on the pressed tile';
+
+/**
+ * True while a sell drag is moved away from its pressed tile. Shared by the commit
+ * path (which then commits nothing) and the preview path (which then shows no sale).
+ */
+export function isMovedSellDrag(tool: BuildTool, start: TilePosition, end: TilePosition): boolean {
+  return tool === 'sell' && (start.x !== end.x || start.y !== end.y);
+}
+
 export function commandForCommit(
   tool: BuildTool,
   start: TilePosition,
   end: TilePosition,
   facing: ItemFacing = 'north',
 ): Command | null {
-  if (tool === 'sell' && (start.x !== end.x || start.y !== end.y)) {
+  if (isMovedSellDrag(tool, start, end)) {
     return null;
   }
   return commandForDrag(tool, start, end, facing);

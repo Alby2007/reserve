@@ -6,9 +6,9 @@ Branch: continue directly on `selective-demolition`; do not create a separate PR
 
 ## Status checklist
 
-- [ ] Brief recorded on `selective-demolition`.
-- [ ] Moved-sell preview corrected with regression tests.
-- [ ] Browser behaviour verified and the fix pushed to PR #30.
+- [x] Brief recorded on `selective-demolition`.
+- [x] Moved-sell preview corrected with regression tests.
+- [x] Browser behaviour verified and the fix pushed to PR #30.
 
 ## Agreed behaviour
 
