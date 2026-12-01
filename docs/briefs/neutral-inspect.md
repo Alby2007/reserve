@@ -9,7 +9,7 @@ Branch: `neutral-inspect` from current `main`. Presentation-only milestone. Read
 - [x] Brief recorded on `neutral-inspect`.
 - [x] Nullable/neutral tool state implemented with toggle, Escape and right-click entry paths.
 - [x] Menus persist after tool selection.
-- [ ] Tests, browser verification and documentation complete; `pnpm check`/`pnpm build` green; PR opened.
+- [x] Tests, browser verification and documentation complete; `pnpm check`/`pnpm build` green; PR opened.
 
 ## Product behaviour
 
