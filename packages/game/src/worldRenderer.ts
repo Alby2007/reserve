@@ -8,8 +8,9 @@ import {
   type RoomEvaluation,
   type ItemFacing,
 } from '@reserve/sim';
-import { Application, Container, Graphics, Text } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
 
+import { floorTextureAt, wallTextureAt, type GameArt } from './artState';
 import type { CameraState } from './camera';
 import { TILE_SIZE_PX } from './camera';
 import type { DeepReadonly } from './deepReadonly';
@@ -45,7 +46,9 @@ export class WorldRenderer {
   private readonly highlightGraphics = new Graphics();
   private readonly ghostGraphics = new Graphics();
   private readonly tileGraphics: Graphics[] = [];
+  private readonly tileSprites: Sprite[] = [];
   private highlightEnclosed = false;
+  private art: GameArt | null = null;
   private gridZoom = Number.NaN;
   private readonly peopleTransitions = new Map<string, PersonMotion>();
   private readonly peopleGraphics = new Map<string, Graphics>();
@@ -69,6 +72,16 @@ export class WorldRenderer {
         graphics.position.set(x * TILE_SIZE_PX, y * TILE_SIZE_PX);
         this.tileContainer.addChild(graphics);
         this.tileGraphics.push(graphics);
+        // One reused sprite per tile for art rendering. It is resized once to
+        // the tile size and only ever re-pointed at shared per-cell textures;
+        // the textures themselves are never destroyed.
+        const sprite = new Sprite();
+        sprite.position.set(x * TILE_SIZE_PX, y * TILE_SIZE_PX);
+        sprite.width = TILE_SIZE_PX;
+        sprite.height = TILE_SIZE_PX;
+        sprite.visible = false;
+        this.tileContainer.addChild(sprite);
+        this.tileSprites.push(sprite);
       }
     }
 
@@ -122,11 +135,36 @@ export class WorldRenderer {
   }
 
   public redrawTiles(positions: readonly TilePosition[]): void {
+    const grid = this.world.branches[0]!.grid;
+    const seen = new Set<number>();
     for (const position of positions) {
-      if (isInBounds(this.world.branches[0]!.grid, position.x, position.y)) {
-        this.drawTile(tileIndex(this.world.branches[0]!.grid, position.x, position.y));
+      // Walls autotile from their neighbours, so any change also redraws the
+      // four cardinal neighbours. Out-of-bounds positions are skipped.
+      const candidates = [
+        position,
+        { x: position.x, y: position.y - 1 },
+        { x: position.x + 1, y: position.y },
+        { x: position.x, y: position.y + 1 },
+        { x: position.x - 1, y: position.y },
+      ];
+      for (const candidate of candidates) {
+        if (!isInBounds(grid, candidate.x, candidate.y)) continue;
+        const index = tileIndex(grid, candidate.x, candidate.y);
+        if (seen.has(index)) continue;
+        seen.add(index);
+        this.drawTile(index);
       }
     }
+  }
+
+  /** Attach the loaded art (or null for flat colours) and redraw everything. */
+  public setArt(art: GameArt | null): void {
+    this.art = art;
+    for (let index = 0; index < this.tileGraphics.length; index += 1) {
+      this.drawTile(index);
+    }
+    this.redrawRooms();
+    this.redrawGrid();
   }
 
   public setHighlightEnclosed(enabled: boolean): void {
@@ -301,11 +339,14 @@ export class WorldRenderer {
             TILE_SIZE_PX - 4,
             TILE_SIZE_PX - 4,
           )
-          .fill({ color: colour, alpha: room.valid ? 0.22 : 0.3 })
+          .fill({
+            color: colour,
+            alpha: this.art != null ? (room.valid ? 0.1 : 0.22) : room.valid ? 0.22 : 0.3,
+          })
           .stroke({
             color: room.valid ? 0x22c55e : 0xef4444,
             width: room.valid ? 1 : 2,
-            alpha: room.valid ? 0.35 : 0.7,
+            alpha: this.art != null ? (room.valid ? 0.2 : 0.6) : room.valid ? 0.35 : 0.7,
           });
       }
 
@@ -392,11 +433,38 @@ export class WorldRenderer {
   }
 
   private drawTile(index: number): void {
-    const tile = this.world.branches[0]!.grid.tiles[index];
+    const grid = this.world.branches[0]!.grid;
+    const tile = grid.tiles[index];
     const graphics = this.tileGraphics[index];
     if (tile === undefined || graphics === undefined) {
       return;
     }
+
+    graphics.clear();
+    const x = index % grid.width;
+    const y = Math.floor(index / grid.width);
+    const sprite = this.tileSprites[index];
+
+    let artTexture = null;
+    if (tile.structure === 'wall' && this.art?.wall != null) {
+      artTexture = wallTextureAt(this.art.wall, this.wallMask(x, y));
+    } else if (tile.structure === 'none' && this.art != null) {
+      const floor = tile.floor === 'indoor' ? this.art.indoor : this.art.ground;
+      if (floor != null) {
+        artTexture = floorTextureAt(floor, x, y);
+      }
+    }
+
+    if (artTexture !== null && sprite !== undefined) {
+      sprite.texture = artTexture;
+      sprite.visible = true;
+      graphics.visible = false;
+      return;
+    }
+    if (sprite !== undefined) {
+      sprite.visible = false;
+    }
+    graphics.visible = true;
 
     let colour = tile.floor === 'indoor' ? COLOURS.indoor : COLOURS.ground;
     if (tile.structure === 'wall') {
@@ -407,12 +475,27 @@ export class WorldRenderer {
       colour = COLOURS.vaultDoor;
     }
 
-    graphics.clear();
     graphics.rect(0, 0, TILE_SIZE_PX, TILE_SIZE_PX).fill(colour);
     if (tile.structure === 'vault-door') {
       graphics.rect(7, 7, 18, 18).fill(0x312e81);
       graphics.rect(9, 14, 14, 4).fill(0xfacc15);
     }
+  }
+
+  /** Neighbour bitmask for wall autotiling; doors and vault doors count as wall. */
+  private wallMask(x: number, y: number): number {
+    const grid = this.world.branches[0]!.grid;
+    const connects = (nx: number, ny: number): boolean => {
+      if (!isInBounds(grid, nx, ny)) return false;
+      const structure = grid.tiles[tileIndex(grid, nx, ny)]?.structure;
+      return structure === 'wall' || structure === 'door' || structure === 'vault-door';
+    };
+    let mask = 0;
+    if (connects(x, y - 1)) mask |= 1;
+    if (connects(x + 1, y)) mask |= 2;
+    if (connects(x, y + 1)) mask |= 4;
+    if (connects(x - 1, y)) mask |= 8;
+    return mask;
   }
 
   private redrawGrid(): void {
@@ -427,6 +510,10 @@ export class WorldRenderer {
     }
 
     const zoom = Number.isFinite(this.gridZoom) && this.gridZoom > 0 ? this.gridZoom : 1;
-    this.gridGraphics.stroke({ color: COLOURS.grid, width: 1.5 / zoom, alpha: 0.32 });
+    this.gridGraphics.stroke({
+      color: COLOURS.grid,
+      width: 1.5 / zoom,
+      alpha: this.art != null ? 0.12 : 0.32,
+    });
   }
 }
