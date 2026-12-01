@@ -642,12 +642,12 @@ function plotForSeed(seed: number): PlotId {
 }
 
 function startingCashForChaosSeed(seed: number): number {
-  // The working bank costs £79,900 to build. Add the plot price so each cash
+  // The working bank costs £91,500 to build. Add the plot price so each cash
   // band keeps the same post-purchase pressure on either plot: band 0 starts
   // almost nothing behind the counter while band 3 is flush.
   const band = seed % 4;
   const baseCash =
-    band === 0 ? 85_000_00 : band === 1 ? 110_000_00 : band === 2 ? 180_000_00 : 280_000_00;
+    band === 0 ? 96_600_00 : band === 1 ? 121_600_00 : band === 2 ? 191_600_00 : 291_600_00;
   return baseCash + getPlotDefinition(plotForSeed(seed)).pricePence;
 }
 

@@ -12,7 +12,7 @@ This brief assumes the room-minimum-sizes work is already in `main` and the base
 - [x] Checkpoint A: tile foundation state, construction semantics, costs, serialization, ledger and demolition carry-through.
 - [x] Draft PR opened after Checkpoint A.
 - [x] Checkpoint B: foundation room requirement, item-placement rule, popup visibility and regression tests.
-- [ ] Checkpoint C: fixtures/helpers/stress/pace updated, documentation, verification and ready PR.
+- [x] Checkpoint C: fixtures/helpers/stress/pace updated, documentation, verification and ready PR.
 
 ## Agreed model
 
