@@ -22,6 +22,7 @@ import {
   getUsableLoanDesks,
   loanRateMultiplier,
   getBankOpenStatus,
+  getPlotDefinition,
   getBranchVaultCashCapacity,
   getTotalPendingCashOrders,
   getTownAppeal,
@@ -49,9 +50,11 @@ import {
   type LoanApplication,
   type LendingDailyFigures,
   type LoanStrictness,
+  type PlotId,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
+import { plotJoinerEffectText } from './plotText';
 import { calculateTimestepAdvance, effectiveGameSpeed } from './fixedTimestep';
 
 export type BuildTool =
@@ -93,6 +96,8 @@ export interface HudSnapshot {
   town: {
     name: string;
     population: number;
+    plotName: string;
+    plotJoinerEffect: string;
     playerCustomers: number;
     castlegateCustomers: number;
     playerRateBps: number;
@@ -213,13 +218,20 @@ export class GameController {
   private roomEvaluations: readonly RoomEvaluation[] | null = null;
   private snapshot: HudSnapshot;
 
-  public constructor(seed: number) {
-    this.config = {
-      seed,
-      startingCash: DEFAULT_STARTING_CASH_PENCE,
-      width: DEFAULT_PLOT_WIDTH,
-      height: DEFAULT_PLOT_HEIGHT,
-    };
+  public constructor(seed: number, plotId?: PlotId) {
+    this.config =
+      plotId === undefined
+        ? {
+            seed,
+            startingCash: DEFAULT_STARTING_CASH_PENCE,
+            width: DEFAULT_PLOT_WIDTH,
+            height: DEFAULT_PLOT_HEIGHT,
+          }
+        : {
+            seed,
+            startingCash: DEFAULT_STARTING_CASH_PENCE,
+            plotId,
+          };
     this.world = createWorld(this.config);
     this.snapshot = this.createSnapshot();
   }
@@ -456,9 +468,12 @@ export class GameController {
       town: (() => {
         const appeal = getTownAppeal(this.world);
         const open = getBankOpenStatus(this.world);
+        const plot = getPlotDefinition(this.world.branches[0].plotId);
         return {
           name: this.world.town.name,
           population: this.world.town.population,
+          plotName: plot.name,
+          plotJoinerEffect: plotJoinerEffectText(plot.joinerFactor),
           playerCustomers: this.world.savingsAccounts.length,
           castlegateCustomers: this.world.town.population - this.world.savingsAccounts.length,
           playerRateBps: this.world.savingsRateBps,
