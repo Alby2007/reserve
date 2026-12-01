@@ -212,18 +212,21 @@ function objectTexture(
   });
 }
 
-/** Rotate a texture 90 degrees clockwise into a new canvas texture. */
-function rotatedQuarterTurn(texture: Texture): Texture {
-  const width = texture.width;
-  const height = texture.height;
+/**
+ * Rotate a square texture about its centre into a new same-sized canvas
+ * texture. Positive angles rotate clockwise on screen (canvas y points down).
+ */
+function rotatedLeaf(texture: Texture, radians: number): Texture {
+  const size = texture.width;
   const canvas = document.createElement('canvas');
-  canvas.width = height;
-  canvas.height = width;
+  canvas.width = size;
+  canvas.height = size;
   const context = canvas.getContext('2d');
   if (context !== null) {
-    context.translate(height / 2, width / 2);
-    context.rotate(Math.PI / 2);
-    context.drawImage(texture.source.resource as CanvasImageSource, -width / 2, -height / 2);
+    context.imageSmoothingEnabled = true;
+    context.translate(size / 2, size / 2);
+    context.rotate(radians);
+    context.drawImage(texture.source.resource as CanvasImageSource, -size / 2, -size / 2);
   }
   return new Texture({
     source: new CanvasSource({ resource: canvas, autoGenerateMipmaps: true }),
@@ -231,9 +234,12 @@ function rotatedQuarterTurn(texture: Texture): Texture {
 }
 
 /**
- * Door leaf art from the object sheets. The source sprite is a single
- * diagonal leaf; the vertical-wall variant is the same leaf turned a quarter
- * turn, which mirrors the diagonal into the perpendicular wall line.
+ * Door leaf art from the object sheets. The source sprite is a single leaf
+ * stored diagonally (bottom-left to top-right) precisely so that a 45 degree
+ * turn produces the leaf for either wall line direction: the game draws the
+ * leaf lying flat along its wall, sliding sideways into the neighbouring
+ * wall tile as it opens. Clockwise 45 degrees lays it horizontal for a
+ * horizontal wall line; anticlockwise stands it vertical for a vertical one.
  */
 function buildDoorArt(catalog: ArtCatalog): DoorArt | null {
   const resolution = findObjectSprite(catalog, 'Door');
@@ -242,8 +248,11 @@ function buildDoorArt(catalog: ArtCatalog): DoorArt | null {
     warnOnce('door sprite not available; doors draw flat');
     return null;
   }
-  const horizontal = objectTexture(image, resolution.rect);
-  return { horizontal, vertical: rotatedQuarterTurn(horizontal) };
+  const diagonal = objectTexture(image, resolution.rect);
+  return {
+    horizontal: rotatedLeaf(diagonal, Math.PI / 4),
+    vertical: rotatedLeaf(diagonal, -Math.PI / 4),
+  };
 }
 
 /** Build pixi textures for the chosen materials from a loaded catalog. */
