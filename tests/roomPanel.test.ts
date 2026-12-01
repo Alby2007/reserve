@@ -94,3 +94,36 @@ describe('room panel model', () => {
     }
   });
 });
+
+describe('inside-foundation popup rows', () => {
+  it.each(['room-banking-hall', 'room-vault', 'room-office'] as const)(
+    'shows the static foundation line for %s between floored and minimum-area rows',
+    (tool) => {
+      const model = roomPanelModel(tool, null);
+      const text = 'The room is within a building foundation.';
+      expect(model?.rows).toContainEqual({ met: null, text });
+      const index = model?.rows.findIndex((row) => row.text === text) ?? -1;
+      const flooredIndex =
+        model?.rows.findIndex((row) => row.text === 'Every room tile is fully floored.') ?? -1;
+      expect(index).toBeGreaterThan(flooredIndex);
+      expect(index).toBeLessThan(
+        model?.rows.findIndex((row) => row.text.includes('an area of at least')) ?? 999,
+      );
+    },
+  );
+
+  it('shows the live count text for a hovered mixed-foundation room', () => {
+    const world = createWorld({ seed: 5, width: 12, height: 10 });
+    send(world, { type: 'build.foundation', x: 1, y: 1, width: 9, height: 7 });
+    send(world, { type: 'build.demolish', x: 2, y: 2, width: 3, height: 1 });
+    send(world, { type: 'build.floor', x: 2, y: 2, width: 3, height: 1 });
+    send(world, { type: 'room.assign', x: 5, y: 4, roomType: 'office' });
+    const office = getRooms(world.branches[0]).find((room) => room.roomType === 'office');
+    if (office === undefined) throw new Error('missing office evaluation');
+    const model = roomPanelModel('room-office', office);
+    expect(model?.rows).toContainEqual({
+      met: false,
+      text: 'The room is within a building foundation (currently 32 of 35 tiles).',
+    });
+  });
+});
