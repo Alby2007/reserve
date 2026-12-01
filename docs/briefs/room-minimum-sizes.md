@@ -7,7 +7,7 @@ Branch: `room-minimum-sizes` from latest `main`. Read `AGENTS.md` first. Do not 
 ## Status checklist
 
 - [x] Brief recorded on `room-minimum-sizes`.
-- [ ] Checkpoint A: simulation minimum-area requirements, evaluation, requirement text, save version 18, and sim regression tests.
+- [x] Checkpoint A: simulation minimum-area requirements, evaluation, requirement text, save version 18, and sim regression tests.
 - [ ] Draft PR opened after Checkpoint A.
 - [ ] Checkpoint B: room popup visibility, live current-count text, and 1280x720 layout check.
 - [ ] Checkpoint C: existing fixtures/helpers/stress/pace updated, documentation, verification, and ready PR.
