@@ -73,6 +73,8 @@ export type BuildTool =
   | 'door'
   | 'vault-door'
   | 'demolish'
+  | 'bulldoze'
+  | 'sell'
   | 'room-banking-hall'
   | 'room-vault'
   | 'room-office'
@@ -81,8 +83,7 @@ export type BuildTool =
   | 'item-chair'
   | 'item-desk'
   | 'item-filing-cabinet'
-  | 'item-safe'
-  | 'item-remove';
+  | 'item-safe';
 
 export type HudPanelId = 'staff' | 'today' | 'bank' | 'services' | 'town' | 'lending';
 
@@ -195,14 +196,16 @@ function commandLabel(command: Command): string {
       return 'Vault door';
     case 'item.place':
       return 'Item placement';
-    case 'item.remove':
-      return 'Item removal';
+    case 'asset.sell':
+      return 'Sale';
     case 'room.assign':
       return 'Room assignment';
     case 'room.clear':
       return 'Room clearing';
     case 'build.demolish':
       return 'Demolition';
+    case 'build.bulldoze':
+      return 'Bulldoze';
     case 'debug.spend':
       return 'Debug spend';
     case 'cash.order':

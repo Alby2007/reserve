@@ -987,7 +987,7 @@ export function Hud({ controller }: HudProps) {
             ))}
           </div>
         ))}
-        {snapshot.tool.startsWith('item-') && snapshot.tool !== 'item-remove' && (
+        {snapshot.tool.startsWith('item-') && (
           <span className="facing-status">Facing {snapshot.itemFacing} (R)</span>
         )}
         <button
