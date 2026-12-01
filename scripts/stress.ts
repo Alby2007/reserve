@@ -229,8 +229,17 @@ function chaosMutation(random: MutationRandom, world: World): Command {
     const itemType = itemTypes[Math.floor(nextPrng(random) * 5)] ?? 'chair';
     return { type: 'item.place', itemType, x, y, facing: randomFacing(random) };
   }
+  if (choice < 0.36) {
+    return { type: 'asset.sell', x, y };
+  }
   if (choice < 0.39) {
-    return { type: 'item.remove', x, y };
+    return {
+      type: 'build.bulldoze',
+      x,
+      y,
+      width: 1 + Math.floor(nextPrng(random) * 2),
+      height: 1 + Math.floor(nextPrng(random) * 2),
+    };
   }
   if (choice < 0.46) {
     const roomTypes = ['banking-hall', 'vault', 'office'] as const;

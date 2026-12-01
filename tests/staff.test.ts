@@ -12,6 +12,7 @@ import {
   replay,
   serialise,
   step,
+  toMoney,
   TELLER_DAILY_WAGE_PENCE,
   tileIndex,
   type Command,
@@ -175,7 +176,7 @@ describe('teller commands, shifts and wages', () => {
     send(world, { type: 'staff.hire', role: 'teller' });
     ticks(world, 60);
     expect(world.branches[0].staff[0]?.status).toBe('at-counter');
-    send(world, { type: 'item.remove', x: 3, y: 4 });
+    send(world, { type: 'asset.sell', x: 3, y: 4 });
     ticks(world, 2);
     expect(world.branches[0].staff[0]?.status).toBe('leaving');
 
@@ -339,7 +340,7 @@ describe('teller commands, shifts and wages', () => {
     const world = bankWorld();
     send(world, { type: 'staff.hire', role: 'teller' });
     ticks(world, 60);
-    send(world, { type: 'item.remove', x: 3, y: 4 });
+    send(world, { type: 'asset.sell', x: 3, y: 4 });
     ticks(world, 2);
     expect(world.branches[0].staff[0]?.status).toBe('leaving');
     send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' });
@@ -353,7 +354,7 @@ describe('teller commands, shifts and wages', () => {
     send(world, { type: 'staff.hire', role: 'teller' });
     ticks(world, 60);
     expect(world.branches[0].staff[0]?.counterId).toBe('item-1');
-    send(world, { type: 'item.remove', x: 4, y: 4 });
+    send(world, { type: 'asset.sell', x: 4, y: 4 });
     expect(world.branches[0].staff[0]?.counterId).toBeNull();
     const restored = deserialise(serialise(world));
     expect(hashWorld(restored)).toBe(hashWorld(world));
@@ -381,10 +382,15 @@ describe('teller commands, shifts and wages', () => {
       const world = bankWorld(13);
       send(world, { type: 'staff.hire', role: 'teller' });
       ticks(world, 60);
-      send(world, { type: 'item.remove', x: 3, y: 4 });
+      send(world, { type: 'asset.sell', x: 3, y: 4 });
       step(world);
       const door = world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, 4, 7)];
-      if (door !== undefined) door.structure = 'wall';
+      if (door !== undefined) {
+        door.structure = 'wall';
+        door.bookValue = toMoney(door.bookValue - 150_000);
+        world.ledger.balances['premises'] = toMoney((world.ledger.balances['premises'] ?? 0) - 150_000);
+        world.ledger.balances['write-offs'] = toMoney((world.ledger.balances['write-offs'] ?? 0) + 150_000);
+      }
       world.branches[0].layoutRevision += 1;
       return world;
     }, 35);
@@ -396,7 +402,7 @@ describe('teller commands, shifts and wages', () => {
       send(world, { type: 'staff.hire', role: 'teller' });
       ticks(world, 60);
       expect(world.branches[0].staff[0]?.counterId).toBe('item-1');
-      send(world, { type: 'item.remove', x: 4, y: 4 });
+      send(world, { type: 'asset.sell', x: 4, y: 4 });
       return world;
     }, 35);
   });
@@ -407,7 +413,7 @@ describe('teller commands, shifts and wages', () => {
     send(world, { type: 'staff.hire', role: 'teller' });
     const commands: Command[] = [
       { type: 'item.place', itemType: 'desk', x: 2, y: 2, facing: 'north' },
-      { type: 'item.remove', x: 2, y: 2 },
+      { type: 'asset.sell', x: 2, y: 2 },
       { type: 'build.wall', from: { x: 8, y: 2 }, to: { x: 8, y: 6 } },
       { type: 'build.demolish', x: 8, y: 2, width: 1, height: 5 },
     ];

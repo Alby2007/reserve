@@ -108,7 +108,7 @@ describe('M4a carry-over fixes', () => {
     world.nextCustomerNumber = 3;
     world.nextCustomerQueueNumber = 3;
 
-    send(world, { type: 'item.remove', x: 4, y: 4 });
+    send(world, { type: 'asset.sell', x: 4, y: 4 });
     expect(moved.counterId).toBe('item-3');
     expect(moved.queueOrdinal).toBeNull();
 

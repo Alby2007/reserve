@@ -155,7 +155,7 @@ describe('item commands', () => {
     expect(world.branches[0].items).toHaveLength(5);
     expectAssetInvariants(world);
     const cashBefore = getCashBalance(world);
-    send(world, { type: 'item.remove', x: 3, y: 2 });
+    send(world, { type: 'asset.sell', x: 3, y: 2 });
     expect(world.branches[0].items).toHaveLength(4);
     expect(getCashBalance(world)).toBe(cashBefore + 7_500);
     expect(world.ledger.balances[ACCOUNT_IDS.writeOffs]).toBe(7_500);
@@ -169,7 +169,7 @@ describe('item commands', () => {
     send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 2, facing: 'north' });
     expectRejected(world, { type: 'item.place', itemType: 'desk', x: 2, y: 2, facing: 'north' });
     expectRejected(world, { type: 'item.place', itemType: 'desk', x: 9, y: 2, facing: 'north' });
-    expectRejected(world, { type: 'item.remove', x: 3, y: 3 });
+    expectRejected(world, { type: 'asset.sell', x: 5, y: 5 });
     expectAssetInvariants(world);
   });
 
@@ -184,7 +184,7 @@ describe('item commands', () => {
     expectRejected(world, { type: 'build.vault-door', x: 2, y: 5 });
   });
 
-  it('rejects walls, foundations and doors on items and demolition removes items', () => {
+  it('rejects walls, foundations and doors on items and bulldozing removes items without refund', () => {
     const world = createWorld({ seed: 1, width: 12, height: 12 });
     send(world, { type: 'build.foundation', x: 2, y: 2, width: 3, height: 3 });
     send(world, { type: 'item.place', itemType: 'safe', x: 3, y: 3, facing: 'north' });
@@ -192,9 +192,10 @@ describe('item commands', () => {
     expectRejected(world, { type: 'build.foundation', x: 2, y: 2, width: 4, height: 4 });
 
     const cashBefore = getCashBalance(world);
-    send(world, { type: 'build.demolish', x: 3, y: 3, width: 1, height: 1 });
+    send(world, { type: 'build.bulldoze', x: 3, y: 3, width: 1, height: 1 });
     expect(world.branches[0].items).toHaveLength(0);
-    expect(getCashBalance(world)).toBe(cashBefore + 410_000);
+    expect(getCashBalance(world)).toBe(cashBefore);
+    expect(world.ledger.balances[ACCOUNT_IDS.writeOffs]).toBe(820_000);
     expectAssetInvariants(world);
   });
 
@@ -233,24 +234,24 @@ describe('room assignment and validation', () => {
     expectRejected(world, { type: 'room.clear', x: 3, y: 3 });
   });
 
-  it('clears a zone when a structure is built or a tile is demolished', () => {
+  it('clears a zone when a structure is built or a tile is bulldozed', () => {
     const world = createWorld({ seed: 1, width: 12, height: 10 });
     send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 5 });
     send(world, { type: 'build.door', x: 4, y: 5 });
     send(world, { type: 'room.assign', x: 2, y: 2, roomType: 'office' });
     send(world, { type: 'build.wall', from: { x: 3, y: 2 }, to: { x: 3, y: 4 } });
     expect(world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, 3, 2)]?.zone).toBe(null);
-    send(world, { type: 'build.demolish', x: 2, y: 2, width: 1, height: 1 });
+    send(world, { type: 'build.bulldoze', x: 2, y: 2, width: 1, height: 1 });
     expect(world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, 2, 2)]?.zone).toBe(null);
   });
 
   const missingRequirementCases: Array<[RoomType, Command, string]> = [
-    ['banking-hall', { type: 'item.remove', x: 4, y: 3 }, 'teller-counter-present'],
-    ['banking-hall', { type: 'item.remove', x: 3, y: 3 }, 'counter-chair-staff-side'],
-    ['vault', { type: 'item.remove', x: 9, y: 4 }, 'safe-present'],
-    ['office', { type: 'item.remove', x: 14, y: 2 }, 'desk-present'],
-    ['office', { type: 'item.remove', x: 14, y: 3 }, 'chair-present'],
-    ['office', { type: 'item.remove', x: 17, y: 2 }, 'filing-cabinet-present'],
+    ['banking-hall', { type: 'asset.sell', x: 4, y: 3 }, 'teller-counter-present'],
+    ['banking-hall', { type: 'asset.sell', x: 3, y: 3 }, 'counter-chair-staff-side'],
+    ['vault', { type: 'asset.sell', x: 9, y: 4 }, 'safe-present'],
+    ['office', { type: 'asset.sell', x: 14, y: 2 }, 'desk-present'],
+    ['office', { type: 'asset.sell', x: 14, y: 3 }, 'chair-present'],
+    ['office', { type: 'asset.sell', x: 17, y: 2 }, 'filing-cabinet-present'],
   ];
 
   it.each(missingRequirementCases)(
@@ -331,14 +332,14 @@ describe('room assignment and validation', () => {
 
     const floorWorld = createValidRoomWorld();
     send(floorWorld, { type: 'build.wall', from: { x: 6, y: 5 }, to: { x: 6, y: 5 } });
-    send(floorWorld, { type: 'build.demolish', x: 2, y: 5, width: 1, height: 1 });
+    send(floorWorld, { type: 'build.bulldoze', x: 2, y: 5, width: 1, height: 1 });
     expect(room(floorWorld, 'banking-hall').unmetRequirements.map((r) => r.code)).toEqual(
       expect.arrayContaining(['fully-floored', 'banking-hall-minimum-area']),
     );
 
     const itemWorld = createValidRoomWorld();
     send(itemWorld, { type: 'build.wall', from: { x: 6, y: 5 }, to: { x: 6, y: 5 } });
-    send(itemWorld, { type: 'item.remove', x: 4, y: 3 });
+    send(itemWorld, { type: 'asset.sell', x: 4, y: 3 });
     expect(room(itemWorld, 'banking-hall').unmetRequirements.map((r) => r.code)).toEqual(
       expect.arrayContaining(['teller-counter-present', 'banking-hall-minimum-area']),
     );
@@ -346,7 +347,7 @@ describe('room assignment and validation', () => {
 
   it('fails only the chair line when only the staff-side chair is removed', () => {
     const world = createValidRoomWorld();
-    send(world, { type: 'item.remove', x: 3, y: 3 });
+    send(world, { type: 'asset.sell', x: 3, y: 3 });
     const result = room(world, 'banking-hall');
     const codes = result.unmetRequirements.map((requirement) => requirement.code);
     expect(codes).toContain('counter-chair-staff-side');
@@ -367,7 +368,7 @@ describe('room assignment and validation', () => {
     );
 
     const floorWorld = createValidRoomWorld();
-    send(floorWorld, { type: 'build.demolish', x: 16, y: 5, width: 1, height: 1 });
+    send(floorWorld, { type: 'build.bulldoze', x: 16, y: 5, width: 1, height: 1 });
     const office = room(floorWorld, 'office');
     expect(office.unmetRequirements.map((r) => r.code)).toEqual(
       expect.arrayContaining(['fills-enclosed-area', 'fully-floored']),
@@ -386,8 +387,8 @@ describe('room assignment and validation', () => {
 
   it('detects bad counter orientation and vault door violations', () => {
     const counterWorld = createValidRoomWorld();
-    send(counterWorld, { type: 'item.remove', x: 4, y: 3 });
-    send(counterWorld, { type: 'item.remove', x: 3, y: 3 });
+    send(counterWorld, { type: 'asset.sell', x: 4, y: 3 });
+    send(counterWorld, { type: 'asset.sell', x: 3, y: 3 });
     send(counterWorld, {
       type: 'item.place',
       itemType: 'teller-counter',
@@ -423,7 +424,6 @@ describe('room assignment and validation', () => {
 
     send(world, { type: 'build.demolish', x: 5, y: 2, width: 1, height: 3 });
     expect(getRooms(world.branches[0]).every((candidate) => !candidate.valid)).toBe(true);
-    send(world, { type: 'build.floor', x: 5, y: 2, width: 1, height: 3 });
     send(world, { type: 'room.assign', x: 2, y: 2, roomType: 'office' });
     expect(getRooms(world.branches[0])).toHaveLength(1);
     expect(getRooms(world.branches[0])[0]?.tiles).toHaveLength(21);
@@ -495,7 +495,7 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
 
   it('requires a reachable office chair orthogonally next to a reachable desk', () => {
     const world = createValidRoomWorld();
-    send(world, { type: 'item.remove', x: 14, y: 3 });
+    send(world, { type: 'asset.sell', x: 14, y: 3 });
     send(world, { type: 'item.place', itemType: 'chair', x: 17, y: 5, facing: 'north' });
 
     const office = room(world, 'office');
@@ -506,7 +506,7 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
 
   it('does not report reachability or counter-side failures when the counter is missing', () => {
     const world = createValidRoomWorld();
-    send(world, { type: 'item.remove', x: 4, y: 3 });
+    send(world, { type: 'asset.sell', x: 4, y: 3 });
     const codes = room(world, 'banking-hall').unmetRequirements.map(
       (requirement) => requirement.code,
     );
@@ -518,7 +518,7 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
     );
     expect(requirements).not.toContain('counter-sides-inside');
     expect(requirements).not.toContain('counter-chair-staff-side');
-    send(world, { type: 'item.remove', x: 3, y: 3 });
+    send(world, { type: 'asset.sell', x: 3, y: 3 });
     expect(
       room(world, 'banking-hall').requirements.map((requirement) => requirement.code),
     ).not.toContain('required-items-reachable');
@@ -589,7 +589,7 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
     ).toContain('wall or door');
 
     const partialWorld = createValidRoomWorld();
-    send(partialWorld, { type: 'build.demolish', x: 16, y: 5, width: 1, height: 1 });
+    send(partialWorld, { type: 'build.bulldoze', x: 16, y: 5, width: 1, height: 1 });
     const partialCodes = room(partialWorld, 'office').unmetRequirements.map(
       (requirement) => requirement.code,
     );
@@ -599,11 +599,11 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
 });
 
 describe('M2 persistence, replay and invariants', () => {
-  it('round-trips a save version 19 world and rejects corrupt item/equipment saves', () => {
+  it('round-trips a save version 20 world and rejects corrupt item/equipment saves', () => {
     const world = createValidRoomWorld();
     const save = serialise(world);
-    expect(SAVE_VERSION).toBe(19);
-    expect((JSON.parse(save) as { version: number }).version).toBe(19);
+    expect(SAVE_VERSION).toBe(20);
+    expect((JSON.parse(save) as { version: number }).version).toBe(20);
     const loaded = deserialise(save);
     expect(hashWorld(loaded)).toBe(hashWorld(world));
     expect(loaded.branches[0].items).toHaveLength(world.branches[0].items.length);
@@ -644,7 +644,7 @@ describe('M2 persistence, replay and invariants', () => {
     }
     expect(() => deserialise(JSON.stringify(badZone))).toThrow('unknown room zone');
 
-    for (const version of [2, 17, 18]) {
+    for (const version of [2, 17, 18, 19]) {
       const oldVersion = JSON.parse(serialise(world)) as { version: number };
       oldVersion.version = version;
       expect(() => deserialise(JSON.stringify(oldVersion))).toThrow(
@@ -683,6 +683,7 @@ describe('M2 persistence, replay and invariants', () => {
       deserialise(
         saveWithTileMutation(counter.x, counter.y, (tile) => {
           tile['structure'] = 'wall';
+          tile['bookValue'] = (tile['bookValue'] as number) + 50_000;
         }),
       ),
     ).toThrow('on a structure tile');
@@ -691,6 +692,7 @@ describe('M2 persistence, replay and invariants', () => {
         saveWithTileMutation(counter.x, counter.y, (tile) => {
           tile['floor'] = 'ground';
           tile['foundation'] = false;
+          tile['bookValue'] = (tile['bookValue'] as number) - 20_000;
         }),
       ),
     ).toThrow('not on indoor floor');
@@ -704,6 +706,7 @@ describe('M2 persistence, replay and invariants', () => {
           3,
           (tile) => {
             tile['structure'] = 'door';
+            tile['bookValue'] = (tile['bookValue'] as number) + 150_000;
           },
           unzonedWorld,
         ),
@@ -724,6 +727,7 @@ describe('M2 persistence, replay and invariants', () => {
       deserialise(
         saveWithTileMutation(zonedX, zonedY, (tile) => {
           tile['structure'] = 'wall';
+          tile['bookValue'] = (tile['bookValue'] as number) + 50_000;
         }),
       ),
     ).toThrow('room zone on a structure tile');
@@ -787,7 +791,7 @@ describe('M2 persistence, replay and invariants', () => {
                         facing: 'north',
                       }
                     : choice === 6
-                      ? { type: 'item.remove', x, y }
+                      ? { type: 'asset.sell', x, y }
                       : {
                           type: 'room.assign',
                           x,

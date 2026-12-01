@@ -115,7 +115,7 @@ describe('inside-foundation popup rows', () => {
   it('shows the live count text for a hovered mixed-foundation room', () => {
     const world = createWorld({ seed: 5, width: 12, height: 10 });
     send(world, { type: 'build.foundation', x: 1, y: 1, width: 9, height: 7 });
-    send(world, { type: 'build.demolish', x: 2, y: 2, width: 3, height: 1 });
+    send(world, { type: 'build.bulldoze', x: 2, y: 2, width: 3, height: 1 });
     send(world, { type: 'build.floor', x: 2, y: 2, width: 3, height: 1 });
     send(world, { type: 'room.assign', x: 5, y: 4, roomType: 'office' });
     const office = getRooms(world.branches[0]).find((room) => room.roomType === 'office');

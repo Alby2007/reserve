@@ -148,10 +148,10 @@ describe('M5 multi-branch commands and isolation', () => {
     const world = operatingTwoBranchWorld();
     expect(getVaultCashCapacity(world)).toBe(20_000_000);
     expect(getAccountCapacity(world)).toBe(200);
-    send(world, { type: 'item.remove', x: 9, y: 3, branchId: 'branch-1' });
+    send(world, { type: 'asset.sell', x: 9, y: 3, branchId: 'branch-1' });
     expect(getVaultCashCapacity(world)).toBe(10_000_000);
     expect(getAccountCapacity(world)).toBe(200);
-    send(world, { type: 'item.remove', x: 18, y: 3, branchId: 'branch-2' });
+    send(world, { type: 'asset.sell', x: 18, y: 3, branchId: 'branch-2' });
     expect(getVaultCashCapacity(world)).toBe(10_000_000);
     expect(getAccountCapacity(world)).toBe(100);
   });
@@ -411,7 +411,7 @@ describe('M5 part 2 multi-branch cash', () => {
     injectVault(world, 'branch-1', 100_000);
     injectVault(world, 'branch-2', 100_000);
     const reservesBefore = world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0;
-    send(world, { type: 'item.remove', x: 9, y: 3, branchId: 'branch-1' });
+    send(world, { type: 'asset.sell', x: 9, y: 3, branchId: 'branch-1' });
     expect(getVaultCashBalance(world, world.branches[0])).toBe(0);
     expect(getVaultCashBalance(world, world.branches[1]!)).toBe(100_000);
     expect(world.ledger.balances[ACCOUNT_IDS.reserves]).toBe(reservesBefore + 500_000);

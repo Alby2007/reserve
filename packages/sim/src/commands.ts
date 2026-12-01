@@ -17,6 +17,7 @@ import {
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
 } from './constants.js';
+import { structureRemovalValue } from './tileComponents.js';
 import { enforceVaultCapacity, paymentEntries, paymentEntriesAcrossBranches } from './banking.js';
 import { reconcileCustomersAfterLayoutChange } from './customers.js';
 import type { CommandRejectedEvent, SimEvent } from './events.js';
@@ -87,6 +88,15 @@ export interface BuildDemolishCommand {
   branchId?: string;
 }
 
+export interface BuildBulldozeCommand {
+  type: 'build.bulldoze';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  branchId?: string;
+}
+
 export interface BuildVaultDoorCommand {
   type: 'build.vault-door';
   x: number;
@@ -103,8 +113,8 @@ export interface ItemPlaceCommand {
   branchId?: string;
 }
 
-export interface ItemRemoveCommand {
-  type: 'item.remove';
+export interface AssetSellCommand {
+  type: 'asset.sell';
   x: number;
   y: number;
   branchId?: string;
@@ -192,8 +202,9 @@ export type Command =
   | BuildDoorCommand
   | BuildVaultDoorCommand
   | BuildDemolishCommand
+  | BuildBulldozeCommand
   | ItemPlaceCommand
-  | ItemRemoveCommand
+  | AssetSellCommand
   | RoomAssignCommand
   | RoomClearCommand
   | CashOrderCommand
@@ -209,7 +220,14 @@ export type Command =
   | StaffFireCommand;
 
 export type CommandQuote =
-  | { ok: true; cost: Money; refund: Money; affectedTiles: TilePosition[] }
+  | {
+      ok: true;
+      cost: Money;
+      refund: Money;
+      writeOff: Money;
+      removedItemCount: number;
+      affectedTiles: TilePosition[];
+    }
   | { ok: false; reason: string };
 
 interface TileMutation extends TilePosition {
@@ -232,6 +250,8 @@ type CommandPlan =
       itemPlacements: Item[];
       itemRemovalIds: string[];
       entries: LedgerEntry[];
+      writeOff?: Money;
+      removedItemCount?: number;
       staffHire?: boolean;
       staffFireId?: string;
       cashOrderPence?: Money;
@@ -268,8 +288,9 @@ const BRANCH_COMMAND_TYPES = new Set([
   'build.door',
   'build.vault-door',
   'build.demolish',
+  'build.bulldoze',
   'item.place',
-  'item.remove',
+  'asset.sell',
   'room.assign',
   'room.clear',
   'staff.hire',
@@ -774,13 +795,30 @@ function planDoorLike(
   );
 }
 
-function planDemolish(world: World, branch: Branch, command: BuildDemolishCommand): CommandPlan {
-  const commandType = command.type;
+function validateRectangle(
+  commandType: string,
+  noun: string,
+  branch: Branch,
+  command: { x: number; y: number; width: number; height: number },
+): string | null {
   if (!isPositiveSafeInteger(command.width) || !isPositiveSafeInteger(command.height)) {
-    return { ok: false, commandType, reason: 'demolition dimensions must be positive integers' };
+    return `${noun} dimensions must be positive integers`;
   }
   if (!rectangleIsInBounds(branch, command.x, command.y, command.width, command.height)) {
-    return { ok: false, commandType, reason: 'demolition rectangle is out of bounds' };
+    return `${noun} rectangle is out of bounds`;
+  }
+  return null;
+}
+
+function sortedMutations(mutations: Map<string, TileMutation>): TileMutation[] {
+  return [...mutations.values()].sort((first, second) => first.y - second.y || first.x - second.x);
+}
+
+function planBulldoze(world: World, branch: Branch, command: BuildBulldozeCommand): CommandPlan {
+  const commandType = command.type;
+  const invalid = validateRectangle(commandType, 'bulldoze', branch, command);
+  if (invalid !== null) {
+    return { ok: false, commandType, reason: invalid };
   }
 
   const mutations = new Map<string, TileMutation>();
@@ -794,17 +832,15 @@ function planDemolish(world: World, branch: Branch, command: BuildDemolishComman
     for (let x = command.x; x < command.x + command.width; x += 1) {
       const tile = branch.grid.tiles[tileIndex(branch.grid, x, y)];
       if (tile === undefined) {
-        return { ok: false, commandType, reason: 'demolition rectangle is out of bounds' };
+        return { ok: false, commandType, reason: 'bulldoze rectangle is out of bounds' };
       }
 
-      const hasItem = removedItems.some((item) => item.x === x && item.y === y);
       if (
         tile.floor !== 'ground' ||
         tile.foundation ||
         tile.structure !== 'none' ||
         tile.bookValue !== 0 ||
-        tile.zone !== null ||
-        hasItem
+        tile.zone !== null
       ) {
         removedTileBookValue += tile.bookValue;
         mutations.set(`${x},${y}`, {
@@ -824,34 +860,106 @@ function planDemolish(world: World, branch: Branch, command: BuildDemolishComman
     removedItemBookValue += item.bookValue;
   }
 
-  const changed = [...mutations.values()].sort(
-    (first, second) => first.y - second.y || first.x - second.x,
-  );
+  const changed = sortedMutations(mutations);
   if (changed.length === 0 && removedItems.length === 0) {
-    return { ok: false, commandType, reason: 'demolition would not change any tiles' };
+    return { ok: false, commandType, reason: 'bulldoze would not change any tiles' };
   }
   const removedBookValue = removedTileBookValue + removedItemBookValue;
   if (!Number.isSafeInteger(removedBookValue) || removedBookValue < 0) {
     return { ok: false, commandType, reason: 'removed book value must be a safe integer' };
   }
 
-  const refund = toMoney(Math.floor(removedBookValue / 2));
-  const writeOff = toMoney(removedBookValue - refund);
+  const writeOff = toMoney(removedBookValue);
+  const affected = new Map<string, TilePosition>();
+  for (const mutation of changed) {
+    affected.set(`${mutation.x},${mutation.y}`, { x: mutation.x, y: mutation.y });
+  }
+  for (const item of removedItems) {
+    for (const position of itemTiles(item)) {
+      affected.set(`${position.x},${position.y}`, { x: position.x, y: position.y });
+    }
+  }
+  const affectedTiles = [...affected.values()].sort(
+    (first, second) => first.y - second.y || first.x - second.x,
+  );
 
   return {
     ok: true,
     commandType,
-    description: 'Demolish construction',
+    description: 'Bulldoze construction',
     cost: toMoney(0),
-    refund,
-    affectedTiles: changed.map(({ x, y }) => ({ x, y })),
+    refund: toMoney(0),
+    affectedTiles,
     mutations: changed,
     itemPlacements: [],
     itemRemovalIds: removedItems.map((item) => item.id),
+    writeOff,
+    removedItemCount: removedItems.length,
     entries: [
-      { accountId: ACCOUNT_IDS.reserves, amount: refund },
       { accountId: ACCOUNT_IDS.premises, amount: toMoney(0 - toMoney(removedTileBookValue)) },
       { accountId: ACCOUNT_IDS.equipment, amount: toMoney(0 - toMoney(removedItemBookValue)) },
+      { accountId: ACCOUNT_IDS.writeOffs, amount: writeOff },
+    ],
+  };
+}
+
+function planDemolish(world: World, branch: Branch, command: BuildDemolishCommand): CommandPlan {
+  const commandType = command.type;
+  const invalid = validateRectangle(commandType, 'demolition', branch, command);
+  if (invalid !== null) {
+    return { ok: false, commandType, reason: invalid };
+  }
+
+  const mutations = new Map<string, TileMutation>();
+  let removedBookValue = 0;
+
+  for (let y = command.y; y < command.y + command.height; y += 1) {
+    for (let x = command.x; x < command.x + command.width; x += 1) {
+      const tile = branch.grid.tiles[tileIndex(branch.grid, x, y)];
+      if (tile === undefined) {
+        return { ok: false, commandType, reason: 'demolition rectangle is out of bounds' };
+      }
+      if (tile.structure === 'none') {
+        continue;
+      }
+
+      const removalValue = structureRemovalValue(tile.structure);
+      removedBookValue += removalValue;
+      mutations.set(`${x},${y}`, {
+        x,
+        y,
+        floor: tile.floor,
+        foundation: tile.foundation,
+        structure: 'none',
+        bookValue: toMoney(tile.bookValue - removalValue),
+        zone: tile.zone,
+      });
+    }
+  }
+
+  const changed = sortedMutations(mutations);
+  if (changed.length === 0) {
+    return { ok: false, commandType, reason: 'demolition would not change any structures' };
+  }
+  if (!Number.isSafeInteger(removedBookValue) || removedBookValue < 0) {
+    return { ok: false, commandType, reason: 'removed book value must be a safe integer' };
+  }
+
+  const writeOff = toMoney(removedBookValue);
+  return {
+    ok: true,
+    commandType,
+    description: 'Demolish structures',
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: changed.map(({ x, y }) => ({ x, y })),
+    mutations: changed,
+    itemPlacements: [],
+    itemRemovalIds: [],
+    writeOff,
+    removedItemCount: 0,
+    entries: [
+      { accountId: ACCOUNT_IDS.premises, amount: toMoney(0 - toMoney(removedBookValue)) },
       { accountId: ACCOUNT_IDS.writeOffs, amount: writeOff },
     ],
   };
@@ -939,38 +1047,89 @@ function planItemPlace(world: World, branch: Branch, command: ItemPlaceCommand):
   };
 }
 
-function planItemRemove(world: World, branch: Branch, command: ItemRemoveCommand): CommandPlan {
+function planAssetSell(world: World, branch: Branch, command: AssetSellCommand): CommandPlan {
   const commandType = command.type;
   if (!isNonNegativeSafeInteger(command.x) || !isNonNegativeSafeInteger(command.y)) {
-    return { ok: false, commandType, reason: 'item position must be a non-negative integer tile' };
+    return { ok: false, commandType, reason: 'sale position must be a non-negative integer tile' };
   }
   if (!isInBounds(branch.grid, command.x, command.y)) {
-    return { ok: false, commandType, reason: 'item position is out of bounds' };
+    return { ok: false, commandType, reason: 'sale position is out of bounds' };
   }
 
   const item = itemAt(branch, command.x, command.y);
-  if (item === undefined) {
-    return { ok: false, commandType, reason: 'tile does not hold an item' };
+  if (item !== undefined) {
+    const refund = toMoney(Math.floor(item.bookValue / 2));
+    const writeOff = toMoney(item.bookValue - refund);
+    return {
+      ok: true,
+      commandType,
+      description: `Sell ${item.type}`,
+      cost: toMoney(0),
+      refund,
+      affectedTiles: itemTiles(item),
+      mutations: [],
+      itemPlacements: [],
+      itemRemovalIds: [item.id],
+      writeOff,
+      removedItemCount: 1,
+      entries: [
+        { accountId: ACCOUNT_IDS.reserves, amount: refund },
+        { accountId: ACCOUNT_IDS.equipment, amount: toMoney(0 - item.bookValue) },
+        { accountId: ACCOUNT_IDS.writeOffs, amount: writeOff },
+      ],
+    };
   }
 
-  const refund = toMoney(Math.floor(item.bookValue / 2));
-  const writeOff = toMoney(item.bookValue - refund);
-  return {
-    ok: true,
-    commandType,
-    description: `Remove ${item.type}`,
-    cost: toMoney(0),
-    refund,
-    affectedTiles: itemTiles(item),
-    mutations: [],
-    itemPlacements: [],
-    itemRemovalIds: [item.id],
-    entries: [
-      { accountId: ACCOUNT_IDS.reserves, amount: refund },
-      { accountId: ACCOUNT_IDS.equipment, amount: toMoney(0 - item.bookValue) },
-      { accountId: ACCOUNT_IDS.writeOffs, amount: writeOff },
-    ],
-  };
+  const tile = branch.grid.tiles[tileIndex(branch.grid, command.x, command.y)];
+  if (tile === undefined) {
+    return { ok: false, commandType, reason: 'sale position is out of bounds' };
+  }
+
+  if (tile.structure !== 'none') {
+    const sellsDoorPremium = tile.structure === 'door' || tile.structure === 'vault-door';
+    const removedValue = sellsDoorPremium
+      ? tile.structure === 'door'
+        ? DOOR_COST_PREMIUM_PENCE
+        : VAULT_DOOR_COST_PREMIUM_PENCE
+      : WALL_COST_PENCE;
+    const label =
+      tile.structure === 'door' ? 'door' : tile.structure === 'vault-door' ? 'vault door' : 'wall';
+    const refund = toMoney(Math.floor(removedValue / 2));
+    const writeOff = toMoney(removedValue - refund);
+    return {
+      ok: true,
+      commandType,
+      description: `Sell ${label}`,
+      cost: toMoney(0),
+      refund,
+      affectedTiles: [{ x: command.x, y: command.y }],
+      mutations: [
+        {
+          x: command.x,
+          y: command.y,
+          floor: tile.floor,
+          foundation: tile.foundation,
+          structure: sellsDoorPremium ? 'wall' : 'none',
+          bookValue: toMoney(tile.bookValue - removedValue),
+          zone: tile.zone,
+        },
+      ],
+      itemPlacements: [],
+      itemRemovalIds: [],
+      writeOff,
+      removedItemCount: 0,
+      entries: [
+        { accountId: ACCOUNT_IDS.reserves, amount: refund },
+        { accountId: ACCOUNT_IDS.premises, amount: toMoney(0 - removedValue) },
+        { accountId: ACCOUNT_IDS.writeOffs, amount: writeOff },
+      ],
+    };
+  }
+
+  if (tile.floor === 'indoor' || tile.foundation) {
+    return { ok: false, commandType, reason: 'floor and foundation cannot be sold' };
+  }
+  return { ok: false, commandType, reason: 'tile has nothing sellable' };
 }
 
 function tileZoneMutation(
@@ -1413,12 +1572,12 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
         const planned = planItemPlace(world, branch!, command as unknown as ItemPlaceCommand);
         return planned.ok ? { ...planned, branch: branch! } : planned;
       }
-    case 'item.remove':
+    case 'asset.sell':
       if (!('x' in command) || !('y' in command)) {
         return malformed(commandType);
       }
       {
-        const planned = planItemRemove(world, branch!, command as unknown as ItemRemoveCommand);
+        const planned = planAssetSell(world, branch!, command as unknown as AssetSellCommand);
         return planned.ok ? { ...planned, branch: branch! } : planned;
       }
     case 'room.assign':
@@ -1443,6 +1602,14 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
       }
       {
         const planned = planDemolish(world, branch!, command as unknown as BuildDemolishCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
+    case 'build.bulldoze':
+      if (!hasRectangleShape(command)) {
+        return malformed(commandType);
+      }
+      {
+        const planned = planBulldoze(world, branch!, command as unknown as BuildBulldozeCommand);
         return planned.ok ? { ...planned, branch: branch! } : planned;
       }
     case 'cash.order':
@@ -1527,6 +1694,8 @@ export function quoteCommand(world: World, command: unknown): CommandQuote {
     ok: true,
     cost: plan.cost,
     refund: plan.refund,
+    writeOff: plan.writeOff ?? toMoney(0),
+    removedItemCount: plan.removedItemCount ?? 0,
     affectedTiles: plan.affectedTiles.map((position) => ({ ...position })),
   };
 }

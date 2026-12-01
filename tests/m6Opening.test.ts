@@ -71,19 +71,19 @@ describe('M6 branch opening checklist', () => {
     {
       label: 'banking hall with a working teller counter',
       breakBranch: (world: World): void => {
-        send(world, { type: 'item.remove', x: 4, y: 4, branchId: 'branch-1' });
+        send(world, { type: 'asset.sell', x: 4, y: 4, branchId: 'branch-1' });
       },
     },
     {
       label: 'usable vault',
       breakBranch: (world: World): void => {
-        send(world, { type: 'item.remove', x: 9, y: 3, branchId: 'branch-1' });
+        send(world, { type: 'asset.sell', x: 9, y: 3, branchId: 'branch-1' });
       },
     },
     {
       label: 'records office',
       breakBranch: (world: World): void => {
-        send(world, { type: 'item.remove', x: 18, y: 3, branchId: 'branch-1' });
+        send(world, { type: 'asset.sell', x: 18, y: 3, branchId: 'branch-1' });
       },
     },
     {
@@ -209,7 +209,7 @@ describe('M6 unopened and trading behaviour', () => {
 
   it('expects no joiners and no trust rise when an opened branch loses its filing cabinet', () => {
     const world = openWorld(8);
-    send(world, { type: 'item.remove', x: 18, y: 3, branchId: 'branch-1' });
+    send(world, { type: 'asset.sell', x: 18, y: 3, branchId: 'branch-1' });
 
     expect(world.branches[0].opened).toBe(true);
     expect(expectedJoiners(world)).toBe(0);
@@ -222,7 +222,7 @@ describe('M6 unopened and trading behaviour', () => {
 
   it('stays open after losing its vault and follows the existing joiner refusal rules', () => {
     const world = openWorld(9);
-    send(world, { type: 'item.remove', x: 9, y: 3, branchId: 'branch-1' });
+    send(world, { type: 'asset.sell', x: 9, y: 3, branchId: 'branch-1' });
     expect(world.branches[0].opened).toBe(true);
     expect(isBranchTrading(world.branches[0])).toBe(false);
     expect(expectedJoiners(world)).toBe(0);
@@ -310,7 +310,7 @@ describe('M6 opening persistence', () => {
       interestRemainder: 0,
       leaving: true,
     });
-    send(world, { type: 'item.remove', x: 4, y: 4, branchId: 'branch-1' });
+    send(world, { type: 'asset.sell', x: 4, y: 4, branchId: 'branch-1' });
 
     world.town.pendingVisits = [
       {

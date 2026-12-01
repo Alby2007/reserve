@@ -166,7 +166,7 @@ describe('M4b fix2: saving after any command', () => {
     const desk = world.branches[0].items.find((item) => item.id === interviewing?.counterId);
     expect(desk).toBeDefined();
     if (desk === undefined) return;
-    send(world, { type: 'item.remove', x: desk.x, y: desk.y });
+    send(world, { type: 'asset.sell', x: desk.x, y: desk.y });
     expect(() => deserialise(serialise(world))).not.toThrow();
   });
 
@@ -257,7 +257,7 @@ describe('M4b fix2: random collisions across seeds', () => {
             const choice = nextPrng(random);
             if (choice < 0.4) {
               const [x, y] = interior[Math.floor(nextPrng(random) * interior.length)] ?? [12, 2];
-              applyCommand(world, { type: 'item.remove', x, y });
+              applyCommand(world, { type: 'asset.sell', x, y });
             } else if (choice < 0.7) {
               const [x, y] = interior[Math.floor(nextPrng(random) * interior.length)] ?? [12, 2];
               const itemType = nextPrng(random) < 0.5 ? 'chair' : 'desk';

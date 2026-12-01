@@ -97,6 +97,7 @@ export type {
 export { applyCommand, quoteCommand } from './commands.js';
 export type {
   BuildDemolishCommand,
+  BuildBulldozeCommand,
   BuildDoorCommand,
   BuildVaultDoorCommand,
   BuildFloorCommand,
@@ -108,7 +109,7 @@ export type {
   CommandQuote,
   DebugSpendCommand,
   ItemPlaceCommand,
-  ItemRemoveCommand,
+  AssetSellCommand,
   RoomAssignCommand,
   RoomClearCommand,
   CurrentSetFeeCommand,

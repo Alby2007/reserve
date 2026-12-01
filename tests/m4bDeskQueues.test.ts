@@ -161,7 +161,7 @@ describe('M4b fix: waiting places', () => {
     const world = createTwoDeskWorld();
     staffBothDesks(world);
     // Remove the second desk entirely so only one staffed desk remains.
-    send(world, { type: 'item.remove', x: 15, y: 3 });
+    send(world, { type: 'asset.sell', x: 15, y: 3 });
     const deskA = deskIds(world)[0];
     const gaveUpBefore = world.loanFiguresToday.gaveUp;
     world.branches[0].customers.push(
@@ -255,8 +255,8 @@ describe('M4b fix: chairs, offices and figures', () => {
     const world = createTwoDeskWorld();
     staffBothDesks(world);
     // Remove every front chair: no usable loan desk remains.
-    send(world, { type: 'item.remove', x: 13, y: 4 });
-    send(world, { type: 'item.remove', x: 15, y: 4 });
+    send(world, { type: 'asset.sell', x: 13, y: 4 });
+    send(world, { type: 'asset.sell', x: 15, y: 4 });
     expect(getUsableLoanDesks(world.branches[0])).toHaveLength(0);
     let turnedAway = 0;
     for (let tick = 0; tick < 1440 * 3 && turnedAway === 0; tick += 1) {
@@ -343,7 +343,7 @@ describe('M4b fix: 28 days of random office layout changes', () => {
       },
       () => {
         const [x, y] = interior[Math.floor(nextPrng(random) * interior.length)] ?? [12, 2];
-        return { type: 'item.remove', x, y };
+        return { type: 'asset.sell', x, y };
       },
       () => {
         const [x, y] = wallSpots[Math.floor(nextPrng(random) * wallSpots.length)] ?? [12, 6];
