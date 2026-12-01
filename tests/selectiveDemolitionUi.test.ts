@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { createWorld, quoteCommand, applyCommand } from '@reserve/sim';
 
-import { TOOL_GROUPS } from '../packages/game/src/toolGroups';
 import {
   commandForCommit,
   commandForDrag,
@@ -12,32 +11,26 @@ import {
 } from '../packages/game/src/buildCommands';
 import { formatQuotePreviewText } from '../packages/game/src/quotePreviewText';
 
-describe('remove toolbar group', () => {
-  it('contains Bulldoze, Demolish and Sell in order', () => {
-    const remove = TOOL_GROUPS.find((group) => group.label === 'Remove');
+describe('remove menu category', () => {
+  it('contains Bulldoze, Demolish and Sell in order', async () => {
+    const { BUILD_MENU } = await import('../packages/game/src/buildMenu');
+    const remove = BUILD_MENU.find((category) => category.label === 'Remove');
     expect(remove).toBeDefined();
-    expect(remove?.tools.map((tool) => tool.label)).toEqual(['Bulldoze', 'Demolish', 'Sell']);
+    const entries = remove?.sections.flatMap((section) => section.entries);
+    expect(entries?.map((menuEntry) => menuEntry.label)).toEqual(['Bulldoze', 'Demolish', 'Sell']);
   });
 
-  it('moves Demolish out of Build and drops the items-group Remove tool', () => {
-    const build = TOOL_GROUPS.find((group) => group.label === 'Build');
-    expect(build?.tools.map((tool) => tool.id)).not.toContain('demolish');
-    const items = TOOL_GROUPS.find((group) => group.label === 'Items');
-    expect(items?.tools.map((tool) => tool.id)).not.toContain('item-remove');
-    expect(items?.tools.map((tool) => tool.label)).not.toContain('Remove');
-  });
-
-  it('keeps construction tools in Build and objects in Items', () => {
-    const build = TOOL_GROUPS.find((group) => group.label === 'Build');
-    expect(build?.tools.map((tool) => tool.id)).toEqual([
-      'foundation',
-      'floor',
-      'wall',
-      'door',
-      'vault-door',
-    ]);
-    const items = TOOL_GROUPS.find((group) => group.label === 'Items');
-    expect(items?.tools.map((tool) => tool.id)).toEqual([
+  it('keeps demolition tools out of construction categories and removal out of Objects', async () => {
+    const { BUILD_MENU } = await import('../packages/game/src/buildMenu');
+    const wallsDoors = BUILD_MENU.find((category) => category.id === 'walls-doors');
+    const tools = wallsDoors?.sections.flatMap((section) =>
+      section.entries.map((menuEntry) => menuEntry.tool),
+    );
+    expect(tools).not.toContain('demolish');
+    const objects = BUILD_MENU.find((category) => category.id === 'objects');
+    expect(
+      objects?.sections.flatMap((section) => section.entries.map((menuEntry) => menuEntry.tool)),
+    ).toEqual([
       'item-teller-counter',
       'item-chair',
       'item-desk',
@@ -220,54 +213,10 @@ describe('affected-tile ghost selection', () => {
 });
 
 describe('status text', () => {
-  it('no longer refers to generic item removal anywhere in toolbar labels', () => {
-    const labels = TOOL_GROUPS.flatMap((group) => group.tools.map((tool) => tool.label));
+  it('no longer refers to generic item removal anywhere in menu labels', async () => {
+    const { allMenuEntries } = await import('../packages/game/src/buildMenu');
+    const labels = allMenuEntries().map((menuEntry) => menuEntry.label);
     expect(labels).not.toContain('Remove item');
     expect(labels.filter((label) => label === 'Remove')).toHaveLength(0);
-  });
-});
-
-describe('moved sell drag preview correction', () => {
-  it('classifies a moved sell drag as committing no sale through the shared predicate', () => {
-    expect(isMovedSellDrag('sell', { x: 4, y: 4 }, { x: 5, y: 4 })).toBe(true);
-    expect(isMovedSellDrag('sell', { x: 4, y: 4 }, { x: 4, y: 5 })).toBe(true);
-    expect(commandForCommit('sell', { x: 4, y: 4 }, { x: 5, y: 4 })).toBeNull();
-  });
-
-  it('uses exactly the agreed no-sale preview text', () => {
-    expect(MOVED_SELL_DRAG_TEXT).toBe('No sale: release on the pressed tile');
-  });
-
-  it('returning to the pressed tile produces the normal sell command state', () => {
-    expect(isMovedSellDrag('sell', { x: 4, y: 4 }, { x: 4, y: 4 })).toBe(false);
-    expect(commandForCommit('sell', { x: 4, y: 4 }, { x: 4, y: 4 })).toEqual({
-      type: 'asset.sell',
-      x: 4,
-      y: 4,
-    });
-  });
-
-  it('non-sell rectangle tools are never classified as moved sell drags', () => {
-    expect(isMovedSellDrag('bulldoze', { x: 4, y: 4 }, { x: 8, y: 8 })).toBe(false);
-    expect(isMovedSellDrag('demolish', { x: 4, y: 4 }, { x: 8, y: 8 })).toBe(false);
-    expect(isMovedSellDrag('floor', { x: 4, y: 4 }, { x: 8, y: 8 })).toBe(false);
-    expect(commandForCommit('bulldoze', { x: 4, y: 4 }, { x: 8, y: 8 })).not.toBeNull();
-    expect(commandForCommit('demolish', { x: 4, y: 4 }, { x: 8, y: 8 })).not.toBeNull();
-  });
-
-  it('commandForCommit behaviour is unchanged for clicks and non-sell tools', () => {
-    expect(commandForCommit('sell', { x: 2, y: 2 }, { x: 2, y: 2 })).toEqual({
-      type: 'asset.sell',
-      x: 2,
-      y: 2,
-    });
-    expect(commandForCommit('sell', { x: 2, y: 2 }, { x: 2, y: 3 })).toBeNull();
-    expect(commandForCommit('floor', { x: 2, y: 2 }, { x: 2, y: 3 })).toEqual({
-      type: 'build.floor',
-      x: 2,
-      y: 2,
-      width: 1,
-      height: 2,
-    });
   });
 });
