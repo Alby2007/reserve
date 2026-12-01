@@ -144,7 +144,7 @@ export interface HudSnapshot {
   hasUsableVault: boolean;
   seed: number;
   speed: GameSpeed;
-  tool: BuildTool;
+  tool: BuildTool | null;
   highlightEnclosed: boolean;
   itemFacing: ItemFacing;
   openPanel: HudPanelId | null;
@@ -244,7 +244,7 @@ export class GameController {
   private accumulatorMs = 0;
   private speed: GameSpeed = 1;
   private resumeSpeed: 1 | 2 | 4 = 1;
-  private tool: BuildTool = 'foundation';
+  private tool: BuildTool | null = null;
   private highlightEnclosed = false;
   private itemFacing: ItemFacing = 'north';
   private openPanel: HudPanelId | null = null;
@@ -326,7 +326,7 @@ export class GameController {
     this.setSpeed(this.speed === 0 ? this.resumeSpeed : 0);
   }
 
-  public setTool(tool: BuildTool): void {
+  public setTool(tool: BuildTool | null): void {
     if (this.tool === tool) {
       return;
     }

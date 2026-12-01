@@ -40,9 +40,12 @@ import {
   strictnessAcceptsLine,
 } from './lendingPanel';
 import { measuredPanelBottom, measuredPanelTop, panelAfterToggle } from './panelLayout';
+import { escapeLayerAction } from './escapeLayer';
+import { isEditableKeyTarget } from './keyboardTargets';
 import { formatStaffRole, formatStaffStatus } from './staffText';
 import {
   activeToolSummary,
+  toggleToolSelection,
   BUILD_MENU,
   categoryForTool,
   detailEntry,
@@ -256,13 +259,23 @@ export function Hud({ controller }: HudProps) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key !== 'Escape' || isEditableKeyTarget(event.target)) {
+        return;
+      }
+      const action = escapeLayerAction(
+        openCategory !== null,
+        controller.getSnapshot().tool !== null,
+      );
+      if (action === 'close-flyout') {
         setOpenCategory(null);
+        setDetailTool(null);
+      } else if (action === 'deselect-tool') {
+        controller.setTool(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [openCategory, controller]);
   const [panelTop, setPanelTop] = useState('3rem');
   const [panelBottom, setPanelBottom] = useState('6rem');
   const openPanel = snapshot.openPanel;
@@ -1173,9 +1186,10 @@ export function Hud({ controller }: HudProps) {
                               className={`menu-entry${snapshot.tool === menuEntry.tool ? ' active' : ''}`}
                               key={menuEntry.tool}
                               onClick={() => {
-                                controller.setTool(menuEntry.tool);
-                                setOpenCategory(null);
-                                setDetailTool(null);
+                                controller.setTool(
+                                  toggleToolSelection(snapshot.tool, menuEntry.tool),
+                                );
+                                setDetailTool(menuEntry.tool);
                               }}
                               onFocus={() => setDetailTool(menuEntry.tool)}
                               onMouseEnter={() => setDetailTool(menuEntry.tool)}

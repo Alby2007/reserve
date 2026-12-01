@@ -93,6 +93,20 @@ land asset account, leaving £120,000 after High Street or £145,000 after Edge 
 branch records the plot permanently and the game starts with that grid size and the same seed
 as before. The Town panel shows the plot name and joiner effect.
 
+## Controls as built
+
+The game is always in exactly one of two states: neutral inspect mode (no tool armed) or an
+active build tool. Neutral is the default when a new game starts — no stray click can build
+anything — and is the absence of a tool rather than a menu entry. In neutral the map ignores
+clicks and drags, R does nothing, no category is highlighted, the rail reads `Inspect`, and
+hover inspection (room requirement popups, person hover text) keeps working. Neutral is entered
+three ways: clicking the active tool's entry in its flyout toggles it off; Escape is layered,
+closing an open flyout first and otherwise deselecting the active tool, one layer per press; and
+a clean right-click on the canvas deselects, while a right-click that cancels an in-progress
+drag takes precedence and never deselects. Construction flyouts are persistent palettes:
+selecting a tool no longer closes them, and they close only through their category button,
+their × control or Escape.
+
 ## Town and rival customers as built
 
 Ashcombe has 2,000 people. Every deposit-account customer banks with the player for either or

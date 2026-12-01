@@ -55,6 +55,8 @@ import { CameraKeyInput } from './cameraInput';
 import { isEditableKeyTarget } from './keyboardTargets';
 import { clampCursorPreviewPosition } from './cursorPreview';
 import { pointerReleaseTargetsCanvas } from './pointerTarget';
+import { beginRightClick, isCleanRightClick, trackRightClickMove } from './cleanRightClick';
+import type { RightClickTracker } from './cleanRightClick';
 import { formatQuotePreviewText } from './quotePreviewText';
 import { combinePersonAndCommandPreview, customerHoverText } from './previewText';
 import { roomPanelLeftTop, roomPanelModel, roomPanelSide } from './roomPanelModel';
@@ -122,6 +124,7 @@ export function PixiStage({ controller }: PixiStageProps) {
         let buildInputState: BuildInputState = initialBuildInputState;
         let activeDrag: BuildDragState | null = null;
         let panDrag: PanDrag | null = null;
+        let rightClickTracker: RightClickTracker | null = null;
         let lastPointer: PointerSnapshot | null = null;
         const cameraKeys = new CameraKeyInput();
         const cursorPreview = document.createElement('div');
@@ -157,10 +160,21 @@ export function PixiStage({ controller }: PixiStageProps) {
         }
 
         function showCommandPreview(
-          command: Command,
+          command: Command | null,
           point: ScreenPoint,
           personText?: string,
         ): void {
+          if (command === null) {
+            renderer.drawGhost([], true, null);
+            if (personText === undefined) {
+              hideCursorPreview();
+            } else {
+              cursorPreview.textContent = personText;
+              cursorPreview.className = 'cursor-preview preview-valid';
+              placeCursorPreview(point);
+            }
+            return;
+          }
           const quote = controller.quote(command);
           const removalCommand =
             command.type === 'build.bulldoze' ||
@@ -425,6 +439,14 @@ export function PixiStage({ controller }: PixiStageProps) {
         function onPointerDown(event: PointerEvent): void {
           const snapshot = pointerSnapshot(event);
           lastPointer = snapshot;
+          if (event.button === 2) {
+            rightClickTracker = beginRightClick(
+              event.pointerId,
+              event.clientX,
+              event.clientY,
+              buildInputState.phase === 'dragging',
+            );
+          }
           const result = handleBuildPointerDown(
             buildInputState,
             { button: event.button, buttons: event.buttons, tile: snapshot.tile },
@@ -456,6 +478,14 @@ export function PixiStage({ controller }: PixiStageProps) {
         function onPointerMove(event: PointerEvent): void {
           const snapshot = pointerSnapshot(event);
           lastPointer = snapshot;
+
+          if (rightClickTracker !== null && rightClickTracker.pointerId === event.pointerId) {
+            rightClickTracker = trackRightClickMove(
+              rightClickTracker,
+              event.clientX,
+              event.clientY,
+            );
+          }
 
           if (panDrag !== null && panDrag.pointerId === event.pointerId) {
             camera.x -= (event.clientX - panDrag.x) / camera.zoom;
@@ -500,6 +530,17 @@ export function PixiStage({ controller }: PixiStageProps) {
           buildInputState = result.state;
           applyBuildAction(result.action);
 
+          if (
+            event.button === 2 &&
+            rightClickTracker !== null &&
+            rightClickTracker.pointerId === event.pointerId &&
+            isCleanRightClick(rightClickTracker)
+          ) {
+            controller.setTool(null);
+          }
+          if (event.button === 2) {
+            rightClickTracker = null;
+          }
           if (panDrag?.pointerId === event.pointerId) {
             panDrag = null;
           }
@@ -507,6 +548,7 @@ export function PixiStage({ controller }: PixiStageProps) {
         }
 
         function onPointerCancel(): void {
+          rightClickTracker = null;
           cancelActiveBuild();
           panDrag = null;
         }
@@ -565,8 +607,10 @@ export function PixiStage({ controller }: PixiStageProps) {
           }
 
           if (key === 'r') {
-            controller.rotateItemFacing();
-            refreshHoverPreview();
+            if (controller.getSnapshot().tool !== null) {
+              controller.rotateItemFacing();
+              refreshHoverPreview();
+            }
             return;
           }
 

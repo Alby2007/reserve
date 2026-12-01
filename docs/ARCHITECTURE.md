@@ -696,7 +696,23 @@ derived from exported sim constants and room requirements rendered from sim-expo
 Menu configuration owns only presentation metadata — never eligibility, pricing or placement
 rules. The floor tool keeps its id and the `build.floor` command but is labelled Paving, because
 it lays outdoor non-structural paving only; future flooring materials are out of scope and no
-tile-schema preparation exists for them. The active category is highlighted independently of the
+tile-schema preparation exists for them.
+
+The game is always in exactly one of two states: neutral inspect mode (no tool armed) or an
+active build tool. Neutral is the default when a new game starts and is the absence of a tool —
+it never appears as a menu entry, category or button. In neutral, map clicks and drags do nothing
+(no commands, ghosts or cursor quotes), pressing R does nothing, no category is highlighted, and
+the rail's active-tool summary reads `Inspect`. Hover inspection is tool-independent and keeps
+working in neutral: hovering a derived room still shows its live requirements popup and hovering
+a person still shows their text. Neutral is entered three ways: clicking the active tool's entry
+in its flyout toggles it off; layered Escape closes the open flyout first or otherwise deselects
+the active tool (exactly one layer per press, and never while typing in an editable input); and a
+clean right-click — press and release on the canvas without meaningful movement — deselects. A
+right-click that cancels an in-progress construction drag takes precedence and never deselects.
+Flyouts are persistent palettes: selecting a tool no longer closes them — they close only by
+clicking their category again, the × control or the layered Escape, and they stay non-modal.
+
+The active category is highlighted independently of the
 open flyout, the rail shows the active tool summary (with facing and `(R)` for item placement
 tools), and Indoor/Export replay live in a separated utility area. Bulldoze and demolish are
 drag-rectangle tools; sell is strictly click-only — a press and release on different tiles
