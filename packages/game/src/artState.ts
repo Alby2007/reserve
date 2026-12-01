@@ -280,11 +280,15 @@ function buildDoorArt(catalog: ArtCatalog): DoorArt | null {
     warnOnce('door sprite not available; doors draw flat');
     return null;
   }
-  const diagonal = objectTexture(image, resolution.rect);
-  return {
-    horizontal: rotatedLeaf(diagonal, Math.PI / 4),
-    vertical: rotatedLeaf(diagonal, -Math.PI / 4),
-  };
+  // The sheet stores the flat, face-on leaf in the unregistered cell directly
+  // left of the registered (diagonal) Door frame.
+  const { rect } = resolution;
+  if (rect.x < rect.w) {
+    warnOnce('door flat frame not available; doors draw flat');
+    return null;
+  }
+  const flat = objectTexture(image, { ...rect, x: rect.x - rect.w });
+  return { horizontal: flat, vertical: rotatedLeaf(flat, Math.PI / 2) };
 }
 
 /** Build pixi textures for the chosen materials from a loaded catalog. */
