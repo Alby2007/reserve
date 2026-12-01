@@ -217,14 +217,22 @@ export class WorldRenderer {
 
     for (const item of this.world.branches[0]!.items) {
       const itemArt = this.art?.items;
+      const deskArt = item.type === 'desk' ? itemArt?.desk : null;
+      if (deskArt != null) {
+        const sprite = new Sprite(deskArt[item.facing]);
+        const alongX = item.facing === 'north' || item.facing === 'south';
+        sprite.width = (alongX ? 2 : 1) * TILE_SIZE_PX;
+        sprite.height = (alongX ? 1 : 2) * TILE_SIZE_PX;
+        sprite.position.set(item.x * TILE_SIZE_PX, item.y * TILE_SIZE_PX);
+        this.itemContainer.addChild(sprite);
+        continue;
+      }
       const artTexture =
         item.type === 'chair'
           ? itemArt?.chair
-          : item.type === 'desk'
-            ? itemArt?.desk
-            : item.type === 'filing-cabinet'
-              ? itemArt?.filingCabinet
-              : null;
+          : item.type === 'filing-cabinet'
+            ? itemArt?.filingCabinet
+            : null;
       if (artTexture != null) {
         const sprite = new Sprite(artTexture);
         const height = (artTexture.height / artTexture.width) * TILE_SIZE_PX;
@@ -252,8 +260,10 @@ export class WorldRenderer {
         graphics.circle(16, 16, 8).fill(0x67e8f9);
         graphics.circle(16, 16, 4).fill(0x155e75);
       } else if (item.type === 'desk') {
-        graphics.rect(4, 6, 24, 20).fill(0x8b5a2b);
-        graphics.rect(7, 9, 18, 4).fill(0xd7b98a);
+        const alongX = item.facing === 'north' || item.facing === 'south';
+        const length = TILE_SIZE_PX + 24;
+        graphics.rect(4, 6, alongX ? length : 24, alongX ? 20 : length).fill(0x8b5a2b);
+        graphics.rect(7, 9, alongX ? length - 6 : 18, alongX ? 4 : length - 6).fill(0xd7b98a);
       } else if (item.type === 'filing-cabinet') {
         graphics.rect(8, 4, 16, 24).fill(0x94a3b8);
         graphics.rect(11, 9, 10, 2).fill(0x334155);
@@ -420,7 +430,7 @@ export class WorldRenderer {
         .rect(left + 1, top + 1, TILE_SIZE_PX - 2, TILE_SIZE_PX - 2)
         .fill({ color: colour, alpha: 0.36 });
 
-      if (facing !== null) {
+      if (facing !== null && position === positions[0]) {
         const centreX = left + TILE_SIZE_PX / 2;
         const centreY = top + TILE_SIZE_PX / 2;
         if (facing === 'north') {

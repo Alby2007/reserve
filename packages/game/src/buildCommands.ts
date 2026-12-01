@@ -1,4 +1,4 @@
-import type { Command, ItemFacing, TilePosition } from '@reserve/sim';
+import { itemTiles, type Command, type ItemFacing, type TilePosition } from '@reserve/sim';
 
 import type { BuildTool } from './gameController';
 
@@ -84,10 +84,17 @@ export function commandForHover(
 }
 
 export function positionsForCommand(command: Command): TilePosition[] {
+  if (command.type === 'item.place') {
+    return itemTiles({
+      type: command.itemType,
+      x: command.x,
+      y: command.y,
+      facing: command.facing,
+    });
+  }
   if (
     command.type === 'build.door' ||
     command.type === 'build.vault-door' ||
-    command.type === 'item.place' ||
     command.type === 'item.remove' ||
     command.type === 'room.assign' ||
     command.type === 'room.clear'

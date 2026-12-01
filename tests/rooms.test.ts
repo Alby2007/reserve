@@ -43,7 +43,7 @@ function createValidRoomWorld(): World {
   const world = createWorld({ seed: 7 });
   send(world, { type: 'build.foundation', x: 1, y: 1, width: 5, height: 5 });
   send(world, { type: 'build.foundation', x: 5, y: 1, width: 5, height: 5 });
-  send(world, { type: 'build.foundation', x: 11, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.foundation', x: 11, y: 1, width: 6, height: 5 });
   send(world, { type: 'build.door', x: 3, y: 5 });
   send(world, { type: 'build.vault-door', x: 5, y: 3 });
   send(world, { type: 'build.door', x: 13, y: 5 });
@@ -52,7 +52,7 @@ function createValidRoomWorld(): World {
   send(world, { type: 'item.place', itemType: 'safe', x: 7, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'chair', x: 12, y: 3, facing: 'north' });
-  send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 14, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 15, y: 3, facing: 'north' });
   send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'banking-hall' });
   send(world, { type: 'room.assign', x: 7, y: 3, roomType: 'vault' });
   send(world, { type: 'room.assign', x: 13, y: 3, roomType: 'office' });
@@ -105,7 +105,7 @@ function expectAssetInvariants(world: World): void {
 describe('item commands', () => {
   it('places, prices, capitalises and removes every item type', () => {
     const world = createWorld({ seed: 1, width: 12, height: 12 });
-    send(world, { type: 'build.floor', x: 2, y: 2, width: 5, height: 1 });
+    send(world, { type: 'build.floor', x: 2, y: 2, width: 6, height: 1 });
     const placements = [
       ['teller-counter', 200_000],
       ['chair', 15_000],
@@ -116,7 +116,13 @@ describe('item commands', () => {
 
     placements.forEach(([itemType, cost], index) => {
       const before = getCashBalance(world);
-      send(world, { type: 'item.place', itemType, x: 2 + index, y: 2, facing: 'east' });
+      send(world, {
+        type: 'item.place',
+        itemType,
+        x: 2 + index + (index > 2 ? 1 : 0),
+        y: 2,
+        facing: 'north',
+      });
       expect(getCashBalance(world)).toBe(before - cost);
       expect(world.branches[0].items.at(-1)).toMatchObject({
         id: `item-${index + 1}`,
@@ -220,7 +226,7 @@ describe('room assignment and validation', () => {
     ['vault', { type: 'item.remove', x: 7, y: 3 }, 'safe-present'],
     ['office', { type: 'item.remove', x: 13, y: 3 }, 'desk-present'],
     ['office', { type: 'item.remove', x: 12, y: 3 }, 'chair-present'],
-    ['office', { type: 'item.remove', x: 14, y: 3 }, 'filing-cabinet-present'],
+    ['office', { type: 'item.remove', x: 15, y: 3 }, 'filing-cabinet-present'],
   ];
 
   it.each(missingRequirementCases)(
@@ -446,7 +452,7 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
     for (const position of blockingPositions) {
       send(world, {
         type: 'item.place',
-        itemType: 'desk',
+        itemType: 'filing-cabinet',
         x: position.x,
         y: position.y,
         facing: 'north',
@@ -617,7 +623,7 @@ describe('M2 persistence, replay and invariants', () => {
       { type: 'build.door', x: 3, y: 5 },
       { type: 'item.place', itemType: 'desk', x: 3, y: 3, facing: 'north' },
       { type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'north' },
-      { type: 'item.place', itemType: 'filing-cabinet', x: 4, y: 3, facing: 'north' },
+      { type: 'item.place', itemType: 'filing-cabinet', x: 4, y: 2, facing: 'north' },
       { type: 'room.assign', x: 3, y: 3, roomType: 'office' },
     ];
     const world = createWorld({ seed: 99, width: 10, height: 10 });

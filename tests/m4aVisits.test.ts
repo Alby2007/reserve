@@ -40,8 +40,8 @@ function bankWorld(seed = 9): World {
   send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall' });
   send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'north' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 16, y: 3, facing: 'north' });
-  send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 17, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 16, y: 2, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 15, y: 2, facing: 'north' });
   send(world, { type: 'room.assign', x: 9, y: 3, roomType: 'vault' });
   send(world, { type: 'room.assign', x: 16, y: 3, roomType: 'office' });
   send(world, { type: 'staff.hire', role: 'teller' });

@@ -1,6 +1,7 @@
 import {
   formatMoney,
   isInBounds,
+  itemTiles,
   type Command,
   type RoomEvaluation,
   type TilePosition,
@@ -241,8 +242,9 @@ export function PixiStage({ controller }: PixiStageProps) {
           const desk = world.branches[0]!.items.find(
             (item) =>
               item.type === 'desk' &&
-              item.x === lastPointer?.tile.x &&
-              item.y === lastPointer.tile.y,
+              itemTiles(item).some(
+                (tile) => tile.x === lastPointer?.tile.x && tile.y === lastPointer.tile.y,
+              ),
           );
           if (desk !== undefined) {
             const status = loanDeskStatus(simWorld.branches[0], desk);

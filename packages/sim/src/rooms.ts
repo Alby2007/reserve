@@ -11,7 +11,7 @@ import { toMoney, type Money } from './money.js';
 import { reachableMovementTiles } from './movement.js';
 import { requirementDefinitionsFor } from './roomRequirements.js';
 import type { EnclosedArea } from './grid.js';
-import type { Item, ItemFacing, ItemType, RoomType } from './world.js';
+import { itemTiles, type Item, type ItemFacing, type ItemType, type RoomType } from './world.js';
 
 export interface RoomRequirementStatus {
   code: string;
@@ -125,7 +125,9 @@ function exteriorOpenKeys(world: ReadableWorld): Set<string> {
 function traversalKeys(world: ReadableWorld): Set<string> {
   const grid = world.grid;
   const blocking = new Set(
-    world.items.filter((item) => item.type !== 'chair').map((item) => key(item)),
+    world.items
+      .filter((item) => item.type !== 'chair')
+      .flatMap((item) => itemTiles(item).map((tile) => key(tile))),
   );
   const visited = new Set<string>();
   const queue: TilePosition[] = [];
@@ -176,7 +178,9 @@ export function itemReachable(item: Item, reachable: ReadonlySet<string>): boole
     return reachable.has(key(item));
   }
 
-  return neighbours(item).some((position) => reachable.has(key(position)));
+  return itemTiles(item).some((tile) =>
+    neighbours(tile).some((position) => reachable.has(key(position))),
+  );
 }
 
 function counterSides(item: Item): { customer: TilePosition; staff: TilePosition } {
@@ -282,7 +286,9 @@ function evaluateRoom(
     (position) => grid.tiles[tileIndex(grid, position.x, position.y)]?.floor === 'indoor',
   );
   const doors = boundaryDoors(world, roomKeys);
-  const itemsInRoom = world.items.filter((item) => roomKeys.has(key(item)));
+  const itemsInRoom = world.items.filter((item) =>
+    itemTiles(item).every((tile) => roomKeys.has(key(tile))),
+  );
   const plainDoors = doors.filter(
     (position) => grid.tiles[tileIndex(grid, position.x, position.y)]?.structure === 'door',
   );
@@ -316,7 +322,7 @@ function evaluateRoom(
     itemReachable(item, context.reachable),
   );
   const officeSeating = reachableDesks.some((desk) =>
-    reachableChairs.some((chair) => adjacent(desk, chair)),
+    reachableChairs.some((chair) => itemTiles(desk).some((tile) => adjacent(tile, chair))),
   );
   const safes = itemsInRoom.filter((item) => item.type === 'safe');
   const unreachableTypes = unreachableRequiredTypes(roomType, itemsInRoom, context.reachable);

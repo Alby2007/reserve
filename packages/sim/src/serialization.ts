@@ -25,7 +25,7 @@ import { isMoneyValue, type Money } from './money.js';
 import { customerTileWalkable } from './movement.js';
 import { isPlotId } from './plots.js';
 import { worldTimeAtTick } from './time.js';
-import { vaultCashAccountId } from './world.js';
+import { itemTiles, vaultCashAccountId } from './world.js';
 import type {
   FloorKind,
   Item,
@@ -288,36 +288,52 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     if (x >= gridWidth || y >= gridHeight) {
       fail(`item ${index} is out of bounds`);
     }
-    const tileKey = `${x},${y}`;
-    if (occupiedTiles.has(tileKey)) {
-      fail(`multiple items occupy tile ${tileKey}`);
-    }
-    occupiedTiles.add(tileKey);
-
-    const itemTile = tiles[y * gridWidth + x];
-    if (itemTile === undefined) {
-      fail(`item ${index} is out of bounds`);
-    }
-    if (itemTile.structure !== 'none') {
-      fail(`item ${index} is on a structure tile`);
-    }
-    if (itemTile.floor !== 'indoor') {
-      fail(`item ${index} is not on indoor floor`);
-    }
-    const nextToDoor = [
-      { x, y: y - 1 },
-      { x: x + 1, y },
-      { x, y: y + 1 },
-      { x: x - 1, y },
-    ].some((position) => {
-      if (position.x < 0 || position.y < 0 || position.x >= gridWidth || position.y >= gridHeight) {
-        return false;
-      }
-      const structure = tiles[position.y * gridWidth + position.x]?.structure;
-      return structure === 'door' || structure === 'vault-door';
+    const footprint = itemTiles({
+      type: itemValue['type'] as ItemType,
+      x,
+      y,
+      facing: itemValue['facing'] as ItemFacing,
     });
-    if (nextToDoor) {
-      fail(`item ${index} is next to a door`);
+    for (const position of footprint) {
+      if (position.x >= gridWidth || position.y >= gridHeight) {
+        fail(`item ${index} is out of bounds`);
+      }
+      const tileKey = `${position.x},${position.y}`;
+      if (occupiedTiles.has(tileKey)) {
+        fail(`multiple items occupy tile ${tileKey}`);
+      }
+      occupiedTiles.add(tileKey);
+
+      const itemTile = tiles[position.y * gridWidth + position.x];
+      if (itemTile === undefined) {
+        fail(`item ${index} is out of bounds`);
+      }
+      if (itemTile.structure !== 'none') {
+        fail(`item ${index} is on a structure tile`);
+      }
+      if (itemTile.floor !== 'indoor') {
+        fail(`item ${index} is not on indoor floor`);
+      }
+      const nextToDoor = [
+        { x: position.x, y: position.y - 1 },
+        { x: position.x + 1, y: position.y },
+        { x: position.x, y: position.y + 1 },
+        { x: position.x - 1, y: position.y },
+      ].some((neighbour) => {
+        if (
+          neighbour.x < 0 ||
+          neighbour.y < 0 ||
+          neighbour.x >= gridWidth ||
+          neighbour.y >= gridHeight
+        ) {
+          return false;
+        }
+        const structure = tiles[neighbour.y * gridWidth + neighbour.x]?.structure;
+        return structure === 'door' || structure === 'vault-door';
+      });
+      if (nextToDoor) {
+        fail(`item ${index} is next to a door`);
+      }
     }
     if (!isMoneyValue(itemValue['bookValue']) || itemValue['bookValue'] < 0) {
       fail(`item ${index} book value must be a non-negative safe integer`);
@@ -359,7 +375,9 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     if (x >= 0) {
       const staffTile = tiles[y * gridWidth + x];
       if (staffTile?.structure === 'wall') fail(`staff ${index} is standing in a wall`);
-      const occupyingItem = items.find((item) => item.x === x && item.y === y);
+      const occupyingItem = items.find((item) =>
+        itemTiles(item).some((tile) => tile.x === x && tile.y === y),
+      );
       if (occupyingItem !== undefined && occupyingItem.type !== 'chair') {
         fail(`staff ${index} is standing in a blocking item`);
       }

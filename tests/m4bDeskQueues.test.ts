@@ -215,12 +215,12 @@ describe('M4b fix: chairs, offices and figures', () => {
     // path along the west wall, so the same desk is usable there.
     const buildOffice = (doorX: number): World => {
       const world = createWorld({ seed: 7, startingCash: 30_000_000 });
-      send(world, { type: 'build.foundation', x: 11, y: 1, width: 5, height: 5 });
+      send(world, { type: 'build.foundation', x: 11, y: 1, width: 6, height: 5 });
       send(world, { type: 'build.door', x: doorX, y: 5 });
       send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'north' });
       send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 2, facing: 'north' });
       send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 4, facing: 'north' });
-      send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 14, y: 3, facing: 'north' });
+      send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 15, y: 3, facing: 'north' });
       send(world, { type: 'room.assign', x: 13, y: 3, roomType: 'office' });
       return world;
     };

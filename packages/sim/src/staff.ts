@@ -18,7 +18,14 @@ import {
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
 import { worldTimeAtTick } from './time.js';
-import type { Branch, Item, StaffMember, StaffRole, World } from './world.js';
+import {
+  itemTiles,
+  type Branch,
+  type Item,
+  type StaffMember,
+  type StaffRole,
+  type World,
+} from './world.js';
 
 const NAMES = ['Alice', 'Beatrice', 'Clara', 'Dorothy', 'Edith', 'Florence', 'Grace', 'Hazel'];
 const OFF_PLOT = { x: -1, y: -1 };
@@ -110,7 +117,9 @@ function derive(branch: Branch): StaffDerived {
   // reachability is measured; full usability then requires the front chair to be
   // reachable under the applicant chair rules.
   const offices = getRooms(branch).filter((room) => room.roomType === 'office' && room.valid);
-  const itemKeys = new Set(branch.items.map((item) => key(item)));
+  const itemKeys = new Set(
+    branch.items.flatMap((item) => itemTiles(item).map((tile) => key(tile))),
+  );
   const structural: Array<{
     desk: Item;
     chair: Item;
@@ -124,7 +133,9 @@ function derive(branch: Branch): StaffDerived {
   for (const room of offices) {
     const roomKeys = new Set(room.tiles.map(key));
     const roomDesks = branch.items
-      .filter((item) => item.type === 'desk' && roomKeys.has(key(item)))
+      .filter(
+        (item) => item.type === 'desk' && itemTiles(item).every((tile) => roomKeys.has(key(tile))),
+      )
       .sort((a, b) => numberFromId(a.id) - numberFromId(b.id));
     for (const desk of roomDesks) {
       const direction = facingOffset(desk.facing);
@@ -467,7 +478,9 @@ function moveToward(branch: Branch, staff: StaffMember, target: TilePosition): b
 function bottomEdgePassable(branch: Branch, position: TilePosition): boolean {
   const tile = branch.grid.tiles[position.y * branch.grid.width + position.x];
   const blocking = branch.items.some(
-    (item) => item.type !== 'chair' && item.x === position.x && item.y === position.y,
+    (item) =>
+      item.type !== 'chair' &&
+      itemTiles(item).some((tile) => tile.x === position.x && tile.y === position.y),
   );
   return tile?.structure !== 'wall' && !blocking;
 }

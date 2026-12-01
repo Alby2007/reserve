@@ -28,6 +28,7 @@ import {
   getBranchCashBalance,
   getCashBalance,
   getReservesBalance,
+  itemTiles,
   type FloorKind,
   type Item,
   type ItemFacing,
@@ -430,11 +431,19 @@ const FACINGS = new Set<ItemFacing>(['north', 'east', 'south', 'west']);
 const ROOM_TYPES = new Set<RoomType>(['banking-hall', 'vault', 'office']);
 
 function itemAt(branch: Branch, x: number, y: number): Item | undefined {
-  return branch.items.find((item) => item.x === x && item.y === y);
+  return branch.items.find((item) => itemTiles(item).some((tile) => tile.x === x && tile.y === y));
 }
 
 function itemNear(branch: Branch, x: number, y: number): boolean {
-  return branch.items.some((item) => Math.abs(item.x - x) + Math.abs(item.y - y) === 1);
+  return branch.items.some((item) =>
+    itemTiles(item).some((tile) => Math.abs(tile.x - x) + Math.abs(tile.y - y) === 1),
+  );
+}
+
+function itemInRectangle(item: Item, x: number, y: number, width: number, height: number): boolean {
+  return itemTiles(item).some(
+    (tile) => tile.x >= x && tile.y >= y && tile.x < x + width && tile.y < y + height,
+  );
 }
 
 function isDoorLike(structure: StructureKind): boolean {
@@ -491,12 +500,8 @@ function planFoundation(
     return { ok: false, commandType, reason: 'foundation rectangle is out of bounds' };
   }
   if (
-    branch.items.some(
-      (item) =>
-        item.x >= command.x &&
-        item.y >= command.y &&
-        item.x < command.x + command.width &&
-        item.y < command.y + command.height,
+    branch.items.some((item) =>
+      itemInRectangle(item, command.x, command.y, command.width, command.height),
     )
   ) {
     return { ok: false, commandType, reason: 'foundation rectangle contains an item' };
@@ -741,12 +746,8 @@ function planDemolish(world: World, branch: Branch, command: BuildDemolishComman
   }
 
   const mutations = new Map<string, TileMutation>();
-  const removedItems = branch.items.filter(
-    (item) =>
-      item.x >= command.x &&
-      item.y >= command.y &&
-      item.x < command.x + command.width &&
-      item.y < command.y + command.height,
+  const removedItems = branch.items.filter((item) =>
+    itemInRectangle(item, command.x, command.y, command.width, command.height),
   );
   let removedTileBookValue = 0;
   let removedItemBookValue = 0;
@@ -828,22 +829,33 @@ function planItemPlace(world: World, branch: Branch, command: ItemPlaceCommand):
     return { ok: false, commandType, reason: 'item position is out of bounds' };
   }
 
-  const tile = branch.grid.tiles[tileIndex(branch.grid, command.x, command.y)];
-  if (tile?.floor !== 'indoor' || tile.structure !== 'none') {
-    return { ok: false, commandType, reason: 'items can only be placed on open indoor floor' };
-  }
-  if (itemAt(branch, command.x, command.y) !== undefined) {
-    return { ok: false, commandType, reason: 'tile already holds an item' };
-  }
-  if (
-    [
-      { x: command.x, y: command.y - 1 },
-      { x: command.x + 1, y: command.y },
-      { x: command.x, y: command.y + 1 },
-      { x: command.x - 1, y: command.y },
-    ].some((position) => isDoorLike(structureAt(branch, position.x, position.y)))
-  ) {
-    return { ok: false, commandType, reason: 'items cannot be placed next to a door' };
+  const footprint = itemTiles({
+    type: command.itemType,
+    x: command.x,
+    y: command.y,
+    facing: command.facing,
+  });
+  for (const position of footprint) {
+    if (!isInBounds(branch.grid, position.x, position.y)) {
+      return { ok: false, commandType, reason: `${command.itemType} does not fit on the plot` };
+    }
+    const tile = branch.grid.tiles[tileIndex(branch.grid, position.x, position.y)];
+    if (tile?.floor !== 'indoor' || tile.structure !== 'none') {
+      return { ok: false, commandType, reason: 'items can only be placed on open indoor floor' };
+    }
+    if (itemAt(branch, position.x, position.y) !== undefined) {
+      return { ok: false, commandType, reason: 'tile already holds an item' };
+    }
+    if (
+      [
+        { x: position.x, y: position.y - 1 },
+        { x: position.x + 1, y: position.y },
+        { x: position.x, y: position.y + 1 },
+        { x: position.x - 1, y: position.y },
+      ].some((neighbour) => isDoorLike(structureAt(branch, neighbour.x, neighbour.y)))
+    ) {
+      return { ok: false, commandType, reason: 'items cannot be placed next to a door' };
+    }
   }
 
   const costValue = ITEM_COSTS[command.itemType];
@@ -872,7 +884,7 @@ function planItemPlace(world: World, branch: Branch, command: ItemPlaceCommand):
     description: `Place ${command.itemType}`,
     cost,
     refund: toMoney(0),
-    affectedTiles: [{ x: command.x, y: command.y }],
+    affectedTiles: footprint,
     mutations: [],
     itemPlacements: [item],
     itemRemovalIds: [],
@@ -902,7 +914,7 @@ function planItemRemove(world: World, branch: Branch, command: ItemRemoveCommand
     description: `Remove ${item.type}`,
     cost: toMoney(0),
     refund,
-    affectedTiles: [{ x: command.x, y: command.y }],
+    affectedTiles: itemTiles(item),
     mutations: [],
     itemPlacements: [],
     itemRemovalIds: [item.id],
@@ -1521,9 +1533,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   const branch = plan.branch;
   const removeIds = new Set(plan.itemRemovalIds);
   const removedItemPositions =
-    branch?.items
-      .filter((item) => removeIds.has(item.id))
-      .map((item) => ({ x: item.x, y: item.y })) ?? [];
+    branch?.items.filter((item) => removeIds.has(item.id)).flatMap((item) => itemTiles(item)) ?? [];
 
   if (branch !== undefined) {
     for (const mutation of plan.mutations) {
@@ -1592,10 +1602,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     events.push({
       type: 'world.items-changed',
       tick: world.tick,
-      tiles: [
-        ...removedItemPositions,
-        ...plan.itemPlacements.map((item) => ({ x: item.x, y: item.y })),
-      ],
+      tiles: [...removedItemPositions, ...plan.itemPlacements.flatMap((item) => itemTiles(item))],
     });
   }
 
