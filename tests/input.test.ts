@@ -202,7 +202,7 @@ describe('item facing preview input', () => {
       controller.getSnapshot().itemFacing,
     );
     expect(command).toMatchObject({ type: 'item.place', facing: 'east' });
-    expect(ghostFacingForCommand(command)).toBe('east');
+    expect(ghostFacingForCommand(command!)).toBe('east');
     expect(ghostFacingForCommand({ type: 'room.clear', x: 4, y: 4 })).toBe(null);
   });
 });
