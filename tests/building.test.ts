@@ -17,6 +17,7 @@ import {
   toMoney,
   WALL_COST_PENCE,
   type BuildDemolishCommand,
+  type BuildBulldozeCommand,
   type BuildDoorCommand,
   type BuildFloorCommand,
   type BuildFoundationCommand,
@@ -43,6 +44,10 @@ function door(x: number, y: number): BuildDoorCommand {
 
 function demolish(x: number, y: number, width: number, height: number): BuildDemolishCommand {
   return { type: 'build.demolish', x, y, width, height };
+}
+
+function bulldoze(x: number, y: number, width: number, height: number): BuildBulldozeCommand {
+  return { type: 'build.bulldoze', x, y, width, height };
 }
 
 function tileAt(world: World, x: number, y: number) {
@@ -172,23 +177,45 @@ describe('construction commands', () => {
     expectPremisesInvariant(world);
   });
 
-  it('demolishes construction, clears floor, refunds half, and writes off the rest', () => {
+  it('bulldozes construction, resets tiles, refunds nothing, and writes off everything', () => {
     const world = createWorld({ seed: 42 });
     expectAccepted(world, foundation(2, 2, 4, 4));
     const cashBefore = getCashBalance(world);
     const premisesBefore = world.ledger.balances[ACCOUNT_IDS.premises] ?? 0;
     const bookBefore = tileAt(world, 3, 3).bookValue;
 
-    const quote = quoteCommand(world, demolish(3, 3, 1, 1));
-    expect(quote).toMatchObject({ ok: true, refund: Math.floor(bookBefore / 2) });
-    expectAccepted(world, demolish(3, 3, 1, 1));
+    const quote = quoteCommand(world, bulldoze(3, 3, 1, 1));
+    expect(quote).toMatchObject({ ok: true, refund: 0, writeOff: bookBefore });
+    expectAccepted(world, bulldoze(3, 3, 1, 1));
 
-    expect(tileAt(world, 3, 3)).toMatchObject({ floor: 'ground', structure: 'none', bookValue: 0 });
-    expect(getCashBalance(world)).toBe(cashBefore + Math.floor(bookBefore / 2));
+    expect(tileAt(world, 3, 3)).toMatchObject({
+      floor: 'ground',
+      foundation: false,
+      structure: 'none',
+      bookValue: 0,
+    });
+    expect(getCashBalance(world)).toBe(cashBefore);
     expect(world.ledger.balances[ACCOUNT_IDS.premises]).toBe((premisesBefore ?? 0) - bookBefore);
-    expect(world.ledger.balances[ACCOUNT_IDS.writeOffs]).toBe(
-      bookBefore - Math.floor(bookBefore / 2),
-    );
+    expect(world.ledger.balances[ACCOUNT_IDS.writeOffs]).toBe(bookBefore);
+    expectPremisesInvariant(world);
+    expect(ledgerTotal(world)).toBe(0);
+  });
+
+  it('demolishes only the structure and leaves the foundation pad behind', () => {
+    const world = createWorld({ seed: 42 });
+    expectAccepted(world, foundation(2, 2, 4, 4));
+    const wallBookBefore = tileAt(world, 2, 2).bookValue;
+
+    const quote = quoteCommand(world, demolish(2, 2, 1, 1));
+    expect(quote).toMatchObject({ ok: true, refund: 0, writeOff: WALL_COST_PENCE });
+    expectAccepted(world, demolish(2, 2, 1, 1));
+
+    expect(tileAt(world, 2, 2)).toMatchObject({
+      floor: 'indoor',
+      foundation: true,
+      structure: 'none',
+      bookValue: wallBookBefore - WALL_COST_PENCE,
+    });
     expectPremisesInvariant(world);
     expect(ledgerTotal(world)).toBe(0);
   });
@@ -211,13 +238,30 @@ describe('construction commands', () => {
     expect(ledgerTotal(world)).toBe(0);
   });
 
-  it('repairs a demolished interior wall floor and restores a fully floored enclosure', () => {
+  it('demolishing an interior wall preserves the floor underneath', () => {
+    const world = createWorld({ seed: 42, width: 9, height: 9 });
+    expectAccepted(world, foundation(1, 1, 6, 6));
+    expectAccepted(world, wall(4, 2, 4, 5));
+    expect(getEnclosedAreas(world.branches[0])).toHaveLength(2);
+
+    expectAccepted(world, demolish(4, 2, 1, 4));
+    expect(tileAt(world, 4, 2)).toMatchObject({
+      floor: 'indoor',
+      foundation: true,
+      structure: 'none',
+    });
+    expect(getEnclosedAreas(world.branches[0])).toHaveLength(1);
+    expect(getEnclosedAreas(world.branches[0])[0]?.allFloored).toBe(true);
+    expectPremisesInvariant(world);
+  });
+
+  it('repairs a bulldozed interior wall floor and restores a fully floored enclosure', () => {
     const world = createWorld({ seed: 42, width: 9, height: 9 });
     expectAccepted(world, foundation(1, 1, 6, 6));
     expectAccepted(world, wall(4, 2, 4, 5));
     expect(getEnclosedAreas(world.branches[0]).every((area) => area.allFloored)).toBe(true);
 
-    expectAccepted(world, demolish(4, 2, 1, 4));
+    expectAccepted(world, bulldoze(4, 2, 1, 4));
     expect(getEnclosedAreas(world.branches[0])).toHaveLength(1);
     expect(getEnclosedAreas(world.branches[0])[0]?.allFloored).toBe(false);
 
@@ -267,7 +311,9 @@ describe('construction rejection and quoting', () => {
   it('rejects invalid and no-op demolition without mutation', () => {
     const world = createWorld({ seed: 42, width: 10, height: 10 });
     expectRejected(world, demolish(9, 1, 2, 2), 'demolition rectangle is out of bounds');
-    expectRejected(world, demolish(1, 1, 2, 2), 'demolition would not change any tiles');
+    expectRejected(world, demolish(1, 1, 2, 2), 'demolition would not change any structures');
+    expectRejected(world, bulldoze(9, 1, 2, 2), 'bulldoze rectangle is out of bounds');
+    expectRejected(world, bulldoze(1, 1, 2, 2), 'bulldoze would not change any tiles');
   });
 
   it('rejects unaffordable construction without mutation', () => {
@@ -314,7 +360,7 @@ describe('construction rejection and quoting', () => {
       foundation(1, 1, 5, 5),
       wall(7, 1, 7, 4),
       wall(7, 4, 9, 4),
-      demolish(2, 2, 1, 1),
+      demolish(1, 1, 1, 1),
     ];
 
     for (const command of commands) {
@@ -429,7 +475,7 @@ describe('building saves and invariants', () => {
     const world = createWorld({ seed: 42, width: 12, height: 10 });
     expectAccepted(world, foundation(1, 1, 6, 5));
     expectAccepted(world, door(3, 5));
-    expectAccepted(world, demolish(2, 2, 1, 1));
+    expectAccepted(world, demolish(1, 1, 1, 1));
 
     const restored = deserialise(serialise(world));
     expect(hashWorld(restored)).toBe(hashWorld(world));

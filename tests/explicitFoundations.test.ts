@@ -106,10 +106,10 @@ describe('explicit foundations', () => {
     expect(wallTile.bookValue).toBe(wallBookBefore + 20_000);
   });
 
-  it('demolition resets foundation along with floor, structure, zone and book value', () => {
+  it('bulldozing resets foundation along with floor, structure, zone and book value', () => {
     const world = createWorld({ seed: 5 });
     send(world, { type: 'build.foundation', x: 1, y: 1, width: 3, height: 3 });
-    send(world, { type: 'build.demolish', x: 1, y: 1, width: 3, height: 3 });
+    send(world, { type: 'build.bulldoze', x: 1, y: 1, width: 3, height: 3 });
     for (let y = 1; y <= 3; y += 1) {
       for (let x = 1; x <= 3; x += 1) {
         expect(tileAt(world, x, y)).toMatchObject({
@@ -123,12 +123,17 @@ describe('explicit foundations', () => {
     }
   });
 
-  it('demolishing one wall tile does not remove neighbouring foundation flags', () => {
+  it('demolishing one wall tile removes only the structure and preserves the foundation pad', () => {
     const world = createWorld({ seed: 5 });
     send(world, { type: 'build.foundation', x: 1, y: 1, width: 3, height: 3 });
     send(world, { type: 'build.demolish', x: 1, y: 1, width: 1, height: 1 });
+    expect(tileAt(world, 1, 1)).toMatchObject({
+      floor: 'indoor',
+      foundation: true,
+      structure: 'none',
+      bookValue: 20_000,
+    });
     expect(tileAt(world, 2, 2).foundation).toBe(true);
-    expect(tileAt(world, 1, 1).foundation).toBe(false);
   });
 
   it('ordinary floor without foundation stays outdoor and rejects items', () => {
@@ -164,6 +169,7 @@ describe('explicit foundations', () => {
       world: { branches: [{ grid: { tiles: Array<Record<string, unknown>> } }] };
     };
     badItem.world.branches[0].grid.tiles[interior]!['foundation'] = false;
+    badItem.world.branches[0].grid.tiles[interior]!['bookValue'] = 10_000;
     expect(() => deserialise(JSON.stringify(badItem))).toThrow('not inside a building foundation');
   });
 
@@ -258,7 +264,7 @@ describe('inside-foundation room requirement', () => {
     const world = createWorld({ seed: 6, width: 12, height: 10 });
     send(world, { type: 'build.foundation', x: 1, y: 1, width: 9, height: 7 });
     // demolish three interior tiles and repair them with ordinary non-foundation floor
-    send(world, { type: 'build.demolish', x: 2, y: 2, width: 3, height: 1 });
+    send(world, { type: 'build.bulldoze', x: 2, y: 2, width: 3, height: 1 });
     send(world, { type: 'build.floor', x: 2, y: 2, width: 3, height: 1 });
     send(world, { type: 'room.assign', x: 5, y: 4, roomType: 'office' });
     const room = officeRoom(world);
@@ -307,7 +313,7 @@ describe('inside-foundation room requirement', () => {
     const world = createWorld({ seed: 6, width: 12, height: 10 });
     send(world, { type: 'build.foundation', x: 1, y: 1, width: 5, height: 4 });
     // replace one perimeter wall tile with ordinary non-foundation floor
-    send(world, { type: 'build.demolish', x: 4, y: 2, width: 1, height: 1 });
+    send(world, { type: 'build.bulldoze', x: 4, y: 2, width: 1, height: 1 });
     send(world, { type: 'build.floor', x: 4, y: 2, width: 1, height: 1 });
     // desk facing north extends east: first tile inside foundation, second on ordinary floor
     const quote = quoteCommand(world, {
@@ -348,7 +354,7 @@ describe('inside-foundation room requirement', () => {
     send(world, { type: 'room.assign', x: 15, y: 3, roomType: 'office' });
     // vault zone assigned, then its foundation demolished: vault invalid, cannot open
     send(world, { type: 'room.assign', x: 9, y: 4, roomType: 'vault' });
-    send(world, { type: 'build.demolish', x: 8, y: 3, width: 1, height: 1 });
+    send(world, { type: 'build.bulldoze', x: 8, y: 3, width: 1, height: 1 });
     const quote = quoteCommand(world, { type: 'branch.open' });
     expect(quote.ok).toBe(false);
   });

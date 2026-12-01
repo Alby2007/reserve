@@ -13,6 +13,7 @@ import {
   serialise,
   nextPrng,
   step,
+  toMoney,
   type Command,
   type World,
 } from '@reserve/sim';
@@ -69,7 +70,7 @@ function busyWorld(): World {
 describe('M3b changes while people are on site', () => {
   it('serialises immediately after removing a counter used by customers', () => {
     const world = busyWorld();
-    send(world, { type: 'item.remove', x: 4, y: 4 });
+    send(world, { type: 'asset.sell', x: 4, y: 4 });
     expect(() => serialise(world)).not.toThrow();
     expect(world.branches[0].customers.every((customer) => customer.counterId !== 'item-1')).toBe(
       true,
@@ -238,7 +239,16 @@ describe('M3b queue behaviour', () => {
     );
     world.nextCustomerNumber = 2;
     const door = world.branches[0].grid.tiles[7 * world.branches[0].grid.width + 4];
-    if (door !== undefined) door.structure = 'wall';
+    if (door !== undefined) {
+      door.structure = 'wall';
+      door.bookValue = toMoney(door.bookValue - 150_000);
+      world.ledger.balances['premises'] = toMoney(
+        (world.ledger.balances['premises'] ?? 0) - 150_000,
+      );
+      world.ledger.balances['write-offs'] = toMoney(
+        (world.ledger.balances['write-offs'] ?? 0) + 150_000,
+      );
+    }
     world.branches[0].layoutRevision += 1;
     ticks(world, 12);
     expect(world.branches[0].customers.some((candidate) => candidate.id === 'customer-1')).toBe(
@@ -254,7 +264,16 @@ describe('M3b queue behaviour', () => {
     );
     world.nextCustomerNumber = 2;
     const door = world.branches[0].grid.tiles[7 * world.branches[0].grid.width + 4];
-    if (door !== undefined) door.structure = 'wall';
+    if (door !== undefined) {
+      door.structure = 'wall';
+      door.bookValue = toMoney(door.bookValue - 150_000);
+      world.ledger.balances['premises'] = toMoney(
+        (world.ledger.balances['premises'] ?? 0) - 150_000,
+      );
+      world.ledger.balances['write-offs'] = toMoney(
+        (world.ledger.balances['write-offs'] ?? 0) + 150_000,
+      );
+    }
     world.branches[0].layoutRevision += 1;
     ticks(world, 35);
     expect(world.branches[0].customers.some((customer) => customer.id === 'customer-1')).toBe(
@@ -269,7 +288,7 @@ describe('M3b queue behaviour', () => {
     world.branches[0].customers.push(moved, alreadyQueued);
     world.nextCustomerNumber = 3;
     world.nextCustomerQueueNumber = 3;
-    send(world, { type: 'item.remove', x: 4, y: 4 });
+    send(world, { type: 'asset.sell', x: 4, y: 4 });
     expect(moved.counterId).toBe('item-7');
     expect(moved.queueOrdinal).toBeNull();
     step(world);
@@ -326,7 +345,16 @@ describe('M3b customer walkable space', () => {
   it('fails counter reachability when customers can only arrive through a vault door', () => {
     const world = bankWorld();
     const door = world.branches[0].grid.tiles[7 * world.branches[0].grid.width + 4];
-    if (door !== undefined) door.structure = 'vault-door';
+    if (door !== undefined) {
+      door.structure = 'vault-door';
+      door.bookValue = toMoney(door.bookValue + 850_000);
+      world.ledger.balances['premises'] = toMoney(
+        (world.ledger.balances['premises'] ?? 0) + 850_000,
+      );
+      world.ledger.balances['share-capital'] = toMoney(
+        (world.ledger.balances['share-capital'] ?? 0) - 850_000,
+      );
+    }
     world.branches[0].layoutRevision += 1;
     const hall = getRooms(world.branches[0]).find((room) => room.roomType === 'banking-hall');
     expect(hall).toBeDefined();
@@ -370,7 +398,7 @@ describe('M3b service, patience and closing regressions', () => {
     customer.serviceStartedTick = world.tick;
     customer.serviceDurationTicks = 8;
     customer.patienceRemainingTicks = 17;
-    send(world, { type: 'item.remove', x: 4, y: 4 });
+    send(world, { type: 'asset.sell', x: 4, y: 4 });
     expect(customer.counterId).toBe('item-7');
     expect(customer.serviceStartedTick).toBeNull();
     expect(customer.serviceDurationTicks).toBeNull();
@@ -389,7 +417,7 @@ describe('M3b service, patience and closing regressions', () => {
     world.nextCustomerNumber = 4;
     world.nextCustomerQueueNumber = 4;
     if (moved !== undefined) moved.patienceRemainingTicks = 13;
-    send(world, { type: 'item.remove', x: 4, y: 4 });
+    send(world, { type: 'asset.sell', x: 4, y: 4 });
     expect(moved?.counterId).toBe('item-7');
     expect(moved?.queueOrdinal).toBeNull();
     expect(moved?.patienceRemainingTicks).toBe(13);
@@ -479,7 +507,16 @@ describe('M3b persistence and random invariants', () => {
       );
       world.nextCustomerNumber = 2;
       const door = world.branches[0].grid.tiles[7 * world.branches[0].grid.width + 4];
-      if (door !== undefined) door.structure = 'wall';
+      if (door !== undefined) {
+        door.structure = 'wall';
+        door.bookValue = toMoney(door.bookValue - 150_000);
+        world.ledger.balances['premises'] = toMoney(
+          (world.ledger.balances['premises'] ?? 0) - 150_000,
+        );
+        world.ledger.balances['write-offs'] = toMoney(
+          (world.ledger.balances['write-offs'] ?? 0) + 150_000,
+        );
+      }
       world.branches[0].layoutRevision += 1;
       return world;
     }, 20);
@@ -497,7 +534,7 @@ describe('M3b persistence and random invariants', () => {
       { type: 'build.demolish', x: 8, y: 2, width: 1, height: 5 },
       { type: 'build.floor', x: 2, y: 2, width: 2, height: 2 },
       { type: 'item.place', itemType: 'desk', x: 2, y: 2, facing: 'north' },
-      { type: 'item.remove', x: 2, y: 2 },
+      { type: 'asset.sell', x: 2, y: 2 },
       { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall' },
       { type: 'room.clear', x: 4, y: 4 },
       { type: 'staff.hire', role: 'teller' },
@@ -505,7 +542,7 @@ describe('M3b persistence and random invariants', () => {
       { type: 'cash.order', amount: 10_000 },
       { type: 'savings.set-rate', rateBps: 500 },
       { type: 'savings.set-account-limit', limit: 100 },
-      { type: 'item.remove', x: 4, y: 4 },
+      { type: 'asset.sell', x: 4, y: 4 },
     ] as Command[];
 
     for (let index = 0; index < 100; index += 1) {
@@ -563,7 +600,16 @@ describe('M3b invalid-tile and boundary regressions', () => {
   it('makes a customer leave when indoor floor becomes newly enclosed non-hall floor', () => {
     const world = createWorld({ seed: 31 });
     const tile = world.branches[0].grid.tiles[4 * world.branches[0].grid.width + 4];
-    if (tile !== undefined) tile.floor = 'indoor';
+    if (tile !== undefined) {
+      tile.floor = 'indoor';
+      tile.bookValue = toMoney(10_000);
+      world.ledger.balances['premises'] = toMoney(
+        (world.ledger.balances['premises'] ?? 0) + 10_000,
+      );
+      world.ledger.balances['share-capital'] = toMoney(
+        (world.ledger.balances['share-capital'] ?? 0) - 10_000,
+      );
+    }
     world.branches[0].customers.push(
       makeCustomer('customer-1', 4, 4, null, { status: 'walking-in' }),
     );

@@ -15,6 +15,7 @@ import {
   SAVINGS_RATE_STEP_BPS,
 } from './constants.js';
 import { getBranchVaultCashCapacity } from './banking.js';
+import { tileCapitalComponentSum } from './tileComponents.js';
 import {
   ACCOUNT_IDS,
   type AccountType,
@@ -249,6 +250,12 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
   tiles.forEach((tile, index) => {
     if (tile.foundation && tile.floor !== 'indoor') {
       fail(`grid tile ${index} has a foundation without indoor floor`);
+    }
+  });
+
+  tiles.forEach((tile, index) => {
+    if (tile.bookValue !== tileCapitalComponentSum(tile)) {
+      fail(`grid tile ${index} book value does not match its capital components`);
     }
   });
 

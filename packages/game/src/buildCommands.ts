@@ -23,9 +23,14 @@ export function commandForDrag(
     return { type: 'build.foundation', ...normaliseRectangle(start, end) };
   }
 
-  if (tool === 'floor' || tool === 'demolish') {
+  if (tool === 'floor' || tool === 'demolish' || tool === 'bulldoze') {
     return {
-      type: tool === 'floor' ? 'build.floor' : 'build.demolish',
+      type:
+        tool === 'floor'
+          ? 'build.floor'
+          : tool === 'demolish'
+            ? 'build.demolish'
+            : 'build.bulldoze',
       ...normaliseRectangle(start, end),
     };
   }
@@ -47,8 +52,8 @@ export function commandForDrag(
   if (tool === 'room-clear') {
     return { type: 'room.clear', x: end.x, y: end.y };
   }
-  if (tool === 'item-remove') {
-    return { type: 'item.remove', x: end.x, y: end.y };
+  if (tool === 'sell') {
+    return { type: 'asset.sell', x: end.x, y: end.y };
   }
   if (tool.startsWith('item-')) {
     return {
@@ -95,7 +100,7 @@ export function positionsForCommand(command: Command): TilePosition[] {
   if (
     command.type === 'build.door' ||
     command.type === 'build.vault-door' ||
-    command.type === 'item.remove' ||
+    command.type === 'asset.sell' ||
     command.type === 'room.assign' ||
     command.type === 'room.clear'
   ) {
@@ -105,7 +110,8 @@ export function positionsForCommand(command: Command): TilePosition[] {
   if (
     command.type === 'build.foundation' ||
     command.type === 'build.floor' ||
-    command.type === 'build.demolish'
+    command.type === 'build.demolish' ||
+    command.type === 'build.bulldoze'
   ) {
     const positions: TilePosition[] = [];
     for (let y = command.y; y < command.y + command.height; y += 1) {
@@ -140,4 +146,31 @@ export function positionsForCommand(command: Command): TilePosition[] {
 /** Returns the facing arrow shown for an item placement ghost, if any. */
 export function ghostFacingForCommand(command: Command): ItemFacing | null {
   return command.type === 'item.place' ? command.facing : null;
+}
+
+/**
+ * The command a completed drag commits, or null when the drag must commit nothing.
+ * Sell is click-only protection: a drag that moves to another tile sells nothing.
+ */
+/** Exact preview text shown while a sell drag is moved away from its pressed tile. */
+export const MOVED_SELL_DRAG_TEXT = 'No sale: release on the pressed tile';
+
+/**
+ * True while a sell drag is moved away from its pressed tile. Shared by the commit
+ * path (which then commits nothing) and the preview path (which then shows no sale).
+ */
+export function isMovedSellDrag(tool: BuildTool, start: TilePosition, end: TilePosition): boolean {
+  return tool === 'sell' && (start.x !== end.x || start.y !== end.y);
+}
+
+export function commandForCommit(
+  tool: BuildTool,
+  start: TilePosition,
+  end: TilePosition,
+  facing: ItemFacing = 'north',
+): Command | null {
+  if (isMovedSellDrag(tool, start, end)) {
+    return null;
+  }
+  return commandForDrag(tool, start, end, facing);
 }

@@ -337,7 +337,7 @@ describe('M4a savings rate and account limits', () => {
     step(world);
     expect(customer.status).toBe('being-served');
 
-    send(world, { type: 'item.remove', x: 9, y: 3 });
+    send(world, { type: 'asset.sell', x: 9, y: 3 });
     for (let index = 0; index < 12 && !customer.served; index += 1) step(world);
 
     expect(customer.served).toBe(true);
@@ -379,7 +379,7 @@ describe('M4a cash reserves and orders', () => {
     expect(reserves(world)).toBe(0);
     expect(vaultCash(world)).toBe(100_000);
 
-    send(world, { type: 'item.remove', x: 9, y: 3 });
+    send(world, { type: 'asset.sell', x: 9, y: 3 });
     expect(reserves(world)).toBe(400_000);
     expect(vaultCash(world)).toBe(100_000);
   });
@@ -452,7 +452,7 @@ describe('M4a vault capacity enforcement and derived capacity', () => {
   it('enforces the smaller capacity immediately when a safe is removed', () => {
     const world = createValidRoomWorld();
     moveReservesToVault(world, 10_000_000);
-    send(world, { type: 'item.remove', x: 9, y: 3 });
+    send(world, { type: 'asset.sell', x: 9, y: 3 });
 
     expect(vaultCash(world)).toBe(0);
   });
@@ -462,7 +462,7 @@ describe('M4a vault capacity enforcement and derived capacity', () => {
     expect(getAccountCapacity(world)).toBe(100);
     expect(getSavingsAccountMaximum(world)).toBe(100);
 
-    send(world, { type: 'item.remove', x: 15, y: 3 });
+    send(world, { type: 'asset.sell', x: 15, y: 3 });
     expect(getAccountCapacity(world)).toBe(0);
     expect(getSavingsAccountMaximum(world)).toBe(0);
   });

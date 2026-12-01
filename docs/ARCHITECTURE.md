@@ -123,18 +123,31 @@ as is an unknown or invalid id. Construction commands are:
   opposite sides and neither exists on the other two sides.
 - `build.vault-door {x, y}` — like a door, but uses the vault-door structure and premium. Both
   door kinds count as support and room boundaries.
-- `build.demolish {x, y, width, height}` — resets structures and floors to open ground, clears
-  foundation flags and zones, and removes items in the rectangle. A door left unsupported by later demolition is not
-  automatically removed.
+- `build.demolish {x, y, width, height}` — removes walls, doors and vault doors in the
+  rectangle while preserving floor, foundation, items and zones. Nothing is refunded: the
+  removed structure value is credited from `premises` and debited to `write-offs`. Demolishing a
+  door or vault-door tile removes the complete structure (wall plus premium) and does not leave
+  a wall behind. Floor-only tiles and items are ignored. A door left unsupported by later
+  demolition is not automatically removed.
+- `build.bulldoze {x, y, width, height}` — the nuclear rectangle tool: destroys items,
+  structures, floor, foundation and zones, returning tiles to open ground. Nothing is refunded;
+  the full removed tile and item book value is written off. Any part of a multi-tile item inside
+  the rectangle removes the whole item.
+- `asset.sell {x, y}` — single-target sale. Items are sold whole (either desk footprint tile
+  sells the desk); selling a door or vault door removes only its premium and reverts the tile to
+  a wall; selling a wall removes only the wall component. Half the removed book value, rounded
+  down, is refunded to `reserves`; the remainder is written off. Floor and foundation are never
+  sellable — bulldoze is the only way to remove them — so selling a door tile completely takes
+  two deliberate clicks (door, then wall).
 - `item.place {itemType, x, y, facing}` — places one item on open indoor floor inside a
   building foundation: every footprint tile must have `floor: 'indoor'`, `foundation: true` and
   no structure. Items cannot overlap and cannot be orthogonally next to either door kind.
-- `item.remove {x, y}` — removes the item on a tile.
 - `room.assign {x, y, roomType}` — assigns every tile in the enclosed area containing the tile.
 - `room.clear {x, y}` — clears the connected same-type zoned group containing the tile.
 
 Room commands are free and post no ledger transaction. Building a structure on a tile or
-demolishing it clears that tile zone. Construction that would overlap an item is rejected, and
+bulldozing it clears that tile zone; demolition and sales preserve zones so opened rooms can be
+repaired without re-zoning. Construction that would overlap an item is rejected, and
 door placement next to an item is rejected.
 
 `debug.spend` remains in the simulation as a ledger exercise but is no longer exposed in the
@@ -150,6 +163,25 @@ it removes items. Ledger-bearing commands also emit a ledger event, and all acce
 with `command.accepted`. Rejections emit only `command.rejected` with a reason.
 `step(world)` advances exactly one tick and returns time-driven events. Staff wages can post
 ledger events and unpaid-wage events during a step.
+
+## Tile capital components, quotes and removal economics
+
+Every tile's `bookValue` is exactly the sum of its present capital components: indoor floor
+(£100), foundation premium (£100), wall (£500), door premium (£1,500) and vault-door premium
+(£10,000). One shared internal helper decomposes tiles; commands and version-20 save validation
+use the same logic, so saves whose tile book values do not match their components exactly are
+rejected. Structure removal values are therefore £500 for a wall, £2,000 for a door and £10,500
+for a vault door.
+
+Successful `CommandQuote` results carry `writeOff` (the amount that will post to the
+`write-offs` expense account) and `removedItemCount`. For removal commands `refund + writeOff`
+equals the removed book value. Construction commands normally quote zero write-off. Bulldozing
+quotes the full count of intersecting items so the interface can warn honestly about item
+destruction.
+
+Demolition and bulldozing cost nothing and refund nothing: convenience mass tools are lossy.
+Selling recovers half the value but is slow and single-target. Item sales match the economic
+result of the former `item.remove` command, which no longer exists.
 
 ## Construction money
 
@@ -373,7 +405,7 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 19 adds the per-tile `foundation` boolean to the tile schema with no migration; older versions are unsupported. Version 18 stored the same world schema as version 17: two-tile desks and people (names
+`SAVE_VERSION` 20 keeps the version-19 tile schema but requires every tile's book value to exactly match its capital components on load, with no migration; older versions are unsupported. Version 19 added the per-tile `foundation` boolean to the tile schema. Version 18 stored the same world schema as version 17: two-tile desks and people (names
 and personalities) on accounts, pending visits and customers, account moods, today's and
 tomorrow's weather, bank-wide service switches, the current-account fee, account products and
 opening days, product-tagged visits and customers, and per-product switching counts. The version
@@ -655,8 +687,15 @@ the branch plot name and its joiner effect. React reads formatted
 snapshot values and changes banking state only through simulation commands; it does not inspect
 or mutate ledger internals.
 
-The browser interface uses a slim status bar at the top and a grouped Build/Rooms/Items toolbar
-at the bottom with full tool labels. The shell is a vertical flex layout: the toolbar may wrap
+The browser interface uses a slim status bar at the top and a grouped Build/Remove/Rooms/Items
+toolbar at the bottom with full tool labels. The Remove group is ordered Bulldoze, Demolish,
+Sell. Bulldoze and demolish are drag-rectangle tools; sell is strictly click-only — a press and
+release on different tiles commits no sale and never becomes a rectangle selection. Removal
+ghosts are drawn from the quote's affected tiles rather than the geometric drag rectangle, so
+demolish highlights only structure tiles and selling a desk highlights its whole footprint.
+Cursor previews are formatted by a shared pure helper: cost-bearing commands show `Cost £X`,
+sales show `Refund £X, write-off £Y`, no-refund demolition shows `No refund, write-off £Y`, and
+bulldozing items appends an honest `, destroys N items` count. The shell is a vertical flex layout: the toolbar may wrap
 to additional rows at 800 px, and the canvas host simply takes the remaining space, so neither
 bar can cover plot tiles. HUD elements still use normal DOM pointer handling and never build
 underneath.

@@ -1,5 +1,4 @@
 import {
-  formatMoney,
   isInBounds,
   itemTiles,
   type Command,
@@ -9,7 +8,10 @@ import {
 import { useEffect, useRef } from 'react';
 
 import {
+  commandForCommit,
   commandForDrag,
+  isMovedSellDrag,
+  MOVED_SELL_DRAG_TEXT,
   commandForHover,
   ghostFacingForCommand,
   positionsForCommand,
@@ -53,6 +55,7 @@ import { CameraKeyInput } from './cameraInput';
 import { isEditableKeyTarget } from './keyboardTargets';
 import { clampCursorPreviewPosition } from './cursorPreview';
 import { pointerReleaseTargetsCanvas } from './pointerTarget';
+import { formatQuotePreviewText } from './quotePreviewText';
 import { combinePersonAndCommandPreview, customerHoverText } from './previewText';
 import { roomPanelModel, roomPanelSide } from './roomPanelModel';
 import { formatStaffRole, formatStaffStatus } from './staffText';
@@ -159,24 +162,22 @@ export function PixiStage({ controller }: PixiStageProps) {
           personText?: string,
         ): void {
           const quote = controller.quote(command);
-          renderer.drawGhost(
-            positionsForCommand(command),
-            quote.ok,
-            ghostFacingForCommand(command),
-          );
-          const commandText = quote.ok
-            ? command.type === 'room.assign'
-              ? 'Assign'
-              : command.type === 'room.clear'
-                ? 'Clear'
-                : quote.cost > 0
-                  ? `Cost ${formatMoney(quote.cost)}`
-                  : `Refund ${formatMoney(quote.refund)}`
-            : quote.reason;
+          const removalCommand =
+            command.type === 'build.bulldoze' ||
+            command.type === 'build.demolish' ||
+            command.type === 'asset.sell';
+          const ghostPositions =
+            quote.ok && removalCommand ? quote.affectedTiles : positionsForCommand(command);
+          renderer.drawGhost(ghostPositions, quote.ok, ghostFacingForCommand(command));
+          const commandText = quote.ok ? formatQuotePreviewText(command, quote) : quote.reason;
           cursorPreview.textContent = combinePersonAndCommandPreview(personText, commandText);
           cursorPreview.className = quote.ok
             ? 'cursor-preview preview-valid'
             : 'cursor-preview preview-invalid';
+          placeCursorPreview(point);
+        }
+
+        function placeCursorPreview(point: ScreenPoint): void {
           cursorPreview.style.transform = `translate(${Math.round(point.x + 14)}px, ${Math.round(point.y + 14)}px)`;
           const previewRect = cursorPreview.getBoundingClientRect();
           const position = clampCursorPreviewPosition(
@@ -187,6 +188,14 @@ export function PixiStage({ controller }: PixiStageProps) {
             previewRect.height,
           );
           cursorPreview.style.transform = `translate(${Math.round(position.x)}px, ${Math.round(position.y)}px)`;
+        }
+
+        /** A moved sell drag commits nothing: highlight the pressed tile red with the no-sale text. */
+        function showMovedSellDragPreview(pressed: TilePosition, point: ScreenPoint): void {
+          renderer.drawGhost([pressed], false, null);
+          cursorPreview.textContent = MOVED_SELL_DRAG_TEXT;
+          cursorPreview.className = 'cursor-preview preview-invalid';
+          placeCursorPreview(point);
         }
 
         function clearPreview(): void {
@@ -348,6 +357,12 @@ export function PixiStage({ controller }: PixiStageProps) {
             return;
           }
 
+          if (isMovedSellDrag(controller.getSnapshot().tool, drag.start, drag.current)) {
+            showMovedSellDragPreview(drag.start, lastPointer.point);
+            updateRoomPanel();
+            return;
+          }
+
           showCommandPreview(
             commandForDrag(
               controller.getSnapshot().tool,
@@ -371,7 +386,7 @@ export function PixiStage({ controller }: PixiStageProps) {
           }
 
           if (action.type === 'commit') {
-            const command = commandForDrag(
+            const command = commandForCommit(
               controller.getSnapshot().tool,
               action.drag.start,
               action.drag.current,
@@ -379,7 +394,9 @@ export function PixiStage({ controller }: PixiStageProps) {
             );
             activeDrag = null;
             clearPreview();
-            controller.sendCommand(command);
+            if (command !== null) {
+              controller.sendCommand(command);
+            }
             return;
           }
 

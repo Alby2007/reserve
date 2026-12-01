@@ -62,7 +62,7 @@ describe('M4b loan desks', () => {
 
   it('is not usable without a chair in front or behind', () => {
     const world = createLoanBankWorld();
-    send(world, { type: 'item.remove', x: 13, y: 2 });
+    send(world, { type: 'asset.sell', x: 13, y: 2 });
     expect(getUsableLoanDesks(world.branches[0])).toHaveLength(0);
     const desk = world.branches[0].items.find((item) => item.type === 'desk');
     expect(desk).toBeDefined();

@@ -58,16 +58,16 @@ describe('two-tile desks', () => {
     ).not.toBeNull();
   });
 
-  it('removes from either tile and with a demolish touching only the second tile', () => {
+  it('removes from either tile and with a bulldoze touching only the second tile', () => {
     const world = room();
     send(world, { type: 'item.place', itemType: 'desk', x: 4, y: 4, facing: 'east' });
-    send(world, { type: 'item.remove', x: 4, y: 5 });
+    send(world, { type: 'asset.sell', x: 4, y: 5 });
     expect(world.branches[0].items).toHaveLength(0);
     send(world, { type: 'item.place', itemType: 'desk', x: 4, y: 4, facing: 'east' });
     expect(
       reasonFor(world, { type: 'build.foundation', x: 4, y: 5, width: 3, height: 3 }),
     ).not.toBeNull();
-    send(world, { type: 'build.demolish', x: 4, y: 5, width: 1, height: 1 });
+    send(world, { type: 'build.bulldoze', x: 4, y: 5, width: 1, height: 1 });
     expect(world.branches[0].items).toHaveLength(0);
   });
 
