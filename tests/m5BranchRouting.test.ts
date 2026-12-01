@@ -34,12 +34,12 @@ function buildOperatingBranch(world: World, branchId: string): void {
   send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall', branchId });
   send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north', branchId });
   send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'north', branchId });
-  send(world, { type: 'item.place', itemType: 'chair', x: 16, y: 3, facing: 'north', branchId });
+  send(world, { type: 'item.place', itemType: 'chair', x: 16, y: 2, facing: 'north', branchId });
   send(world, {
     type: 'item.place',
     itemType: 'filing-cabinet',
-    x: 17,
-    y: 3,
+    x: 15,
+    y: 2,
     facing: 'north',
     branchId,
   });

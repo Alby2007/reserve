@@ -1,3 +1,4 @@
+import type { ItemFacing } from '@reserve/sim';
 import { CanvasSource, Texture } from 'pixi.js';
 
 import {
@@ -89,7 +90,8 @@ interface DoorArt {
 
 export interface ItemArt {
   readonly chair: Texture | null;
-  readonly desk: Texture | null;
+  /** Two tiles wide across its facing; turned so the front faces the desk's facing. */
+  readonly desk: Readonly<Record<ItemFacing, Texture>> | null;
   /** Taller than one tile (64x96 source): drawn bottom-aligned, overlapping northwards. */
   readonly filingCabinet: Texture | null;
 }
@@ -299,24 +301,54 @@ function buildDoorArt(catalog: ArtCatalog): DoorArt | null {
   return { horizontal: flat, vertical: rotatedLeaf(flat, Math.PI / 2) };
 }
 
-function itemTexture(catalog: ArtCatalog, name: string, tileWidthOnly: boolean): Texture | null {
+function itemTexture(catalog: ArtCatalog, name: string): Texture | null {
   const resolution = findObjectSprite(catalog, name);
   const image = resolution === null ? null : catalog.sheets[resolution.sheet];
   if (resolution === null || image === null || !resolution.insideSheet) {
     warnOnce(`${name} sprite not available; item draws flat`);
     return null;
   }
-  const { rect } = resolution;
-  // Desks are two tiles wide in the source; items are one tile for now, so
-  // take the left tile-wide half (monitor end).
-  return objectTexture(image, tileWidthOnly ? { ...rect, w: 64 } : rect);
+  return objectTexture(image, resolution.rect);
+}
+
+/** Turn a texture by quarter turns clockwise into a new canvas texture. */
+function quarterTurned(texture: Texture, turns: 0 | 1 | 2 | 3): Texture {
+  if (turns === 0) return texture;
+  const swapped = turns % 2 === 1;
+  const canvas = document.createElement('canvas');
+  canvas.width = swapped ? texture.height : texture.width;
+  canvas.height = swapped ? texture.width : texture.height;
+  const context = canvas.getContext('2d');
+  if (context !== null) {
+    context.translate(canvas.width / 2, canvas.height / 2);
+    context.rotate((turns * Math.PI) / 2);
+    context.drawImage(
+      texture.source.resource as CanvasImageSource,
+      -texture.width / 2,
+      -texture.height / 2,
+    );
+  }
+  return new Texture({
+    source: new CanvasSource({ resource: canvas, autoGenerateMipmaps: true }),
+  });
+}
+
+/** The desk sprite faces south as stored; the other facings turn it. */
+function deskByFacing(texture: Texture): Record<ItemFacing, Texture> {
+  return {
+    south: texture,
+    west: quarterTurned(texture, 1),
+    north: quarterTurned(texture, 2),
+    east: quarterTurned(texture, 3),
+  };
 }
 
 function buildItemArt(catalog: ArtCatalog): ItemArt {
+  const desk = itemTexture(catalog, 'OfficeDesk');
   return {
-    chair: itemTexture(catalog, 'OfficeChair', false),
-    desk: itemTexture(catalog, 'OfficeDesk', true),
-    filingCabinet: itemTexture(catalog, 'FilingCabinet', false),
+    chair: itemTexture(catalog, 'OfficeChair'),
+    desk: desk === null ? null : deskByFacing(desk),
+    filingCabinet: itemTexture(catalog, 'FilingCabinet'),
   };
 }
 

@@ -167,7 +167,13 @@ ledger or grid.
 Placeholder item prices live in `packages/sim/src/constants.ts`: teller counter £2,000, chair
 £150, desk £600, filing cabinet £400 and safe £8,000. Item placement is capitalised to the
 `equipment` asset and credited from cash. Removal or demolition refunds half the item book
-value, rounded down, and writes off the remainder. The invariant is:
+value, rounded down, and writes off the remainder. Every item fills one tile except the desk,
+which fills two (`itemTiles`): its anchor `(x, y)` and the next tile east when it faces north or
+south, or south when it faces east or west. All footprint tiles must be open indoor floor, free of
+items and not next to a door; placement, removal (from either tile), demolition, foundation
+checks, movement blocking, room membership and save validation all use the footprint. A desk
+counts for a room only when both its tiles are inside it. Front and rear chairs of a loan desk are
+still found from the anchor tile. The invariant is:
 
 ```text
 equipment balance == sum of every item bookValue
@@ -331,7 +337,7 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 16 stores people (names and personalities) on accounts, pending visits and
+`SAVE_VERSION` 17 stores two-tile desks and people (names and personalities) on accounts, pending visits and
 customers, account moods, today's and tomorrow's weather, bank-wide service switches, the
 current-account fee, account products and opening days, product-tagged visits and customers,
 and per-product switching counts. Version 15 added the product fields; version 14 stored each
@@ -555,7 +561,7 @@ Loan applicants walking in or leaving may transiently stand on any chair (for ex
 chair of a desk that was just removed or whose officer was fired), but a queuing or interviewed
 applicant may only ever be on the front chair of the desk their `counterId` references; any other
 chair position is rejected as outside the allowed customer floor. Unsupported versions and
-malformed saves throw errors. Save version 16 has no migration path because earlier versions were
+malformed saves throw errors. Save version 17 has no migration path because earlier versions were
 milestone saves only.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object

@@ -12,6 +12,7 @@ import {
   STARTING_TRUST,
 } from './constants.js';
 import { ACCOUNT_IDS, createInitialLedger, postTransaction, type LedgerState } from './ledger.js';
+import type { TilePosition } from './grid.js';
 import { toMoney, type Money } from './money.js';
 import { getPlotDefinition, isPlotId, type PlotId } from './plots.js';
 import { createPrngState, nextPrng, type PrngState } from './prng.js';
@@ -53,6 +54,20 @@ export interface Item {
   y: number;
   facing: ItemFacing;
   bookValue: Money;
+}
+
+/**
+ * Tiles an item occupies. Every item is one tile except the desk, which is two
+ * tiles wide across its facing: (x, y) is the anchor and the second tile is the
+ * next one east (facing north or south) or south (facing east or west).
+ */
+export function itemTiles(item: Pick<Item, 'type' | 'x' | 'y' | 'facing'>): TilePosition[] {
+  if (item.type !== 'desk') return [{ x: item.x, y: item.y }];
+  const alongX = item.facing === 'north' || item.facing === 'south';
+  return [
+    { x: item.x, y: item.y },
+    { x: item.x + (alongX ? 1 : 0), y: item.y + (alongX ? 0 : 1) },
+  ];
 }
 
 export interface StaffMember {

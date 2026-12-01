@@ -151,7 +151,7 @@ describe('M5 multi-branch commands and isolation', () => {
     send(world, { type: 'item.remove', x: 9, y: 3, branchId: 'branch-1' });
     expect(getVaultCashCapacity(world)).toBe(10_000_000);
     expect(getAccountCapacity(world)).toBe(200);
-    send(world, { type: 'item.remove', x: 17, y: 3, branchId: 'branch-2' });
+    send(world, { type: 'item.remove', x: 18, y: 3, branchId: 'branch-2' });
     expect(getVaultCashCapacity(world)).toBe(10_000_000);
     expect(getAccountCapacity(world)).toBe(100);
   });

@@ -78,7 +78,7 @@ describe('M6 branch opening checklist', () => {
     {
       label: 'records office',
       breakBranch: (world: World): void => {
-        send(world, { type: 'item.remove', x: 17, y: 3, branchId: 'branch-1' });
+        send(world, { type: 'item.remove', x: 18, y: 3, branchId: 'branch-1' });
       },
     },
     {
@@ -178,7 +178,7 @@ describe('M6 unopened and trading behaviour', () => {
 
   it('expects no joiners and no trust rise when an opened branch loses its filing cabinet', () => {
     const world = openWorld(8);
-    send(world, { type: 'item.remove', x: 17, y: 3, branchId: 'branch-1' });
+    send(world, { type: 'item.remove', x: 18, y: 3, branchId: 'branch-1' });
 
     expect(world.branches[0].opened).toBe(true);
     expect(expectedJoiners(world)).toBe(0);

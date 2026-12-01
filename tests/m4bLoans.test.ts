@@ -33,7 +33,7 @@ function createLoanBankWorld(startingCash = 30_000_000): World {
   const world = createWorld({ seed: 7, startingCash });
   send(world, { type: 'build.foundation', x: 1, y: 1, width: 5, height: 5 });
   send(world, { type: 'build.foundation', x: 5, y: 1, width: 5, height: 5 });
-  send(world, { type: 'build.foundation', x: 11, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.foundation', x: 11, y: 1, width: 6, height: 5 });
   send(world, { type: 'build.door', x: 3, y: 5 });
   send(world, { type: 'build.vault-door', x: 5, y: 3 });
   send(world, { type: 'build.door', x: 12, y: 5 });
@@ -43,7 +43,7 @@ function createLoanBankWorld(startingCash = 30_000_000): World {
   send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 2, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 4, facing: 'north' });
-  send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 14, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 15, y: 3, facing: 'north' });
   send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'banking-hall' });
   send(world, { type: 'room.assign', x: 7, y: 3, roomType: 'vault' });
   send(world, { type: 'room.assign', x: 13, y: 3, roomType: 'office' });

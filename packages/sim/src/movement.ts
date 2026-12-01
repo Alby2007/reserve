@@ -5,7 +5,7 @@ import {
   type ReadableGridState,
   type TilePosition,
 } from './grid.js';
-import type { Item } from './world.js';
+import { itemTiles, type Item } from './world.js';
 
 const DIRECTIONS: readonly TilePosition[] = [
   { x: 0, y: -1 },
@@ -70,7 +70,7 @@ function blockingItems(
   const blocked = new Set(
     world.items
       .filter((item) => customerLike || item.type !== 'chair')
-      .map((item: Item) => key(item.x, item.y)),
+      .flatMap((item: Item) => itemTiles(item).map((tile) => key(tile.x, tile.y))),
   );
   if (access === 'customer' || access === 'loan-applicant') {
     for (const side of counterStaffSides(world)) blocked.add(side);
