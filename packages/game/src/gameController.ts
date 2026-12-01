@@ -24,6 +24,7 @@ import {
   getBankTradingStatus,
   getBranchOpeningChecklist,
   getPlotDefinition,
+  getProductDepositsBalance,
   getBranchVaultCashCapacity,
   getTotalPendingCashOrders,
   getTownAppeal,
@@ -53,6 +54,8 @@ import {
   type LoanStrictness,
   type PlotId,
   type BranchOpeningChecklist,
+  type DepositProduct,
+  type ServiceId,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
@@ -77,7 +80,7 @@ export type BuildTool =
   | 'item-safe'
   | 'item-remove';
 
-export type HudPanelId = 'staff' | 'today' | 'bank' | 'town' | 'lending';
+export type HudPanelId = 'staff' | 'today' | 'bank' | 'services' | 'town' | 'lending';
 
 export interface HudSnapshot {
   day: number;
@@ -92,32 +95,40 @@ export interface HudSnapshot {
   savingsAccountCapacity: number;
   savingsAccountMaximum: number;
   savingsDepositsPence: Money;
+  currentDepositsPence: Money;
+  totalDepositsPence: Money;
+  feeIncomePence: Money;
   yourMoneyPence: Money;
   pendingCashOrderPence: Money;
   totalPendingCashOrderPence: Money;
   openingChecklist: BranchOpeningChecklist;
+  services: Record<ServiceId, boolean>;
+  currentAccountFeePence: Money;
   town: {
     name: string;
     population: number;
     plotName: string;
     plotJoinerEffect: string;
-    playerCustomers: number;
     castlegateCustomers: number;
-    playerRateBps: number;
-    rivalRateBps: number;
+    products: Record<
+      DepositProduct,
+      {
+        customers: number;
+        appeal: number;
+        price: number;
+        lastNightJoiners: number;
+        lastNightLeavers: number;
+        leavingAccounts: number;
+      }
+    >;
     trust: number;
     opened: boolean;
     trading: boolean;
     missing: string[];
-    appeal: number;
-    rate: number;
     service: number;
     trustFactor: number;
     unhappyShare: number;
     averageWaitMinutes: number;
-    lastNightJoiners: number;
-    lastNightLeavers: number;
-    leavingAccounts: number;
   };
   hasUsableVault: boolean;
   seed: number;
@@ -363,6 +374,14 @@ export class GameController {
     return this.sendCommand({ type: 'savings.set-account-limit', limit });
   }
 
+  public setService(service: ServiceId, enabled: boolean): SimEvent[] {
+    return this.sendCommand({ type: 'service.set', service, enabled });
+  }
+
+  public setCurrentAccountFee(feePence: number): SimEvent[] {
+    return this.sendCommand({ type: 'current.set-fee', feePence });
+  }
+
   public setLoanRate(rateBps: number): SimEvent[] {
     return this.sendCommand({ type: 'loans.set-rate', rateBps });
   }
@@ -394,7 +413,7 @@ export class GameController {
     this.lastMessage =
       rejection === undefined
         ? command.type === 'branch.open'
-          ? 'Open. Savers can join from tomorrow.'
+          ? 'Open. Customers can join from tomorrow.'
           : `${commandLabel(command)} accepted`
         : `Rejected: ${rejection.reason}`;
     this.emitEvents(events);
@@ -477,13 +496,21 @@ export class GameController {
       savingsAccountLimit: this.world.savingsAccountLimit,
       savingsAccountCapacity: getAccountCapacity(this.world),
       savingsAccountMaximum: getSavingsAccountMaximum(this.world),
-      savingsDepositsPence: getDepositsBalance(this.world),
+      savingsDepositsPence: getProductDepositsBalance(this.world, 'savings'),
+      currentDepositsPence: getProductDepositsBalance(this.world, 'current'),
+      totalDepositsPence: getDepositsBalance(this.world),
+      feeIncomePence: toMoney(
+        0 - (this.world.ledger.balances[ACCOUNT_IDS.feeIncome] ?? toMoney(0)),
+      ),
       yourMoneyPence: getYourMoneyBalance(this.world),
       pendingCashOrderPence: this.world.branches[0].pendingCashOrderPence,
       totalPendingCashOrderPence: getTotalPendingCashOrders(this.world),
       openingChecklist: getBranchOpeningChecklist(this.world.branches[0]),
+      services: { ...this.world.services },
+      currentAccountFeePence: this.world.currentAccountFeePence,
       town: (() => {
-        const appeal = getTownAppeal(this.world);
+        const savingsAppeal = getTownAppeal(this.world, 'savings');
+        const currentAppeal = getTownAppeal(this.world, 'current');
         const trading = getBankTradingStatus(this.world);
         const plot = getPlotDefinition(this.world.branches[0].plotId);
         return {
@@ -491,23 +518,41 @@ export class GameController {
           population: this.world.town.population,
           plotName: plot.name,
           plotJoinerEffect: plotJoinerEffectText(plot.joinerFactor),
-          playerCustomers: this.world.savingsAccounts.length,
           castlegateCustomers: this.world.town.population - this.world.savingsAccounts.length,
-          playerRateBps: this.world.savingsRateBps,
-          rivalRateBps: this.world.town.rivalSavingsRateBps,
+          products: {
+            savings: {
+              customers: this.world.savingsAccounts.filter(
+                (account) => account.product === 'savings',
+              ).length,
+              appeal: savingsAppeal.appeal,
+              price: savingsAppeal.price,
+              lastNightJoiners: this.world.town.lastNightJoinersByProduct.savings,
+              lastNightLeavers: this.world.town.lastNightLeaversByProduct.savings,
+              leavingAccounts: this.world.savingsAccounts.filter(
+                (account) => account.product === 'savings' && account.leaving,
+              ).length,
+            },
+            current: {
+              customers: this.world.savingsAccounts.filter(
+                (account) => account.product === 'current',
+              ).length,
+              appeal: currentAppeal.appeal,
+              price: currentAppeal.price,
+              lastNightJoiners: this.world.town.lastNightJoinersByProduct.current,
+              lastNightLeavers: this.world.town.lastNightLeaversByProduct.current,
+              leavingAccounts: this.world.savingsAccounts.filter(
+                (account) => account.product === 'current' && account.leaving,
+              ).length,
+            },
+          },
           trust: this.world.town.trust,
           opened: trading.opened,
           trading: trading.trading,
           missing: trading.missing,
-          appeal: appeal.appeal,
-          rate: appeal.price,
-          service: appeal.service,
-          trustFactor: appeal.trustFactor,
-          unhappyShare: appeal.unhappyShare,
-          averageWaitMinutes: appeal.averageWaitMinutes,
-          lastNightJoiners: this.world.town.lastNightJoiners,
-          lastNightLeavers: this.world.town.lastNightLeavers,
-          leavingAccounts: this.world.savingsAccounts.filter((account) => account.leaving).length,
+          service: savingsAppeal.service,
+          trustFactor: savingsAppeal.trustFactor,
+          unhappyShare: savingsAppeal.unhappyShare,
+          averageWaitMinutes: savingsAppeal.averageWaitMinutes,
         };
       })(),
       hasUsableVault: hasUsableVault(this.world.branches[0]),
