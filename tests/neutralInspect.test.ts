@@ -18,6 +18,12 @@ import {
   trackRightClickMove,
 } from '../packages/game/src/cleanRightClick';
 import { escapeLayerAction } from '../packages/game/src/escapeLayer';
+import {
+  handleBuildPointerDown,
+  handleBuildPointerMove,
+  handleBuildPointerUp,
+  initialBuildInputState,
+} from '../packages/game/src/buildInput';
 import { isEditableKeyTarget } from '../packages/game/src/keyboardTargets';
 import { roomPanelModel } from '../packages/game/src/roomPanelModel';
 
@@ -156,5 +162,58 @@ describe('hover inspection is tool-independent', () => {
     const model = roomPanelModel(null, hovered as never);
     expect(model).not.toBeNull();
     expect(model?.rows).toHaveLength(2);
+  });
+});
+
+describe('mid-drag deselection (Escape is a universal back-out)', () => {
+  const width = 24;
+  const height = 18;
+
+  function dragLifecycle(toolAtRelease: 'wall' | null): {
+    commitAction: string;
+    committed: unknown;
+  } {
+    // press with the tool armed: the drag begins
+    let state = initialBuildInputState;
+    const down = handleBuildPointerDown(
+      state,
+      { button: 0, buttons: 1, tile: { x: 4, y: 4 } },
+      width,
+      height,
+    );
+    state = down.state;
+    expect(down.action.type).toBe('start');
+
+    const move = handleBuildPointerMove(
+      state,
+      { button: -1, buttons: 1, tile: { x: 9, y: 4 } },
+      width,
+      height,
+    );
+    state = move.state;
+    expect(move.action.type).toBe('update');
+
+    // release: the input state machine still produces a commit action,
+    // but the commit path reads the tool at event time
+    const up = handleBuildPointerUp(state, { button: 0, buttons: 0, tile: { x: 9, y: 4 } });
+    if (up.action.type !== 'commit') {
+      return { commitAction: up.action.type, committed: null };
+    }
+    return {
+      commitAction: up.action.type,
+      committed: commandForCommit(toolAtRelease, up.action.drag.start, up.action.drag.current),
+    };
+  }
+
+  it('a drag begun with a construction tool commits nothing when deselected before release', () => {
+    const result = dragLifecycle(null);
+    expect(result.commitAction).toBe('commit');
+    expect(result.committed).toBeNull();
+  });
+
+  it('the same drag commits when the tool is still armed at release', () => {
+    const result = dragLifecycle('wall');
+    expect(result.commitAction).toBe('commit');
+    expect(result.committed).toMatchObject({ type: 'build.wall' });
   });
 });

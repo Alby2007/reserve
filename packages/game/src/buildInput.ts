@@ -25,7 +25,7 @@ export type BuildInputAction =
   | { type: 'start'; drag: BuildDragState }
   | { type: 'update'; drag: BuildDragState }
   | { type: 'commit'; drag: BuildDragState }
-  | { type: 'cancel'; suppressPan: boolean };
+  | { type: 'cancel' };
 
 export const initialBuildInputState: BuildInputState = { phase: 'idle', drag: null };
 
@@ -44,10 +44,7 @@ function inBounds(position: TilePosition, width: number, height: number): boolea
   return position.x >= 0 && position.y >= 0 && position.x < width && position.y < height;
 }
 
-function cancel(
-  state: BuildInputState,
-  suppressPan: boolean,
-): {
+function cancel(state: BuildInputState): {
   state: BuildInputState;
   action: BuildInputAction;
 } {
@@ -57,7 +54,7 @@ function cancel(
 
   return {
     state: { phase: 'cancelled', drag: null },
-    action: { type: 'cancel', suppressPan },
+    action: { type: 'cancel' },
   };
 }
 
@@ -68,7 +65,7 @@ export function handleBuildPointerDown(
   height: number,
 ): { state: BuildInputState; action: BuildInputAction } {
   if ((input.button === 2 || input.button === 1) && state.phase === 'dragging') {
-    return cancel(state, true);
+    return cancel(state);
   }
 
   if (
@@ -99,13 +96,13 @@ export function handleBuildPointerMove(
   }
 
   if ((input.buttons & (RIGHT_BUTTON_MASK | MIDDLE_BUTTON_MASK)) !== 0) {
-    return cancel(state, true);
+    return cancel(state);
   }
 
   if ((input.buttons & LEFT_BUTTON_MASK) === 0) {
     return {
       state: initialBuildInputState,
-      action: { type: 'cancel', suppressPan: false },
+      action: { type: 'cancel' },
     };
   }
 
@@ -132,7 +129,7 @@ export function handleBuildPointerUp(
   }
 
   if (input.button === 1 || input.button === 2) {
-    return cancel(state, true);
+    return cancel(state);
   }
 
   if (input.button !== 0) {
@@ -142,7 +139,7 @@ export function handleBuildPointerUp(
   if ((input.buttons & (RIGHT_BUTTON_MASK | MIDDLE_BUTTON_MASK)) !== 0) {
     return {
       state: initialBuildInputState,
-      action: { type: 'cancel', suppressPan: true },
+      action: { type: 'cancel' },
     };
   }
 
@@ -191,6 +188,6 @@ export function cancelBuildInput(state: BuildInputState): {
 
   return {
     state: initialBuildInputState,
-    action: { type: 'cancel', suppressPan: false },
+    action: { type: 'cancel' },
   };
 }

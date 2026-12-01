@@ -67,7 +67,7 @@ describe('build input state machine', () => {
       30,
     );
     state = chord.state;
-    expect(chord.action).toEqual({ type: 'cancel', suppressPan: true });
+    expect(chord.action).toEqual({ type: 'cancel' });
     expect(state.phase).toBe('cancelled');
 
     const rightUp = handleBuildPointerUp(state, { button: 2, buttons: 1, tile: { x: 5, y: 2 } });

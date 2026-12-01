@@ -709,6 +709,11 @@ in its flyout toggles it off; layered Escape closes the open flyout first or oth
 the active tool (exactly one layer per press, and never while typing in an editable input); and a
 clean right-click — press and release on the canvas without meaningful movement — deselects. A
 right-click that cancels an in-progress construction drag takes precedence and never deselects.
+Camera panning is exclusively keyboard-driven (WASD and arrow keys): no mouse button pans, and
+right-drag does nothing at all. Because preview and commit read the active tool at event time
+rather than capturing it at drag start, deselecting mid-drag with Escape kills the drag — the
+ghost disappears and the release commits nothing; this universal back-out semantics is pinned by
+a regression test.
 Flyouts are persistent palettes: selecting a tool no longer closes them — they close only by
 clicking their category again, the × control or the layered Escape, and they stay non-modal.
 

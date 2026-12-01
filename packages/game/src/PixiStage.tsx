@@ -69,12 +69,6 @@ interface PixiStageProps {
   controller: GameController;
 }
 
-interface PanDrag {
-  pointerId: number;
-  x: number;
-  y: number;
-}
-
 interface PointerSnapshot {
   point: ScreenPoint;
   tile: TilePosition;
@@ -123,7 +117,6 @@ export function PixiStage({ controller }: PixiStageProps) {
         let cameraFrame = 0;
         let buildInputState: BuildInputState = initialBuildInputState;
         let activeDrag: BuildDragState | null = null;
-        let panDrag: PanDrag | null = null;
         let rightClickTracker: RightClickTracker | null = null;
         let lastPointer: PointerSnapshot | null = null;
         const cameraKeys = new CameraKeyInput();
@@ -462,17 +455,6 @@ export function PixiStage({ controller }: PixiStageProps) {
             }
             return;
           }
-
-          if (result.action.type === 'cancel' && result.action.suppressPan) {
-            return;
-          }
-
-          if ((event.button === 1 || event.button === 2) && buildInputState.phase === 'idle') {
-            panDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-            if (event.pointerType !== 'mouse') {
-              renderer.canvas.setPointerCapture(event.pointerId);
-            }
-          }
         }
 
         function onPointerMove(event: PointerEvent): void {
@@ -485,14 +467,6 @@ export function PixiStage({ controller }: PixiStageProps) {
               event.clientX,
               event.clientY,
             );
-          }
-
-          if (panDrag !== null && panDrag.pointerId === event.pointerId) {
-            camera.x -= (event.clientX - panDrag.x) / camera.zoom;
-            camera.y -= (event.clientY - panDrag.y) / camera.zoom;
-            panDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-            applyCamera();
-            refreshPointerFromCamera();
           }
 
           const result = handleBuildPointerMove(
@@ -517,7 +491,6 @@ export function PixiStage({ controller }: PixiStageProps) {
             !pointInViewport(snapshot.point, stageHost.clientWidth, stageHost.clientHeight)
           ) {
             cancelActiveBuild();
-            panDrag = null;
             refreshHoverPreview();
             return;
           }
@@ -541,22 +514,17 @@ export function PixiStage({ controller }: PixiStageProps) {
           if (event.button === 2) {
             rightClickTracker = null;
           }
-          if (panDrag?.pointerId === event.pointerId) {
-            panDrag = null;
-          }
           refreshHoverPreview();
         }
 
         function onPointerCancel(): void {
           rightClickTracker = null;
           cancelActiveBuild();
-          panDrag = null;
         }
 
-        function onLostPointerCapture(event: PointerEvent): void {
-          if (buildInputState.phase === 'dragging' || panDrag?.pointerId === event.pointerId) {
+        function onLostPointerCapture(): void {
+          if (buildInputState.phase === 'dragging') {
             cancelActiveBuild();
-            panDrag = null;
           }
         }
 

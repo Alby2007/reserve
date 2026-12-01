@@ -103,7 +103,10 @@ hover inspection (room requirement popups, person hover text) keeps working. Neu
 three ways: clicking the active tool's entry in its flyout toggles it off; Escape is layered,
 closing an open flyout first and otherwise deselecting the active tool, one layer per press; and
 a clean right-click on the canvas deselects, while a right-click that cancels an in-progress
-drag takes precedence and never deselects. Construction flyouts are persistent palettes:
+drag takes precedence and never deselects. The camera pans only with the keyboard (WASD and
+arrow keys) — no mouse button or drag pans. Escape is a universal back-out: because tools are
+read at event time rather than captured at drag start, deselecting mid-drag kills the drag, so
+the release commits nothing. Construction flyouts are persistent palettes:
 selecting a tool no longer closes them, and they close only through their category button,
 their × control or Escape.
 
