@@ -664,3 +664,14 @@ right click cancels without issuing the command. Hovering an assigned room shows
 checklist even when a room tool is selected; away from assigned rooms, a selected room tool
 shows that room type's static requirements. Panels are pointer-transparent and placed on a side
 that remains horizontally clear of the cursor, including while a drag preview is active.
+
+## Local art (game package only)
+
+For personal use, `packages/game` can draw ground, floors and walls from the owner's local
+Prison Architect data folder (gitignored, read-only, never committed). A dev-only vite plugin
+serves an exact allow-list of files under `/local-art/`; nothing is copied into `public/` or
+`dist/`. Pure parsers for `.spritebank` and materials files live in `src/artFormat.ts`;
+positions are read from the list files at runtime — no coordinates are committed. The preview
+page at `/?art` shows the candidates and lets the owner choose materials (localStorage inside
+try/catch). Anything unavailable falls back to flat colours with one console warning. The
+simulation is untouched: no `packages/sim` changes, `SAVE_VERSION` unchanged.

@@ -8,7 +8,7 @@ import {
   type RoomEvaluation,
   type ItemFacing,
 } from '@reserve/sim';
-import { Application, Container, Graphics, Text } from 'pixi.js';
+import { Application, Container, Graphics, Matrix, Text } from 'pixi.js';
 
 import { floorTextureAt, wallTextureAt, type GameArt } from './artState';
 import type { CameraState } from './camera';
@@ -16,6 +16,9 @@ import { TILE_SIZE_PX } from './camera';
 import type { DeepReadonly } from './deepReadonly';
 import { advancePersonMotion, type PersonMotion } from './peopleMotion';
 import { ROOM_LABEL_FONT_SIZE_PX, roomLabelScaleForZoom } from './roomLabels';
+
+/** Scales 64 px art into the 32 px tile so it stays sharp when zoomed. */
+const ART_MATRIX = new Matrix().scale(0.5, 0.5);
 
 const COLOURS = {
   ground: 0x5f7f4c,
@@ -436,7 +439,7 @@ export class WorldRenderer {
     if (tile.structure === 'wall' && this.art?.wall != null) {
       graphics
         .rect(0, 0, TILE_SIZE_PX, TILE_SIZE_PX)
-        .fill({ texture: wallTextureAt(this.art.wall, this.wallMask(x, y)) });
+        .fill({ texture: wallTextureAt(this.art.wall, this.wallMask(x, y)), matrix: ART_MATRIX });
       return;
     }
     if (tile.structure === 'none' && this.art != null) {
@@ -444,7 +447,7 @@ export class WorldRenderer {
       if (floor != null) {
         graphics
           .rect(0, 0, TILE_SIZE_PX, TILE_SIZE_PX)
-          .fill({ texture: floorTextureAt(floor, x, y) });
+          .fill({ texture: floorTextureAt(floor, x, y), matrix: ART_MATRIX });
         return;
       }
     }
