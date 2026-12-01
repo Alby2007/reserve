@@ -14,7 +14,14 @@ import {
   TELLER_DAILY_WAGE_PENCE,
   toMoney,
 } from '@reserve/sim';
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactElement,
+} from 'react';
 
 import {
   bankingWarnings,
@@ -34,7 +41,15 @@ import {
 } from './lendingPanel';
 import { measuredPanelBottom, measuredPanelTop, panelAfterToggle } from './panelLayout';
 import { formatStaffRole, formatStaffStatus } from './staffText';
-import { TOOL_GROUPS } from './toolGroups';
+import {
+  activeToolSummary,
+  BUILD_MENU,
+  categoryForTool,
+  detailEntry,
+  detailModelForEntry,
+  nextOpenCategory,
+} from './buildMenu';
+import type { BuildTool } from './gameController';
 import { ART_CHANGED_EVENT, isArtLoaded, readArtEnabled, writeArtEnabled } from './artState';
 
 interface HudProps {
@@ -73,6 +88,148 @@ function downloadReplay(controller: GameController): void {
   URL.revokeObjectURL(url);
 }
 
+/** Simple dependency-free schematic pictograms for menu categories and entries. */
+function MenuIcon({ id }: { id: string }) {
+  const shapes: Record<string, ReactElement> = {
+    foundation: (
+      <>
+        <rect x="3" y="7" width="18" height="14" fill="none" strokeWidth="2" />
+        <path d="M1 8 L12 1 L23 8" fill="none" strokeWidth="2" />
+      </>
+    ),
+    wall: (
+      <>
+        <line x1="2" y1="8" x2="22" y2="8" strokeWidth="2" />
+        <line x1="2" y1="14" x2="22" y2="14" strokeWidth="2" />
+        <line x1="2" y1="20" x2="22" y2="20" strokeWidth="2" />
+        <line x1="8" y1="8" x2="8" y2="14" strokeWidth="2" />
+        <line x1="16" y1="14" x2="16" y2="20" strokeWidth="2" />
+      </>
+    ),
+    door: (
+      <>
+        <rect x="6" y="3" width="12" height="18" fill="none" strokeWidth="2" />
+        <circle cx="15" cy="12" r="1.6" />
+      </>
+    ),
+    'vault-door': (
+      <>
+        <rect x="4" y="3" width="16" height="18" fill="none" strokeWidth="3" />
+        <circle cx="12" cy="12" r="4" fill="none" strokeWidth="2" />
+      </>
+    ),
+    paving: (
+      <>
+        <rect x="3" y="3" width="8" height="8" fill="none" strokeWidth="2" />
+        <rect x="13" y="3" width="8" height="8" fill="none" strokeWidth="2" />
+        <rect x="3" y="13" width="8" height="8" fill="none" strokeWidth="2" />
+        <rect x="13" y="13" width="8" height="8" fill="none" strokeWidth="2" />
+      </>
+    ),
+    room: (
+      <rect x="4" y="4" width="16" height="16" fill="none" strokeWidth="2" strokeDasharray="4 2" />
+    ),
+    clear: (
+      <>
+        <rect
+          x="4"
+          y="4"
+          width="16"
+          height="16"
+          fill="none"
+          strokeWidth="2"
+          strokeDasharray="4 2"
+        />
+        <line x1="8" y1="8" x2="16" y2="16" strokeWidth="2" />
+        <line x1="16" y1="8" x2="8" y2="16" strokeWidth="2" />
+      </>
+    ),
+    counter: (
+      <>
+        <rect x="3" y="9" width="18" height="5" fill="none" strokeWidth="2" />
+        <line x1="6" y1="14" x2="6" y2="20" strokeWidth="2" />
+        <line x1="18" y1="14" x2="18" y2="20" strokeWidth="2" />
+      </>
+    ),
+    chair: (
+      <>
+        <line x1="8" y1="4" x2="8" y2="12" strokeWidth="2" />
+        <line x1="8" y1="12" x2="16" y2="12" strokeWidth="2" />
+        <line x1="16" y1="12" x2="16" y2="20" strokeWidth="2" />
+        <line x1="8" y1="12" x2="8" y2="20" strokeWidth="2" />
+      </>
+    ),
+    desk: (
+      <>
+        <rect x="3" y="8" width="18" height="4" fill="none" strokeWidth="2" />
+        <line x1="5" y1="12" x2="5" y2="20" strokeWidth="2" />
+        <line x1="19" y1="12" x2="19" y2="20" strokeWidth="2" />
+      </>
+    ),
+    cabinet: (
+      <>
+        <rect x="6" y="3" width="12" height="18" fill="none" strokeWidth="2" />
+        <line x1="6" y1="9" x2="18" y2="9" strokeWidth="2" />
+        <line x1="6" y1="15" x2="18" y2="15" strokeWidth="2" />
+      </>
+    ),
+    safe: (
+      <>
+        <rect x="4" y="4" width="16" height="16" fill="none" strokeWidth="2" />
+        <circle cx="12" cy="12" r="4" fill="none" strokeWidth="2" />
+        <line x1="12" y1="8" x2="12" y2="16" strokeWidth="2" />
+      </>
+    ),
+    bulldoze: (
+      <>
+        <path d="M3 18 L21 18" strokeWidth="2" />
+        <path d="M5 18 L8 8 L16 8 L19 18" fill="none" strokeWidth="2" />
+        <line x1="12" y1="8" x2="12" y2="4" strokeWidth="2" />
+      </>
+    ),
+    demolish: (
+      <>
+        <line x1="5" y1="19" x2="19" y2="5" strokeWidth="2" />
+        <path d="M14 3 L21 10" strokeWidth="3" />
+      </>
+    ),
+    sell: (
+      <>
+        <circle cx="12" cy="12" r="9" fill="none" strokeWidth="2" />
+        <path
+          d="M9 9.5 C9 8 10.5 7 12 7 C13.5 7 15 8 15 9.5 C15 12 9 11 9 14 C9 15.5 10.5 17 12 17 C13.5 17 15 15.5 15 14.5"
+          fill="none"
+          strokeWidth="1.6"
+        />
+      </>
+    ),
+    object: (
+      <>
+        <rect x="4" y="8" width="10" height="10" fill="none" strokeWidth="2" />
+        <circle cx="17" cy="8" r="4" fill="none" strokeWidth="2" />
+      </>
+    ),
+    remove: (
+      <>
+        <path d="M4 7 L20 7" strokeWidth="2" />
+        <path d="M8 7 L8 20 L16 20 L16 7" fill="none" strokeWidth="2" />
+        <line x1="10" y1="4" x2="14" y2="4" strokeWidth="2" />
+      </>
+    ),
+  };
+  return (
+    <svg
+      aria-hidden="true"
+      className="menu-icon"
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+    >
+      {shapes[id] ?? <rect x="5" y="5" width="14" height="14" fill="none" strokeWidth="2" />}
+    </svg>
+  );
+}
+
 export function Hud({ controller }: HudProps) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [artVisible, setArtVisible] = useState(isArtLoaded());
@@ -94,6 +251,18 @@ export function Hud({ controller }: HudProps) {
   const [openingCardMinimised, setOpeningCardMinimised] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
   const footerRef = useRef<HTMLElement | null>(null);
+  const [openCategory, setOpenCategory] = useState<string | null>(null);
+  const [detailTool, setDetailTool] = useState<BuildTool | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenCategory(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [panelTop, setPanelTop] = useState('3rem');
   const [panelBottom, setPanelBottom] = useState('6rem');
   const openPanel = snapshot.openPanel;
@@ -970,37 +1139,115 @@ export function Hud({ controller }: HudProps) {
         </div>
       )}
 
-      <footer ref={footerRef} className="tool-bar" aria-label="Construction tools">
-        {TOOL_GROUPS.map((group) => (
-          <div className="tool-group" key={group.label}>
-            <span>{group.label}</span>
-            {group.tools.map((tool) => (
-              <button
-                aria-pressed={snapshot.tool === tool.id}
-                className={snapshot.tool === tool.id ? 'active' : ''}
-                key={tool.id}
-                onClick={() => controller.setTool(tool.id)}
-                type="button"
-              >
-                {tool.label}
-              </button>
-            ))}
+      <footer ref={footerRef} className="tool-bar menu-bar" aria-label="Construction tools">
+        {openCategory !== null &&
+          (() => {
+            const category = BUILD_MENU.find((candidate) => candidate.id === openCategory);
+            if (category === undefined) return null;
+            const shownEntry = detailEntry(category, detailTool);
+            const detail = detailModelForEntry(shownEntry);
+            return (
+              <div className="menu-flyout" aria-label={`${category.label} menu`}>
+                <div className="menu-flyout-head">
+                  <strong>{category.label}</strong>
+                  <button
+                    aria-label={`Close ${category.label} menu`}
+                    className="menu-close"
+                    onClick={() => setOpenCategory(null)}
+                    type="button"
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className="menu-flyout-body">
+                  <div className="menu-flyout-sections">
+                    {category.sections.map((section) => (
+                      <div className="menu-section" key={section.label}>
+                        {category.sections.length > 1 && (
+                          <span className="menu-section-label">{section.label}</span>
+                        )}
+                        <div className="menu-entries">
+                          {section.entries.map((menuEntry) => (
+                            <button
+                              aria-pressed={snapshot.tool === menuEntry.tool}
+                              className={`menu-entry${snapshot.tool === menuEntry.tool ? ' active' : ''}`}
+                              key={menuEntry.tool}
+                              onClick={() => {
+                                controller.setTool(menuEntry.tool);
+                                setOpenCategory(null);
+                                setDetailTool(null);
+                              }}
+                              onFocus={() => setDetailTool(menuEntry.tool)}
+                              onMouseEnter={() => setDetailTool(menuEntry.tool)}
+                              type="button"
+                            >
+                              <MenuIcon id={menuEntry.icon} />
+                              <span>{menuEntry.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <aside className="menu-detail" aria-label="Entry details">
+                    <strong>{detail.title}</strong>
+                    <p>{detail.description}</p>
+                    {detail.costText !== null && (
+                      <p className="menu-detail-cost">{detail.costText}</p>
+                    )}
+                    {detail.requirements !== null && (
+                      <ul>
+                        {detail.requirements.map((requirement) => (
+                          <li key={requirement}>{requirement}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </aside>
+                </div>
+              </div>
+            );
+          })()}
+        <div className="menu-rail">
+          <div className="menu-categories">
+            {BUILD_MENU.map((category) => {
+              const activeCategory = categoryForTool(snapshot.tool);
+              const isActive = activeCategory?.id === category.id;
+              const isOpen = openCategory === category.id;
+              return (
+                <button
+                  aria-expanded={isOpen}
+                  aria-pressed={isActive}
+                  className={`menu-category${isActive ? ' active' : ''}${isOpen ? ' open' : ''}`}
+                  key={category.id}
+                  onClick={() => {
+                    setOpenCategory((current) => nextOpenCategory(current, category.id));
+                    setDetailTool(null);
+                  }}
+                  type="button"
+                >
+                  <MenuIcon id={category.icon} />
+                  <span>{category.label}</span>
+                </button>
+              );
+            })}
           </div>
-        ))}
-        {snapshot.tool.startsWith('item-') && (
-          <span className="facing-status">Facing {snapshot.itemFacing} (R)</span>
-        )}
-        <button
-          aria-pressed={snapshot.highlightEnclosed}
-          className={snapshot.highlightEnclosed ? 'active' : ''}
-          onClick={() => controller.toggleEnclosureHighlight()}
-          type="button"
-        >
-          Indoor
-        </button>
-        <button onClick={() => downloadReplay(controller)} type="button">
-          Export replay
-        </button>
+          <span className="active-tool-summary">
+            {activeToolSummary(snapshot.tool, snapshot.itemFacing)}
+          </span>
+          <div className="menu-utilities">
+            <button
+              aria-pressed={snapshot.highlightEnclosed}
+              className={snapshot.highlightEnclosed ? 'active' : ''}
+              onClick={() => controller.toggleEnclosureHighlight()}
+              type="button"
+            >
+              Indoor
+            </button>
+            <button onClick={() => downloadReplay(controller)} type="button">
+              Export replay
+            </button>
+          </div>
+        </div>
       </footer>
     </>
   );

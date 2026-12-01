@@ -687,16 +687,27 @@ the branch plot name and its joiner effect. React reads formatted
 snapshot values and changes banking state only through simulation commands; it does not inspect
 or mutate ledger internals.
 
-The browser interface uses a slim status bar at the top and a grouped Build/Remove/Rooms/Items
-toolbar at the bottom with full tool labels. The Remove group is ordered Bulldoze, Demolish,
-Sell. Bulldoze and demolish are drag-rectangle tools; sell is strictly click-only — a press and
-release on different tiles commits no sale and never becomes a rectangle selection. Removal
-ghosts are drawn from the quote's affected tiles rather than the geometric drag rectangle, so
-demolish highlights only structure tiles and selling a desk highlights its whole footprint.
-Cursor previews are formatted by a shared pure helper: cost-bearing commands show `Cost £X`,
-sales show `Refund £X, write-off £Y`, no-refund demolition shows `No refund, write-off £Y`, and
-bulldozing items appends an honest `, destroys N items` count. The shell is a vertical flex layout: the toolbar may wrap
-to additional rows at 800 px, and the canvas host simply takes the remaining space, so neither
+The browser interface uses a slim status bar at the top and a slim bottom category rail with a
+flyout menu system driven by the data-only `BUILD_MENU` definition in `buildMenu.ts`. The
+permanent category order is Foundations, Walls & Doors, Flooring, Rooms, Objects and Remove.
+At most one flyout is open at a time; it anchors above the bottom-left of the rail with large
+icon-and-label grid entries and a detail area showing concise description copy, exact fixed costs
+derived from exported sim constants and room requirements rendered from sim-exported definitions.
+Menu configuration owns only presentation metadata — never eligibility, pricing or placement
+rules. The floor tool keeps its id and the `build.floor` command but is labelled Paving, because
+it lays outdoor non-structural paving only; future flooring materials are out of scope and no
+tile-schema preparation exists for them. The active category is highlighted independently of the
+open flyout, the rail shows the active tool summary (with facing and `(R)` for item placement
+tools), and Indoor/Export replay live in a separated utility area. Bulldoze and demolish are
+drag-rectangle tools; sell is strictly click-only — a press and release on different tiles
+commits no sale and never becomes a rectangle selection. Removal ghosts are drawn from the
+quote's affected tiles rather than the geometric drag rectangle, so demolish highlights only
+structure tiles and selling a desk highlights its whole footprint. Cursor previews are formatted
+by a shared pure helper: cost-bearing commands show `Cost £X`, sales show
+`Refund £X, write-off £Y`, no-refund demolition shows `No refund, write-off £Y`, and bulldozing
+items appends an honest `, destroys N items` count. The shell is a vertical flex layout: the construction rail remains one row, using compact spacing and
+horizontal scrolling at narrower widths rather than wrapping into a taller toolbar, and the
+canvas host simply takes the remaining space, so neither
 bar can cover plot tiles. HUD elements still use normal DOM pointer handling and never build
 underneath.
 

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { createWorld, quoteCommand, applyCommand } from '@reserve/sim';
 
-import { TOOL_GROUPS } from '../packages/game/src/toolGroups';
 import {
   commandForCommit,
   commandForDrag,
@@ -12,32 +11,26 @@ import {
 } from '../packages/game/src/buildCommands';
 import { formatQuotePreviewText } from '../packages/game/src/quotePreviewText';
 
-describe('remove toolbar group', () => {
-  it('contains Bulldoze, Demolish and Sell in order', () => {
-    const remove = TOOL_GROUPS.find((group) => group.label === 'Remove');
+describe('remove menu category', () => {
+  it('contains Bulldoze, Demolish and Sell in order', async () => {
+    const { BUILD_MENU } = await import('../packages/game/src/buildMenu');
+    const remove = BUILD_MENU.find((category) => category.label === 'Remove');
     expect(remove).toBeDefined();
-    expect(remove?.tools.map((tool) => tool.label)).toEqual(['Bulldoze', 'Demolish', 'Sell']);
+    const entries = remove?.sections.flatMap((section) => section.entries);
+    expect(entries?.map((menuEntry) => menuEntry.label)).toEqual(['Bulldoze', 'Demolish', 'Sell']);
   });
 
-  it('moves Demolish out of Build and drops the items-group Remove tool', () => {
-    const build = TOOL_GROUPS.find((group) => group.label === 'Build');
-    expect(build?.tools.map((tool) => tool.id)).not.toContain('demolish');
-    const items = TOOL_GROUPS.find((group) => group.label === 'Items');
-    expect(items?.tools.map((tool) => tool.id)).not.toContain('item-remove');
-    expect(items?.tools.map((tool) => tool.label)).not.toContain('Remove');
-  });
-
-  it('keeps construction tools in Build and objects in Items', () => {
-    const build = TOOL_GROUPS.find((group) => group.label === 'Build');
-    expect(build?.tools.map((tool) => tool.id)).toEqual([
-      'foundation',
-      'floor',
-      'wall',
-      'door',
-      'vault-door',
-    ]);
-    const items = TOOL_GROUPS.find((group) => group.label === 'Items');
-    expect(items?.tools.map((tool) => tool.id)).toEqual([
+  it('keeps demolition tools out of construction categories and removal out of Objects', async () => {
+    const { BUILD_MENU } = await import('../packages/game/src/buildMenu');
+    const wallsDoors = BUILD_MENU.find((category) => category.id === 'walls-doors');
+    const tools = wallsDoors?.sections.flatMap((section) =>
+      section.entries.map((menuEntry) => menuEntry.tool),
+    );
+    expect(tools).not.toContain('demolish');
+    const objects = BUILD_MENU.find((category) => category.id === 'objects');
+    expect(
+      objects?.sections.flatMap((section) => section.entries.map((menuEntry) => menuEntry.tool)),
+    ).toEqual([
       'item-teller-counter',
       'item-chair',
       'item-desk',
@@ -220,8 +213,9 @@ describe('affected-tile ghost selection', () => {
 });
 
 describe('status text', () => {
-  it('no longer refers to generic item removal anywhere in toolbar labels', () => {
-    const labels = TOOL_GROUPS.flatMap((group) => group.tools.map((tool) => tool.label));
+  it('no longer refers to generic item removal anywhere in menu labels', async () => {
+    const { allMenuEntries } = await import('../packages/game/src/buildMenu');
+    const labels = allMenuEntries().map((menuEntry) => menuEntry.label);
     expect(labels).not.toContain('Remove item');
     expect(labels.filter((label) => label === 'Remove')).toHaveLength(0);
   });

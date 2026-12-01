@@ -193,6 +193,12 @@ foundations are now built; licences, extra towns, services, cash vans and branch
   The tradeoff is intentional: selling recovers money but is slow and single-target, while
   bulldozing and demolition are convenient mass tools but lossy. Demolition and bulldozing
   themselves cost nothing — "no money back" means no refund, not a labour charge.
+- Construction is organised into a permanent menu of Foundations, Walls & Doors, Flooring,
+  Rooms, Objects and Remove. Ordinary floor is presented as Paving: it is outdoor non-structural
+  paving only and never creates a building, while foundations create the roofed building pad.
+  A future flooring material/finish system (wood, carpet, tile and similar indoor surfaces) is
+  agreed direction but deliberately not started; no tile schema or pricing preparation exists
+  for it yet.
 - Services are switched on individually, each with a rate or fee. Local level: current accounts,
   savings accounts, personal loans. Town level: fixed-term savings, business accounts, safe
   deposit boxes. Regional level: mortgages.
