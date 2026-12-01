@@ -607,7 +607,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       served,
       joinerLossCounted: customerValue['joinerLossCounted'],
       visitType,
-      product: product as DepositProduct | null,
+      product,
       accountId,
       transactionType,
       transactionAmount,

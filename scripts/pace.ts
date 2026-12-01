@@ -10,6 +10,7 @@ import {
   step,
   worldTimeAtTick,
   type Command,
+  type DepositProduct,
   type PlotId,
   type World,
 } from '@reserve/sim';
@@ -17,18 +18,27 @@ import {
 function send(world: World, command: Command): void {
   const events = applyCommand(world, command);
   const rejection = events.find((event) => event.type === 'command.rejected');
-  if (rejection !== undefined) throw new Error(`${command.type}: ${rejection.reason}`);
+  if (rejection !== undefined) {
+    throw new Error(`${command.type} ${JSON.stringify(command)}: ${rejection.reason}`);
+  }
 }
 
-function buildPaceBank(world: World): void {
+function buildPaceBank(world: World, withCurrent: boolean): void {
   const branchId = 'branch-1';
-  for (const command of [
+  const commands: Command[] = [
     { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7, branchId },
     { type: 'build.foundation', x: 7, y: 1, width: 5, height: 5, branchId },
-    { type: 'build.foundation', x: 14, y: 1, width: 7, height: 5, branchId },
+    {
+      type: 'build.foundation',
+      x: 14,
+      y: 1,
+      width: withCurrent ? 10 : 7,
+      height: withCurrent ? 7 : 5,
+      branchId,
+    },
     { type: 'build.door', x: 4, y: 7, branchId },
     { type: 'build.vault-door', x: 7, y: 4, branchId },
-    { type: 'build.door', x: 16, y: 5, branchId },
+    { type: 'build.door', x: 16, y: withCurrent ? 7 : 5, branchId },
     { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east', branchId },
     { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east', branchId },
     { type: 'item.place', itemType: 'teller-counter', x: 4, y: 2, facing: 'east', branchId },
@@ -37,19 +47,42 @@ function buildPaceBank(world: World): void {
     { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north', branchId },
     { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'north', branchId },
     { type: 'item.place', itemType: 'chair', x: 15, y: 2, facing: 'north', branchId },
-    { type: 'item.place', itemType: 'filing-cabinet', x: 17, y: 3, facing: 'north', branchId },
-    { type: 'item.place', itemType: 'filing-cabinet', x: 17, y: 2, facing: 'north', branchId },
-    { type: 'item.place', itemType: 'filing-cabinet', x: 17, y: 4, facing: 'north', branchId },
-    { type: 'item.place', itemType: 'filing-cabinet', x: 18, y: 2, facing: 'north', branchId },
-    { type: 'item.place', itemType: 'filing-cabinet', x: 18, y: 3, facing: 'north', branchId },
+  ];
+  if (withCurrent) {
+    commands.push(
+      { type: 'item.place', itemType: 'teller-counter', x: 4, y: 5, facing: 'east', branchId },
+      { type: 'item.place', itemType: 'chair', x: 3, y: 5, facing: 'east', branchId },
+    );
+    for (let y = 2; y <= 6; y += 1) {
+      for (let x = 18; x <= 22; x += 1) {
+        commands.push({
+          type: 'item.place',
+          itemType: 'filing-cabinet',
+          x,
+          y,
+          facing: 'north',
+          branchId,
+        });
+      }
+    }
+  } else {
+    commands.push(
+      { type: 'item.place', itemType: 'filing-cabinet', x: 17, y: 3, facing: 'north', branchId },
+      { type: 'item.place', itemType: 'filing-cabinet', x: 17, y: 2, facing: 'north', branchId },
+      { type: 'item.place', itemType: 'filing-cabinet', x: 17, y: 4, facing: 'north', branchId },
+      { type: 'item.place', itemType: 'filing-cabinet', x: 18, y: 2, facing: 'north', branchId },
+      { type: 'item.place', itemType: 'filing-cabinet', x: 18, y: 3, facing: 'north', branchId },
+    );
+  }
+  commands.push(
     { type: 'room.assign', x: 9, y: 3, roomType: 'vault', branchId },
     { type: 'room.assign', x: 16, y: 3, roomType: 'office', branchId },
     { type: 'staff.hire', role: 'teller', branchId },
     { type: 'staff.hire', role: 'teller', branchId },
-    { type: 'branch.open', branchId },
-  ] as Command[]) {
-    send(world, command);
-  }
+  );
+  if (withCurrent) commands.push({ type: 'staff.hire', role: 'teller', branchId });
+  commands.push({ type: 'branch.open', branchId });
+  for (const command of commands) send(world, command);
 }
 
 function orderCashIfLow(world: World): void {
@@ -64,32 +97,49 @@ function endOfDayTick(day: number): number {
   return MINUTES_PER_DAY - START_OF_DAY_MINUTES + (day - 1) * MINUTES_PER_DAY;
 }
 
-function accountSummary(world: World): string {
-  const appeal = getTownAppeal(world);
-  return `${world.savingsAccounts.length} accounts, trust ${world.town.trust}, service ${appeal.service.toFixed(2)}, appeal ${appeal.appeal.toFixed(2)}`;
+function accountSummary(world: World, products: readonly DepositProduct[]): string {
+  const counts = products.map(
+    (product) =>
+      `${product} ${world.savingsAccounts.filter((account) => account.product === product).length}`,
+  );
+  const appeals = products.map(
+    (product) => `${product} appeal ${getTownAppeal(world, product).appeal.toFixed(2)}`,
+  );
+  return `${counts.join(', ')}, trust ${world.town.trust}, ${appeals.join(', ')}`;
 }
 
-function runSeed(seed: number, plotId: PlotId): { seed: number; day28: string; day56: string } {
+function runSeed(
+  seed: number,
+  plotId: PlotId,
+  withCurrent: boolean,
+): { seed: number; day28: string; day56: string } {
   const world = createWorld({ seed, startingCash: 30_000_000, plotId });
-  buildPaceBank(world);
+  buildPaceBank(world, withCurrent);
   send(world, { type: 'savings.set-rate', rateBps: 200 });
+  if (withCurrent) {
+    send(world, { type: 'service.set', service: 'current', enabled: true });
+  }
   orderCashIfLow(world);
 
+  const products: DepositProduct[] = withCurrent ? ['savings', 'current'] : ['savings'];
   const day28Tick = endOfDayTick(28);
   const day56Tick = endOfDayTick(56);
   let day28 = '';
   while (world.tick < day56Tick) {
     step(world);
     if (worldTimeAtTick(world.tick).minuteOfDay === START_OF_DAY_MINUTES) orderCashIfLow(world);
-    if (world.tick === day28Tick) day28 = accountSummary(world);
+    if (world.tick === day28Tick) day28 = accountSummary(world, products);
   }
-  return { seed, day28, day56: accountSummary(world) };
+  return { seed, day28, day56: accountSummary(world, products) };
 }
 
-for (const plotId of ['edge-of-town', 'high-street'] as const) {
-  console.log(`${getPlotDefinition(plotId).name}:`);
-  for (let seed = 1; seed <= 5; seed += 1) {
-    const result = runSeed(seed, plotId);
-    console.log(`seed ${result.seed}: day 28 ${result.day28}; day 56 ${result.day56}`);
+for (const withCurrent of [false, true] as const) {
+  console.log(withCurrent ? 'Savings and current accounts:' : 'Savings accounts only:');
+  for (const plotId of ['edge-of-town', 'high-street'] as const) {
+    console.log(`${getPlotDefinition(plotId).name}:`);
+    for (let seed = 1; seed <= 5; seed += 1) {
+      const result = runSeed(seed, plotId, withCurrent);
+      console.log(`seed ${result.seed}: day 28 ${result.day28}; day 56 ${result.day56}`);
+    }
   }
 }

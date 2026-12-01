@@ -258,10 +258,13 @@ when nobody is on the plot, the loop multiplies the selected speed by eight, exc
 ## Town, rivalry and switching
 
 `world.town` is plain saved state for Ashcombe: population 2,000, Castlegate Building Society at
-a fixed 2% savings rate, integer trust, the last three counter-service days, pending joiner and
-leaver visits, and the previous night's switching counts. Savings accounts carry a `leaving`
-flag. `packages/sim/src/town.ts` owns the nightly trust, service, appeal, joining, leaving and
-visit-scheduling rules; it runs at midnight after daily figures roll over.
+a fixed 2% savings rate and £1 current-account fee, integer trust, the last three counter-service
+days, pending product joiner and leaver visits, and the previous night's total and per-product
+switching counts. `world.services` records whether the bank offers savings, current accounts and
+personal loans; `service.set {service, enabled}` toggles each service. Deposit accounts carry a
+`savings` or `current` product and remain in one shared list. `packages/sim/src/town.ts` owns the
+nightly trust, service, per-product appeal, joining, leaving and visit-scheduling rules; it runs
+at midnight after daily figures roll over.
 
 Each branch stores a permanent `opened` flag. `branch.open` resolves its optional branch id
 under the same rules as other branch commands, rejects an already-open branch, and otherwise
@@ -272,25 +275,33 @@ There is no close command; later removals do not reopen the checklist.
 
 A branch is trading when it has opened and currently has a usable vault, usable counter and
 hired non-fired teller. The bank is trading when at least one branch is trading and filing-
-cabinet account capacity is positive. `expectedJoiners(world)` is the single source for nightly
-joining. It returns zero unless the bank is trading; otherwise it multiplies Castlegate's
-customer count by 0.004, appeal, and the highest joiner factor among trading branches. High
-Street has factor 1.3 and Edge of town has factor 1.0. The plot factor changes only joiners,
-not appeal or leavers, and midnight trust rise uses the same `isBankTrading` predicate.
+cabinet account capacity is positive. `expectedJoiners(world, product)` is the single source for
+nightly joining. It returns zero unless the bank is trading and that product's service is
+enabled; otherwise it multiplies Castlegate's customer count (population minus all deposit
+accounts) by 0.004, that product's appeal, and the highest joiner factor among trading branches.
+High Street has factor 1.3 and Edge of town has factor 1.0. The plot factor changes only joiners,
+not appeal or leavers, and midnight trust rise uses the same `isBankTrading` predicate. Product
+appeal is its price factor times shared service and trust; the current-account price factor is
+`1 + 0.4 x (rival fee - player fee in pounds)`, clamped from 0.2 to 2.5.
+`expectedLeavers(world, product)` applies the same formula to staying accounts of that product
+whether its service is enabled or not, including the low-trust panic and the 15% cap.
 
-Joiner and leaver visits are saved as pending visits. Spawning is bank-wide rather than per
-branch: loan and routine visits are generated once per tick, routine visits are skipped for
-leaving accounts, and a visit chooses an opened branch with the world PRNG. Unopened branches
-receive no joiners, leavers, routine visits or loan applicants. Joiners are restricted to opened
-branches with usable vaults. Counter spawn failure counts as turned away; withdrawal and closure
-visits turned away for lack of a usable counter, working teller or route also count one refused
-withdrawal. Save version 14 validates the town, service history, pending visits, account leaving
-flags, customer visit shapes, each branch's plot id and each branch's boolean opened state.
+Joiner and leaver visits are saved as product-tagged pending visits. Spawning is bank-wide rather
+than per branch: loan applicants appear only while personal loans are enabled, routine visits are
+generated once per tick, routine visits are skipped for leaving accounts, and a visit chooses an
+opened branch with the world PRNG. Unopened branches receive no joiners, leavers, routine visits
+or loan applicants. Joiners are restricted to opened branches with usable vaults. Counter spawn
+failure counts as turned away; withdrawal and closure visits turned away for lack of a usable
+counter, working teller or route also count one refused withdrawal. Save version 15 validates the
+services, current fee, town product totals, pending visit products, account product/opening day,
+customer products, and each branch's existing state.
 
 ## Customers and queues
 
-`SAVE_VERSION` 14 stores each branch's plot id and opened state. Version 13 stored plot ids.
-Version 12 added town and rival-customer state.
+`SAVE_VERSION` 15 stores bank-wide service switches, the current-account fee, account products
+and opening days, product-tagged visits and customers, and per-product switching counts.
+Version 14 stored each branch's opened state; version 13 stored plot ids. Version 12 added town
+and rival-customer state.
 Version 11 stored one vault cash ledger
 account and one pending cash order per branch; earlier version 9 added lending state on top of version 8, which added plain-data customers, banking state, the next customer/queue/account
 numbers, pending cash orders, interest remainders, and today/yesterday customer figures.
@@ -310,25 +321,27 @@ Unserved customers leave at 17:00 and trapped leavers vanish after 30 minutes. L
 ignore room and staff-side restrictions, but not walls, vault doors or blocking items.
 
 Counter arrivals still occur from 09:00 to 16:30 and are doubled from 12:00 to 14:00. The flat
-applicant generator is gone: joiner visits are scheduled by the nightly town switch. Their first
-deposit is £100 to £2,000. Unserved joiners inside count towards the account maximum; if there is
-no room or no usable vault, the joiner does not appear and is counted once as a lost joiner.
-Each savings account independently has a 1-in-5 chance of a routine holder visit per day across
-the whole bank, never while its holder is already inside and never for an account marked
+applicant generator is gone: joiner visits are scheduled by the nightly town switch. Savings
+joiners deposit £100 to £2,000 and current-account joiners deposit £50 to £800. Unserved joiners
+inside count towards the shared account maximum; if there is no room or no usable vault, the
+joiner does not appear and is counted once as a lost joiner. Each savings account independently
+has a 0.2 chance of a routine holder visit per day across the whole bank; current accounts have a
+0.4 chance. Visits never occur while the holder is already inside or for an account marked
 `leaving`.
 
 Holder intent and amount are fixed on arrival. The holder pays in with a 55% probability at the
 rival rate, plus 10 probability points per point above it, clamped between 20% and 80%;
 otherwise they withdraw. Closures are no longer random holder decisions: they belong to town
-leaver visits. Routine transactions are £20 to £500, never above the balance; a withdrawer with
-under £20 takes everything and a zero balance pays in. Money moves only when service completes.
+leaver visits. Routine savings transactions are £20 to £500, never above the balance; routine current-account
+transactions are £10 to £200. A withdrawer with under the product minimum takes everything and a
+zero balance pays in. Money moves only when service completes.
 If vault cash cannot cover a withdrawal or closure, all of it is refused and counted. A completed
 closure removes the account and clears the served customer's account reference before they
 leave.
 
 Daily figures are arrived, served, gave up, unserved at closing, turned away, total/average
-wait, accounts opened/closed/lost, paid in, withdrawn, withdrawals refused, and interest
-paid/earned. The browser shows customer purpose and amount on hover and a Today panel comparing
+wait, accounts opened/closed/lost, paid in, withdrawn, withdrawals refused, interest
+paid/earned, and current-account fees collected. The browser shows customer purpose and amount on hover and a Today panel comparing
 current and previous figures. Overnight acceleration waits for customers as well as staff.
 
 ## Loan desks and loan applicants
@@ -420,8 +433,10 @@ Current accounts are:
 - `premises` (`asset`);
 - `equipment` (`asset`);
 - `savings-deposits` (`liability`);
+- `current-deposits` (`liability`);
 - `share-capital` (`equity`);
 - `interest-income` (`income`);
+- `fee-income` (`income`);
 - `miscellaneous-expense` (`expense`);
 - `write-offs` (`expense`);
 - `wages` (`expense`);
@@ -433,16 +448,26 @@ following `Plot purchase` transaction debits `land` and credits reserves for its
 so High Street leaves £120,000 of reserves and Edge of town leaves £145,000. Balances are stored in
 debit-positive form, so the sum of all balances remains zero. Transaction history is capped at
 1,000 recent entries; balances are authoritative and are not reconstructed from the capped
-history. The deposits liability must equal the sum of savings account balances exactly.
+history. Each product's deposits liability must equal the sum of that product's account balances
+exactly; total deposits and the player's money include both products.
 
-## Banking and savings
+## Banking products and services
 
-The world stores the savings rate, optional player account limit, savings accounts with integer
-balance and per-account interest remainder, the next account number, and the reserve interest
-remainder. Each branch stores its pending cash order. Each branch also has exactly one
-`cash-<branch-id>` vault asset account in the bank-wide ledger. The savings rate starts at 2%, can be commanded from 0% to
-10% in 0.25% steps, and the rival rate is fixed at 2%. The account limit is `null` by default;
-lowering it never closes existing accounts.
+The world stores service switches, the savings rate, current-account fee, optional player account
+limit, deposit accounts with product, opening day, integer balance and per-account interest
+remainder, the next account number, and the reserve interest remainder. Each branch stores its
+pending cash order and exactly one `cash-<branch-id>` vault asset account in the bank-wide ledger.
+Savings, current accounts and personal loans can each be enabled or disabled with `service.set`;
+disabling a service prevents only new customers or applicants, while existing accounts, loans and
+already scheduled joiners continue. The savings rate starts at 2%, can be commanded from 0% to 10%
+in 0.25% steps, and the rival rate is fixed at 2%. `current.set-fee` sets a weekly fee from 0 to
+300 pence in 25-pence steps; it starts at 100 and Castlegate's is fixed at 100. The account limit
+is `null` by default; lowering it never closes existing accounts.
+
+Current accounts pay no interest. At every seventh midnight from each account's opening day, the
+smaller of the weekly fee and the balance is posted from `current-deposits` to `fee-income`; no
+vault cash moves and the balance cannot overdraw. Account capacity, the player limit and the town
+population count savings and current accounts together.
 
 Banking derived capacity is cached outside the world in a `WeakMap`, keyed by world object and
 by the revision of every branch. Branch-local staff, customer, room and movement caches are
@@ -473,7 +498,7 @@ exactly the sums credited to accounts, and a closing account loses its fraction 
 `serialise(world)` writes a versioned JSON envelope:
 
 ```json
-{ "version": 13, "world": { "...": "..." } }
+{ "version": 15, "world": { "...": "..." } }
 ```
 
 `deserialise(text)` validates the version and reconstructs a normalized plain-data world. It
@@ -485,16 +510,18 @@ cash, item bounds/ids/overlap, item indoor-floor/structure placement, item-door 
 item/staff/customer id uniqueness across all branches, customer queue-ordinal uniqueness
 across all branches, role-correct workstation references within the owning branch,
 zone values, zones on structure tiles, the premises/tile-book invariant, the
-equipment/item-book invariant, savings-rate/limit shape, account ids and balances, account
-numbering, deposit/account ledger equality, customer visit type/transaction type/amount,
+equipment/item-book invariant, service shapes, savings-rate/limit shape, current-fee range,
+account products/ids/balances/opening days, account numbering, per-product deposit/account ledger
+equality, customer visit type/product/transaction type/amount,
 unserved applicant, holder and loan visit shapes, missing or negative daily money figures, loan daily figures, staff roles and role-correct workstation references, customer/account
-reference uniqueness and existence, pending-order and remainder ranges, and vault cash capacity.
+reference uniqueness and existence, pending-order and remainder ranges, town product totals, and
+vault cash capacity.
 Loan applicants walking in or leaving may transiently stand on any chair (for example the front
 chair of a desk that was just removed or whose officer was fired), but a queuing or interviewed
 applicant may only ever be on the front chair of the desk their `counterId` references; any other
 chair position is rejected as outside the allowed customer floor. Unsupported versions and
-malformed saves throw errors. Save version 13 has no migration path
-because earlier versions were milestone saves only.
+malformed saves throw errors. Save version 15 has no migration path because earlier versions were
+milestone saves only.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object
 keys, then hashes it with 64-bit FNV-1a. The hash is stable across object key insertion order

@@ -2,11 +2,11 @@
 
 ## Status checklist
 
-- [ ] Checkpoint A: bank-wide services, `service.set`, current-account product state, fee command/state, and ledger integration.
-- [ ] Draft PR opened after Checkpoint A.
-- [ ] Checkpoint B: per-product pricing, appeal, joining, leaving, visit payloads, save version 15, and replay coverage.
-- [ ] Checkpoint C: Services panel, moved savings-rate controls, product-aware panels/hover text, new-game random seed, and 1280x720 layout.
-- [ ] Checkpoint D: regression coverage, helper/stress/sim-runner updates, pace runs, docs, verification, and ready PR.
+- [x] Checkpoint A: bank-wide services, `service.set`, current-account product state, fee command/state, and ledger integration.
+- [x] Draft PR opened after Checkpoint A.
+- [x] Checkpoint B: per-product pricing, appeal, joining, leaving, visit payloads, save version 15, and replay coverage.
+- [x] Checkpoint C: Services panel, moved savings-rate controls, product-aware panels/hover text, new-game random seed, and 1280x720 layout.
+- [x] Checkpoint D: regression coverage, helper/stress/sim-runner updates, pace runs, docs, verification, and ready PR.
 
 ## Checkpoint A: services and current accounts
 
