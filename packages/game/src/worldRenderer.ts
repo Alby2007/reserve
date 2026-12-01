@@ -8,7 +8,7 @@ import {
   type RoomEvaluation,
   type ItemFacing,
 } from '@reserve/sim';
-import { Application, Container, Graphics, Matrix, Text } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
 
 import { floorTextureAt, wallTextureAt, type GameArt } from './artState';
 import type { CameraState } from './camera';
@@ -16,9 +16,6 @@ import { TILE_SIZE_PX } from './camera';
 import type { DeepReadonly } from './deepReadonly';
 import { advancePersonMotion, type PersonMotion } from './peopleMotion';
 import { ROOM_LABEL_FONT_SIZE_PX, roomLabelScaleForZoom } from './roomLabels';
-
-/** Scales 64 px art into the 32 px tile so it stays sharp when zoomed. */
-const ART_MATRIX = new Matrix().scale(0.5, 0.5);
 
 const COLOURS = {
   ground: 0x5f7f4c,
@@ -49,6 +46,7 @@ export class WorldRenderer {
   private readonly highlightGraphics = new Graphics();
   private readonly ghostGraphics = new Graphics();
   private readonly tileGraphics: Graphics[] = [];
+  private readonly tileSprites: Sprite[] = [];
   private highlightEnclosed = false;
   private art: GameArt | null = null;
   private gridZoom = Number.NaN;
@@ -74,6 +72,16 @@ export class WorldRenderer {
         graphics.position.set(x * TILE_SIZE_PX, y * TILE_SIZE_PX);
         this.tileContainer.addChild(graphics);
         this.tileGraphics.push(graphics);
+        // One reused sprite per tile for art rendering. It is resized once to
+        // the tile size and only ever re-pointed at shared per-cell textures;
+        // the textures themselves are never destroyed.
+        const sprite = new Sprite();
+        sprite.position.set(x * TILE_SIZE_PX, y * TILE_SIZE_PX);
+        sprite.width = TILE_SIZE_PX;
+        sprite.height = TILE_SIZE_PX;
+        sprite.visible = false;
+        this.tileContainer.addChild(sprite);
+        this.tileSprites.push(sprite);
       }
     }
 
@@ -435,22 +443,28 @@ export class WorldRenderer {
     graphics.clear();
     const x = index % grid.width;
     const y = Math.floor(index / grid.width);
+    const sprite = this.tileSprites[index];
 
+    let artTexture = null;
     if (tile.structure === 'wall' && this.art?.wall != null) {
-      graphics
-        .rect(0, 0, TILE_SIZE_PX, TILE_SIZE_PX)
-        .fill({ texture: wallTextureAt(this.art.wall, this.wallMask(x, y)), matrix: ART_MATRIX });
-      return;
-    }
-    if (tile.structure === 'none' && this.art != null) {
+      artTexture = wallTextureAt(this.art.wall, this.wallMask(x, y));
+    } else if (tile.structure === 'none' && this.art != null) {
       const floor = tile.floor === 'indoor' ? this.art.indoor : this.art.ground;
       if (floor != null) {
-        graphics
-          .rect(0, 0, TILE_SIZE_PX, TILE_SIZE_PX)
-          .fill({ texture: floorTextureAt(floor, x, y), matrix: ART_MATRIX });
-        return;
+        artTexture = floorTextureAt(floor, x, y);
       }
     }
+
+    if (artTexture !== null && sprite !== undefined) {
+      sprite.texture = artTexture;
+      sprite.visible = true;
+      graphics.visible = false;
+      return;
+    }
+    if (sprite !== undefined) {
+      sprite.visible = false;
+    }
+    graphics.visible = true;
 
     let colour = tile.floor === 'indoor' ? COLOURS.indoor : COLOURS.ground;
     if (tile.structure === 'wall') {

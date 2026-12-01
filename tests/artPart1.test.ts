@@ -1,3 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -9,7 +13,7 @@ import {
   WALL_AUTOTILE_CELLS,
   type MaterialEntry,
 } from '../packages/game/src/artFormat';
-import { floorTextureAt, wallTextureAt } from '../packages/game/src/artState';
+import { cellCopyArgs, floorTextureAt, wallTextureAt } from '../packages/game/src/artState';
 
 // All fixtures below are invented for the tests; nothing is copied from the
 // owner's local game files.
@@ -208,5 +212,40 @@ describe('floor cell picking fallback shapes', () => {
     const wall = { cells: { 0: zero } } as never;
     expect(wallTextureAt(wall, 0) as never).toBe(zero);
     expect(wallTextureAt(wall, 99) as never).toBe(zero);
+  });
+});
+
+describe('art tile drawing regression', () => {
+  it('copies exactly one 64x64 cell into the tile texture, never the sheet', () => {
+    // Regression for the pixi fill+matrix bug: tiles sampled the whole sheet.
+    // The copy must read a single padded cell and write it at full size.
+    for (const [cellX, cellY] of [
+      [0, 0],
+      [2, 3],
+      [13, 51],
+    ] as const) {
+      const args = cellCopyArgs(cellX, cellY);
+      expect(args.sw).toBe(64);
+      expect(args.sh).toBe(64);
+      expect(args.dw).toBe(64);
+      expect(args.dh).toBe(64);
+      expect(args.sx).toBe(cellX * 72 + 4);
+      expect(args.sy).toBe(cellY * 72 + 4);
+    }
+  });
+
+  it('renderer draws art tiles through sprites, not graphics texture fills', () => {
+    // pixi's local texture space ignores texture frames when filling shapes,
+    // which caused the whole-sheet sampling. Art tiles must go through Sprite.
+    const source = fs.readFileSync(
+      path.join(
+        path.dirname(fileURLToPath(import.meta.url)),
+        '../packages/game/src/worldRenderer.ts',
+      ),
+      'utf-8',
+    );
+    expect(source).not.toMatch(/\.fill\(\{\s*texture/);
+    expect(source).toContain('new Sprite()');
+    expect(source).toContain('sprite.texture = artTexture');
   });
 });

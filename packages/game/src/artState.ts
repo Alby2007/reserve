@@ -1,4 +1,4 @@
-import { Rectangle, Texture } from 'pixi.js';
+import { CanvasSource, Texture } from 'pixi.js';
 
 import {
   tilesetCellSource,
@@ -72,6 +72,8 @@ interface FloorArt {
   readonly cells: readonly (readonly Texture[])[];
   readonly width: number;
   readonly height: number;
+  /** RandomArea materials scatter cells by position hash; aligned ones use modulo. */
+  readonly scattered: boolean;
 }
 
 interface WallArt {
@@ -94,21 +96,47 @@ function warnOnce(message: string): void {
   }
 }
 
-function cellTexture(
-  base: Texture,
-  cache: Map<string, Texture>,
+/** Arguments for copying one padded-tileset cell into its own 64x64 canvas. */
+export function cellCopyArgs(
   cellX: number,
   cellY: number,
-): Texture {
+): { sx: number; sy: number; sw: number; sh: number; dw: number; dh: number } {
+  const source = tilesetCellSource(cellX, cellY);
+  return {
+    sx: source.x,
+    sy: source.y,
+    sw: TILESET_CELL_ART_PX,
+    sh: TILESET_CELL_ART_PX,
+    dw: TILESET_CELL_ART_PX,
+    dh: TILESET_CELL_ART_PX,
+  };
+}
+
+/**
+ * Module-level cache of per-cell textures. Each cell is copied into its own
+ * canvas-backed texture with mipmaps: a frame into the sheet cannot survive
+ * mipmapping at far zoom (the 4 px padding bleeds), and pixi's local texture
+ * space ignores frames when filling shapes. Textures are shared and never
+ * destroyed; sprites come and go but always reference these.
+ */
+const cellTextureCache = new Map<string, Texture>();
+
+function cellTexture(sheet: HTMLImageElement, cellX: number, cellY: number): Texture {
   const key = `${cellX},${cellY}`;
-  let texture = cache.get(key);
+  let texture = cellTextureCache.get(key);
   if (texture === undefined) {
-    const source = tilesetCellSource(cellX, cellY);
+    const args = cellCopyArgs(cellX, cellY);
+    const canvas = document.createElement('canvas');
+    canvas.width = args.dw;
+    canvas.height = args.dh;
+    const context = canvas.getContext('2d');
+    if (context !== null) {
+      context.drawImage(sheet, args.sx, args.sy, args.sw, args.sh, 0, 0, args.dw, args.dh);
+    }
     texture = new Texture({
-      source: base.source,
-      frame: new Rectangle(source.x, source.y, TILESET_CELL_ART_PX, TILESET_CELL_ART_PX),
+      source: new CanvasSource({ resource: canvas, autoGenerateMipmaps: true }),
     });
-    cache.set(key, texture);
+    cellTextureCache.set(key, texture);
   }
   return texture;
 }
@@ -116,31 +144,27 @@ function cellTexture(
 function buildFloorArt(
   catalog: ArtCatalog,
   name: string,
-  base: Texture,
-  cache: Map<string, Texture>,
+  sheet: HTMLImageElement,
 ): FloorArt | null {
   const result = floorBlockFor(catalog, name);
   if (!('block' in result)) {
     warnOnce(result.error);
     return null;
   }
+  const material = catalog.materials.find((candidate) => candidate.name === name);
+  const scattered = material?.spriteType === 'RandomArea';
   const rows: Texture[][] = [];
   for (let y = 0; y < result.block.height; y += 1) {
     const row: Texture[] = [];
     for (let x = 0; x < result.block.width; x += 1) {
-      row.push(cellTexture(base, cache, result.block.cellX + x, result.block.cellY + y));
+      row.push(cellTexture(sheet, result.block.cellX + x, result.block.cellY + y));
     }
     rows.push(row);
   }
-  return { cells: rows, width: result.block.width, height: result.block.height };
+  return { cells: rows, width: result.block.width, height: result.block.height, scattered };
 }
 
-function buildWallArt(
-  catalog: ArtCatalog,
-  name: string,
-  base: Texture,
-  cache: Map<string, Texture>,
-): WallArt | null {
+function buildWallArt(catalog: ArtCatalog, name: string, sheet: HTMLImageElement): WallArt | null {
   const material = catalog.materials.find((candidate) => candidate.name === name);
   const sprite0 = material?.sprites[0];
   if (material === undefined || sprite0 === undefined) {
@@ -150,7 +174,7 @@ function buildWallArt(
   const cells: Record<number, Texture> = {};
   for (const [maskText, cell] of Object.entries(WALL_AUTOTILE_CELLS)) {
     const mask = Number(maskText);
-    cells[mask] = cellTexture(base, cache, sprite0.cellX + cell.col, sprite0.cellY + cell.row);
+    cells[mask] = cellTexture(sheet, sprite0.cellX + cell.col, sprite0.cellY + cell.row);
   }
   return { cells };
 }
@@ -162,12 +186,11 @@ export function loadGameArt(catalog: ArtCatalog, choices: ArtChoices): GameArt {
     warnOnce('tilesetpadded.png not loaded; drawing flat colours');
     return { ground: null, indoor: null, wall: null, warnings };
   }
-  const base = Texture.from(catalog.tileset);
-  const cache = new Map<string, Texture>();
+  const sheet = catalog.tileset;
   return {
-    ground: buildFloorArt(catalog, choices.ground, base, cache),
-    indoor: buildFloorArt(catalog, choices.indoor, base, cache),
-    wall: buildWallArt(catalog, choices.wall, base, cache),
+    ground: buildFloorArt(catalog, choices.ground, sheet),
+    indoor: buildFloorArt(catalog, choices.indoor, sheet),
+    wall: buildWallArt(catalog, choices.wall, sheet),
     warnings,
   };
 }
@@ -190,10 +213,30 @@ export function markCatalogLoaded(catalog: ArtCatalog): void {
 /** Window event name fired when the art toggle or choices change. */
 export const ART_CHANGED_EVENT = 'reserve-art-changed';
 
-/** Stable floor cell pick for a tile position. */
+/** Stable integer hash of a tile position (deterministic, no PRNG). */
+export function positionHash(x: number, y: number, salt: number): number {
+  let hash = (x * 73856093) ^ (y * 19349663) ^ (salt * 83492791);
+  hash = Math.imul(hash ^ (hash >>> 13), 0x5bd1e995);
+  hash ^= hash >>> 15;
+  return Math.abs(hash);
+}
+
+/**
+ * Stable floor cell pick for a tile position. RandomArea materials scatter
+ * cells by a position hash so no regular repeat emerges; aligned materials
+ * use position modulo so their pattern lines up.
+ */
 export function floorTextureAt(floor: FloorArt, x: number, y: number): Texture {
-  const row = floor.cells[((y % floor.height) + floor.height) % floor.height];
-  return row?.[((x % floor.width) + floor.width) % floor.width] ?? floor.cells[0]![0]!;
+  let cellX: number;
+  let cellY: number;
+  if (floor.scattered) {
+    cellX = positionHash(x, y, 1) % floor.width;
+    cellY = positionHash(x, y, 2) % floor.height;
+  } else {
+    cellX = ((x % floor.width) + floor.width) % floor.width;
+    cellY = ((y % floor.height) + floor.height) % floor.height;
+  }
+  return floor.cells[cellY]?.[cellX] ?? floor.cells[0]![0]!;
 }
 
 export function wallTextureAt(wall: WallArt, mask: number): Texture {

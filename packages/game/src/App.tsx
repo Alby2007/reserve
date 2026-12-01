@@ -42,7 +42,12 @@ export function App() {
   }, [controller]);
 
   const startGame = (plotId: PlotId): void => {
-    setController(new GameController(newGameSeed(), plotId));
+    const next = new GameController(newGameSeed(), plotId);
+    if (import.meta.env.DEV) {
+      // Dev-only verification hook: lets local art checks drive build commands.
+      (window as unknown as Record<string, unknown>)['__reserveDev'] = next;
+    }
+    setController(next);
   };
 
   return (
