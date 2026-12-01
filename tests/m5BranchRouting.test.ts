@@ -46,6 +46,7 @@ function buildOperatingBranch(world: World, branchId: string): void {
   send(world, { type: 'room.assign', x: 16, y: 3, roomType: 'office', branchId });
   send(world, { type: 'staff.hire', role: 'teller', branchId });
   send(world, { type: 'staff.hire', role: 'loan-officer', branchId });
+  send(world, { type: 'branch.open', branchId });
 }
 
 function twoBranchWorld(): World {

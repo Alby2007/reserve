@@ -585,7 +585,7 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
   if (pending.kind === 'joiner') {
     const branch = randomBranch(
       world,
-      world.branches.filter((candidate) => hasUsableVault(candidate)),
+      world.branches.filter((candidate) => candidate.opened && hasUsableVault(candidate)),
     );
     if (branch === null || !joinerHasRoom(world)) {
       world.customerFiguresToday.accountsLost += 1;
@@ -604,7 +604,10 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
     (candidate) => candidate.id === pending.accountId && candidate.leaving,
   );
   if (account === undefined) return;
-  const branch = randomBranch(world, world.branches);
+  const branch = randomBranch(
+    world,
+    world.branches.filter((candidate) => candidate.opened),
+  );
   if (branch === null) return;
   spawnCounterVisit(world, branch, {
     visitType: 'leaver',
@@ -618,6 +621,7 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
 export function spawnBankArrivals(world: World): void {
   const minute = worldTimeAtTick(world.tick).minuteOfDay;
   if (minute < CUSTOMER_ARRIVAL_START_MINUTE || minute >= CUSTOMER_ARRIVAL_END_MINUTE) return;
+  const openedBranches = world.branches.filter((branch) => branch.opened);
   const peak = minute >= CUSTOMER_PEAK_START_MINUTE && minute < CUSTOMER_PEAK_END_MINUTE;
   const timeMultiplier = peak ? 2 : 1;
 
@@ -632,7 +636,7 @@ export function spawnBankArrivals(world: World): void {
       CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
     timeMultiplier;
   if (nextPrng(world.prng) < loanChance) {
-    const branch = randomBranch(world, world.branches);
+    const branch = randomBranch(world, openedBranches);
     if (branch !== null) {
       spawnVisit(world, branch, {
         visitType: 'loan',
@@ -654,7 +658,7 @@ export function spawnBankArrivals(world: World): void {
     )
       continue;
     if (nextPrng(world.prng) >= holderChance) continue;
-    const branch = randomBranch(world, world.branches);
+    const branch = randomBranch(world, openedBranches);
     if (branch === null) continue;
     const transaction = holderTransaction(world, account.balance);
     spawnCounterVisit(world, branch, {

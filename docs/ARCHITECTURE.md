@@ -263,24 +263,34 @@ leaver visits, and the previous night's switching counts. Savings accounts carry
 flag. `packages/sim/src/town.ts` owns the nightly trust, service, appeal, joining, leaving and
 visit-scheduling rules; it runs at midnight after daily figures roll over.
 
-`expectedJoiners(world)` is the single source for nightly joining. It multiplies Castlegate's
-customer count by 0.004, appeal, and the highest joiner factor among branches open for joiners.
-A branch is open for joiners when that same branch has a usable vault, a usable counter and a
-hired non-fired teller; if no branch qualifies the factor is zero. High Street has factor 1.3
-and Edge of town has factor 1.0. The plot factor changes only joiners, not appeal or leavers,
-and the midnight processor calls `expectedJoiners` rather than duplicating the formula.
+Each branch stores a permanent `opened` flag. `branch.open` resolves its optional branch id
+under the same rules as other branch commands, rejects an already-open branch, and otherwise
+requires the checklist exported from `packages/sim/src/opening.ts`: a valid banking hall with a
+usable teller counter, a usable vault, a valid records office containing a filing cabinet, and a
+hired non-fired teller. The rejection lists every missing item and leaves the world unchanged.
+There is no close command; later removals do not reopen the checklist.
+
+A branch is trading when it has opened and currently has a usable vault, usable counter and
+hired non-fired teller. The bank is trading when at least one branch is trading and filing-
+cabinet account capacity is positive. `expectedJoiners(world)` is the single source for nightly
+joining. It returns zero unless the bank is trading; otherwise it multiplies Castlegate's
+customer count by 0.004, appeal, and the highest joiner factor among trading branches. High
+Street has factor 1.3 and Edge of town has factor 1.0. The plot factor changes only joiners,
+not appeal or leavers, and midnight trust rise uses the same `isBankTrading` predicate.
 
 Joiner and leaver visits are saved as pending visits. Spawning is bank-wide rather than per
 branch: loan and routine visits are generated once per tick, routine visits are skipped for
-leaving accounts, and a visit chooses a branch with the world PRNG. Joiners are restricted to
+leaving accounts, and a visit chooses an opened branch with the world PRNG. Unopened branches
+receive no joiners, leavers, routine visits or loan applicants. Joiners are restricted to opened
 branches with usable vaults. Counter spawn failure counts as turned away; withdrawal and closure
 visits turned away for lack of a usable counter, working teller or route also count one refused
-withdrawal. Save version 13 validates the town, service history, pending visits, account leaving
-flags, customer visit shapes and each branch's plot id.
+withdrawal. Save version 14 validates the town, service history, pending visits, account leaving
+flags, customer visit shapes, each branch's plot id and each branch's boolean opened state.
 
 ## Customers and queues
 
-`SAVE_VERSION` 13 stores each branch's plot id. Version 12 added town and rival-customer state.
+`SAVE_VERSION` 14 stores each branch's plot id and opened state. Version 13 stored plot ids.
+Version 12 added town and rival-customer state.
 Version 11 stored one vault cash ledger
 account and one pending cash order per branch; earlier version 9 added lending state on top of version 8, which added plain-data customers, banking state, the next customer/queue/account
 numbers, pending cash orders, interest remainders, and today/yesterday customer figures.

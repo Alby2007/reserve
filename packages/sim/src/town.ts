@@ -5,11 +5,10 @@ import {
   CUSTOMER_PEAK_END_MINUTE,
   CUSTOMER_PEAK_START_MINUTE,
 } from './constants.js';
-import { getAccountCapacity, hasUsableVault } from './banking.js';
+import { isBankTrading, isBranchTrading } from './opening.js';
 import { nextPrng } from './prng.js';
 import { getPlotDefinition } from './plots.js';
-import { getUsableCounters } from './staff.js';
-import type { Branch, TownServiceHistoryDay, World } from './world.js';
+import type { TownServiceHistoryDay, World } from './world.js';
 
 export interface TownServiceSummary {
   service: number;
@@ -23,55 +22,18 @@ export interface TownAppealSummary extends TownServiceSummary {
   appeal: number;
 }
 
-export interface BankOpenStatus {
-  open: boolean;
-  missing: string[];
-}
-
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
-function branchOpenForJoiners(branch: Branch): boolean {
-  return (
-    hasUsableVault(branch) &&
-    getUsableCounters(branch).length > 0 &&
-    branch.staff.some((staff) => staff.role === 'teller' && !staff.fired)
-  );
-}
-
-function highestOpenPlotJoinerFactor(world: World): number {
+function highestTradingPlotJoinerFactor(world: World): number {
   return world.branches.reduce(
     (highest, branch) =>
-      branchOpenForJoiners(branch)
+      isBranchTrading(branch)
         ? Math.max(highest, getPlotDefinition(branch.plotId).joinerFactor)
         : highest,
     0,
   );
-}
-
-/** Whether the bank can take savings customers at all. */
-export function getBankOpenStatus(world: World): BankOpenStatus {
-  const missing: string[] = [];
-  if (!world.branches.some((branch) => hasUsableVault(branch))) missing.push('a usable vault');
-  if (!world.branches.some((branch) => getUsableCounters(branch).length > 0)) {
-    missing.push('a usable counter');
-  }
-  if (
-    !world.branches.some((branch) =>
-      branch.staff.some((staff) => staff.role === 'teller' && !staff.fired),
-    )
-  ) {
-    missing.push('a hired teller');
-  }
-  if (getAccountCapacity(world) <= 0) missing.push('account capacity');
-  const open = world.branches.some(
-    (branch) =>
-      hasUsableVault(branch) &&
-      getUsableCounters(branch).length > 0 &&
-      branch.staff.some((staff) => staff.role === 'teller' && !staff.fired),
-  );
-  return { open: open && getAccountCapacity(world) > 0, missing };
 }
 
 export function townServiceSummary(history: readonly TownServiceHistoryDay[]): TownServiceSummary {
@@ -121,8 +83,9 @@ export function getTownAppeal(world: World): TownAppealSummary {
 }
 
 export function expectedJoiners(world: World): number {
+  if (!isBankTrading(world)) return 0;
   const castlegate = world.town.population - world.savingsAccounts.length;
-  return castlegate * 0.004 * getTownAppeal(world).appeal * highestOpenPlotJoinerFactor(world);
+  return castlegate * 0.004 * getTownAppeal(world).appeal * highestTradingPlotJoinerFactor(world);
 }
 
 export function expectedLeavers(world: World, appeal = getTownAppeal(world).appeal): number {
@@ -172,7 +135,7 @@ export function processTownMidnight(world: World): void {
       0,
       world.town.trust - Math.min(30, yesterday.withdrawalsRefused * 3),
     );
-  } else if (getBankOpenStatus(world).open) {
+  } else if (isBankTrading(world)) {
     world.town.trust = Math.min(100, world.town.trust + (world.town.trust < 30 ? 4 : 1));
   }
 

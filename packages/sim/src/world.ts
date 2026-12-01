@@ -198,6 +198,7 @@ export interface GridState {
 export interface Branch {
   id: string;
   plotId: PlotId;
+  opened: boolean;
   grid: GridState;
   items: Item[];
   staff: StaffMember[];
@@ -272,6 +273,7 @@ function createBranchState(id: string, width: number, height: number, plotId: Pl
   return {
     id,
     plotId,
+    opened: false,
     grid: createGrid(width, height),
     items: [],
     staff: [],

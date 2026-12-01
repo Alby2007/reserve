@@ -47,6 +47,10 @@ function percentText(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
+function capitaliseFirst(text: string): string {
+  return text.length === 0 ? text : `${text[0]?.toUpperCase()}${text.slice(1)}`;
+}
+
 function speedLabel(speed: number): string {
   return speed === 0 ? 'Pause' : `${speed}x`;
 }
@@ -69,6 +73,7 @@ export function Hud({ controller }: HudProps) {
   const [minimumReserveInput, setMinimumReserveInput] = useState('');
   const [minimumReserveError, setMinimumReserveError] = useState<string | null>(null);
   const [accountLimitError, setAccountLimitError] = useState<string | null>(null);
+  const [openingCardMinimised, setOpeningCardMinimised] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
   const footerRef = useRef<HTMLElement | null>(null);
   const [panelTop, setPanelTop] = useState('3rem');
@@ -351,6 +356,43 @@ export function Hud({ controller }: HudProps) {
         )}
       </header>
 
+      {!snapshot.town.opened && (
+        <aside
+          aria-label="Opening checklist"
+          className={`opening-card ${openingCardMinimised ? 'minimised' : ''}`}
+          style={{ bottom: panelBottom }}
+        >
+          <div className="opening-card-heading">
+            <strong>Opening checklist</strong>
+            <button
+              type="button"
+              aria-expanded={!openingCardMinimised}
+              onClick={() => setOpeningCardMinimised((minimised) => !minimised)}
+            >
+              {openingCardMinimised ? 'Show' : 'Minimise'}
+            </button>
+          </div>
+          {!openingCardMinimised && (
+            <>
+              <ul>
+                {snapshot.openingChecklist.items.map((item) => (
+                  <li className={item.met ? 'met' : 'unmet'} key={item.id}>
+                    {item.met ? '✓' : '×'} {capitaliseFirst(item.text)}
+                  </li>
+                ))}
+              </ul>
+              <button
+                disabled={!snapshot.openingChecklist.complete}
+                type="button"
+                onClick={() => controller.openForBusiness()}
+              >
+                Open for business
+              </button>
+            </>
+          )}
+        </aside>
+      )}
+
       {openPanel !== null && (
         <div className="panel-row" style={{ top: panelTop, bottom: panelBottom }}>
           {openPanel === 'today' && (
@@ -512,9 +554,14 @@ export function Hud({ controller }: HudProps) {
                   <p>Trust is dangerously low: people are much more likely to leave.</p>
                 </div>
               )}
-              {!snapshot.town.open && (
+              {!snapshot.town.opened && (
                 <div className="bank-warnings" role="alert">
-                  <p>The bank is not open. Missing: {snapshot.town.missing.join(', ')}.</p>
+                  <p>Not open yet</p>
+                </div>
+              )}
+              {snapshot.town.opened && !snapshot.town.trading && (
+                <div className="bank-warnings" role="alert">
+                  <p>Not trading. Missing: {snapshot.town.missing.join(', ')}.</p>
                 </div>
               )}
               <dl className="bank-facts">

@@ -21,7 +21,8 @@ import {
   getRecentLoanApplications,
   getUsableLoanDesks,
   loanRateMultiplier,
-  getBankOpenStatus,
+  getBankTradingStatus,
+  getBranchOpeningChecklist,
   getPlotDefinition,
   getBranchVaultCashCapacity,
   getTotalPendingCashOrders,
@@ -51,6 +52,7 @@ import {
   type LendingDailyFigures,
   type LoanStrictness,
   type PlotId,
+  type BranchOpeningChecklist,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
@@ -93,6 +95,7 @@ export interface HudSnapshot {
   yourMoneyPence: Money;
   pendingCashOrderPence: Money;
   totalPendingCashOrderPence: Money;
+  openingChecklist: BranchOpeningChecklist;
   town: {
     name: string;
     population: number;
@@ -103,7 +106,8 @@ export interface HudSnapshot {
     playerRateBps: number;
     rivalRateBps: number;
     trust: number;
-    open: boolean;
+    opened: boolean;
+    trading: boolean;
     missing: string[];
     appeal: number;
     rate: number;
@@ -182,6 +186,8 @@ function commandLabel(command: Command): string {
       return 'Debug spend';
     case 'cash.order':
       return 'Cash order';
+    case 'branch.open':
+      return 'Open for business';
     case 'loans.set-rate':
       return 'Loan rate';
     case 'loans.set-strictness':
@@ -333,6 +339,10 @@ export class GameController {
     return this.sendCommand({ type: 'staff.fire', staffId });
   }
 
+  public openForBusiness(): SimEvent[] {
+    return this.sendCommand({ type: 'branch.open' });
+  }
+
   public orderCash(amountPence: number): SimEvent[] {
     return this.sendCommand({ type: 'cash.order', amount: amountPence });
   }
@@ -379,7 +389,9 @@ export class GameController {
 
     this.lastMessage =
       rejection === undefined
-        ? `${commandLabel(command)} accepted`
+        ? command.type === 'branch.open'
+          ? 'Open. Savers can join from tomorrow.'
+          : `${commandLabel(command)} accepted`
         : `Rejected: ${rejection.reason}`;
     this.emitEvents(events);
     this.notify();
@@ -465,9 +477,10 @@ export class GameController {
       yourMoneyPence: getYourMoneyBalance(this.world),
       pendingCashOrderPence: this.world.branches[0].pendingCashOrderPence,
       totalPendingCashOrderPence: getTotalPendingCashOrders(this.world),
+      openingChecklist: getBranchOpeningChecklist(this.world.branches[0]),
       town: (() => {
         const appeal = getTownAppeal(this.world);
-        const open = getBankOpenStatus(this.world);
+        const trading = getBankTradingStatus(this.world);
         const plot = getPlotDefinition(this.world.branches[0].plotId);
         return {
           name: this.world.town.name,
@@ -479,8 +492,9 @@ export class GameController {
           playerRateBps: this.world.savingsRateBps,
           rivalRateBps: this.world.town.rivalSavingsRateBps,
           trust: this.world.town.trust,
-          open: open.open,
-          missing: open.missing,
+          opened: trading.opened,
+          trading: trading.trading,
+          missing: trading.missing,
           appeal: appeal.appeal,
           rate: appeal.rate,
           service: appeal.service,
