@@ -6,6 +6,7 @@ import {
   createWorld,
   FLOOR_COST_PENCE,
   getCashBalance,
+  getRooms,
   hashWorld,
   quoteCommand,
   serialise,
@@ -210,5 +211,145 @@ describe('explicit foundations', () => {
     expect(interior.bookValue).toBe(toMoney(20_000));
     const perimeter = tileAt(world, 1, 1);
     expect(perimeter.bookValue).toBe(toMoney(20_000 + WALL_COST_PENCE));
+  });
+});
+
+describe('inside-foundation room requirement', () => {
+  function manualWalledOffice(world: World): void {
+    send(world, { type: 'build.wall', from: { x: 1, y: 1 }, to: { x: 9, y: 1 } });
+    send(world, { type: 'build.wall', from: { x: 1, y: 7 }, to: { x: 9, y: 7 } });
+    send(world, { type: 'build.wall', from: { x: 1, y: 1 }, to: { x: 1, y: 7 } });
+    send(world, { type: 'build.wall', from: { x: 9, y: 1 }, to: { x: 9, y: 7 } });
+    send(world, { type: 'build.floor', x: 2, y: 2, width: 7, height: 5 });
+    send(world, { type: 'build.door', x: 5, y: 7 });
+  }
+
+  function officeRoom(world: World) {
+    const result = getRooms(world.branches[0]).find((room) => room.roomType === 'office');
+    expect(result).toBeDefined();
+    if (result === undefined) throw new Error('missing office');
+    return result;
+  }
+
+  it('a manually walled ordinarily floored room passes fully-floored but fails inside-foundation', () => {
+    const world = createWorld({ seed: 6, width: 12, height: 10 });
+    manualWalledOffice(world);
+    const transactionsBefore = world.ledger.transactions.length;
+    send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'office' });
+    expect(world.ledger.transactions).toHaveLength(transactionsBefore);
+    const room = officeRoom(world);
+    const floored = room.requirements.find((requirement) => requirement.code === 'fully-floored');
+    const founded = room.requirements.find(
+      (requirement) => requirement.code === 'inside-foundation',
+    );
+    expect(floored?.met).toBe(true);
+    expect(founded?.met).toBe(false);
+    expect(founded?.text).toBe(
+      'The room is within a building foundation (currently 0 of 35 tiles).',
+    );
+    expect(room.valid).toBe(false);
+    // ordering: inside-foundation sits after fully-floored and before minimum-area rows
+    const codes = room.requirements.map((requirement) => requirement.code);
+    expect(codes.indexOf('inside-foundation')).toBeGreaterThan(codes.indexOf('fully-floored'));
+    expect(codes.indexOf('inside-foundation')).toBeLessThan(codes.indexOf('office-minimum-area'));
+  });
+
+  it('mixed foundation coverage produces the exact live count text', () => {
+    const world = createWorld({ seed: 6, width: 12, height: 10 });
+    send(world, { type: 'build.foundation', x: 1, y: 1, width: 9, height: 7 });
+    // demolish three interior tiles and repair them with ordinary non-foundation floor
+    send(world, { type: 'build.demolish', x: 2, y: 2, width: 3, height: 1 });
+    send(world, { type: 'build.floor', x: 2, y: 2, width: 3, height: 1 });
+    send(world, { type: 'room.assign', x: 5, y: 4, roomType: 'office' });
+    const room = officeRoom(world);
+    const founded = room.requirements.find(
+      (requirement) => requirement.code === 'inside-foundation',
+    );
+    expect(room.tiles).toHaveLength(35);
+    expect(founded?.met).toBe(false);
+    expect(founded?.text).toBe(
+      'The room is within a building foundation (currently 32 of 35 tiles).',
+    );
+    // fully-floored still passes: evaluation is independent of flooring
+    expect(room.requirements.find((requirement) => requirement.code === 'fully-floored')?.met).toBe(
+      true,
+    );
+  });
+
+  it('a foundation-built room satisfies inside-foundation with the static text', () => {
+    const world = createWorld({ seed: 6 });
+    send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 5 });
+    send(world, { type: 'build.door', x: 4, y: 5 });
+    send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'office' });
+    const room = officeRoom(world);
+    const founded = room.requirements.find(
+      (requirement) => requirement.code === 'inside-foundation',
+    );
+    expect(founded?.met).toBe(true);
+    expect(founded?.text).toBe('The room is within a building foundation.');
+  });
+
+  it('upgrading the manual shell to foundation makes the room satisfy the requirement', () => {
+    const world = createWorld({ seed: 6, width: 12, height: 10 });
+    manualWalledOffice(world);
+    send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'office' });
+    send(world, { type: 'build.foundation', x: 1, y: 1, width: 9, height: 7 });
+    const room = officeRoom(world);
+    const founded = room.requirements.find(
+      (requirement) => requirement.code === 'inside-foundation',
+    );
+    expect(founded?.met).toBe(true);
+    // zones survive the foundation upgrade on non-wall tiles
+    expect(room.tiles).toHaveLength(35);
+  });
+
+  it('a two-tile desk is rejected when its second tile lacks foundation', () => {
+    const world = createWorld({ seed: 6, width: 12, height: 10 });
+    send(world, { type: 'build.foundation', x: 1, y: 1, width: 5, height: 4 });
+    // replace one perimeter wall tile with ordinary non-foundation floor
+    send(world, { type: 'build.demolish', x: 4, y: 2, width: 1, height: 1 });
+    send(world, { type: 'build.floor', x: 4, y: 2, width: 1, height: 1 });
+    // desk facing north extends east: first tile inside foundation, second on ordinary floor
+    const quote = quoteCommand(world, {
+      type: 'item.place',
+      itemType: 'desk',
+      x: 3,
+      y: 2,
+      facing: 'north',
+    });
+    expect(quote.ok).toBe(false);
+    if (!quote.ok) {
+      expect(quote.reason).toBe('items can only be placed inside a building foundation');
+    }
+  });
+
+  it('items can be placed on open foundation floor', () => {
+    const world = createWorld({ seed: 6 });
+    send(world, { type: 'build.foundation', x: 1, y: 1, width: 4, height: 4 });
+    send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 2, facing: 'north' });
+    expect(world.branches[0].items).toHaveLength(1);
+  });
+
+  it('an otherwise complete bank cannot open with a non-foundation room', () => {
+    const world = createWorld({ seed: 6 });
+    send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 6 });
+    send(world, { type: 'build.foundation', x: 7, y: 2, width: 5, height: 4 });
+    send(world, { type: 'build.foundation', x: 13, y: 1, width: 6, height: 6 });
+    send(world, { type: 'build.door', x: 4, y: 6 });
+    send(world, { type: 'build.vault-door', x: 7, y: 3 });
+    send(world, { type: 'build.door', x: 15, y: 6 });
+    send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 3, facing: 'east' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 3, facing: 'east' });
+    send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 4, facing: 'north' });
+    send(world, { type: 'item.place', itemType: 'desk', x: 14, y: 2, facing: 'north' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 14, y: 3, facing: 'north' });
+    send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 17, y: 2, facing: 'north' });
+    send(world, { type: 'room.assign', x: 4, y: 3, roomType: 'banking-hall' });
+    send(world, { type: 'room.assign', x: 15, y: 3, roomType: 'office' });
+    // vault zone assigned, then its foundation demolished: vault invalid, cannot open
+    send(world, { type: 'room.assign', x: 9, y: 4, roomType: 'vault' });
+    send(world, { type: 'build.demolish', x: 8, y: 3, width: 1, height: 1 });
+    const quote = quoteCommand(world, { type: 'branch.open' });
+    expect(quote.ok).toBe(false);
   });
 });
