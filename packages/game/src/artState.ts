@@ -227,6 +227,38 @@ function rotatedLeaf(texture: Texture, radians: number): Texture {
     context.translate(size / 2, size / 2);
     context.rotate(radians);
     context.drawImage(texture.source.resource as CanvasImageSource, -size / 2, -size / 2);
+    // The leaf is off-centre in the source cell, so the rotation leaves it
+    // displaced: re-centre its opaque bounding box or it hangs out of the
+    // doorway instead of lying flush in the wall line.
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    const pixels = context.getImageData(0, 0, size, size);
+    let minX = size;
+    let minY = size;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        if ((pixels.data[(y * size + x) * 4 + 3] ?? 0) > 40) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX >= 0) {
+      const dx = Math.round((size - (maxX - minX + 1)) / 2 - minX);
+      const dy = Math.round((size - (maxY - minY + 1)) / 2 - minY);
+      if (dx !== 0 || dy !== 0) {
+        const copy = document.createElement('canvas');
+        copy.width = size;
+        copy.height = size;
+        copy.getContext('2d')?.drawImage(canvas, 0, 0);
+        context.clearRect(0, 0, size, size);
+        context.imageSmoothingEnabled = false;
+        context.drawImage(copy, dx, dy);
+      }
+    }
   }
   return new Texture({
     source: new CanvasSource({ resource: canvas, autoGenerateMipmaps: true }),
