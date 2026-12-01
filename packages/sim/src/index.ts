@@ -28,9 +28,6 @@ export {
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
   CUSTOMER_ARRIVAL_WEIGHTED_MINUTES,
-  APPLICANT_BASE_DAILY_VISITS,
-  APPLICANT_MIN_RATE_MULTIPLIER,
-  APPLICANT_MAX_RATE_MULTIPLIER,
   HOLDER_DAILY_VISIT_CHANCE,
   CUSTOMER_ARRIVAL_START_MINUTE,
   CUSTOMER_ARRIVAL_END_MINUTE,
@@ -48,7 +45,6 @@ export {
   LOAN_MIN_PATIENCE_TICKS,
   LOAN_PATIENCE_SPAN_TICKS,
   MAX_SAVINGS_RATE_BPS,
-  RIVAL_SAVINGS_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
   DEFAULT_LOAN_MINIMUM_RESERVE_PENCE,
   DEFAULT_LOAN_RATE_BPS,
@@ -197,6 +193,17 @@ export {
   holderTransaction,
   completeCustomerTransaction,
 } from './banking.js';
+
+export {
+  expectedJoiners,
+  expectedLeavers,
+  getBankOpenStatus,
+  getTownAppeal,
+  savingsRateAppeal,
+  townServiceSummary,
+  trustAppealFactor,
+} from './town.js';
+export type { BankOpenStatus, TownAppealSummary, TownServiceSummary } from './town.js';
 
 export { canonicalJson, hashWorld } from './hash.js';
 

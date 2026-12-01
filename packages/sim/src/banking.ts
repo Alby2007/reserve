@@ -6,8 +6,6 @@ import {
   MIN_HOLDER_TRANSACTION_PENCE,
   HOLDER_TRANSACTION_SPAN_PENCE,
   RESERVE_ANNUAL_RATE_BPS,
-  RIVAL_SAVINGS_RATE_BPS,
-  TOWN_ACCOUNT_LIMIT,
   VAULT_CAPACITY_PER_SAFE_PENCE,
 } from './constants.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
@@ -177,7 +175,7 @@ export function getVaultCashCapacity(world: World): Money {
 
 export function getSavingsAccountMaximum(world: World): number {
   const playerLimit = world.savingsAccountLimit ?? Number.MAX_SAFE_INTEGER;
-  return Math.min(getAccountCapacity(world), playerLimit, TOWN_ACCOUNT_LIMIT);
+  return Math.min(getAccountCapacity(world), playerLimit, world.town.population);
 }
 
 export function enforceVaultCapacity(world: World): void {
@@ -287,7 +285,7 @@ export function completeCustomerTransaction(
     }
     const id = `account-${world.nextSavingsAccountNumber}`;
     world.nextSavingsAccountNumber += 1;
-    world.savingsAccounts.push({ id, balance: amount, interestRemainder: 0 });
+    world.savingsAccounts.push({ id, balance: amount, interestRemainder: 0, leaving: false });
     customer.accountId = id;
     postTransaction(world.ledger, world.tick, 'Savings account opening deposit', [
       { accountId: vaultCashAccountId(branch), amount },
@@ -337,7 +335,7 @@ export function completeCustomerTransaction(
   }
 }
 
-export function applicantAmount(world: World): Money {
+export function firstDepositAmount(world: World): Money {
   return toMoney(
     MIN_FIRST_DEPOSIT_PENCE + Math.floor(nextPrng(world.prng) * FIRST_DEPOSIT_SPAN_PENCE),
   );
@@ -350,15 +348,8 @@ function clampChance(value: number, minimum: number, maximum: number): number {
 export function holderTransaction(
   world: World,
   balance: Money,
-): { type: 'deposit' | 'withdraw' | 'close'; amount: Money } {
-  if (world.savingsRateBps < RIVAL_SAVINGS_RATE_BPS) {
-    const pointsBelow = (RIVAL_SAVINGS_RATE_BPS - world.savingsRateBps) / 100;
-    if (nextPrng(world.prng) < pointsBelow * 0.1) {
-      return { type: 'close', amount: balance };
-    }
-  }
-
-  const pointsAboveRival = (world.savingsRateBps - RIVAL_SAVINGS_RATE_BPS) / 100;
+): { type: 'deposit' | 'withdraw'; amount: Money } {
+  const pointsAboveRival = (world.savingsRateBps - world.town.rivalSavingsRateBps) / 100;
   const depositChance = clampChance(0.55 + pointsAboveRival * 0.1, 0.2, 0.8);
   const type = balance === 0 || nextPrng(world.prng) < depositChance ? 'deposit' : 'withdraw';
   const amount = toMoney(

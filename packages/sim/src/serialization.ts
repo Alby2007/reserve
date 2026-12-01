@@ -1,4 +1,6 @@
 import {
+  CUSTOMER_ARRIVAL_END_MINUTE,
+  CUSTOMER_ARRIVAL_START_MINUTE,
   INTEREST_DENOMINATOR,
   LEDGER_TRANSACTION_HISTORY_LIMIT,
   LOAN_APPLICATION_HISTORY_LIMIT,
@@ -34,6 +36,9 @@ import type {
   CustomerStatus,
   Tile,
   Branch,
+  TownServiceHistoryDay,
+  PendingTownVisit,
+  TownState,
   World,
 } from './world.js';
 
@@ -512,7 +517,12 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       highestQueueOrdinal = Math.max(highestQueueOrdinal, ordinal);
     }
     const visitType = customerValue['visitType'];
-    if (visitType !== 'applicant' && visitType !== 'holder' && visitType !== 'loan') {
+    if (
+      visitType !== 'joiner' &&
+      visitType !== 'leaver' &&
+      visitType !== 'holder' &&
+      visitType !== 'loan'
+    ) {
       fail(`customer ${index} has an unknown visit type`);
     }
     const accountId = customerValue['accountId'];
@@ -534,6 +544,9 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       fail(`customer ${index} transaction amount must be a non-negative safe integer`);
     }
     const served = customerValue['served'] as boolean;
+    if (typeof customerValue['joinerLossCounted'] !== 'boolean') {
+      fail(`customer ${index} joiner loss flag must be boolean`);
+    }
     if (visitType === 'loan') {
       if (transactionType !== 'none' || accountId !== null || transactionAmount !== 0) {
         fail(`customer ${index} loan visit must not carry a savings transaction`);
@@ -542,10 +555,16 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       fail(`customer ${index} savings visit is missing its transaction`);
     }
     if (!served) {
-      if (visitType === 'applicant' && (transactionType !== 'open' || accountId !== null)) {
+      if (visitType === 'joiner' && (transactionType !== 'open' || accountId !== null)) {
         fail(`customer ${index} applicant visit is not an account opening`);
       }
-      if (visitType === 'holder' && (transactionType === 'open' || accountId === null)) {
+      if (visitType === 'leaver' && (transactionType !== 'close' || accountId === null)) {
+        fail(`customer ${index} leaver visit is not an account closure`);
+      }
+      if (
+        visitType === 'holder' &&
+        ((transactionType !== 'deposit' && transactionType !== 'withdraw') || accountId === null)
+      ) {
         fail(`customer ${index} holder visit does not use an existing account`);
       }
     }
@@ -562,6 +581,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       serviceStartedTick: customerValue['serviceStartedTick'] as number | null,
       serviceDurationTicks: customerValue['serviceDurationTicks'] as number | null,
       served,
+      joinerLossCounted: customerValue['joinerLossCounted'],
       visitType,
       accountId,
       transactionType,
@@ -923,7 +943,12 @@ function normalizeWorld(value: unknown): World {
   let highestSavingsAccountNumber = 0;
   const savingsAccounts = (value['savingsAccounts'] as unknown[]).map((account) => {
     if (!isRecord(account) || typeof account['id'] !== 'string') invalid();
-    const record = account as { id: string; balance: unknown; interestRemainder: unknown };
+    const record = account as {
+      id: string;
+      balance: unknown;
+      interestRemainder: unknown;
+      leaving: unknown;
+    };
     const match = /^account-([1-9]\d*)$/.exec(record.id);
     if (match === null || savingsAccountIds.has(record.id)) invalid();
     savingsAccountIds.add(record.id);
@@ -932,6 +957,7 @@ function normalizeWorld(value: unknown): World {
       Number((match as RegExpExecArray)[1]),
     );
     if (!isMoneyValue(record.balance) || record.balance < 0) invalid();
+    if (typeof record.leaving !== 'boolean') invalid();
     if (
       !Number.isSafeInteger(record.interestRemainder) ||
       (record.interestRemainder as number) < 0 ||
@@ -943,6 +969,7 @@ function normalizeWorld(value: unknown): World {
       id: record.id,
       balance: record.balance as World['savingsAccounts'][number]['balance'],
       interestRemainder: record.interestRemainder as number,
+      leaving: record.leaving as boolean,
     };
   });
   const nextSavingsAccountNumber = value['nextSavingsAccountNumber'];
@@ -952,6 +979,89 @@ function normalizeWorld(value: unknown): World {
   ) {
     invalid();
   }
+  const townValue = value['town'];
+  if (!isRecord(townValue)) invalid();
+  const townRecord = townValue as Record<string, unknown>;
+  if (townRecord['id'] !== 'ashcombe') invalid();
+  if (townRecord['name'] !== 'Ashcombe') invalid();
+  if (townRecord['population'] !== 2_000) invalid();
+  if (townRecord['rivalName'] !== 'Castlegate Building Society') invalid();
+  if (townRecord['rivalSavingsRateBps'] !== 200) invalid();
+  const trust = townRecord['trust'];
+  if (!Number.isSafeInteger(trust) || (trust as number) < 0 || (trust as number) > 100) invalid();
+  if (!Array.isArray(townRecord['serviceHistory']) || townRecord['serviceHistory'].length > 3) {
+    invalid();
+  }
+  const serviceHistory = (townRecord['serviceHistory'] as unknown[]).map(
+    (day): TownServiceHistoryDay => {
+      if (!isRecord(day)) invalid();
+      const dayRecord = day as Record<string, unknown>;
+      for (const key of [
+        'served',
+        'gaveUp',
+        'turnedAway',
+        'unservedAtClosing',
+        'totalWaitMinutes',
+      ] as const) {
+        if (!Number.isSafeInteger(dayRecord[key]) || (dayRecord[key] as number) < 0) invalid();
+      }
+      return {
+        served: dayRecord['served'] as number,
+        gaveUp: dayRecord['gaveUp'] as number,
+        turnedAway: dayRecord['turnedAway'] as number,
+        unservedAtClosing: dayRecord['unservedAtClosing'] as number,
+        totalWaitMinutes: dayRecord['totalWaitMinutes'] as number,
+      };
+    },
+  );
+  if (!Array.isArray(townRecord['pendingVisits'])) invalid();
+  const pendingLeaverIds = new Set<string>();
+  const pendingVisits = (townRecord['pendingVisits'] as unknown[]).map(
+    (visit): PendingTownVisit => {
+      if (!isRecord(visit)) invalid();
+      const visitRecord = visit as Record<string, unknown>;
+      const kind = visitRecord['kind'];
+      if (kind !== 'joiner' && kind !== 'leaver') invalid();
+      const accountId = visitRecord['accountId'];
+      const minute = visitRecord['minute'];
+      if (
+        !Number.isSafeInteger(minute) ||
+        (minute as number) < CUSTOMER_ARRIVAL_START_MINUTE ||
+        (minute as number) >= CUSTOMER_ARRIVAL_END_MINUTE
+      ) {
+        invalid();
+      }
+      if (kind === 'joiner') {
+        if (accountId !== null) invalid();
+      } else {
+        if (typeof accountId !== 'string' || pendingLeaverIds.has(accountId)) invalid();
+        const account = savingsAccounts.find((candidate) => candidate.id === accountId);
+        if (account === undefined || !account.leaving) invalid();
+        pendingLeaverIds.add(accountId as string);
+      }
+      return {
+        kind: kind as 'joiner' | 'leaver',
+        accountId: accountId as string | null,
+        minute: minute as number,
+      };
+    },
+  );
+  for (const key of ['lastNightJoiners', 'lastNightLeavers'] as const) {
+    if (!Number.isSafeInteger(townRecord[key]) || (townRecord[key] as number) < 0) invalid();
+  }
+  const town: TownState = {
+    id: 'ashcombe',
+    name: 'Ashcombe',
+    population: 2_000,
+    rivalName: 'Castlegate Building Society',
+    rivalSavingsRateBps: 200,
+    trust: trust as number,
+    serviceHistory,
+    pendingVisits,
+    lastNightJoiners: townRecord['lastNightJoiners'] as number,
+    lastNightLeavers: townRecord['lastNightLeavers'] as number,
+  };
+
   const reserveInterestRemainder = value['reserveInterestRemainder'];
   if (
     !Number.isSafeInteger(reserveInterestRemainder) ||
@@ -1164,6 +1274,7 @@ function normalizeWorld(value: unknown): World {
     seed,
     tick,
     prng: { state: prngState },
+    town,
     branches: normalizedBranches.map(
       ({
         highestItemNumber: _highestItemNumber,

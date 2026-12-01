@@ -404,6 +404,7 @@ describe('save format', () => {
         id: 'not-an-account',
         balance: toMoney(-1),
         interestRemainder: 0,
+        leaving: false,
       });
     });
     expect(() => deserialise(badAccount)).toThrow('world state is invalid');
@@ -415,6 +416,7 @@ describe('save format', () => {
         id: 'account-1',
         balance: toMoney(1_000),
         interestRemainder: 0,
+        leaving: false,
       });
       world.nextSavingsAccountNumber = 2;
     });
@@ -435,6 +437,7 @@ describe('save format', () => {
       serviceStartedTick: null,
       serviceDurationTicks: null,
       served: false,
+      joinerLossCounted: false,
       visitType: 'holder',
       accountId,
       transactionType: 'deposit',
@@ -461,6 +464,7 @@ describe('save format', () => {
         id: 'account-1',
         balance: toMoney(1_000),
         interestRemainder: 0,
+        leaving: false,
       });
       world.nextSavingsAccountNumber = 2;
       world.ledger.balances[ACCOUNT_IDS.deposits] = toMoney(-1_000);
@@ -478,16 +482,25 @@ describe('save format', () => {
     expect(() =>
       deserialise(
         saveWithCustomer({
-          visitType: 'applicant',
+          visitType: 'joiner',
           accountId: null,
           transactionType: 'open',
         }),
       ),
     ).not.toThrow();
 
-    for (const transactionType of ['deposit', 'withdraw', 'close'] as const) {
+    for (const transactionType of ['deposit', 'withdraw'] as const) {
       expect(() => deserialise(saveWithCustomer({ transactionType }))).not.toThrow();
     }
+
+    expect(() =>
+      deserialise(
+        saveWithCustomer({
+          visitType: 'leaver',
+          transactionType: 'close',
+        }),
+      ),
+    ).not.toThrow();
   });
 
   it.each(['visitType', 'transactionType', 'transactionAmount'] as const)(
@@ -542,7 +555,7 @@ describe('save format', () => {
     'rejects an unserved applicant %s',
     (_label, overrides) => {
       const save = saveWithCustomer({
-        visitType: 'applicant',
+        visitType: 'joiner',
         accountId: null,
         transactionType: 'open',
         ...overrides,
@@ -574,6 +587,7 @@ describe('save format', () => {
         id: 'account-1',
         balance: toMoney(1_000),
         interestRemainder: 0,
+        leaving: false,
       });
       world.nextSavingsAccountNumber = 2;
       world.ledger.balances[ACCOUNT_IDS.deposits] = toMoney(-1_000);

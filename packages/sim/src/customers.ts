@@ -2,9 +2,6 @@ import {
   CUSTOMER_ARRIVAL_END_MINUTE,
   CUSTOMER_ARRIVAL_START_MINUTE,
   CUSTOMER_ARRIVAL_WEIGHTED_MINUTES,
-  APPLICANT_BASE_DAILY_VISITS,
-  APPLICANT_MIN_RATE_MULTIPLIER,
-  APPLICANT_MAX_RATE_MULTIPLIER,
   HOLDER_DAILY_VISIT_CHANCE,
   CUSTOMER_ENTRY_EXTRA_STEPS,
   CUSTOMER_MIN_PATIENCE_TICKS,
@@ -23,7 +20,7 @@ import {
   SHIFT_END_MINUTE,
 } from './constants.js';
 import {
-  applicantAmount,
+  firstDepositAmount,
   completeCustomerTransaction,
   getSavingsAccountMaximum,
   hasUsableVault,
@@ -161,9 +158,16 @@ function customerAccess(customer: Customer, leaving = false): MovementAccess {
       : 'customer';
 }
 
+function recordJoinerLost(world: World, customer: Customer): void {
+  if (customer.visitType !== 'joiner' || customer.joinerLossCounted) return;
+  customer.joinerLossCounted = true;
+  world.customerFiguresToday.accountsLost += 1;
+}
+
 function recordGaveUp(world: World, customer: Customer): void {
   if (isLoanApplicant(customer)) world.loanFiguresToday.gaveUp += 1;
   else world.customerFiguresToday.gaveUp += 1;
+  recordJoinerLost(world, customer);
 }
 
 function recordTurnedAway(world: World, visitType: Customer['visitType']): void {
@@ -440,43 +444,38 @@ interface VisitSpec {
   transactionAmount: Customer['transactionAmount'];
 }
 
-function applicantsInside(world: World): number {
+type SpawnVisitFailure =
+  'no-usable-workstation' | 'no-staffed-workstation' | 'no-place' | 'no-route';
+
+function joinersInside(world: World): number {
   return world.branches.reduce(
     (total, branch) =>
       total +
-      branch.customers.filter((customer) => customer.visitType === 'applicant' && !customer.served)
+      branch.customers.filter((customer) => customer.visitType === 'joiner' && !customer.served)
         .length,
     0,
   );
 }
 
-function applicantRateMultiplier(world: World): number {
-  const unclamped = world.savingsRateBps / 200;
-  return Math.min(
-    APPLICANT_MAX_RATE_MULTIPLIER,
-    Math.max(APPLICANT_MIN_RATE_MULTIPLIER, unclamped),
-  );
-}
-
-function applicantHasRoom(world: World): boolean {
-  return world.savingsAccounts.length + applicantsInside(world) < getSavingsAccountMaximum(world);
+function joinerHasRoom(world: World): boolean {
+  return world.savingsAccounts.length + joinersInside(world) < getSavingsAccountMaximum(world);
 }
 
 function freeWorkstations(branch: Branch, staffed: readonly CounterInfo[]): CounterInfo[] {
   return staffed.filter((info) => queueLoad(branch, info.counterId) < info.queueTiles.length);
 }
 
-function spawnVisit(world: World, branch: Branch, visit: VisitSpec): void {
+function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitFailure | null {
   const kind = visit.visitType === 'loan' ? 'desk' : 'counter';
   const usable = kind === 'desk' ? getUsableLoanDesks(branch) : getUsableCounters(branch);
   if (usable.length === 0) {
-    if (kind === 'desk') recordTurnedAway(world, visit.visitType);
-    return;
+    recordTurnedAway(world, visit.visitType);
+    return 'no-usable-workstation';
   }
   const staffed = staffedWorkstations(branch, kind);
   if (staffed.length === 0) {
     recordTurnedAway(world, visit.visitType);
-    return;
+    return 'no-staffed-workstation';
   }
   // Loan applicants need a free waiting place: one applicant per place,
   // counting those still walking to it. Counter queues are uncapped.
@@ -484,7 +483,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): void {
   const chosen = chooseCounter(branch, pool);
   if (chosen === null) {
     recordTurnedAway(world, visit.visitType);
-    return;
+    return 'no-place';
   }
   const access: MovementAccess = kind === 'desk' ? 'loan-applicant' : 'customer';
   // A loan applicant targets their own waiting place at the end of the line;
@@ -514,14 +513,10 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): void {
     return distance !== undefined && distance <= shortest + CUSTOMER_ENTRY_EXTRA_STEPS;
   });
   const start = candidates[Math.floor(nextPrng(world.prng) * Math.max(1, candidates.length))];
-  if (start === undefined) {
+  const path = start === undefined ? null : findPath(branch, start, target, access, spawnOptions);
+  if (start === undefined || path === null) {
     recordTurnedAway(world, visit.visitType);
-    return;
-  }
-  const path = findPath(branch, start, target, access, spawnOptions);
-  if (path === null) {
-    recordTurnedAway(world, visit.visitType);
-    return;
+    return 'no-route';
   }
   const customer: Customer = {
     id: `customer-${world.nextCustomerNumber}`,
@@ -540,6 +535,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): void {
     serviceStartedTick: null,
     serviceDurationTicks: null,
     served: false,
+    joinerLossCounted: false,
     visitType: visit.visitType,
     accountId: visit.accountId,
     transactionType: visit.transactionType,
@@ -558,27 +554,77 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): void {
   world.nextCustomerNumber += 1;
   branch.customers.push(customer);
   recordArrived(world, visit.visitType);
+  return null;
 }
 
-function spawnArrivals(world: World, branch: Branch): void {
+function randomBranch(world: World, branches: readonly Branch[]): Branch | null {
+  if (branches.length === 0) return null;
+  return branches[Math.floor(nextPrng(world.prng) * branches.length)] ?? null;
+}
+
+function failedCounterVisit(
+  world: World,
+  visit: VisitSpec,
+  failure: SpawnVisitFailure | null,
+): void {
+  if (failure === null) return;
+  if (visit.visitType === 'joiner') world.customerFiguresToday.accountsLost += 1;
+  if (
+    (visit.transactionType === 'withdraw' || visit.transactionType === 'close') &&
+    failure !== 'no-place'
+  ) {
+    world.customerFiguresToday.withdrawalsRefused += 1;
+  }
+}
+
+function spawnCounterVisit(world: World, branch: Branch, visit: VisitSpec): void {
+  failedCounterVisit(world, visit, spawnVisit(world, branch, visit));
+}
+
+function spawnPendingVisit(world: World, pending: World['town']['pendingVisits'][number]): void {
+  if (pending.kind === 'joiner') {
+    const branch = randomBranch(
+      world,
+      world.branches.filter((candidate) => hasUsableVault(candidate)),
+    );
+    if (branch === null || !joinerHasRoom(world)) {
+      world.customerFiguresToday.accountsLost += 1;
+      return;
+    }
+    spawnCounterVisit(world, branch, {
+      visitType: 'joiner',
+      accountId: null,
+      transactionType: 'open',
+      transactionAmount: firstDepositAmount(world),
+    });
+    return;
+  }
+
+  const account = world.savingsAccounts.find(
+    (candidate) => candidate.id === pending.accountId && candidate.leaving,
+  );
+  if (account === undefined) return;
+  const branch = randomBranch(world, world.branches);
+  if (branch === null) return;
+  spawnCounterVisit(world, branch, {
+    visitType: 'leaver',
+    accountId: account.id,
+    transactionType: 'close',
+    transactionAmount: account.balance,
+  });
+}
+
+/** Spawns bank-wide scheduled, routine and loan visits for one tick. */
+export function spawnBankArrivals(world: World): void {
   const minute = worldTimeAtTick(world.tick).minuteOfDay;
   if (minute < CUSTOMER_ARRIVAL_START_MINUTE || minute >= CUSTOMER_ARRIVAL_END_MINUTE) return;
   const peak = minute >= CUSTOMER_PEAK_START_MINUTE && minute < CUSTOMER_PEAK_END_MINUTE;
   const timeMultiplier = peak ? 2 : 1;
 
-  const applicantExpected = APPLICANT_BASE_DAILY_VISITS * applicantRateMultiplier(world);
-  const applicantChance = (applicantExpected / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) * timeMultiplier;
-  if (nextPrng(world.prng) < applicantChance) {
-    if (hasUsableVault(branch) && applicantHasRoom(world)) {
-      spawnVisit(world, branch, {
-        visitType: 'applicant',
-        accountId: null,
-        transactionType: 'open',
-        transactionAmount: applicantAmount(world),
-      });
-    } else {
-      world.customerFiguresToday.accountsLost += 1;
-    }
+  const due = world.town.pendingVisits.filter((visit) => visit.minute === minute);
+  if (due.length > 0) {
+    world.town.pendingVisits = world.town.pendingVisits.filter((visit) => visit.minute !== minute);
+    for (const visit of due) spawnPendingVisit(world, visit);
   }
 
   const loanChance =
@@ -586,17 +632,21 @@ function spawnArrivals(world: World, branch: Branch): void {
       CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
     timeMultiplier;
   if (nextPrng(world.prng) < loanChance) {
-    spawnVisit(world, branch, {
-      visitType: 'loan',
-      accountId: null,
-      transactionType: 'none',
-      transactionAmount: toMoneyZero(),
-    });
+    const branch = randomBranch(world, world.branches);
+    if (branch !== null) {
+      spawnVisit(world, branch, {
+        visitType: 'loan',
+        accountId: null,
+        transactionType: 'none',
+        transactionAmount: toMoneyZero(),
+      });
+    }
   }
 
   const holderChance =
     (HOLDER_DAILY_VISIT_CHANCE / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) * timeMultiplier;
   for (const account of [...world.savingsAccounts]) {
+    if (account.leaving) continue;
     if (
       world.branches.some((branch) =>
         branch.customers.some((customer) => customer.accountId === account.id),
@@ -604,8 +654,10 @@ function spawnArrivals(world: World, branch: Branch): void {
     )
       continue;
     if (nextPrng(world.prng) >= holderChance) continue;
+    const branch = randomBranch(world, world.branches);
+    if (branch === null) continue;
     const transaction = holderTransaction(world, account.balance);
-    spawnVisit(world, branch, {
+    spawnCounterVisit(world, branch, {
       visitType: 'holder',
       accountId: account.id,
       transactionType: transaction.type,
@@ -862,6 +914,7 @@ function updateClosing(world: World, branch: Branch): void {
     if (customer.status !== 'leaving' && !customer.served) {
       if (isLoanApplicant(customer)) world.loanFiguresToday.unservedAtClosing += 1;
       else world.customerFiguresToday.unservedAtClosing += 1;
+      recordJoinerLost(world, customer);
       beginLeaving(customer, world);
     }
   }
@@ -927,7 +980,6 @@ export function processCustomersTick(world: World, branch: Branch): void {
     }
     branch.customers = branch.customers.filter((customer) => onPlot(customer));
   }
-  spawnArrivals(world, branch);
 }
 
 export function getQueuingCustomerCount(branch: Branch): number {

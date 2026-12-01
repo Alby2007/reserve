@@ -5,6 +5,10 @@ import {
   DEFAULT_SAVINGS_RATE_BPS,
   DEFAULT_PLOT_WIDTH,
   DEFAULT_STARTING_CASH_PENCE,
+  ASHCOME_POPULATION,
+  RIVAL_NAME,
+  RIVAL_SAVINGS_RATE_BPS_FIXED,
+  STARTING_TRUST,
 } from './constants.js';
 import { ACCOUNT_IDS, createInitialLedger, postTransaction, type LedgerState } from './ledger.js';
 import { toMoney, type Money } from './money.js';
@@ -56,6 +60,34 @@ export interface SavingsAccount {
   id: string;
   balance: Money;
   interestRemainder: number;
+  leaving: boolean;
+}
+
+export interface TownServiceHistoryDay {
+  served: number;
+  gaveUp: number;
+  turnedAway: number;
+  unservedAtClosing: number;
+  totalWaitMinutes: number;
+}
+
+export interface PendingTownVisit {
+  kind: 'joiner' | 'leaver';
+  accountId: string | null;
+  minute: number;
+}
+
+export interface TownState {
+  id: 'ashcombe';
+  name: string;
+  population: number;
+  rivalName: string;
+  rivalSavingsRateBps: number;
+  trust: number;
+  serviceHistory: TownServiceHistoryDay[];
+  pendingVisits: PendingTownVisit[];
+  lastNightJoiners: number;
+  lastNightLeavers: number;
 }
 
 export type CustomerStatus = 'walking-in' | 'queuing' | 'being-served' | 'leaving';
@@ -73,7 +105,8 @@ export interface Customer {
   serviceStartedTick: number | null;
   serviceDurationTicks: number | null;
   served: boolean;
-  visitType: 'applicant' | 'holder' | 'loan';
+  joinerLossCounted: boolean;
+  visitType: 'joiner' | 'leaver' | 'holder' | 'loan';
   accountId: string | null;
   transactionType: 'open' | 'deposit' | 'withdraw' | 'close' | 'none';
   transactionAmount: Money;
@@ -187,6 +220,7 @@ export interface World {
   tick: number;
   prng: PrngState;
   branches: [Branch, ...Branch[]];
+  town: TownState;
   nextItemNumber: number;
   nextStaffNumber: number;
   nextCustomerNumber: number;
@@ -300,6 +334,18 @@ export function createWorld(config: WorldConfig): World {
     tick: 0,
     prng: createPrngState(config.seed),
     branches: [firstBranch],
+    town: {
+      id: 'ashcombe',
+      name: 'Ashcombe',
+      population: ASHCOME_POPULATION,
+      rivalName: RIVAL_NAME,
+      rivalSavingsRateBps: RIVAL_SAVINGS_RATE_BPS_FIXED,
+      trust: STARTING_TRUST,
+      serviceHistory: [],
+      pendingVisits: [],
+      lastNightJoiners: 0,
+      lastNightLeavers: 0,
+    },
     nextItemNumber: 1,
     nextStaffNumber: 1,
     nextCustomerNumber: 1,

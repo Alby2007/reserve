@@ -47,13 +47,18 @@ function bankWorld(seed = 9): World {
   return world;
 }
 
-function addAccount(world: World, id: string, balance: number): void {
+function addAccount(world: World, id: string, balance: number, leaving = false): void {
   const result = postTransaction(world.ledger, world.tick, 'Test savings deposit', [
     { accountId: 'cash-branch-1', amount: toMoney(balance) },
     { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-balance) },
   ]);
   expect(result.ok).toBe(true);
-  world.savingsAccounts.push({ id, balance: toMoney(balance), interestRemainder: 0 });
+  world.savingsAccounts.push({
+    id,
+    balance: toMoney(balance),
+    interestRemainder: 0,
+    leaving,
+  });
 }
 
 function customer(
@@ -72,6 +77,7 @@ function customer(
     serviceStartedTick: null,
     serviceDurationTicks: null,
     served: false,
+    joinerLossCounted: false,
     visitType: 'holder',
     accountId: 'account-1',
     transactionType: 'withdraw',
@@ -121,25 +127,16 @@ function moveCash(world: World, amount: number): void {
 }
 
 describe('M4a rate-driven visits', () => {
-  it('raises applicant arrivals with the savings rate and uses first deposits in range', () => {
-    const low = bankWorld(9);
-    send(low, { type: 'savings.set-rate', rateBps: 0 });
-    ticks(low, 570);
+  it('uses first deposits in range for scheduled joiner visits', () => {
+    const world = bankWorld(9);
+    world.town.pendingVisits.push({ kind: 'joiner', accountId: null, minute: 10 * 60 });
+    ticks(world, 10 * 60 - 8 * 60);
 
-    const high = bankWorld(9);
-    send(high, { type: 'savings.set-rate', rateBps: 1_000 });
-    let sawFirstDeposit = false;
-    ticks(high, 570, () => {
-      for (const visiting of high.branches[0].customers) {
-        if (visiting.visitType !== 'applicant') continue;
-        sawFirstDeposit = true;
-        expect(visiting.transactionAmount).toBeGreaterThanOrEqual(10_000);
-        expect(visiting.transactionAmount).toBeLessThanOrEqual(200_000);
-      }
-    });
-
-    expect(high.customerFiguresToday.arrived).toBeGreaterThan(low.customerFiguresToday.arrived);
-    expect(sawFirstDeposit).toBe(true);
+    const joining = world.branches[0].customers.find((visiting) => visiting.visitType === 'joiner');
+    expect(joining).toBeDefined();
+    expect(joining?.transactionAmount).toBeGreaterThanOrEqual(10_000);
+    expect(joining?.transactionAmount).toBeLessThanOrEqual(200_000);
+    expect(world.customerFiguresToday.arrived).toBe(1);
   });
 
   it.each([
@@ -147,23 +144,23 @@ describe('M4a rate-driven visits', () => {
     ['vault', 9, 3],
   ] as const)('counts applicants as lost without a valid %s', (_label, x, y) => {
     const world = bankWorld(12);
-    send(world, { type: 'savings.set-rate', rateBps: 1_000 });
     send(world, { type: 'room.clear', x, y });
+    world.town.pendingVisits.push({ kind: 'joiner', accountId: null, minute: 10 * 60 });
     ticks(world, 570);
 
     expect(world.customerFiguresToday.arrived).toBe(0);
     expect(world.branches[0].customers).toHaveLength(0);
-    expect(world.customerFiguresToday.accountsLost).toBeGreaterThan(0);
+    expect(world.customerFiguresToday.accountsLost).toBe(1);
   });
 
   it('counts unserved applicants inside towards the account maximum', () => {
     const world = bankWorld(13);
-    send(world, { type: 'savings.set-rate', rateBps: 1_000 });
     send(world, { type: 'savings.set-account-limit', limit: 1 });
+    world.town.pendingVisits.push({ kind: 'joiner', accountId: null, minute: 10 * 60 });
     world.branches[0].staff = [];
     world.branches[0].customers.push(
       customer({
-        visitType: 'applicant',
+        visitType: 'joiner',
         accountId: null,
         transactionType: 'open',
         transactionAmount: toMoney(10_000),
@@ -171,7 +168,7 @@ describe('M4a rate-driven visits', () => {
     );
     ticks(world, 570, () => {
       const insideApplicant = world.branches[0].customers.find(
-        (visiting) => visiting.visitType === 'applicant',
+        (visiting) => visiting.visitType === 'joiner',
       );
       if (insideApplicant !== undefined) {
         insideApplicant.status = 'queuing';
@@ -181,7 +178,7 @@ describe('M4a rate-driven visits', () => {
     });
 
     expect(world.customerFiguresToday.arrived).toBe(0);
-    expect(world.customerFiguresToday.accountsLost).toBeGreaterThan(0);
+    expect(world.customerFiguresToday.accountsLost).toBe(2);
   });
 
   it('visits holders without putting two customers on one account', () => {
@@ -222,12 +219,11 @@ describe('M4a holder transaction choices', () => {
     }
   });
 
-  it('closes below the rival rate and increases deposits above it', () => {
+  it('does not close below the rival rate and increases deposits above it', () => {
     const below = sample(0, 10_000, 1_000);
-    const closures = below.filter((result) => result.type === 'close').length;
-    expect(closures).toBeGreaterThan(140);
-    expect(closures).toBeLessThan(260);
-    expect(below.filter((result) => result.type === 'close')).toHaveLength(closures);
+    const belowDeposits = below.filter((result) => result.type === 'deposit').length;
+    expect(belowDeposits).toBeGreaterThan(280);
+    expect(belowDeposits).toBeLessThan(420);
 
     const above = sample(500, 10_000, 1_000);
     const deposits = above.filter((result) => result.type === 'deposit').length;
@@ -277,9 +273,13 @@ describe('M4a transaction completion visits', () => {
 
   it('closes an account and pays out its fixed arrival balance', () => {
     const world = bankWorld(23);
-    addAccount(world, 'account-1', 10_000);
+    addAccount(world, 'account-1', 10_000, true);
     moveCash(world, 10_000);
-    const visiting = customer({ transactionType: 'close', transactionAmount: toMoney(10_000) });
+    const visiting = customer({
+      visitType: 'leaver',
+      transactionType: 'close',
+      transactionAmount: toMoney(10_000),
+    });
     serve(world, visiting);
 
     expect(visiting.served).toBe(true);
@@ -290,10 +290,14 @@ describe('M4a transaction completion visits', () => {
 
   it('saves on every tick while a closing customer is served and leaves', () => {
     const world = bankWorld(25);
-    addAccount(world, 'account-1', 10_000);
+    addAccount(world, 'account-1', 10_000, true);
     world.nextSavingsAccountNumber = 2;
     moveCash(world, 10_000);
-    const visiting = customer({ transactionType: 'close', transactionAmount: toMoney(10_000) });
+    const visiting = customer({
+      visitType: 'leaver',
+      transactionType: 'close',
+      transactionAmount: toMoney(10_000),
+    });
     staffedAtCounter(world);
     world.branches[0].customers.push(visiting);
     world.nextCustomerNumber = 2;

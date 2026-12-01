@@ -34,7 +34,7 @@ debug spending uses reserves then vaults in branch list order, while refunds go 
 Savings accounts need filing capacity: 100 accounts per filing cabinet in a valid office, up to
 the town limit of 2,000 and any player-set limit. Applicants are attracted by the savings rate
 and make first deposits of £100 to £2,000. Existing holders visit occasionally, pay in or
-withdraw amounts fixed on arrival, and may close below the rival rate. Withdrawals and closures
+withdraw amounts fixed on arrival. Account closures come from Castlegate switching rather than random holder decisions. Withdrawals and closures
 are refused in full when the vault lacks cash. These are placeholder systems, not final economic
 balance: fees, confidence, bank runs, winning and losing are still out of scope.
 
@@ -63,6 +63,29 @@ often — and on that day there is no payment and the outstanding balance is wri
 player sets the loan rate (which also drives how many applicants arrive, relative to the rival
 rate), the strictness and the minimum reserve. Early repayment, player decisions on individual
 applications and other loan types are still out of scope.
+
+## Town and rival customers as built
+
+Ashcombe has 2,000 people. Every savings customer banks with the player; everyone else is
+counted with Castlegate Building Society, whose savings rate is fixed at 2% for now. Trust is a
+whole number from 0 to 100 and starts at 40. The bank is open when one branch has a usable vault,
+a usable counter and a hired teller, and the bank has account capacity.
+
+Each midnight, refused withdrawals reduce trust by 3 each, capped at 30; otherwise an open bank
+gains 1 trust, or 4 below 30. Service pools the last three days with counter visits: unhappiness
+is the share who gave up, were turned away or were unserved, and average wait is total waiting
+time divided by served customers. Appeal multiplies the savings-rate factor, service and trust.
+Nightly joiners come from Castlegate customers; nightly leavers come from accounts not already
+leaving, with extra losses while trust is below 30 and a 15% cap. Fractional people are rounded
+by seeded chance. Joiners and leaving accounts receive scheduled visits in the 09:00-16:30
+arrival window, with peak minutes twice as likely.
+
+Joiners open accounts with the usual first deposit. If they cannot open one, they stay with
+Castlegate and count as a lost joiner. Leavers close their account for its balance at arrival;
+if refused or unserved they keep the leaving flag and return the next day. Routine holder visits
+happen once per account across the bank, never once per branch, and leaving accounts do not make
+them. Visits choose a branch with the seeded PRNG; joiners choose only branches with usable
+vaults.
 
 ## Planned design (not built yet)
 

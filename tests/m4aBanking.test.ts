@@ -110,7 +110,8 @@ function makeApplicant(amount: number): World['branches'][number]['customers'][n
     serviceStartedTick: null,
     serviceDurationTicks: null,
     served: false,
-    visitType: 'applicant',
+    joinerLossCounted: false,
+    visitType: 'joiner',
     accountId: null,
     transactionType: 'open',
     transactionAmount: toMoney(amount),
@@ -156,6 +157,7 @@ describe('M4a banking clock and exact interest', () => {
       id: 'account-1',
       balance: toMoney(openingBalance),
       interestRemainder: 0,
+      leaving: false,
     });
 
     stepToTick(world, 960);
@@ -191,8 +193,8 @@ describe('M4a banking clock and exact interest', () => {
     ]);
     expect(deposit.ok).toBe(true);
     world.savingsAccounts.push(
-      { id: 'account-1', balance: toMoney(1_000), interestRemainder: 0 },
-      { id: 'account-2', balance: toMoney(1_000), interestRemainder: 0 },
+      { id: 'account-1', balance: toMoney(1_000), interestRemainder: 0, leaving: false },
+      { id: 'account-2', balance: toMoney(1_000), interestRemainder: 0, leaving: false },
     );
 
     stepToTick(world, 960);
@@ -250,8 +252,8 @@ describe('M4a savings rate and account limits', () => {
     ]);
     expect(deposit.ok).toBe(true);
     world.savingsAccounts.push(
-      { id: 'account-1', balance: toMoney(10_000), interestRemainder: 0 },
-      { id: 'account-2', balance: toMoney(10_000), interestRemainder: 0 },
+      { id: 'account-1', balance: toMoney(10_000), interestRemainder: 0, leaving: false },
+      { id: 'account-2', balance: toMoney(10_000), interestRemainder: 0, leaving: false },
     );
 
     send(world, { type: 'savings.set-account-limit', limit: 1 });

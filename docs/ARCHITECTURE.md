@@ -246,10 +246,26 @@ statuses, and hire/fire controls. The status bar shows counters with seated tell
 At 1x the browser advances 5 ticks per second (10 at 2x and 20 at 4x). Between 17:00 and 08:30,
 when nobody is on the plot, the loop multiplies the selected speed by eight, except before the first shift on Day 1; pause still pauses.
 
+## Town, rivalry and switching
+
+`world.town` is plain saved state for Ashcombe: population 2,000, Castlegate Building Society at
+a fixed 2% savings rate, integer trust, the last three counter-service days, pending joiner and
+leaver visits, and the previous night's switching counts. Savings accounts carry a `leaving`
+flag. `packages/sim/src/town.ts` owns the nightly trust, service, appeal, joining, leaving and
+visit-scheduling rules; it runs at midnight after daily figures roll over.
+
+Joiner and leaver visits are saved as pending visits. Spawning is bank-wide rather than per
+branch: loan and routine visits are generated once per tick, routine visits are skipped for
+leaving accounts, and a visit chooses a branch with the world PRNG. Joiners are restricted to
+branches with usable vaults. Counter spawn failure counts as turned away; withdrawal and closure
+visits turned away for lack of a usable counter, working teller or route also count one refused
+withdrawal. Save version 12 validates the town, service history, pending visits, account leaving
+flags and customer visit shapes.
+
 ## Customers and queues
 
-`SAVE_VERSION` 11 stores one vault cash ledger account and one pending cash order per branch. Earlier
-version 9 added lending state on top of version 8, which added plain-data customers, banking state, the next customer/queue/account
+`SAVE_VERSION` 12 adds town and rival-customer state. Version 11 stored one vault cash ledger
+account and one pending cash order per branch; earlier version 9 added lending state on top of version 8, which added plain-data customers, banking state, the next customer/queue/account
 numbers, pending cash orders, interest remainders, and today/yesterday customer figures.
 Customers store position, status, assigned counter, arrival tick, queue ordinal, waiting and
 patience, service timing, visit type, account reference, transaction type and amount, remaining
@@ -266,22 +282,22 @@ Counter loss reassigns customers immediately; without any staffed counter they w
 Unserved customers leave at 17:00 and trapped leavers vanish after 30 minutes. Leaving customers
 ignore room and staff-side restrictions, but not walls, vault doors or blocking items.
 
-Arrivals still occur from 09:00 to 16:30 and are doubled from 12:00 to 14:00, but the flat
-80-per-day placeholder is gone. Applicants have expected arrivals of 15 per day multiplied by
-the savings-rate multiplier `rate / 2%`, clamped from 0.1 to 3. Their first deposit is £100 to
-£2,000. Unserved applicants inside count towards the account maximum; if there is no room or no
-usable vault, the applicant does not appear and is counted as a lost account. Each savings
-account independently has a 1-in-5 chance of a holder visit per day, never while its holder is
-already inside.
+Counter arrivals still occur from 09:00 to 16:30 and are doubled from 12:00 to 14:00. The flat
+applicant generator is gone: joiner visits are scheduled by the nightly town switch. Their first
+deposit is £100 to £2,000. Unserved joiners inside count towards the account maximum; if there is
+no room or no usable vault, the joiner does not appear and is counted once as a lost joiner.
+Each savings account independently has a 1-in-5 chance of a routine holder visit per day across
+the whole bank, never while its holder is already inside and never for an account marked
+`leaving`.
 
-Holder intent and amount are fixed on arrival. Below the fixed 2% rival rate, a visiting holder
-closes instead with 10% probability per percentage point below the rival rate. Otherwise the
-holder pays in with a 55% probability at the rival rate, plus 10 probability points per point
-above it, clamped between 20% and 80%; otherwise they withdraw. Transactions are £20 to £500,
-never above the balance; a withdrawer with under £20 takes everything and a zero balance pays
-in. Money moves only when service completes. If vault cash cannot cover a withdrawal or closure,
-all of it is refused and counted. A completed closure removes the account and clears the served
-customer's account reference before they leave.
+Holder intent and amount are fixed on arrival. The holder pays in with a 55% probability at the
+rival rate, plus 10 probability points per point above it, clamped between 20% and 80%;
+otherwise they withdraw. Closures are no longer random holder decisions: they belong to town
+leaver visits. Routine transactions are £20 to £500, never above the balance; a withdrawer with
+under £20 takes everything and a zero balance pays in. Money moves only when service completes.
+If vault cash cannot cover a withdrawal or closure, all of it is refused and counted. A completed
+closure removes the account and clears the served customer's account reference before they
+leave.
 
 Daily figures are arrived, served, gave up, unserved at closing, turned away, total/average
 wait, accounts opened/closed/lost, paid in, withdrawn, withdrawals refused, and interest

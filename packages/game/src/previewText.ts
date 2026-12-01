@@ -7,6 +7,8 @@ type CustomerHoverDetails = Pick<
 
 export function customerPurposeText(customer: CustomerHoverDetails): string {
   if (customer.visitType === 'loan') return 'Applying for a loan';
+  if (customer.visitType === 'joiner') return 'Joining from Castlegate';
+  if (customer.visitType === 'leaver') return 'Moving to Castlegate';
   const amount = formatMoney(customer.transactionAmount);
   if (customer.transactionType === 'open') return `Opening an account with ${amount}`;
   if (customer.transactionType === 'deposit') return `Paying in ${amount}`;

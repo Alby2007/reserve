@@ -310,7 +310,12 @@ describe('M5 part 2 multi-branch cash', () => {
 
   it('refuses a withdrawal from an empty branch vault even when another branch has cash', () => {
     const world = operatingTwoBranchWorld();
-    world.savingsAccounts.push({ id: 'account-1', balance: toMoney(20_000), interestRemainder: 0 });
+    world.savingsAccounts.push({
+      id: 'account-1',
+      balance: toMoney(20_000),
+      interestRemainder: 0,
+      leaving: false,
+    });
     world.nextSavingsAccountNumber = 2;
     injectVault(world, 'branch-2', 50_000);
     completeCustomerTransaction(

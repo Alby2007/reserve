@@ -1,0 +1,170 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ACCOUNT_IDS,
+  addTestBranch,
+  createWorld,
+  deserialise,
+  expectedJoiners,
+  expectedLeavers,
+  getBankOpenStatus,
+  getTownAppeal,
+  hashWorld,
+  postTransaction,
+  savingsRateAppeal,
+  serialise,
+  step,
+  toMoney,
+  townServiceSummary,
+  type World,
+} from '@reserve/sim';
+import { buildOperatingBranch } from './helpers/m5Branches.js';
+
+function stepToTick(world: World, tick: number): void {
+  while (world.tick < tick) step(world);
+}
+
+function openWorld(seed = 5): World {
+  const world = createWorld({ seed, startingCash: 80_000_000 });
+  buildOperatingBranch(world, 'branch-1');
+  return world;
+}
+
+function addAccount(world: World, id: string, balance: number, leaving = false): void {
+  const result = postTransaction(world.ledger, world.tick, 'Test deposit', [
+    { accountId: 'cash-branch-1', amount: toMoney(balance) },
+    { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-balance) },
+  ]);
+  expect(result.ok).toBe(true);
+  world.savingsAccounts.push({ id, balance: toMoney(balance), interestRemainder: 0, leaving });
+}
+
+describe('M5 part 3 town formulas', () => {
+  it('gives a new bank appeal 1.00 and eight expected joiners', () => {
+    const world = createWorld({ seed: 1 });
+    expect(getTownAppeal(world).appeal).toBeCloseTo(1, 8);
+    expect(expectedJoiners(world)).toBeCloseTo(8, 8);
+  });
+
+  it.each([
+    [300, 1.4],
+    [0, 0.2],
+    [700, 2.5],
+  ])('gives rate factor %s => %s', (rate, expected) => {
+    expect(savingsRateAppeal(rate, 200)).toBeCloseTo(expected, 8);
+  });
+
+  it('gives service 1.01 for 5% unhappy and an average wait of 4', () => {
+    const summary = townServiceSummary([
+      { served: 19, gaveUp: 1, turnedAway: 0, unservedAtClosing: 0, totalWaitMinutes: 76 },
+    ]);
+    expect(summary.unhappyShare).toBeCloseTo(0.05, 8);
+    expect(summary.averageWaitMinutes).toBeCloseTo(4, 8);
+    expect(summary.service).toBeCloseTo(1.01, 8);
+  });
+
+  it('calculates expected leavers and applies the fifteen percent cap', () => {
+    const world = createWorld({ seed: 2 });
+    world.town.trust = 0;
+    for (let index = 1; index <= 200; index += 1) {
+      world.savingsAccounts.push({
+        id: `account-${index}`,
+        balance: toMoney(1),
+        interestRemainder: 0,
+        leaving: false,
+      });
+    }
+    expect(expectedLeavers(world, 0.5)).toBeCloseTo(27.2, 8);
+    expect(expectedLeavers(world, 0.2)).toBeCloseTo(30, 8);
+  });
+});
+
+describe('M5 part 3 town behaviour', () => {
+  it('does not create joiners or raise trust while the bank is not open', () => {
+    const world = createWorld({ seed: 3 });
+    expect(getBankOpenStatus(world).open).toBe(false);
+    stepToTick(world, 960);
+    expect(world.town.trust).toBe(40);
+    expect(world.town.lastNightJoiners).toBe(0);
+    expect(world.town.pendingVisits).toHaveLength(0);
+  });
+
+  it('creates joiner visits when open and a successful joiner becomes a customer', () => {
+    const world = openWorld(4);
+    stepToTick(world, 960);
+    expect(world.town.lastNightJoiners).toBeGreaterThan(0);
+    expect(world.town.pendingVisits.length).toBe(world.town.lastNightJoiners);
+    world.town.pendingVisits = [{ kind: 'joiner', accountId: null, minute: 9 * 60 }];
+    stepToTick(world, 960 + 12 * 60);
+    expect(world.savingsAccounts.length).toBe(1);
+    expect(world.customerFiguresToday.accountsOpened).toBe(1);
+  });
+
+  it('counts a joiner lost exactly once when no counter is staffed', () => {
+    const world = openWorld(6);
+    world.branches[0].staff = [];
+    world.town.pendingVisits = [{ kind: 'joiner', accountId: null, minute: 10 * 60 }];
+    stepToTick(world, 10 * 60 - 8 * 60);
+    expect(world.customerFiguresToday.turnedAway).toBe(1);
+    expect(world.customerFiguresToday.accountsLost).toBe(1);
+    expect(world.savingsAccounts).toHaveLength(0);
+  });
+
+  it('keeps a refused leaver leaving, counts one refusal, and retries the next night', () => {
+    const world = openWorld(7);
+    addAccount(world, 'account-1', 50_000, true);
+    const drain = postTransaction(world.ledger, world.tick, 'Test cash drain', [
+      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(50_000) },
+      { accountId: 'cash-branch-1', amount: toMoney(-50_000) },
+    ]);
+    expect(drain.ok).toBe(true);
+    world.town.pendingVisits = [{ kind: 'leaver', accountId: 'account-1', minute: 10 * 60 }];
+    stepToTick(world, 960);
+    expect(world.customerFiguresYesterday.withdrawalsRefused).toBe(1);
+    expect(world.savingsAccounts[0]?.leaving).toBe(true);
+    expect(
+      world.town.pendingVisits.some(
+        (visit) => visit.kind === 'leaver' && visit.accountId === 'account-1',
+      ),
+    ).toBe(true);
+  });
+
+  it('counts a withdrawal refused when a leaver is turned away with no teller', () => {
+    const world = openWorld(8);
+    addAccount(world, 'account-1', 50_000, true);
+    world.branches[0].staff = [];
+    world.town.pendingVisits = [{ kind: 'leaver', accountId: 'account-1', minute: 10 * 60 }];
+    stepToTick(world, 10 * 60 - 8 * 60);
+    expect(world.customerFiguresToday.turnedAway).toBe(1);
+    expect(world.customerFiguresToday.withdrawalsRefused).toBe(1);
+  });
+
+  it('reduces trust by three per refusal and by at most thirty in one night', () => {
+    const world = openWorld(9);
+    world.tick = 959;
+    world.customerFiguresToday.withdrawalsRefused = 12;
+    step(world);
+    expect(world.town.trust).toBe(10);
+  });
+
+  it('does not double routine visits across two branches', () => {
+    const world = openWorld(10);
+    addTestBranch(world);
+    for (let index = 1; index <= 20; index += 1) addAccount(world, `account-${index}`, 10_000);
+    stepToTick(world, 570);
+    const visits = world.branches.flatMap((branch) => branch.customers).length;
+    expect(visits).toBeLessThanOrEqual(20);
+  });
+
+  it('saves pending visits mid-day and reloads deterministically', () => {
+    const world = openWorld(11);
+    stepToTick(world, 960);
+    stepToTick(world, 1020);
+    const restored = deserialise(serialise(world));
+    expect(hashWorld(restored)).toBe(hashWorld(world));
+    for (let index = 0; index < 120; index += 1) {
+      step(world);
+      step(restored);
+    }
+    expect(hashWorld(restored)).toBe(hashWorld(world));
+  });
+});
