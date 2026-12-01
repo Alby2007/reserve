@@ -112,7 +112,7 @@ export class WorldRenderer {
     const app = new Application();
     await app.init({
       antialias: false,
-      backgroundColor: 0x22311f,
+      backgroundColor: 0x1a1a1a,
       resizeTo: host,
     });
     host.appendChild(app.canvas);
