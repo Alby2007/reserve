@@ -197,7 +197,13 @@ describe('M6 unopened and trading behaviour', () => {
     expect(expectedJoiners(world)).toBe(0);
 
     world.town.pendingVisits = [
-      { kind: 'joiner', product: 'savings', accountId: null, person: testPerson(), minute: 10 * 60 },
+      {
+        kind: 'joiner',
+        product: 'savings',
+        accountId: null,
+        person: testPerson(),
+        minute: 10 * 60,
+      },
     ];
     stepToTick(world, 10 * 60 - 8 * 60);
     expect(world.customerFiguresToday.accountsLost).toBe(1);
@@ -276,7 +282,13 @@ describe('M6 opening persistence', () => {
     send(world, { type: 'item.remove', x: 4, y: 4, branchId: 'branch-1' });
 
     world.town.pendingVisits = [
-      { kind: 'leaver', product: 'savings', accountId: 'account-1', person: testPerson(), minute: 10 * 60 },
+      {
+        kind: 'leaver',
+        product: 'savings',
+        accountId: 'account-1',
+        person: testPerson(),
+        minute: 10 * 60,
+      },
     ];
     stepToTick(world, 10 * 60 - 8 * 60);
     expect(world.customerFiguresToday.withdrawalsRefused).toBe(1);

@@ -90,7 +90,13 @@ describe('M6 services', () => {
   it('lets already scheduled joiners arrive after their service is switched off', () => {
     const world = openWorld(2);
     world.town.pendingVisits = [
-      { kind: 'joiner', product: 'savings', accountId: null, person: testPerson(), minute: 10 * 60 },
+      {
+        kind: 'joiner',
+        product: 'savings',
+        accountId: null,
+        person: testPerson(),
+        minute: 10 * 60,
+      },
     ];
     send(world, { type: 'service.set', service: 'savings', enabled: false });
     stepToTick(world, 12 * 60 - 8 * 60);
@@ -151,7 +157,13 @@ describe('M6 current accounts', () => {
     const world = openWorld(7);
     send(world, { type: 'service.set', service: 'current', enabled: true });
     world.town.pendingVisits = [
-      { kind: 'joiner', product: 'current', accountId: null, person: testPerson(), minute: 10 * 60 },
+      {
+        kind: 'joiner',
+        product: 'current',
+        accountId: null,
+        person: testPerson(),
+        minute: 10 * 60,
+      },
     ];
     stepToTick(world, 12 * 60 - 8 * 60);
     expect(world.savingsAccounts).toHaveLength(1);
@@ -202,7 +214,13 @@ describe('M6 product town rules', () => {
     send(world, { type: 'savings.set-account-limit', limit: 1 });
     addAccount(world, 'account-1', 'savings', 10_000);
     world.town.pendingVisits = [
-      { kind: 'joiner', product: 'current', accountId: null, person: testPerson(), minute: 10 * 60 },
+      {
+        kind: 'joiner',
+        product: 'current',
+        accountId: null,
+        person: testPerson(),
+        minute: 10 * 60,
+      },
     ];
     expect(getSavingsAccountMaximum(world)).toBe(1);
     stepToTick(world, 12 * 60 - 8 * 60);
