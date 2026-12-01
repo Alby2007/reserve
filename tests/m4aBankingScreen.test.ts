@@ -82,8 +82,9 @@ describe('M4a banking screen helpers', () => {
         transactionType: 'withdraw',
         transactionAmount: toMoney(12_345),
         visitType: 'holder',
+        product: 'savings',
       }),
-    ).toBe('Customer — queuing 3 min\nWithdrawing £123.45');
+    ).toBe('Customer — queuing 3 min\nWithdrawing £123.45 from a savings account');
     expect(
       customerHoverText({
         status: 'walking-in',
@@ -91,7 +92,8 @@ describe('M4a banking screen helpers', () => {
         transactionType: 'close',
         transactionAmount: toMoney(10_000),
         visitType: 'holder',
+        product: 'savings',
       }),
-    ).toBe('Customer — walking in\nClosing an account and withdrawing £100.00');
+    ).toBe('Customer — walking in\nClosing a savings account and withdrawing £100.00');
   });
 });

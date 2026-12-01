@@ -130,6 +130,7 @@ describe('M4b fix2: saving after any command', () => {
     send(world, { type: 'staff.hire', role: 'loan-officer' });
     send(world, { type: 'staff.hire', role: 'loan-officer' });
     send(world, { type: 'branch.open' });
+    send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
     send(world, { type: 'savings.set-account-limit', limit: 0 });
     let interviewing = null;
     for (let tick = 0; tick < 1440 * 3 && interviewing === null; tick += 1) {
@@ -213,6 +214,7 @@ describe('M4b fix2: random collisions across seeds', () => {
     send(world, { type: 'staff.hire', role: 'loan-officer' });
     send(world, { type: 'staff.hire', role: 'loan-officer' });
     send(world, { type: 'branch.open' });
+    send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
     send(world, { type: 'savings.set-account-limit', limit: 0 });
     return world;
   }

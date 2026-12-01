@@ -402,6 +402,8 @@ describe('save format', () => {
     const badAccount = mutateSave((world) => {
       world.savingsAccounts.push({
         id: 'not-an-account',
+        product: 'savings',
+        openedDay: 1,
         balance: toMoney(-1),
         interestRemainder: 0,
         leaving: false,
@@ -414,6 +416,8 @@ describe('save format', () => {
     const save = mutateSave((world) => {
       world.savingsAccounts.push({
         id: 'account-1',
+        product: 'savings',
+        openedDay: 1,
         balance: toMoney(1_000),
         interestRemainder: 0,
         leaving: false,
@@ -439,6 +443,7 @@ describe('save format', () => {
       served: false,
       joinerLossCounted: false,
       visitType: 'holder',
+      product: 'savings',
       accountId,
       transactionType: 'deposit',
       transactionAmount: toMoney(2_000),
@@ -462,6 +467,8 @@ describe('save format', () => {
     return mutateSave((world) => {
       world.savingsAccounts.push({
         id: 'account-1',
+        product: 'savings',
+        openedDay: 1,
         balance: toMoney(1_000),
         interestRemainder: 0,
         leaving: false,
@@ -483,6 +490,7 @@ describe('save format', () => {
       deserialise(
         saveWithCustomer({
           visitType: 'joiner',
+          product: 'savings',
           accountId: null,
           transactionType: 'open',
         }),
@@ -497,6 +505,7 @@ describe('save format', () => {
       deserialise(
         saveWithCustomer({
           visitType: 'leaver',
+          product: 'savings',
           transactionType: 'close',
         }),
       ),
@@ -556,6 +565,7 @@ describe('save format', () => {
     (_label, overrides) => {
       const save = saveWithCustomer({
         visitType: 'joiner',
+        product: 'savings',
         accountId: null,
         transactionType: 'open',
         ...overrides,
@@ -585,6 +595,8 @@ describe('save format', () => {
     const duplicate = mutateSave((world) => {
       world.savingsAccounts.push({
         id: 'account-1',
+        product: 'savings',
+        openedDay: 1,
         balance: toMoney(1_000),
         interestRemainder: 0,
         leaving: false,

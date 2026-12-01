@@ -41,7 +41,10 @@ export function operatingBranchCommands(branchId: string, openBranch = true): Co
     { type: 'staff.hire', role: 'teller', branchId },
     { type: 'staff.hire', role: 'loan-officer', branchId },
   ];
-  if (openBranch) commands.push({ type: 'branch.open', branchId });
+  if (openBranch) {
+    commands.push({ type: 'branch.open', branchId });
+    commands.push({ type: 'service.set', service: 'personal-loans', enabled: true });
+  }
   return commands;
 }
 

@@ -198,6 +198,10 @@ function commandLabel(command: Command): string {
       return 'Set savings rate';
     case 'savings.set-account-limit':
       return 'Set savings account limit';
+    case 'service.set':
+      return 'Set service';
+    case 'current.set-fee':
+      return 'Set current account fee';
     case 'staff.hire':
       return command.role === 'loan-officer' ? 'Hire loan officer' : 'Hire teller';
     case 'staff.fire':
@@ -496,7 +500,7 @@ export class GameController {
           trading: trading.trading,
           missing: trading.missing,
           appeal: appeal.appeal,
-          rate: appeal.rate,
+          rate: appeal.price,
           service: appeal.service,
           trustFactor: appeal.trustFactor,
           unhappyShare: appeal.unhappyShare,

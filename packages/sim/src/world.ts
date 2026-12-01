@@ -5,6 +5,7 @@ import {
   DEFAULT_SAVINGS_RATE_BPS,
   DEFAULT_PLOT_WIDTH,
   DEFAULT_STARTING_CASH_PENCE,
+  DEFAULT_CURRENT_ACCOUNT_FEE_PENCE,
   ASHCOMBE_POPULATION,
   RIVAL_NAME,
   RIVAL_SAVINGS_RATE_BPS_FIXED,
@@ -21,6 +22,8 @@ export type RoomType = 'banking-hall' | 'vault' | 'office';
 export type ItemType = 'teller-counter' | 'chair' | 'desk' | 'filing-cabinet' | 'safe';
 export type ItemFacing = 'north' | 'east' | 'south' | 'west';
 export type StaffRole = 'teller' | 'loan-officer';
+export type DepositProduct = 'savings' | 'current';
+export type ServiceId = 'savings' | 'current' | 'personal-loans';
 export type StaffStatus =
   'off-shift' | 'walking-in' | 'at-counter' | 'no-counter' | 'leaving' | 'unpaid';
 
@@ -59,6 +62,8 @@ export interface StaffMember {
 
 export interface SavingsAccount {
   id: string;
+  product: DepositProduct;
+  openedDay: number;
   balance: Money;
   interestRemainder: number;
   leaving: boolean;
@@ -74,6 +79,7 @@ export interface TownServiceHistoryDay {
 
 export interface PendingTownVisit {
   kind: 'joiner' | 'leaver';
+  product: DepositProduct;
   accountId: string | null;
   minute: number;
 }
@@ -89,6 +95,8 @@ export interface TownState {
   pendingVisits: PendingTownVisit[];
   lastNightJoiners: number;
   lastNightLeavers: number;
+  lastNightJoinersByProduct: Record<DepositProduct, number>;
+  lastNightLeaversByProduct: Record<DepositProduct, number>;
 }
 
 export type CustomerStatus = 'walking-in' | 'queuing' | 'being-served' | 'leaving';
@@ -108,6 +116,7 @@ export interface Customer {
   served: boolean;
   joinerLossCounted: boolean;
   visitType: 'joiner' | 'leaver' | 'holder' | 'loan';
+  product: DepositProduct | null;
   accountId: string | null;
   transactionType: 'open' | 'deposit' | 'withdraw' | 'close' | 'none';
   transactionAmount: Money;
@@ -187,6 +196,7 @@ export interface CustomerDailyFigures {
   withdrawalsRefused: number;
   interestPaid: Money;
   interestEarned: Money;
+  feesCollected: Money;
 }
 
 export interface GridState {
@@ -242,7 +252,9 @@ export interface World {
   nextLoanNumber: number;
   lendingFiguresToday: LendingDailyFigures;
   lendingFiguresYesterday: LendingDailyFigures;
+  services: Record<ServiceId, boolean>;
   savingsAccountLimit: number | null;
+  currentAccountFeePence: Money;
   savingsAccounts: SavingsAccount[];
   nextSavingsAccountNumber: number;
   reserveInterestRemainder: number;
@@ -375,6 +387,8 @@ export function createWorld(config: WorldConfig): World {
       pendingVisits: [],
       lastNightJoiners: 0,
       lastNightLeavers: 0,
+      lastNightJoinersByProduct: { savings: 0, current: 0 },
+      lastNightLeaversByProduct: { savings: 0, current: 0 },
     },
     nextItemNumber: 1,
     nextStaffNumber: 1,
@@ -393,7 +407,9 @@ export function createWorld(config: WorldConfig): World {
     nextLoanNumber: 1,
     lendingFiguresToday: emptyLendingDailyFigures(),
     lendingFiguresYesterday: emptyLendingDailyFigures(),
+    services: { savings: true, current: false, 'personal-loans': false },
     savingsAccountLimit: null,
+    currentAccountFeePence: toMoney(DEFAULT_CURRENT_ACCOUNT_FEE_PENCE),
     savingsAccounts: [],
     nextSavingsAccountNumber: 1,
     reserveInterestRemainder: 0,
@@ -441,6 +457,7 @@ export function emptyCustomerDailyFigures(): CustomerDailyFigures {
     withdrawalsRefused: 0,
     interestPaid: toMoney(0),
     interestEarned: toMoney(0),
+    feesCollected: toMoney(0),
   };
 }
 
@@ -470,8 +487,15 @@ export function getReservesBalance(world: World): Money {
   return world.ledger.balances[ACCOUNT_IDS.reserves] ?? toMoney(0);
 }
 
+export function getProductDepositsBalance(world: World, product: DepositProduct): Money {
+  const accountId = product === 'savings' ? ACCOUNT_IDS.deposits : ACCOUNT_IDS.currentDeposits;
+  return toMoney(0 - (world.ledger.balances[accountId] ?? toMoney(0)));
+}
+
 export function getDepositsBalance(world: World): Money {
-  return toMoney(0 - (world.ledger.balances[ACCOUNT_IDS.deposits] ?? toMoney(0)));
+  return toMoney(
+    getProductDepositsBalance(world, 'savings') + getProductDepositsBalance(world, 'current'),
+  );
 }
 
 /**

@@ -35,7 +35,14 @@ function addAccount(world: World, id: string, balance: number, leaving = false):
     { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-balance) },
   ]);
   expect(result.ok).toBe(true);
-  world.savingsAccounts.push({ id, balance: toMoney(balance), interestRemainder: 0, leaving });
+  world.savingsAccounts.push({
+    id,
+    product: 'savings',
+    openedDay: 1,
+    balance: toMoney(balance),
+    interestRemainder: 0,
+    leaving,
+  });
 }
 
 describe('M5 part 3 town formulas', () => {
@@ -68,13 +75,15 @@ describe('M5 part 3 town formulas', () => {
     for (let index = 1; index <= 200; index += 1) {
       world.savingsAccounts.push({
         id: `account-${index}`,
+        product: 'savings',
+        openedDay: 1,
         balance: toMoney(1),
         interestRemainder: 0,
         leaving: false,
       });
     }
-    expect(expectedLeavers(world, 0.5)).toBeCloseTo(27.2, 8);
-    expect(expectedLeavers(world, 0.2)).toBeCloseTo(30, 8);
+    expect(expectedLeavers(world, 'savings', 0.5)).toBeCloseTo(27.2, 8);
+    expect(expectedLeavers(world, 'savings', 0.2)).toBeCloseTo(30, 8);
   });
 });
 
@@ -93,7 +102,9 @@ describe('M5 part 3 town behaviour', () => {
     stepToTick(world, 960);
     expect(world.town.lastNightJoiners).toBeGreaterThan(0);
     expect(world.town.pendingVisits.length).toBe(world.town.lastNightJoiners);
-    world.town.pendingVisits = [{ kind: 'joiner', accountId: null, minute: 9 * 60 }];
+    world.town.pendingVisits = [
+      { kind: 'joiner', product: 'savings', accountId: null, minute: 9 * 60 },
+    ];
     stepToTick(world, 960 + 12 * 60);
     expect(world.savingsAccounts.length).toBe(1);
     expect(world.customerFiguresToday.accountsOpened).toBe(1);
@@ -102,7 +113,9 @@ describe('M5 part 3 town behaviour', () => {
   it('counts a joiner lost exactly once when no counter is staffed', () => {
     const world = openWorld(6);
     world.branches[0].staff = [];
-    world.town.pendingVisits = [{ kind: 'joiner', accountId: null, minute: 10 * 60 }];
+    world.town.pendingVisits = [
+      { kind: 'joiner', product: 'savings', accountId: null, minute: 10 * 60 },
+    ];
     stepToTick(world, 10 * 60 - 8 * 60);
     expect(world.customerFiguresToday.turnedAway).toBe(1);
     expect(world.customerFiguresToday.accountsLost).toBe(1);
@@ -117,7 +130,9 @@ describe('M5 part 3 town behaviour', () => {
       { accountId: 'cash-branch-1', amount: toMoney(-50_000) },
     ]);
     expect(drain.ok).toBe(true);
-    world.town.pendingVisits = [{ kind: 'leaver', accountId: 'account-1', minute: 10 * 60 }];
+    world.town.pendingVisits = [
+      { kind: 'leaver', product: 'savings', accountId: 'account-1', minute: 10 * 60 },
+    ];
     stepToTick(world, 960);
     expect(world.customerFiguresYesterday.withdrawalsRefused).toBe(1);
     expect(world.savingsAccounts[0]?.leaving).toBe(true);
@@ -132,7 +147,9 @@ describe('M5 part 3 town behaviour', () => {
     const world = openWorld(8);
     addAccount(world, 'account-1', 50_000, true);
     world.branches[0].staff = [];
-    world.town.pendingVisits = [{ kind: 'leaver', accountId: 'account-1', minute: 10 * 60 }];
+    world.town.pendingVisits = [
+      { kind: 'leaver', product: 'savings', accountId: 'account-1', minute: 10 * 60 },
+    ];
     stepToTick(world, 10 * 60 - 8 * 60);
     expect(world.customerFiguresToday.turnedAway).toBe(1);
     expect(world.customerFiguresToday.withdrawalsRefused).toBe(1);

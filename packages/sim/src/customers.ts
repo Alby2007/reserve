@@ -3,6 +3,7 @@ import {
   CUSTOMER_ARRIVAL_START_MINUTE,
   CUSTOMER_ARRIVAL_WEIGHTED_MINUTES,
   HOLDER_DAILY_VISIT_CHANCE,
+  CURRENT_HOLDER_DAILY_VISIT_CHANCE,
   CUSTOMER_ENTRY_EXTRA_STEPS,
   CUSTOMER_MIN_PATIENCE_TICKS,
   CUSTOMER_MIN_SERVICE_TICKS,
@@ -439,6 +440,7 @@ export function rollCustomerDailyFigures(world: World): void {
 
 interface VisitSpec {
   visitType: Customer['visitType'];
+  product: Customer['product'];
   accountId: string | null;
   transactionType: Customer['transactionType'];
   transactionAmount: Customer['transactionAmount'];
@@ -537,6 +539,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
     served: false,
     joinerLossCounted: false,
     visitType: visit.visitType,
+    product: visit.product,
     accountId: visit.accountId,
     transactionType: visit.transactionType,
     transactionAmount: visit.transactionAmount,
@@ -593,9 +596,10 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
     }
     spawnCounterVisit(world, branch, {
       visitType: 'joiner',
+      product: pending.product,
       accountId: null,
       transactionType: 'open',
-      transactionAmount: firstDepositAmount(world),
+      transactionAmount: firstDepositAmount(world, pending.product),
     });
     return;
   }
@@ -611,6 +615,7 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
   if (branch === null) return;
   spawnCounterVisit(world, branch, {
     visitType: 'leaver',
+    product: account.product,
     accountId: account.id,
     transactionType: 'close',
     transactionAmount: account.balance,
@@ -631,15 +636,17 @@ export function spawnBankArrivals(world: World): void {
     for (const visit of due) spawnPendingVisit(world, visit);
   }
 
-  const loanChance =
-    ((LOAN_APPLICANT_BASE_DAILY_VISITS * loanRateMultiplier(world)) /
-      CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
-    timeMultiplier;
-  if (nextPrng(world.prng) < loanChance) {
+  const loanChance = world.services['personal-loans']
+    ? ((LOAN_APPLICANT_BASE_DAILY_VISITS * loanRateMultiplier(world)) /
+        CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
+      timeMultiplier
+    : 0;
+  if (loanChance > 0 && nextPrng(world.prng) < loanChance) {
     const branch = randomBranch(world, openedBranches);
     if (branch !== null) {
       spawnVisit(world, branch, {
         visitType: 'loan',
+        product: null,
         accountId: null,
         transactionType: 'none',
         transactionAmount: toMoneyZero(),
@@ -647,8 +654,6 @@ export function spawnBankArrivals(world: World): void {
     }
   }
 
-  const holderChance =
-    (HOLDER_DAILY_VISIT_CHANCE / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) * timeMultiplier;
   for (const account of [...world.savingsAccounts]) {
     if (account.leaving) continue;
     if (
@@ -657,12 +662,19 @@ export function spawnBankArrivals(world: World): void {
       )
     )
       continue;
+    const holderChance =
+      ((account.product === 'current'
+        ? CURRENT_HOLDER_DAILY_VISIT_CHANCE
+        : HOLDER_DAILY_VISIT_CHANCE) /
+        CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
+      timeMultiplier;
     if (nextPrng(world.prng) >= holderChance) continue;
     const branch = randomBranch(world, openedBranches);
     if (branch === null) continue;
-    const transaction = holderTransaction(world, account.balance);
+    const transaction = holderTransaction(world, account.balance, account.product);
     spawnCounterVisit(world, branch, {
       visitType: 'holder',
+      product: account.product,
       accountId: account.id,
       transactionType: transaction.type,
       transactionAmount: transaction.amount,

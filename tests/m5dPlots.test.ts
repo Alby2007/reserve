@@ -28,6 +28,8 @@ function addAccounts(world: World, count: number): void {
   for (let index = 1; index <= count; index += 1) {
     world.savingsAccounts.push({
       id: `account-${index}`,
+      product: 'savings',
+      openedDay: 1,
       balance: toMoney(10_000),
       interestRemainder: 0,
       leaving: false,

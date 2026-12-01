@@ -42,6 +42,7 @@ function scheduleJoiners(world: World): void {
   for (let index = 0; index < 8; index += 1) {
     world.town.pendingVisits.push({
       kind: 'joiner',
+      product: 'savings',
       accountId: null,
       minute: 9 * 60 + index * 30,
     });

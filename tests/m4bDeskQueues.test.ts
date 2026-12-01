@@ -75,6 +75,7 @@ function makeLoanCustomer(
     served: false,
     joinerLossCounted: false,
     visitType: 'loan',
+    product: null,
     accountId: null,
     transactionType: 'none',
     transactionAmount: 0 as World['branches'][number]['customers'][number]['transactionAmount'],
@@ -97,6 +98,7 @@ function staffBothDesks(world: World): void {
   send(world, { type: 'staff.hire', role: 'loan-officer' });
   send(world, { type: 'staff.hire', role: 'teller' });
   send(world, { type: 'branch.open' });
+  send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
   send(world, { type: 'savings.set-account-limit', limit: 0 });
   world.tick = 30;
   const desks = getUsableLoanDesks(world.branches[0]);
@@ -314,6 +316,7 @@ describe('M4b fix: 28 days of random office layout changes', () => {
     send(world, { type: 'staff.hire', role: 'loan-officer' });
     send(world, { type: 'staff.hire', role: 'teller' });
     send(world, { type: 'branch.open' });
+    send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
     send(world, { type: 'savings.set-account-limit', limit: 0 });
 
     const random = createPrngState(7);

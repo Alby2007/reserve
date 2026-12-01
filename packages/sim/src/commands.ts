@@ -3,11 +3,13 @@ import {
   MAX_LOAN_RATE_BPS,
   MIN_LOAN_RATE_BPS,
   CHAIR_COST_PENCE,
+  CURRENT_ACCOUNT_FEE_STEP_PENCE,
   DESK_COST_PENCE,
   DOOR_COST_PREMIUM_PENCE,
   FILING_CABINET_COST_PENCE,
   FLOOR_COST_PENCE,
   SAFE_COST_PENCE,
+  MAX_CURRENT_ACCOUNT_FEE_PENCE,
   MAX_SAVINGS_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
   TELLER_COUNTER_COST_PENCE,
@@ -31,6 +33,7 @@ import {
   type ItemFacing,
   type ItemType,
   type RoomType,
+  type ServiceId,
   type StructureKind,
   type World,
   type Branch,
@@ -141,6 +144,17 @@ export interface SavingsSetAccountLimitCommand {
   limit: number | null;
 }
 
+export interface ServiceSetCommand {
+  type: 'service.set';
+  service: ServiceId;
+  enabled: boolean;
+}
+
+export interface CurrentSetFeeCommand {
+  type: 'current.set-fee';
+  feePence: number;
+}
+
 export interface LoansSetRateCommand {
   type: 'loans.set-rate';
   rateBps: number;
@@ -184,6 +198,8 @@ export type Command =
   | BranchOpenCommand
   | SavingsSetRateCommand
   | SavingsSetAccountLimitCommand
+  | ServiceSetCommand
+  | CurrentSetFeeCommand
   | LoansSetRateCommand
   | LoansSetStrictnessCommand
   | LoansSetMinimumReserveCommand
@@ -218,6 +234,9 @@ type CommandPlan =
       cashOrderPence?: Money;
       savingsRateBps?: number;
       savingsAccountLimit?: number | null;
+      serviceId?: ServiceId;
+      serviceEnabled?: boolean;
+      currentAccountFeePence?: Money;
       loanRateBps?: number;
       loanStrictness?: 'strict' | 'normal' | 'loose';
       loanMinimumReservePence?: Money;
@@ -1029,6 +1048,9 @@ function freeBankingPlan(
   extra: {
     savingsRateBps?: number;
     savingsAccountLimit?: number | null;
+    serviceId?: ServiceId;
+    serviceEnabled?: boolean;
+    currentAccountFeePence?: Money;
     loanRateBps?: number;
     loanStrictness?: 'strict' | 'normal' | 'loose';
     loanMinimumReservePence?: Money;
@@ -1063,6 +1085,43 @@ function planSavingsSetRate(command: SavingsSetRateCommand): CommandPlan {
     };
   }
   return freeBankingPlan(command.type, { savingsRateBps: command.rateBps });
+}
+
+function planServiceSet(command: ServiceSetCommand): CommandPlan {
+  if (
+    command.service !== 'savings' &&
+    command.service !== 'current' &&
+    command.service !== 'personal-loans'
+  ) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: 'service must be savings, current or personal-loans',
+    };
+  }
+  if (typeof command.enabled !== 'boolean') {
+    return { ok: false, commandType: command.type, reason: 'enabled must be a boolean' };
+  }
+  return freeBankingPlan(command.type, {
+    serviceId: command.service,
+    serviceEnabled: command.enabled,
+  });
+}
+
+function planCurrentSetFee(command: CurrentSetFeeCommand): CommandPlan {
+  if (
+    !Number.isSafeInteger(command.feePence) ||
+    command.feePence < 0 ||
+    command.feePence > MAX_CURRENT_ACCOUNT_FEE_PENCE ||
+    command.feePence % CURRENT_ACCOUNT_FEE_STEP_PENCE !== 0
+  ) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: `current account fee must be a multiple of ${CURRENT_ACCOUNT_FEE_STEP_PENCE} pence between 0 and ${MAX_CURRENT_ACCOUNT_FEE_PENCE}`,
+    };
+  }
+  return freeBankingPlan(command.type, { currentAccountFeePence: toMoney(command.feePence) });
 }
 
 function planLoansSetRate(command: LoansSetRateCommand): CommandPlan {
@@ -1339,6 +1398,12 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
     case 'savings.set-rate':
       if (!('rateBps' in command)) return malformed(commandType);
       return planSavingsSetRate(command as unknown as SavingsSetRateCommand);
+    case 'service.set':
+      if (!('service' in command) || !('enabled' in command)) return malformed(commandType);
+      return planServiceSet(command as unknown as ServiceSetCommand);
+    case 'current.set-fee':
+      if (!('feePence' in command)) return malformed(commandType);
+      return planCurrentSetFee(command as unknown as CurrentSetFeeCommand);
     case 'loans.set-rate':
       if (!('rateBps' in command)) return malformed(commandType);
       return planLoansSetRate(command as unknown as LoansSetRateCommand);
@@ -1492,6 +1557,12 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   }
   if (plan.savingsRateBps !== undefined) world.savingsRateBps = plan.savingsRateBps;
   if (plan.savingsAccountLimit !== undefined) world.savingsAccountLimit = plan.savingsAccountLimit;
+  if (plan.serviceId !== undefined && plan.serviceEnabled !== undefined) {
+    world.services[plan.serviceId] = plan.serviceEnabled;
+  }
+  if (plan.currentAccountFeePence !== undefined) {
+    world.currentAccountFeePence = plan.currentAccountFeePence;
+  }
   if (plan.loanRateBps !== undefined) world.loanRateBps = plan.loanRateBps;
   if (plan.loanStrictness !== undefined) world.loanStrictness = plan.loanStrictness;
   if (plan.loanMinimumReservePence !== undefined) {

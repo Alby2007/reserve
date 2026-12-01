@@ -312,6 +312,8 @@ describe('M5 part 2 multi-branch cash', () => {
     const world = operatingTwoBranchWorld();
     world.savingsAccounts.push({
       id: 'account-1',
+      product: 'savings',
+      openedDay: 1,
       balance: toMoney(20_000),
       interestRemainder: 0,
       leaving: false,
