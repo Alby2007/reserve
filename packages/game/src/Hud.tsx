@@ -523,6 +523,14 @@ export function Hud({ controller }: HudProps) {
                   <dd>{snapshot.town.population}</dd>
                 </div>
                 <div>
+                  <dt>Plot</dt>
+                  <dd>{snapshot.town.plotName}</dd>
+                </div>
+                <div>
+                  <dt>Joiner effect</dt>
+                  <dd>{snapshot.town.plotJoinerEffect}</dd>
+                </div>
+                <div>
                   <dt>Your customers</dt>
                   <dd>{snapshot.town.playerCustomers}</dd>
                 </div>

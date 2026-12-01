@@ -1,11 +1,16 @@
 import {
   applyCommand,
   createWorld,
+  getPlotDefinition,
   getReservesBalance,
   getTownAppeal,
   getVaultCashBalance,
+  MINUTES_PER_DAY,
+  START_OF_DAY_MINUTES,
   step,
+  worldTimeAtTick,
   type Command,
+  type PlotId,
   type World,
 } from '@reserve/sim';
 
@@ -54,29 +59,36 @@ function orderCashIfLow(world: World): void {
   if (amount > 0) send(world, { type: 'cash.order', amount, branchId: branch.id });
 }
 
-function runSeed(seed: number): { seed: number; day28: string; day56: string } {
-  const world = createWorld({ seed, startingCash: 30_000_000 });
+function endOfDayTick(day: number): number {
+  return MINUTES_PER_DAY - START_OF_DAY_MINUTES + (day - 1) * MINUTES_PER_DAY;
+}
+
+function accountSummary(world: World): string {
+  const appeal = getTownAppeal(world);
+  return `${world.savingsAccounts.length} accounts, trust ${world.town.trust}, service ${appeal.service.toFixed(2)}, appeal ${appeal.appeal.toFixed(2)}`;
+}
+
+function runSeed(seed: number, plotId: PlotId): { seed: number; day28: string; day56: string } {
+  const world = createWorld({ seed, startingCash: 30_000_000, plotId });
   buildPaceBank(world);
   send(world, { type: 'savings.set-rate', rateBps: 200 });
-  const day28Tick = 28 * 960;
-  const day56Tick = 56 * 960;
+  orderCashIfLow(world);
+
+  const day28Tick = endOfDayTick(28);
+  const day56Tick = endOfDayTick(56);
   let day28 = '';
   while (world.tick < day56Tick) {
     step(world);
-    if (world.tick % 960 === 0) orderCashIfLow(world);
-    if (world.tick === day28Tick) {
-      const appeal = getTownAppeal(world);
-      day28 = `${world.savingsAccounts.length} accounts, trust ${world.town.trust}, service ${appeal.service.toFixed(2)}, appeal ${appeal.appeal.toFixed(2)}`;
-    }
+    if (worldTimeAtTick(world.tick).minuteOfDay === START_OF_DAY_MINUTES) orderCashIfLow(world);
+    if (world.tick === day28Tick) day28 = accountSummary(world);
   }
-  return {
-    seed,
-    day28,
-    day56: `${world.savingsAccounts.length} accounts, trust ${world.town.trust}, service ${getTownAppeal(world).service.toFixed(2)}, appeal ${getTownAppeal(world).appeal.toFixed(2)}`,
-  };
+  return { seed, day28, day56: accountSummary(world) };
 }
 
-for (let seed = 1; seed <= 5; seed += 1) {
-  const result = runSeed(seed);
-  console.log(`seed ${result.seed}: day 28 ${result.day28}; day 56 ${result.day56}`);
+for (const plotId of ['edge-of-town', 'high-street'] as const) {
+  console.log(`${getPlotDefinition(plotId).name}:`);
+  for (let seed = 1; seed <= 5; seed += 1) {
+    const result = runSeed(seed, plotId);
+    console.log(`seed ${result.seed}: day 28 ${result.day28}; day 56 ${result.day56}`);
+  }
 }

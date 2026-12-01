@@ -13,7 +13,7 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 15_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -78,7 +78,7 @@ export const DAYS_PER_YEAR = 28;
 export const INTEREST_DENOMINATOR = 10_000 * DAYS_PER_YEAR;
 export const RESERVE_ANNUAL_RATE_BPS = 100;
 export const DEFAULT_SAVINGS_RATE_BPS = 200;
-export const ASHCOME_POPULATION = 2_000;
+export const ASHCOMBE_POPULATION = 2_000;
 export const RIVAL_NAME = 'Castlegate Building Society';
 export const RIVAL_SAVINGS_RATE_BPS_FIXED = 200;
 export const STARTING_TRUST = 40;

@@ -442,3 +442,285 @@ button[aria-pressed='true'] {
     order: 10;
   }
 }
+
+.map-screen {
+  box-sizing: border-box;
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 370px);
+  min-height: 0;
+  width: 100%;
+  background: #1d2b25;
+}
+
+.map-canvas-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.9rem 1.1rem;
+}
+
+.map-title-block {
+  display: flex;
+  align-items: baseline;
+  flex: 0 0 auto;
+  gap: 1rem;
+  margin-bottom: 0.65rem;
+}
+
+.map-title-block h1,
+.map-title-block p {
+  margin: 0;
+}
+
+.map-title-block h1 {
+  font-size: 1.55rem;
+  letter-spacing: 0.03em;
+}
+
+.map-title-block p {
+  color: #b8c5bb;
+  font-size: 0.92rem;
+}
+
+.county-map {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 0.55rem;
+  box-shadow: inset 0 0 2rem rgb(0 0 0 / 20%);
+}
+
+.sea {
+  fill: #244d63;
+}
+
+.county-outline {
+  fill: #496c3e;
+  stroke: #b7c78f;
+  stroke-linejoin: round;
+  stroke-width: 4;
+}
+
+.river {
+  fill: none;
+  stroke: #62a8c7;
+  stroke-linecap: round;
+  stroke-width: 8;
+  opacity: 0.85;
+}
+
+.road {
+  fill: none;
+  stroke: #d6c68b;
+  stroke-dasharray: 10 8;
+  stroke-linecap: round;
+  stroke-width: 3;
+  opacity: 0.75;
+}
+
+.town-marker {
+  cursor: pointer;
+  outline: none;
+}
+
+.town-marker circle,
+.town-marker rect,
+.town-marker polygon {
+  fill: #e2cc69;
+  stroke: #172019;
+  stroke-width: 2.5;
+}
+
+.town-marker.locked circle,
+.town-marker.locked rect,
+.town-marker.locked polygon {
+  fill: #8a968c;
+}
+
+.town-marker.selected circle,
+.town-marker.selected rect,
+.town-marker.selected polygon {
+  fill: #f2d95c;
+  stroke: #fff7c2;
+  stroke-width: 4;
+}
+
+.town-marker:focus-visible circle,
+.town-marker:focus-visible rect,
+.town-marker:focus-visible polygon {
+  stroke: #93c5fd;
+  stroke-width: 4;
+}
+
+.town-name,
+.town-population {
+  fill: #f4f1e8;
+  paint-order: stroke;
+  pointer-events: none;
+  stroke: rgb(23 32 25 / 85%);
+  stroke-width: 3;
+  text-anchor: middle;
+}
+
+.town-name {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.town-population {
+  font-size: 11px;
+}
+
+.region-details {
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 1.2rem 1.35rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-left: 1px solid rgb(255 255 255 / 16%);
+  background: rgb(15 23 18 / 97%);
+  color: #e5e7eb;
+  font-size: 0.9rem;
+}
+
+.region-eyebrow {
+  margin: 0;
+  color: #9fb4a7;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.region-details h2 {
+  margin: 0.15rem 0 0.55rem;
+  font-size: 1.65rem;
+}
+
+.region-facts {
+  margin: 0;
+}
+
+.region-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.22rem 0;
+}
+
+.region-facts dt,
+.region-facts dd {
+  margin: 0;
+}
+
+.region-facts dd {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.town-line {
+  margin: 0.55rem 0 0.75rem;
+  color: #cbd5d1;
+}
+
+.locked-town-note,
+.ashcombe-brief {
+  margin-top: 0.7rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 0.45rem;
+  background: rgb(255 255 255 / 5%);
+}
+
+.locked-town-note p,
+.ashcombe-brief p {
+  margin: 0;
+}
+
+.locked-town-note p + p,
+.ashcombe-brief p + p {
+  margin-top: 0.4rem;
+}
+
+.locked-town-note button {
+  margin-top: 0.6rem;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.plot-choice-list {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.75rem;
+}
+
+.plot-choice {
+  display: grid;
+  width: 100%;
+  gap: 0.28rem;
+  padding: 0.62rem 0.7rem;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 0.5rem;
+  text-align: left;
+  white-space: normal;
+}
+
+.plot-choice > span {
+  display: block;
+}
+
+.plot-choice.selected {
+  border-color: #f2d95c;
+  background: #51492a;
+  box-shadow: 0 0 0 1px #f2d95c inset;
+}
+
+.plot-choice > .plot-choice-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+}
+
+.start-game-button {
+  width: 100%;
+  margin-top: 0.8rem;
+  padding: 0.65rem 0.8rem;
+  color: #172019;
+  background: #d8c26a;
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+
+.start-game-button:hover:not(:disabled) {
+  background: #e7d582;
+}
+
+.plot-note {
+  margin: 0.45rem 0 0;
+  color: #aab7ad;
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .map-screen {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(18rem, 1fr) auto;
+    overflow-y: auto;
+  }
+
+  .region-details {
+    border-top: 1px solid rgb(255 255 255 / 16%);
+    border-left: 0;
+  }
+}

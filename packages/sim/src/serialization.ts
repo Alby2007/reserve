@@ -21,6 +21,7 @@ import {
 } from './ledger.js';
 import { isMoneyValue, type Money } from './money.js';
 import { customerTileWalkable } from './movement.js';
+import { isPlotId } from './plots.js';
 import { vaultCashAccountId } from './world.js';
 import type {
   FloorKind,
@@ -153,6 +154,10 @@ type NormalizedBranchData = Omit<Branch, 'id'> & {
 };
 
 function normalizeBranch(branchValue: Record<string, unknown>, tick: number): NormalizedBranchData {
+  const plotId = branchValue['plotId'];
+  if (!isPlotId(plotId)) {
+    fail(`branch has an unknown plot id: ${String(plotId)}`);
+  }
   if (!isRecord(branchValue['grid'])) {
     fail('world grid must be an object');
   }
@@ -607,6 +612,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     };
   });
   return {
+    plotId,
     grid: { width: gridWidth, height: gridHeight, tiles },
     items,
     staff,

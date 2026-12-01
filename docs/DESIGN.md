@@ -1,13 +1,13 @@
 # Reserve design context
 
 Reserve (working title) is a 2D top-down management game about running a bank, inspired by
-Prison Architect's building style. The player starts with a flat plot and a small budget,
-draws buildings, and fills them with items to make valid rooms.
+Prison Architect's building style. The player starts on a county map, chooses and buys a
+plot, then draws buildings and fills them with items to make valid rooms.
 
 The player runs a small regional bank in a fictional British town. They choose accounts and
 rates, lend out deposits, and try to survive bank runs if cash runs short. Later milestones may
-add a regulator with licence tiers, a rival bank, a limited local population, and expensive
-plots in busier areas. All branches share one balance sheet.
+add a regulator with licence tiers, richer rivals, more towns, and further kinds of land and
+property. All branches share one balance sheet.
 
 The intended tone is light tycoon on top with believable banking underneath. The simulation
 should therefore remain legible and deterministic even when the presentation becomes more
@@ -64,6 +64,28 @@ player sets the loan rate (which also drives how many applicants arrive, relativ
 rate), the strictness and the minimum reserve. Early repayment, player decisions on individual
 applications and other loan types are still out of scope.
 
+## Region map and plots as built
+
+A new game opens on a plain-shape county map. No world exists and no game time passes there;
+keyboard shortcuts for the game do nothing until the player starts. Five towns are visible:
+Ashcombe (2,000 people, a market town with a bit of everything) is open now; Saltby-on-Sea
+(5,000 retired people, many savers and little borrowing), Stourton Mills (6,000 working
+people who want loans and are riskier) and Hartwell Park (3,000 wealthy residents, mortgages
+and fussy customers) require a Town licence; Kingsford (40,000 people, big money and big
+rivals) requires a Regional licence. Locked towns can be selected and read, but cannot start.
+
+Only Ashcombe can start. Its details show that Castlegate Building Society initially has all
+2,000 people as customers at 2.00%, and that starting cash is £150,000. Ashcombe offers two
+permanent plots:
+
+- High Street - 24 x 18, price £30,000, and 30% more expected joiners;
+- Edge of town - 40 x 30, price £5,000, and normal expected joiners.
+
+Buying either plot posts a separate `Plot purchase` transfer from central-bank reserves into a
+land asset account, leaving £120,000 after High Street or £145,000 after Edge of town. The
+branch records the plot permanently and the game starts with that grid size and the same seed
+as before. The Town panel shows the plot name and joiner effect.
+
 ## Town and rival customers as built
 
 Ashcombe has 2,000 people. Every savings customer banks with the player; everyone else is
@@ -75,8 +97,10 @@ Each midnight, refused withdrawals reduce trust by 3 each, capped at 30; otherwi
 gains 1 trust, or 4 below 30. Service pools the last three days with counter visits: unhappiness
 is the share who gave up, were turned away or were unserved, and average wait is total waiting
 time divided by served customers. Appeal multiplies the savings-rate factor, service and trust.
-Nightly joiners come from Castlegate customers; nightly leavers come from accounts not already
-leaving, with extra losses while trust is below 30 and a 15% cap. Fractional people are rounded
+Nightly joiners come from Castlegate customers. The expected count is 0.4% of those customers
+multiplied by appeal and by the best joiner factor among branches open for joiners (1.30 on
+High Street, 1.00 at Edge of town). Nightly leavers come from accounts not already leaving,
+with extra losses while trust is below 30 and a 15% cap; plot choice does not alter leavers. Fractional people are rounded
 by seeded chance. Joiners and leaving accounts receive scheduled visits in the 09:00-16:30
 arrival window, with peak minutes twice as likely.
 
@@ -87,9 +111,11 @@ happen once per account across the bank, never once per branch, and leaving acco
 them. Visits choose a branch with the seeded PRNG; joiners choose only branches with usable
 vaults.
 
-## Planned design (not built yet)
+## Planned design direction
 
-This section records the intended multi-branch design direction. None of it is implemented yet.
+This section records the intended multi-branch design direction. Some county-map and plot
+foundations are now built; licences, extra towns, opening control, services, cash vans and
+branch-management features are not.
 
 ### Agreed
 
@@ -111,27 +137,19 @@ This section records the intended multi-branch design direction. None of it is i
   running. All branches keep running while the player views one.
 - No final win screen. Licence levels (local, town, regional) are the goals.
 
-### Agreed county design, not built
+### Agreed county design
 
-Names and numbers are placeholders. None of this is implemented in the current milestone.
+The current map shows the five agreed towns with placeholder shapes, population, one-line
+character and licence requirement. Only Ashcombe is playable; locked towns remain readable.
+Each town's people are intended to be a fixed pool split between the player and the rival
+Castlegate Building Society, won or lost on rates, queue times and trust. Ashcombe already
+works that way with Castlegate starting with all 2,000 people.
 
-- The start screen is a county map. Ashcombe is the start town (about 2,000 people, a market
-  town with a bit of everything); Saltby-on-Sea has about 5,000 retired people with many savers
-  and little borrowing; Stourton Mills has about 6,000 working people who want loans and are
-  riskier; Hartwell Park has about 3,000 wealthy residents, mortgages and fussy customers;
-  Kingsford city has about 40,000 people, needs a regional licence, and has big money and big
-  rivals.
-- Towns differ so branches can do different jobs: one town's deposits can fund another's loans,
-  with cash moved by van.
-- Each town's people are a fixed pool split between the player and the rival Castlegate Building
-  Society. Each day a few switch based on rates, queue times and trust. Visitors come from the
-  player's share.
-- Start flow: see the county, click Ashcombe, see its people, the rival's share and two plots —
-  a small, pricey High Street plot with more passers-by, or a big, cheap, quieter edge-of-town
-  plot — then pick one and build.
-- Locked towns stay visible and show the licence needed.
-- First version: only Ashcombe playable, the other towns shown, shared population, one simple
-  rival and two plots. Second branches come later.
+The built start flow is: see the county, click Ashcombe, compare the small pricey High Street
+plot with the large cheap Edge of town plot, buy one and build. Future versions may let the
+player start elsewhere, buy additional land and run second branches. Towns should differ so
+branches can do different jobs: one town's deposits can fund another's loans, with cash moved
+by van.
 
 ### Proposed, may change
 

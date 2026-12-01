@@ -1,21 +1,26 @@
+import type { PlotId } from '@reserve/sim';
 import { useEffect, useState } from 'react';
 
 import { GameController } from './gameController';
 import { isEditableKeyTarget } from './keyboardTargets';
 import { Hud } from './Hud';
 import { PixiStage } from './PixiStage';
+import { RegionMap } from './RegionMap';
 
 const GAME_SEED = 42;
 
 export function App() {
-  const [controller] = useState(() => new GameController(GAME_SEED));
+  const [controller, setController] = useState<GameController | null>(null);
 
   useEffect(() => {
+    if (controller === null) return;
     controller.start();
     return () => controller.stop();
   }, [controller]);
 
   useEffect(() => {
+    if (controller === null) return;
+
     const onKeyDown = (event: KeyboardEvent): void => {
       if (isEditableKeyTarget(event.target)) {
         return;
@@ -37,10 +42,20 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [controller]);
 
+  const startGame = (plotId: PlotId): void => {
+    setController(new GameController(GAME_SEED, plotId));
+  };
+
   return (
     <main className="app-shell">
-      <PixiStage controller={controller} />
-      <Hud controller={controller} />
+      {controller === null ? (
+        <RegionMap onStart={startGame} />
+      ) : (
+        <>
+          <PixiStage controller={controller} />
+          <Hud controller={controller} />
+        </>
+      )}
     </main>
   );
 }

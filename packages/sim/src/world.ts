@@ -5,13 +5,14 @@ import {
   DEFAULT_SAVINGS_RATE_BPS,
   DEFAULT_PLOT_WIDTH,
   DEFAULT_STARTING_CASH_PENCE,
-  ASHCOME_POPULATION,
+  ASHCOMBE_POPULATION,
   RIVAL_NAME,
   RIVAL_SAVINGS_RATE_BPS_FIXED,
   STARTING_TRUST,
 } from './constants.js';
 import { ACCOUNT_IDS, createInitialLedger, postTransaction, type LedgerState } from './ledger.js';
 import { toMoney, type Money } from './money.js';
+import { getPlotDefinition, isPlotId, type PlotId } from './plots.js';
 import { createPrngState, type PrngState } from './prng.js';
 
 export type FloorKind = 'ground' | 'indoor';
@@ -196,6 +197,7 @@ export interface GridState {
 
 export interface Branch {
   id: string;
+  plotId: PlotId;
   grid: GridState;
   items: Item[];
   staff: StaffMember[];
@@ -213,6 +215,7 @@ export interface WorldConfig {
   startingCash?: number;
   width?: number;
   height?: number;
+  plotId?: PlotId;
 }
 
 export interface World {
@@ -265,9 +268,10 @@ function createGrid(width: number, height: number): GridState {
   };
 }
 
-function createBranchState(id: string, width: number, height: number): Branch {
+function createBranchState(id: string, width: number, height: number, plotId: PlotId): Branch {
   return {
     id,
+    plotId,
     grid: createGrid(width, height),
     items: [],
     staff: [],
@@ -290,7 +294,7 @@ export function addTestBranch(world: World, branchId = 'branch-2'): Branch {
   }
 
   const first = world.branches[0];
-  const branch = createBranchState(branchId, first.grid.width, first.grid.height);
+  const branch = createBranchState(branchId, first.grid.width, first.grid.height, 'edge-of-town');
   world.branches.push(branch);
   const accountId = vaultCashAccountId(branch);
   world.ledger.accounts[accountId] = { type: 'asset' };
@@ -303,8 +307,19 @@ export function createWorld(config: WorldConfig): World {
     throw new Error('World seed must be a safe integer');
   }
 
-  const width = requireDimension(config.width ?? DEFAULT_PLOT_WIDTH, 'Plot width');
-  const height = requireDimension(config.height ?? DEFAULT_PLOT_HEIGHT, 'Plot height');
+  if (config.plotId !== undefined && !isPlotId(config.plotId)) {
+    throw new Error(`Unknown plot id: ${String(config.plotId)}`);
+  }
+  if (config.plotId !== undefined && (config.width !== undefined || config.height !== undefined)) {
+    throw new Error('Plot width and height cannot be passed when plotId is given');
+  }
+
+  const plot = config.plotId === undefined ? undefined : getPlotDefinition(config.plotId);
+  const width = requireDimension(plot?.width ?? config.width ?? DEFAULT_PLOT_WIDTH, 'Plot width');
+  const height = requireDimension(
+    plot?.height ?? config.height ?? DEFAULT_PLOT_HEIGHT,
+    'Plot height',
+  );
   if (!Number.isSafeInteger(width * height)) {
     throw new Error('Plot area must be a safe integer');
   }
@@ -312,6 +327,9 @@ export function createWorld(config: WorldConfig): World {
   const startingCash = toMoney(config.startingCash ?? DEFAULT_STARTING_CASH_PENCE);
   if (startingCash < 0) {
     throw new Error('Starting cash must not be negative');
+  }
+  if (plot !== undefined && startingCash < plot.pricePence) {
+    throw new Error('Starting cash is below the plot price');
   }
 
   const ledger = createInitialLedger();
@@ -324,7 +342,17 @@ export function createWorld(config: WorldConfig): World {
     throw new Error(`Could not post opening capital: ${openingCapital.reason}`);
   }
 
-  const firstBranch = createBranchState('branch-1', width, height);
+  if (plot !== undefined) {
+    const plotPurchase = postTransaction(ledger, 0, 'Plot purchase', [
+      { accountId: ACCOUNT_IDS.land, amount: toMoney(plot.pricePence) },
+      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(0 - plot.pricePence) },
+    ]);
+    if (!plotPurchase.ok) {
+      throw new Error(`Could not post plot purchase: ${plotPurchase.reason}`);
+    }
+  }
+
+  const firstBranch = createBranchState('branch-1', width, height, config.plotId ?? 'edge-of-town');
   const firstCashAccount = vaultCashAccountId(firstBranch);
   ledger.accounts[firstCashAccount] = { type: 'asset' };
   ledger.balances[firstCashAccount] = toMoney(0);
@@ -337,7 +365,7 @@ export function createWorld(config: WorldConfig): World {
     town: {
       id: 'ashcombe',
       name: 'Ashcombe',
-      population: ASHCOME_POPULATION,
+      population: ASHCOMBE_POPULATION,
       rivalName: RIVAL_NAME,
       rivalSavingsRateBps: RIVAL_SAVINGS_RATE_BPS_FIXED,
       trust: STARTING_TRUST,

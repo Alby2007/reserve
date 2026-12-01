@@ -30,12 +30,21 @@ work; that measurement is not part of the world and cannot influence the hash.
 - `seed` and mixed xorshift32 `prng.state`;
 - integer `tick`, where tick 0 is Day 1 at 08:00;
 - `branches`, a non-empty list of branch objects. Each branch has an id (`branch-1` for the
-  initial branch), a finite rectangular grid (default 40 x 30), items, staff, customers, and
-  its own layout revision;
+  initial branch), a permanent `plotId`, a finite rectangular grid (default 40 x 30), items,
+  staff, customers, and its own layout revision;
 - bank-wide item, staff, customer, queue, savings-account and loan id counters, so ids remain
   unique across branches;
 - ledger account definitions, debit-positive balances, capped transaction history, and the
   next deterministic transaction number.
+
+`WorldConfig` accepts optional `width` and `height` overrides, or an optional `plotId` but not
+both kinds of size input. Plot definitions live in `packages/sim/src/plots.ts`: `high-street`
+is 24 x 18 and costs £30,000; `edge-of-town` is 40 x 30 and costs £5,000. Supplying an unknown
+plot id, explicit size alongside `plotId`, or starting cash below the price is a creation error.
+When a plot is supplied it fixes the first branch's dimensions, the plot price is paid once in a
+separate `Plot purchase` ledger transaction, and the branch stores its immutable plot id. When
+`plotId` is omitted no land is charged and the branch uses `edge-of-town`, preserving the old
+test/tool behaviour. `addTestBranch` also uses `edge-of-town`.
 
 Each branch grid stores a flat row-major tile array. Each tile is plain data:
 
@@ -254,17 +263,25 @@ leaver visits, and the previous night's switching counts. Savings accounts carry
 flag. `packages/sim/src/town.ts` owns the nightly trust, service, appeal, joining, leaving and
 visit-scheduling rules; it runs at midnight after daily figures roll over.
 
+`expectedJoiners(world)` is the single source for nightly joining. It multiplies Castlegate's
+customer count by 0.004, appeal, and the highest joiner factor among branches open for joiners.
+A branch is open for joiners when that same branch has a usable vault, a usable counter and a
+hired non-fired teller; if no branch qualifies the factor is zero. High Street has factor 1.3
+and Edge of town has factor 1.0. The plot factor changes only joiners, not appeal or leavers,
+and the midnight processor calls `expectedJoiners` rather than duplicating the formula.
+
 Joiner and leaver visits are saved as pending visits. Spawning is bank-wide rather than per
 branch: loan and routine visits are generated once per tick, routine visits are skipped for
 leaving accounts, and a visit chooses a branch with the world PRNG. Joiners are restricted to
 branches with usable vaults. Counter spawn failure counts as turned away; withdrawal and closure
 visits turned away for lack of a usable counter, working teller or route also count one refused
-withdrawal. Save version 12 validates the town, service history, pending visits, account leaving
-flags and customer visit shapes.
+withdrawal. Save version 13 validates the town, service history, pending visits, account leaving
+flags, customer visit shapes and each branch's plot id.
 
 ## Customers and queues
 
-`SAVE_VERSION` 12 adds town and rival-customer state. Version 11 stored one vault cash ledger
+`SAVE_VERSION` 13 stores each branch's plot id. Version 12 added town and rival-customer state.
+Version 11 stored one vault cash ledger
 account and one pending cash order per branch; earlier version 9 added lending state on top of version 8, which added plain-data customers, banking state, the next customer/queue/account
 numbers, pending cash orders, interest remainders, and today/yesterday customer figures.
 Customers store position, status, assigned counter, arrival tick, queue ordinal, waiting and
@@ -387,8 +404,9 @@ would make the vault cash balance negative.
 
 Current accounts are:
 
-- `cash` (`asset`) — cash physically usable in the vault;
+- `cash-<branch-id>` (`asset`) — cash physically usable in that branch's vault;
 - `central-bank-reserves` (`asset`) — reserves held at the central bank;
+- `land` (`asset`);
 - `premises` (`asset`);
 - `equipment` (`asset`);
 - `savings-deposits` (`liability`);
@@ -400,7 +418,9 @@ Current accounts are:
 - `interest-expense` (`expense`).
 
 Opening capital is posted through the same ledger path as every other transaction. The default
-is £150,000 (15,000,000 pence), initially in central-bank reserves. Balances are stored in
+is £150,000 (15,000,000 pence), initially in central-bank reserves. When a plot is chosen, a
+following `Plot purchase` transaction debits `land` and credits reserves for its exact price,
+so High Street leaves £120,000 of reserves and Edge of town leaves £145,000. Balances are stored in
 debit-positive form, so the sum of all balances remains zero. Transaction history is capped at
 1,000 recent entries; balances are authoritative and are not reconstructed from the capped
 history. The deposits liability must equal the sum of savings account balances exactly.
@@ -443,14 +463,14 @@ exactly the sums credited to accounts, and a closing account loses its fraction 
 `serialise(world)` writes a versioned JSON envelope:
 
 ```json
-{ "version": 10, "world": { "...": "..." } }
+{ "version": 13, "world": { "...": "..." } }
 ```
 
 `deserialise(text)` validates the version and reconstructs a normalized plain-data world. It
 checks account types, balance/account correspondence, zero-sum account balances, transaction
 shape and balance, `tx-N` transaction ids, the next transaction number invariant, history cap,
 transaction ticks, PRNG range, a non-empty branch list, unique branch ids, each branch's grid
-dimensions, tile array length, tile values, layout revision, non-negative
+dimensions, branch plot ids, tile array length, tile values, layout revision, non-negative
 cash, item bounds/ids/overlap, item indoor-floor/structure placement, item-door adjacency,
 item/staff/customer id uniqueness across all branches, customer queue-ordinal uniqueness
 across all branches, role-correct workstation references within the owning branch,
@@ -463,7 +483,7 @@ Loan applicants walking in or leaving may transiently stand on any chair (for ex
 chair of a desk that was just removed or whose officer was fired), but a queuing or interviewed
 applicant may only ever be on the front chair of the desk their `counterId` references; any other
 chair position is rejected as outside the allowed customer floor. Unsupported versions and
-malformed saves throw errors. Save version 10 has no migration path
+malformed saves throw errors. Save version 13 has no migration path
 because earlier versions were milestone saves only.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object
@@ -483,8 +503,8 @@ while stepping forward would silently drop those commands.
 
 The game controller records every command it sends, including rejected commands, because those
 commands are part of the exact input sequence. Export replay writes JSON containing the initial
-resolved world config (seed, starting cash, width, and height), command log, final tick, save
-version, and final hash. Replay files from older save versions are rejected with the actual and
+world config (seed, starting cash, and either explicit dimensions or `plotId`), command
+log, final tick, save version, and final hash. Replay files from older save versions are rejected with the actual and
 expected versions. The headless runner validates those resolved config fields and checks
 the file with:
 
@@ -501,13 +521,22 @@ copies.
 
 ## Browser shell
 
+A new game starts in a React county-map screen rather than with a world. The map is plain SVG
+shapes and text. It lists five towns; locked towns are selectable for information but expose no
+start action. Ashcombe shows the population, Castlegate's initial 2,000 customers at 2.00%, the
+£150,000 starting cash, both plot cards, their size/price/joiner effect and money left. The
+screen holds no `GameController`, so nothing ticks and game keyboard shortcuts are inert. Buying
+a plot constructs `GameController(seed, plotId)` once; after that the flow cannot return to the
+map in this milestone.
+
 The React HUD uses an external-store-style snapshot exposed by `GameController`. The controller
 owns the mutable world privately, runs the fixed-timestep loop, forwards events from `step` and
 `applyCommand`, records the replay log, exposes read-only world access to the renderer, and
 provides speed, grouped toolbar, item rotation, highlight, quoting, banking status and
 replay-export actions. The header shows reserves and branch-1 vault cash out of branch-1 capacity. The Bank panel
 shows savings and rival rates, accounts and capacity, deposits, player equity in the banking
-operation, warnings, account-limit controls, and whole-pound cash orders. React reads formatted
+operation, warnings, account-limit controls, and whole-pound cash orders. The Town panel shows
+the branch plot name and its joiner effect. React reads formatted
 snapshot values and changes banking state only through simulation commands; it does not inspect
 or mutate ledger internals.
 
