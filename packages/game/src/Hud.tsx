@@ -581,7 +581,7 @@ export function Hud({ controller }: HudProps) {
         <aside
           aria-label="Opening checklist"
           className={`opening-card ${openingCardMinimised ? 'minimised' : ''}`}
-          style={{ bottom: panelBottom }}
+          style={{ top: panelTop }}
         >
           <div className="opening-card-heading">
             <strong>Opening checklist</strong>

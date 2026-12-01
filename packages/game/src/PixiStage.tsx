@@ -57,7 +57,7 @@ import { clampCursorPreviewPosition } from './cursorPreview';
 import { pointerReleaseTargetsCanvas } from './pointerTarget';
 import { formatQuotePreviewText } from './quotePreviewText';
 import { combinePersonAndCommandPreview, customerHoverText } from './previewText';
-import { roomPanelModel, roomPanelSide } from './roomPanelModel';
+import { roomPanelLeftTop, roomPanelModel, roomPanelSide } from './roomPanelModel';
 import { formatStaffRole, formatStaffStatus } from './staffText';
 import { watchStageResize } from './stageResize';
 import type { GameController } from './gameController';
@@ -327,6 +327,15 @@ export function PixiStage({ controller }: PixiStageProps) {
               ? 'right'
               : roomPanelSide(lastPointer.point.x, stageHost.clientWidth, roomPanel.offsetWidth);
           roomPanel.className = `room-panel ${side}`;
+          if (side === 'left') {
+            const card = stageHost.ownerDocument.querySelector('.opening-card');
+            const hostRect = stageHost.getBoundingClientRect();
+            const cardBottom =
+              card === null ? null : card.getBoundingClientRect().bottom - hostRect.top;
+            roomPanel.style.top = roomPanelLeftTop(cardBottom);
+          } else {
+            roomPanel.style.top = '';
+          }
         }
 
         function refreshHoverPreview(): void {

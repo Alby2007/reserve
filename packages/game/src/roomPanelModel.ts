@@ -80,3 +80,16 @@ export function roomPanelSide(
 
   return pointerX > viewportWidth / 2 ? 'left' : 'right';
 }
+
+/**
+ * The popup's top offset when it renders on the left while the opening checklist card
+ * occupies the top-left corner. `cardBottom` is the card's bottom edge in stage pixels,
+ * or null when the card is absent (after opening). Returns a CSS length.
+ */
+export function roomPanelLeftTop(cardBottom: number | null): string {
+  const fallbackPx = 9.6;
+  if (cardBottom === null) {
+    return `${fallbackPx}px`;
+  }
+  return `${Math.max(fallbackPx, cardBottom + 8)}px`;
+}

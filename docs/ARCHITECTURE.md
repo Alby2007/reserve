@@ -717,6 +717,12 @@ room replaces them with that room's live evaluation, so an undersized room shows
 interior-tile count. The panel is constrained inside the flexible stage at small viewport sizes
 and does not cover the toolbar.
 
+The pre-opening checklist card is anchored to the top-left of the play area, just below the
+status bar using the same measured inset as the management panels, so it never collides with the
+bottom-left construction flyouts. When the room popup renders on the left while the checklist is
+visible, its top edge yields below the card's measured bottom edge (the minimised card is
+shorter, so the popup rises accordingly); the right-side behaviour is unchanged.
+
 PixiJS rendering is isolated in `worldRenderer.ts`. The renderer receives the world through a
 deeply read-only TypeScript type. Tiles are small graphics objects inside one camera container.
 The renderer initially draws the finite plot once, then redraws only tiles reported by
