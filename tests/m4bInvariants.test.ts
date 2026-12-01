@@ -18,21 +18,21 @@ import {
 function createLoanBankWorld(): World {
   const world = createWorld({ seed: 11 });
   const send = (command: Command) => applyCommand(world, command);
-  send({ type: 'build.foundation', x: 1, y: 1, width: 5, height: 5 });
-  send({ type: 'build.foundation', x: 5, y: 1, width: 5, height: 5 });
-  send({ type: 'build.foundation', x: 11, y: 1, width: 5, height: 5 });
-  send({ type: 'build.door', x: 3, y: 5 });
-  send({ type: 'build.vault-door', x: 5, y: 3 });
+  send({ type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
+  send({ type: 'build.foundation', x: 7, y: 1, width: 5, height: 5 });
+  send({ type: 'build.foundation', x: 11, y: 1, width: 8, height: 5 });
+  send({ type: 'build.door', x: 3, y: 7 });
+  send({ type: 'build.vault-door', x: 7, y: 3 });
   send({ type: 'build.door', x: 12, y: 5 });
   send({ type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' });
   send({ type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' });
-  send({ type: 'item.place', itemType: 'safe', x: 7, y: 3, facing: 'north' });
+  send({ type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
   send({ type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'north' });
   send({ type: 'item.place', itemType: 'chair', x: 13, y: 2, facing: 'north' });
   send({ type: 'item.place', itemType: 'chair', x: 13, y: 4, facing: 'north' });
   send({ type: 'item.place', itemType: 'filing-cabinet', x: 14, y: 3, facing: 'north' });
   send({ type: 'room.assign', x: 3, y: 3, roomType: 'banking-hall' });
-  send({ type: 'room.assign', x: 7, y: 3, roomType: 'vault' });
+  send({ type: 'room.assign', x: 9, y: 3, roomType: 'vault' });
   send({ type: 'room.assign', x: 13, y: 3, roomType: 'office' });
   send({ type: 'staff.hire', role: 'teller' });
   send({ type: 'staff.hire', role: 'loan-officer' });

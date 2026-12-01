@@ -170,7 +170,12 @@ foundations are now built; licences, extra towns, services, cash vans and branch
   limited pool, won and lost on rates, service and trust.
 - A branch cannot open until it has a banking hall (front door, counter, chair, queuing space),
   a vault (vault door, safe), a records office (desk, chair, filing cabinet) and a teller. The
-  player then presses Open for business.
+  player then presses Open for business. Rooms also have minimum interior areas: 20 zoned tiles
+  for a banking hall, 6 for a vault and 16 for an office. Only connected zoned interior tiles
+  count; boundary walls and doors do not. This is purely an area rule, with no required width,
+  height or rectangle, so irregular rooms use their actual tile count. Undersized rooms can still
+  be zoned but are invalid, so they cannot support opening, vault cash capacity or filing-cabinet
+  account capacity.
 - Services are switched on individually, each with a rate or fee. Local level: current accounts,
   savings accounts, personal loans. Town level: fixed-term savings, business accounts, safe
   deposit boxes. Regional level: mortgages.

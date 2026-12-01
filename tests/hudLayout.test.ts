@@ -21,4 +21,16 @@ describe('HUD narrow-width layout', () => {
     expect(panelRule).toContain('width: 240px');
     expect(panelRule).toContain('max-height: 100%');
   });
+
+  it('constrains the room requirements popup inside the flexible stage', () => {
+    const css = readFileSync('packages/game/src/styles.css', 'utf8');
+    const stageRule = /\.pixi-stage\s*\{(?<body>[^}]*)\}/u.exec(css)?.groups?.['body'] ?? '';
+    const roomPanelRule = /\.room-panel\s*\{(?<body>[^}]*)\}/u.exec(css)?.groups?.['body'] ?? '';
+    expect(stageRule).toContain('flex: 1 1 auto');
+    expect(stageRule).toContain('min-height: 0');
+    expect(stageRule).toContain('overflow: hidden');
+    expect(roomPanelRule).toContain('width: min(20rem, 44%)');
+    expect(roomPanelRule).toContain('max-height: calc(100% - 1.2rem)');
+    expect(roomPanelRule).toContain('overflow: hidden');
+  });
 });

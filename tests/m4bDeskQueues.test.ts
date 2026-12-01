@@ -32,15 +32,15 @@ function send(world: World, command: Command) {
  */
 function createTwoDeskWorld(startingCash = 30_000_000): World {
   const world = createWorld({ seed: 7, startingCash });
-  send(world, { type: 'build.foundation', x: 1, y: 1, width: 5, height: 5 });
-  send(world, { type: 'build.foundation', x: 5, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
+  send(world, { type: 'build.foundation', x: 7, y: 1, width: 5, height: 5 });
   send(world, { type: 'build.foundation', x: 11, y: 1, width: 7, height: 6 });
-  send(world, { type: 'build.door', x: 3, y: 5 });
-  send(world, { type: 'build.vault-door', x: 5, y: 3 });
+  send(world, { type: 'build.door', x: 3, y: 7 });
+  send(world, { type: 'build.vault-door', x: 7, y: 3 });
   send(world, { type: 'build.door', x: 12, y: 6 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' });
   send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'safe', x: 7, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'south' });
   send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 4, facing: 'south' });
   send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 2, facing: 'south' });
@@ -49,7 +49,7 @@ function createTwoDeskWorld(startingCash = 30_000_000): World {
   send(world, { type: 'item.place', itemType: 'chair', x: 15, y: 2, facing: 'south' });
   send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 16, y: 2, facing: 'north' });
   send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'banking-hall' });
-  send(world, { type: 'room.assign', x: 7, y: 3, roomType: 'vault' });
+  send(world, { type: 'room.assign', x: 9, y: 3, roomType: 'vault' });
   send(world, { type: 'room.assign', x: 14, y: 3, roomType: 'office' });
   return world;
 }
@@ -215,12 +215,13 @@ describe('M4b fix: chairs, offices and figures', () => {
     // path along the west wall, so the same desk is usable there.
     const buildOffice = (doorX: number): World => {
       const world = createWorld({ seed: 7, startingCash: 30_000_000 });
-      send(world, { type: 'build.foundation', x: 11, y: 1, width: 6, height: 5 });
+      send(world, { type: 'build.foundation', x: 11, y: 1, width: 8, height: 5 });
       send(world, { type: 'build.door', x: doorX, y: 5 });
       send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'north' });
       send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 2, facing: 'north' });
       send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 4, facing: 'north' });
       send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 15, y: 3, facing: 'north' });
+      send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 16, y: 2, facing: 'north' });
       send(world, { type: 'room.assign', x: 13, y: 3, roomType: 'office' });
       return world;
     };
@@ -294,15 +295,15 @@ function ownFrontChair(world: World, deskId: string): string | null {
 describe('M4b fix: 28 days of random office layout changes', () => {
   it('keeps loan invariants through random desk, chair, wall and door changes', () => {
     const world = createWorld({ seed: 21, startingCash: 30_000_000 });
-    send(world, { type: 'build.foundation', x: 1, y: 1, width: 5, height: 5 });
-    send(world, { type: 'build.foundation', x: 5, y: 1, width: 5, height: 5 });
-    send(world, { type: 'build.door', x: 3, y: 5 });
-    send(world, { type: 'build.vault-door', x: 5, y: 3 });
+    send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
+    send(world, { type: 'build.foundation', x: 7, y: 1, width: 5, height: 5 });
+    send(world, { type: 'build.door', x: 3, y: 7 });
+    send(world, { type: 'build.vault-door', x: 7, y: 3 });
     send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' });
     send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' });
-    send(world, { type: 'item.place', itemType: 'safe', x: 7, y: 3, facing: 'north' });
+    send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
     send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'banking-hall' });
-    send(world, { type: 'room.assign', x: 7, y: 3, roomType: 'vault' });
+    send(world, { type: 'room.assign', x: 9, y: 3, roomType: 'vault' });
     send(world, { type: 'build.foundation', x: 11, y: 1, width: 7, height: 6 });
     send(world, { type: 'build.door', x: 12, y: 6 });
     send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'south' });

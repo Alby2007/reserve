@@ -6,6 +6,13 @@ export interface RoomRequirementDefinition {
   roomType: RoomType | 'all';
 }
 
+/** Minimum zoned interior tile counts shared by requirement definitions and evaluation. */
+export const ROOM_MINIMUM_INTERIOR_TILES: Record<RoomType, number> = {
+  'banking-hall': 20,
+  vault: 6,
+  office: 16,
+};
+
 /** Requirement wording and ordering live here so UI and evaluation share one source. */
 export const ROOM_REQUIREMENT_DEFINITIONS: readonly RoomRequirementDefinition[] = [
   {
@@ -19,6 +26,21 @@ export const ROOM_REQUIREMENT_DEFINITIONS: readonly RoomRequirementDefinition[] 
     text: 'The room fills its whole enclosed area.',
   },
   { roomType: 'all', code: 'fully-floored', text: 'Every room tile is fully floored.' },
+  {
+    roomType: 'banking-hall',
+    code: 'banking-hall-minimum-area',
+    text: `The room has an area of at least ${ROOM_MINIMUM_INTERIOR_TILES['banking-hall']} interior tiles.`,
+  },
+  {
+    roomType: 'vault',
+    code: 'vault-minimum-area',
+    text: `The room has an area of at least ${ROOM_MINIMUM_INTERIOR_TILES['vault']} interior tiles.`,
+  },
+  {
+    roomType: 'office',
+    code: 'office-minimum-area',
+    text: `The room has an area of at least ${ROOM_MINIMUM_INTERIOR_TILES['office']} interior tiles.`,
+  },
   {
     roomType: 'all',
     code: 'required-items-reachable',

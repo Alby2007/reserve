@@ -31,21 +31,21 @@ function stepToTick(world: World, tick: number) {
 /** Hall, vault and office; the office desk at 13,3 faces north with chairs front and rear. */
 function createLoanBankWorld(startingCash = 30_000_000): World {
   const world = createWorld({ seed: 7, startingCash });
-  send(world, { type: 'build.foundation', x: 1, y: 1, width: 5, height: 5 });
-  send(world, { type: 'build.foundation', x: 5, y: 1, width: 5, height: 5 });
-  send(world, { type: 'build.foundation', x: 11, y: 1, width: 6, height: 5 });
-  send(world, { type: 'build.door', x: 3, y: 5 });
-  send(world, { type: 'build.vault-door', x: 5, y: 3 });
+  send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
+  send(world, { type: 'build.foundation', x: 7, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.foundation', x: 11, y: 1, width: 8, height: 5 });
+  send(world, { type: 'build.door', x: 3, y: 7 });
+  send(world, { type: 'build.vault-door', x: 7, y: 3 });
   send(world, { type: 'build.door', x: 12, y: 5 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' });
   send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'safe', x: 7, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 2, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 4, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 15, y: 3, facing: 'north' });
   send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'banking-hall' });
-  send(world, { type: 'room.assign', x: 7, y: 3, roomType: 'vault' });
+  send(world, { type: 'room.assign', x: 9, y: 3, roomType: 'vault' });
   send(world, { type: 'room.assign', x: 13, y: 3, roomType: 'office' });
   return world;
 }

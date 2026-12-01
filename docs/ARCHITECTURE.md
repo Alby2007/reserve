@@ -199,6 +199,17 @@ instances of a required item type exist, only one instance of that type needs to
 If a present required type is completely unreachable, the requirement text names that item type;
 missing types are left to their explicit presence requirements.
 
+Banking halls must contain at least 20 zoned interior tiles, vaults at least 6, and offices at
+least 16. The count is the number of zoned tiles in the connected same-type room group being
+evaluated; walls, plain doors and vault doors are boundary structures and are not counted. This
+is an area rule only: width, height, rectangularity and reference shapes are not enforced, so an
+irregular room is measured by its actual zoned tiles rather than its bounding box. The rule is
+evaluated independently of enclosure, flooring and required items. Room assignment is still free
+and accepted when the result is too small; the derived room is simply invalid. Because opening,
+vault cash capacity and filing-cabinet account capacity already derive from valid rooms, they use
+these minimums without special-case logic. A live unmet minimum-area row reports the actual count
+as `(currently N)`, while met rows and the neutral room-tool popup use the static shared text.
+
 Banking halls require a plain door directly to exterior open ground and a teller counter whose
 customer and staff sides are inside the room and reachable, with a chair on the staff tile. The
 checklist evaluates side placement/reachability and chair placement as separate lines, but validity
@@ -337,12 +348,13 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 17 stores two-tile desks and people (names and personalities) on accounts, pending visits and
-customers, account moods, today's and tomorrow's weather, bank-wide service switches, the
-current-account fee, account products and opening days, product-tagged visits and customers,
-and per-product switching counts. Version 15 added the product fields; version 14 stored each
-branch's opened state; version 13 stored plot ids. Version 12 added town
-and rival-customer state.
+`SAVE_VERSION` 18 stores the same world schema as version 17: two-tile desks and people (names
+and personalities) on accounts, pending visits and customers, account moods, today's and
+tomorrow's weather, bank-wide service switches, the current-account fee, account products and
+opening days, product-tagged visits and customers, and per-product switching counts. The version
+increased without a schema change because minimum room sizes alter deterministic outcomes; there
+is no migration. Version 15 added the product fields; version 14 stored each branch's opened
+state; version 13 stored plot ids. Version 12 added town and rival-customer state.
 Version 11 stored one vault cash ledger
 account and one pending cash order per branch; earlier version 9 added lending state on top of version 8, which added plain-data customers, banking state, the next customer/queue/account
 numbers, pending cash orders, interest remainders, and today/yesterday customer figures.
@@ -623,6 +635,12 @@ at the bottom with full tool labels. The shell is a vertical flex layout: the to
 to additional rows at 800 px, and the canvas host simply takes the remaining space, so neither
 bar can cover plot tiles. HUD elements still use normal DOM pointer handling and never build
 underneath.
+
+The room-requirements popup is driven by the shared simulation requirement definitions. Selecting
+a room tool shows the neutral static rows, including the minimum-area rows; hovering a derived
+room replaces them with that room's live evaluation, so an undersized room shows its current
+interior-tile count. The panel is constrained inside the flexible stage at small viewport sizes
+and does not cover the toolbar.
 
 PixiJS rendering is isolated in `worldRenderer.ts`. The renderer receives the world through a
 deeply read-only TypeScript type. Tiles are small graphics objects inside one camera container.

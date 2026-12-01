@@ -18,7 +18,7 @@ function send(world: World, command: Command): void {
 function buildOperatingBranch(world: World, branchId: string): void {
   send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7, branchId });
   send(world, { type: 'build.foundation', x: 7, y: 1, width: 5, height: 5, branchId });
-  send(world, { type: 'build.foundation', x: 14, y: 1, width: 5, height: 5, branchId });
+  send(world, { type: 'build.foundation', x: 14, y: 1, width: 8, height: 5, branchId });
   send(world, { type: 'build.door', x: 4, y: 7, branchId });
   send(world, { type: 'build.vault-door', x: 7, y: 4, branchId });
   send(world, { type: 'build.door', x: 16, y: 5, branchId });

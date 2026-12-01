@@ -9,7 +9,7 @@ import {
 } from './grid.js';
 import { toMoney, type Money } from './money.js';
 import { reachableMovementTiles } from './movement.js';
-import { requirementDefinitionsFor } from './roomRequirements.js';
+import { ROOM_MINIMUM_INTERIOR_TILES, requirementDefinitionsFor } from './roomRequirements.js';
 import type { EnclosedArea } from './grid.js';
 import { itemTiles, type Item, type ItemFacing, type ItemType, type RoomType } from './world.js';
 
@@ -276,6 +276,8 @@ function evaluateRoom(
 ): RoomEvaluation {
   const grid = world.grid;
   const roomKeys = new Set(tiles.map(key));
+  const minimumInteriorTiles = ROOM_MINIMUM_INTERIOR_TILES[roomType];
+  const minimumAreaMet = tiles.length >= minimumInteriorTiles;
   const containingArea = context.enclosedAreas.find((area) =>
     area.tiles.some((position) => key(position) === key(tiles[0] ?? { x: -1, y: -1 })),
   );
@@ -331,6 +333,9 @@ function evaluateRoom(
     'room-enclosed': enclosed,
     'fills-enclosed-area': !enclosed || fillsArea,
     'fully-floored': fullyFloored,
+    'banking-hall-minimum-area': minimumAreaMet,
+    'vault-minimum-area': minimumAreaMet,
+    'office-minimum-area': minimumAreaMet,
     'required-items-reachable': unreachableTypes.length === 0,
     'plain-door-outside': plainDoors.some((position) =>
       outsideDoors.some((door) => key(door) === key(position)),
@@ -385,10 +390,17 @@ function evaluateRoom(
     })
     .map((definition) => {
       const met = statusByCode[definition.code] ?? false;
+      const minimumArea =
+        definition.code === 'banking-hall-minimum-area' ||
+        definition.code === 'vault-minimum-area' ||
+        definition.code === 'office-minimum-area';
       return {
         code: definition.code,
-        text:
-          definition.code === 'required-items-reachable' && !met
+        text: minimumArea
+          ? met
+            ? definition.text
+            : `The room has an area of at least ${minimumInteriorTiles} interior tiles (currently ${tiles.length}).`
+          : definition.code === 'required-items-reachable' && !met
             ? unreachableItemsText(unreachableTypes)
             : definition.text,
         met,

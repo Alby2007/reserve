@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { roomPanelModel, roomPanelSide } from '../packages/game/src/roomPanelModel';
-import type { RoomEvaluation } from '@reserve/sim';
+import {
+  applyCommand,
+  createWorld,
+  getRooms,
+  type Command,
+  type RoomEvaluation,
+  type World,
+} from '@reserve/sim';
 
 function hoveredOffice(): RoomEvaluation {
   return {
@@ -14,6 +21,22 @@ function hoveredOffice(): RoomEvaluation {
     ],
     unmetRequirements: [{ code: 'desk-present', text: 'The room contains a desk.' }],
   };
+}
+
+function send(world: World, command: Command): void {
+  const events = applyCommand(world, command);
+  const rejection = events.find((event) => event.type === 'command.rejected');
+  if (rejection !== undefined) throw new Error(`unexpected rejection: ${rejection.reason}`);
+}
+
+function undersizedOfficeEvaluation(): RoomEvaluation {
+  const world = createWorld({ seed: 5, width: 10, height: 10 });
+  send(world, { type: 'build.foundation', x: 1, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.door', x: 3, y: 5 });
+  send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'office' });
+  const office = getRooms(world.branches[0]).find((room) => room.roomType === 'office');
+  if (office === undefined) throw new Error('missing office evaluation');
+  return office;
 }
 
 describe('room panel model', () => {
@@ -33,6 +56,32 @@ describe('room panel model', () => {
     expect(
       model?.rows.some((row) => row.text.includes('orthogonally next to a reachable desk')),
     ).toBe(true);
+  });
+
+  it.each([
+    ['room-banking-hall', 'The room has an area of at least 20 interior tiles.'],
+    ['room-vault', 'The room has an area of at least 6 interior tiles.'],
+    ['room-office', 'The room has an area of at least 16 interior tiles.'],
+  ] as const)('shows the static minimum-area line for %s', (tool, text) => {
+    const model = roomPanelModel(tool, null);
+    expect(model?.rows).toContainEqual({ met: null, text });
+    expect(model?.rows.findIndex((row) => row.text === text)).toBeGreaterThan(
+      model?.rows.findIndex((row) => row.text === 'Every room tile is fully floored.') ?? -1,
+    );
+    expect(model?.rows.findIndex((row) => row.text === text)).toBeLessThan(
+      model?.rows.findIndex(
+        (row) => row.text === 'At least one of each required item is reachable from outside.',
+      ) ?? Number.MAX_SAFE_INTEGER,
+    );
+  });
+
+  it('shows the sim-generated live count for a hovered undersized room', () => {
+    const model = roomPanelModel('room-vault', undersizedOfficeEvaluation());
+    expect(model?.title).toBe('Office invalid');
+    expect(model?.rows).toContainEqual({
+      met: false,
+      text: 'The room has an area of at least 16 interior tiles (currently 9).',
+    });
   });
 
   it('keeps the panel horizontally clear of the cursor at 800 px wide', () => {

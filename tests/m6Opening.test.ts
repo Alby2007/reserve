@@ -19,6 +19,11 @@ import {
   type World,
 } from '@reserve/sim';
 import { buildOperatingBranch, operatingBranchCommands, send } from './helpers/m5Branches.js';
+import {
+  buildReplacementMinimumAreaRooms,
+  minimumAreaBankWorld,
+  type UndersizedRoomType,
+} from './helpers/minimumAreaBanks.js';
 import { testPerson } from './helpers/people.js';
 
 function stepToTick(world: World, tick: number): void {
@@ -102,6 +107,32 @@ describe('M6 branch opening checklist', () => {
     expect(world.branches[0].opened).toBe(false);
     expect(hashWorld(world)).toBe(before);
   });
+
+  it.each([
+    ['banking-hall', 'banking hall with a working teller counter'],
+    ['vault', 'usable vault'],
+    ['office', 'records office'],
+  ] as Array<[UndersizedRoomType, string]>)(
+    'rejects an otherwise complete bank with an undersized %s',
+    (roomType, label) => {
+      const world = minimumAreaBankWorld(roomType);
+      const checklist = getBranchOpeningChecklist(world.branches[0]);
+      expect(checklist.complete).toBe(false);
+      expect(checklist.missing).toEqual([label]);
+
+      const before = hashWorld(world);
+      const reason = rejectionFor(world, { type: 'branch.open' });
+      expect(reason).toContain(label);
+      expect(world.branches[0].opened).toBe(false);
+      expect(hashWorld(world)).toBe(before);
+
+      buildReplacementMinimumAreaRooms(world);
+      expect(getBranchOpeningChecklist(world.branches[0]).complete).toBe(true);
+      const events = applyCommand(world, { type: 'branch.open' });
+      expect(events.map((event) => event.type)).toEqual(['command.accepted']);
+      expect(world.branches[0].opened).toBe(true);
+    },
+  );
 
   it('opens once through branch.open and rejects a second opening without mutation', () => {
     const world = unopenedChecklistWorld(3);

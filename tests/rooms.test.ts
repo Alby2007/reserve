@@ -12,6 +12,7 @@ import {
   serialise,
   deserialise,
   replay,
+  SAVE_VERSION,
   tileIndex,
   type Command,
   type RoomType,
@@ -38,24 +39,24 @@ function expectRejected(world: World, command: Command): string {
   return events[0]?.type === 'command.rejected' ? events[0].reason : '';
 }
 
-/** Builds three compact enclosed rooms: hall and vault share an internal vault door; office is separate. */
+/** Builds three minimum-size enclosed rooms: hall and vault share an internal vault door; office is separate. */
 function createValidRoomWorld(): World {
   const world = createWorld({ seed: 7 });
-  send(world, { type: 'build.foundation', x: 1, y: 1, width: 5, height: 5 });
-  send(world, { type: 'build.foundation', x: 5, y: 1, width: 5, height: 5 });
-  send(world, { type: 'build.foundation', x: 11, y: 1, width: 6, height: 5 });
-  send(world, { type: 'build.door', x: 3, y: 5 });
-  send(world, { type: 'build.vault-door', x: 5, y: 3 });
-  send(world, { type: 'build.door', x: 13, y: 5 });
-  send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'safe', x: 7, y: 3, facing: 'north' });
-  send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'north' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 12, y: 3, facing: 'north' });
-  send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 15, y: 3, facing: 'north' });
-  send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'banking-hall' });
-  send(world, { type: 'room.assign', x: 7, y: 3, roomType: 'vault' });
-  send(world, { type: 'room.assign', x: 13, y: 3, roomType: 'office' });
+  send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 6 });
+  send(world, { type: 'build.foundation', x: 7, y: 2, width: 5, height: 4 });
+  send(world, { type: 'build.foundation', x: 13, y: 1, width: 6, height: 6 });
+  send(world, { type: 'build.door', x: 4, y: 6 });
+  send(world, { type: 'build.vault-door', x: 7, y: 3 });
+  send(world, { type: 'build.door', x: 15, y: 6 });
+  send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 3, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 3, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 4, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'desk', x: 14, y: 2, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 14, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 17, y: 2, facing: 'north' });
+  send(world, { type: 'room.assign', x: 4, y: 3, roomType: 'banking-hall' });
+  send(world, { type: 'room.assign', x: 9, y: 4, roomType: 'vault' });
+  send(world, { type: 'room.assign', x: 15, y: 3, roomType: 'office' });
   return world;
 }
 
@@ -82,9 +83,29 @@ describe('M2 valid room fixtures', () => {
       ),
     );
     expect(room(world, 'banking-hall').valid).toBe(true);
+    expect(room(world, 'banking-hall').tiles).toHaveLength(20);
     expect(room(world, 'vault').valid).toBe(true);
+    expect(room(world, 'vault').tiles).toHaveLength(6);
     expect(room(world, 'office').valid).toBe(true);
+    expect(room(world, 'office').tiles).toHaveLength(16);
     expect(getVaultCapacity(world.branches[0])).toBe(10_000_000);
+
+    const minimumRequirements = [
+      [
+        'banking-hall',
+        'banking-hall-minimum-area',
+        'The room has an area of at least 20 interior tiles.',
+      ],
+      ['vault', 'vault-minimum-area', 'The room has an area of at least 6 interior tiles.'],
+      ['office', 'office-minimum-area', 'The room has an area of at least 16 interior tiles.'],
+    ] as const;
+    for (const [roomType, code, text] of minimumRequirements) {
+      const result = room(world, roomType);
+      const codes = result.requirements.map((requirement) => requirement.code);
+      expect(codes.indexOf(code)).toBeGreaterThan(codes.indexOf('fully-floored'));
+      expect(codes.indexOf(code)).toBeLessThan(codes.indexOf('required-items-reachable'));
+      expect(result.requirements.find((requirement) => requirement.code === code)?.text).toBe(text);
+    }
   });
 });
 
@@ -202,6 +223,9 @@ describe('room assignment and validation', () => {
     send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'office' });
     expect(world.ledger.transactions).toHaveLength(transactionsBefore);
     expect(world.branches[0].grid.tiles.filter((tile) => tile.zone === 'office')).toHaveLength(9);
+    expect(
+      room(world, 'office').unmetRequirements.map((requirement) => requirement.code),
+    ).toContain('office-minimum-area');
 
     send(world, { type: 'room.clear', x: 3, y: 3 });
     expect(world.ledger.transactions).toHaveLength(transactionsBefore);
@@ -221,12 +245,12 @@ describe('room assignment and validation', () => {
   });
 
   const missingRequirementCases: Array<[RoomType, Command, string]> = [
-    ['banking-hall', { type: 'item.remove', x: 3, y: 3 }, 'teller-counter-present'],
-    ['banking-hall', { type: 'item.remove', x: 2, y: 3 }, 'counter-chair-staff-side'],
-    ['vault', { type: 'item.remove', x: 7, y: 3 }, 'safe-present'],
-    ['office', { type: 'item.remove', x: 13, y: 3 }, 'desk-present'],
-    ['office', { type: 'item.remove', x: 12, y: 3 }, 'chair-present'],
-    ['office', { type: 'item.remove', x: 15, y: 3 }, 'filing-cabinet-present'],
+    ['banking-hall', { type: 'item.remove', x: 4, y: 3 }, 'teller-counter-present'],
+    ['banking-hall', { type: 'item.remove', x: 3, y: 3 }, 'counter-chair-staff-side'],
+    ['vault', { type: 'item.remove', x: 9, y: 4 }, 'safe-present'],
+    ['office', { type: 'item.remove', x: 14, y: 2 }, 'desk-present'],
+    ['office', { type: 'item.remove', x: 14, y: 3 }, 'chair-present'],
+    ['office', { type: 'item.remove', x: 17, y: 2 }, 'filing-cabinet-present'],
   ];
 
   it.each(missingRequirementCases)(
@@ -240,9 +264,89 @@ describe('room assignment and validation', () => {
     },
   );
 
+  const minimumAreaCases: Array<{
+    roomType: RoomType;
+    wall: { x: number; y: number };
+    code: string;
+    text: string;
+    count: number;
+  }> = [
+    {
+      roomType: 'banking-hall',
+      wall: { x: 6, y: 5 },
+      code: 'banking-hall-minimum-area',
+      text: 'The room has an area of at least 20 interior tiles (currently 19).',
+      count: 19,
+    },
+    {
+      roomType: 'vault',
+      wall: { x: 10, y: 3 },
+      code: 'vault-minimum-area',
+      text: 'The room has an area of at least 6 interior tiles (currently 5).',
+      count: 5,
+    },
+    {
+      roomType: 'office',
+      wall: { x: 17, y: 5 },
+      code: 'office-minimum-area',
+      text: 'The room has an area of at least 16 interior tiles (currently 15).',
+      count: 15,
+    },
+  ];
+
+  it.each(minimumAreaCases)(
+    'reports $code when a $roomType is one tile below its minimum',
+    ({ roomType, wall, code, text, count }) => {
+      const world = createValidRoomWorld();
+      send(world, { type: 'build.wall', from: wall, to: wall });
+      const result = room(world, roomType);
+      expect(result.tiles).toHaveLength(count);
+      expect(result.valid).toBe(false);
+      expect(result.unmetRequirements).toEqual([{ code, text }]);
+    },
+  );
+
+  it('measures irregular rooms by zoned tile count rather than bounding-box area', () => {
+    const world = createValidRoomWorld();
+    send(world, { type: 'build.wall', from: { x: 6, y: 5 }, to: { x: 6, y: 5 } });
+    const hall = room(world, 'banking-hall');
+    const xs = hall.tiles.map((position) => position.x);
+    const ys = hall.tiles.map((position) => position.y);
+    const boundingBoxArea =
+      (Math.max(...xs) - Math.min(...xs) + 1) * (Math.max(...ys) - Math.min(...ys) + 1);
+    expect(boundingBoxArea).toBe(20);
+    expect(hall.tiles).toHaveLength(19);
+    expect(hall.unmetRequirements.map((requirement) => requirement.code)).toContain(
+      'banking-hall-minimum-area',
+    );
+  });
+
+  it('evaluates minimum area independently of enclosure, flooring and item requirements', () => {
+    const openWorld = createValidRoomWorld();
+    send(openWorld, { type: 'build.wall', from: { x: 6, y: 5 }, to: { x: 6, y: 5 } });
+    send(openWorld, { type: 'build.demolish', x: 4, y: 6, width: 1, height: 1 });
+    expect(room(openWorld, 'banking-hall').unmetRequirements.map((r) => r.code)).toEqual(
+      expect.arrayContaining(['room-enclosed', 'banking-hall-minimum-area']),
+    );
+
+    const floorWorld = createValidRoomWorld();
+    send(floorWorld, { type: 'build.wall', from: { x: 6, y: 5 }, to: { x: 6, y: 5 } });
+    send(floorWorld, { type: 'build.demolish', x: 2, y: 5, width: 1, height: 1 });
+    expect(room(floorWorld, 'banking-hall').unmetRequirements.map((r) => r.code)).toEqual(
+      expect.arrayContaining(['fully-floored', 'banking-hall-minimum-area']),
+    );
+
+    const itemWorld = createValidRoomWorld();
+    send(itemWorld, { type: 'build.wall', from: { x: 6, y: 5 }, to: { x: 6, y: 5 } });
+    send(itemWorld, { type: 'item.remove', x: 4, y: 3 });
+    expect(room(itemWorld, 'banking-hall').unmetRequirements.map((r) => r.code)).toEqual(
+      expect.arrayContaining(['teller-counter-present', 'banking-hall-minimum-area']),
+    );
+  });
+
   it('fails only the chair line when only the staff-side chair is removed', () => {
     const world = createValidRoomWorld();
-    send(world, { type: 'item.remove', x: 2, y: 3 });
+    send(world, { type: 'item.remove', x: 3, y: 3 });
     const result = room(world, 'banking-hall');
     const codes = result.unmetRequirements.map((requirement) => requirement.code);
     expect(codes).toContain('counter-chair-staff-side');
@@ -251,19 +355,19 @@ describe('room assignment and validation', () => {
 
   it('reports missing doors, outdoor access, flooring and reachability clearly', () => {
     const hallWorld = createValidRoomWorld();
-    send(hallWorld, { type: 'build.demolish', x: 3, y: 5, width: 1, height: 1 });
+    send(hallWorld, { type: 'build.demolish', x: 4, y: 6, width: 1, height: 1 });
     expect(room(hallWorld, 'banking-hall').unmetRequirements.map((r) => r.code)).toContain(
       'plain-door-outside',
     );
 
     const officeWorld = createValidRoomWorld();
-    send(officeWorld, { type: 'build.demolish', x: 13, y: 5, width: 1, height: 1 });
+    send(officeWorld, { type: 'build.demolish', x: 15, y: 6, width: 1, height: 1 });
     expect(room(officeWorld, 'office').unmetRequirements.map((r) => r.code)).toContain(
       'door-present',
     );
 
     const floorWorld = createValidRoomWorld();
-    send(floorWorld, { type: 'build.demolish', x: 13, y: 2, width: 1, height: 1 });
+    send(floorWorld, { type: 'build.demolish', x: 16, y: 5, width: 1, height: 1 });
     const office = room(floorWorld, 'office');
     expect(office.unmetRequirements.map((r) => r.code)).toEqual(
       expect.arrayContaining(['fills-enclosed-area', 'fully-floored']),
@@ -271,7 +375,7 @@ describe('room assignment and validation', () => {
 
     const blockedWorld = createValidRoomWorld();
     const doorTile =
-      blockedWorld.branches[0].grid.tiles[tileIndex(blockedWorld.branches[0].grid, 13, 5)];
+      blockedWorld.branches[0].grid.tiles[tileIndex(blockedWorld.branches[0].grid, 15, 6)];
     if (doorTile !== undefined) {
       doorTile.structure = 'wall';
     }
@@ -282,8 +386,8 @@ describe('room assignment and validation', () => {
 
   it('detects bad counter orientation and vault door violations', () => {
     const counterWorld = createValidRoomWorld();
+    send(counterWorld, { type: 'item.remove', x: 4, y: 3 });
     send(counterWorld, { type: 'item.remove', x: 3, y: 3 });
-    send(counterWorld, { type: 'item.remove', x: 2, y: 3 });
     send(counterWorld, {
       type: 'item.place',
       itemType: 'teller-counter',
@@ -295,14 +399,14 @@ describe('room assignment and validation', () => {
     expect(hall.unmetRequirements.map((r) => r.code)).toContain('counter-sides-inside');
 
     const plainDoorWorld = createValidRoomWorld();
-    send(plainDoorWorld, { type: 'build.door', x: 7, y: 5 });
+    send(plainDoorWorld, { type: 'build.door', x: 10, y: 5 });
     const vault = room(plainDoorWorld, 'vault');
     expect(vault.unmetRequirements.map((r) => r.code)).toEqual(
       expect.arrayContaining(['no-plain-door', 'no-door-outside']),
     );
 
     const noVaultDoorWorld = createValidRoomWorld();
-    send(noVaultDoorWorld, { type: 'build.demolish', x: 5, y: 3, width: 1, height: 1 });
+    send(noVaultDoorWorld, { type: 'build.demolish', x: 7, y: 3, width: 1, height: 1 });
     expect(room(noVaultDoorWorld, 'vault').unmetRequirements.map((r) => r.code)).toContain(
       'vault-door-present',
     );
@@ -391,8 +495,8 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
 
   it('requires a reachable office chair orthogonally next to a reachable desk', () => {
     const world = createValidRoomWorld();
-    send(world, { type: 'item.remove', x: 12, y: 3 });
-    send(world, { type: 'item.place', itemType: 'chair', x: 12, y: 2, facing: 'north' });
+    send(world, { type: 'item.remove', x: 14, y: 3 });
+    send(world, { type: 'item.place', itemType: 'chair', x: 17, y: 5, facing: 'north' });
 
     const office = room(world, 'office');
     const codes = office.unmetRequirements.map((requirement) => requirement.code);
@@ -402,7 +506,7 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
 
   it('does not report reachability or counter-side failures when the counter is missing', () => {
     const world = createValidRoomWorld();
-    send(world, { type: 'item.remove', x: 3, y: 3 });
+    send(world, { type: 'item.remove', x: 4, y: 3 });
     const codes = room(world, 'banking-hall').unmetRequirements.map(
       (requirement) => requirement.code,
     );
@@ -414,7 +518,7 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
     );
     expect(requirements).not.toContain('counter-sides-inside');
     expect(requirements).not.toContain('counter-chair-staff-side');
-    send(world, { type: 'item.remove', x: 2, y: 3 });
+    send(world, { type: 'item.remove', x: 3, y: 3 });
     expect(
       room(world, 'banking-hall').requirements.map((requirement) => requirement.code),
     ).not.toContain('required-items-reachable');
@@ -422,7 +526,7 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
 
   it('names unreachable required item types in the reachability message', () => {
     const world = createValidRoomWorld();
-    const doorTile = world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, 13, 5)];
+    const doorTile = world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, 15, 6)];
     if (doorTile !== undefined) {
       doorTile.structure = 'wall';
     }
@@ -471,7 +575,7 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
 
   it('distinguishes a missing enclosure from an enclosed area that is only partly zoned', () => {
     const openWorld = createValidRoomWorld();
-    send(openWorld, { type: 'build.demolish', x: 13, y: 5, width: 1, height: 1 });
+    send(openWorld, { type: 'build.demolish', x: 15, y: 6, width: 1, height: 1 });
     const openOffice = room(openWorld, 'office');
     const openCodes = openOffice.unmetRequirements.map((requirement) => requirement.code);
     expect(openCodes).toContain('room-enclosed');
@@ -485,7 +589,7 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
     ).toContain('wall or door');
 
     const partialWorld = createValidRoomWorld();
-    send(partialWorld, { type: 'build.demolish', x: 13, y: 2, width: 1, height: 1 });
+    send(partialWorld, { type: 'build.demolish', x: 16, y: 5, width: 1, height: 1 });
     const partialCodes = room(partialWorld, 'office').unmetRequirements.map(
       (requirement) => requirement.code,
     );
@@ -495,9 +599,12 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
 });
 
 describe('M2 persistence, replay and invariants', () => {
-  it('round-trips a world with items and zones and rejects corrupt item/equipment saves', () => {
+  it('round-trips a save version 18 world and rejects corrupt item/equipment saves', () => {
     const world = createValidRoomWorld();
-    const loaded = deserialise(serialise(world));
+    const save = serialise(world);
+    expect(SAVE_VERSION).toBe(18);
+    expect((JSON.parse(save) as { version: number }).version).toBe(18);
+    const loaded = deserialise(save);
     expect(hashWorld(loaded)).toBe(hashWorld(world));
     expect(loaded.branches[0].items).toHaveLength(world.branches[0].items.length);
 
@@ -537,9 +644,13 @@ describe('M2 persistence, replay and invariants', () => {
     }
     expect(() => deserialise(JSON.stringify(badZone))).toThrow('unknown room zone');
 
-    const oldVersion = JSON.parse(serialise(world)) as { version: number };
-    oldVersion.version = 2;
-    expect(() => deserialise(JSON.stringify(oldVersion))).toThrow('unsupported save version: 2');
+    for (const version of [2, 17]) {
+      const oldVersion = JSON.parse(serialise(world)) as { version: number };
+      oldVersion.version = version;
+      expect(() => deserialise(JSON.stringify(oldVersion))).toThrow(
+        `unsupported save version: ${version}`,
+      );
+    }
   });
 
   it('rejects saves with items or zones in structurally impossible positions', () => {

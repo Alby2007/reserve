@@ -31,7 +31,7 @@ function bankWorld(seed = 9): World {
   const world = createWorld({ seed });
   send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
   send(world, { type: 'build.foundation', x: 7, y: 1, width: 5, height: 5 });
-  send(world, { type: 'build.foundation', x: 14, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.foundation', x: 14, y: 1, width: 8, height: 5 });
   send(world, { type: 'build.door', x: 4, y: 7 });
   send(world, { type: 'build.vault-door', x: 7, y: 4 });
   send(world, { type: 'build.door', x: 16, y: 5 });
