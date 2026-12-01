@@ -115,16 +115,16 @@ describe('M4b loan applicants', () => {
     const world = createLoanBankWorld();
     send(world, { type: 'staff.hire', role: 'teller' });
     send(world, { type: 'staff.hire', role: 'loan-officer' });
+    send(world, { type: 'branch.open' });
+    send(world, { type: 'savings.set-account-limit', limit: 0 });
     stepToTick(world, 120);
     return world;
   }
 
   it('arrives, is interviewed in the front chair and leaves without money moving', () => {
-    // Only a loan officer: no savings service can happen, so any money movement
-    // would have to come from interviews. Deposits and cash stay untouched.
-    const world = createLoanBankWorld();
-    send(world, { type: 'staff.hire', role: 'loan-officer' });
-    stepToTick(world, 120);
+    // Savings accounts are disabled so no savings service can happen: any money
+    // movement would have to come from interviews. Deposits and cash stay untouched.
+    const world = createOpenLoanWorld();
     const cashBefore = world.ledger.balances['cash-branch-1'] ?? 0;
     let interviewed = 0;
     let sawSeatedInterview = false;

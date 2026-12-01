@@ -39,9 +39,23 @@ function buildWideOffice(world: World): void {
   send(world, { type: 'room.assign', x: 14, y: 4, roomType: 'office' });
 }
 
+function buildOpeningBasics(world: World): void {
+  send(world, { type: 'build.foundation', x: 1, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.foundation', x: 5, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.door', x: 3, y: 5 });
+  send(world, { type: 'build.vault-door', x: 5, y: 3 });
+  send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'safe', x: 7, y: 3, facing: 'north' });
+  send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'banking-hall' });
+  send(world, { type: 'room.assign', x: 7, y: 3, roomType: 'vault' });
+  send(world, { type: 'staff.hire', role: 'teller' });
+}
+
 describe('M4b fix2: one seat, one workstation', () => {
   it('gives a shared front chair to the desk placed first only', () => {
     const world = createWorld({ seed: 7, startingCash: 30_000_000 });
+    buildOpeningBasics(world);
     buildSmallOffice(world);
     send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'east' });
     send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'west' });
@@ -105,6 +119,7 @@ describe('M4b fix2: one seat, one workstation', () => {
 describe('M4b fix2: saving after any command', () => {
   function interviewWorld(): World {
     const world = createWorld({ seed: 7, startingCash: 30_000_000 });
+    buildOpeningBasics(world);
     buildSmallOffice(world);
     send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'south' });
     send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 4, facing: 'south' });
@@ -114,6 +129,8 @@ describe('M4b fix2: saving after any command', () => {
     send(world, { type: 'item.place', itemType: 'chair', x: 15, y: 2, facing: 'south' });
     send(world, { type: 'staff.hire', role: 'loan-officer' });
     send(world, { type: 'staff.hire', role: 'loan-officer' });
+    send(world, { type: 'branch.open' });
+    send(world, { type: 'savings.set-account-limit', limit: 0 });
     let interviewing = null;
     for (let tick = 0; tick < 1440 * 3 && interviewing === null; tick += 1) {
       step(world);
@@ -179,6 +196,7 @@ describe('M4b fix2: saving after any command', () => {
 describe('M4b fix2: random collisions across seeds', () => {
   function collisionWorld(): World {
     const world = createWorld({ seed: 3, startingCash: 30_000_000 });
+    buildOpeningBasics(world);
     buildWideOffice(world);
     // Desks close together so chairs and lines collide:
     // A east-facing shares its would-be front chair 14,3 with B west-facing;
@@ -194,6 +212,8 @@ describe('M4b fix2: random collisions across seeds', () => {
     send(world, { type: 'staff.hire', role: 'loan-officer' });
     send(world, { type: 'staff.hire', role: 'loan-officer' });
     send(world, { type: 'staff.hire', role: 'loan-officer' });
+    send(world, { type: 'branch.open' });
+    send(world, { type: 'savings.set-account-limit', limit: 0 });
     return world;
   }
 

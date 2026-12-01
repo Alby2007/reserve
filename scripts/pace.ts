@@ -46,6 +46,7 @@ function buildPaceBank(world: World): void {
     { type: 'room.assign', x: 16, y: 3, roomType: 'office', branchId },
     { type: 'staff.hire', role: 'teller', branchId },
     { type: 'staff.hire', role: 'teller', branchId },
+    { type: 'branch.open', branchId },
   ] as Command[]) {
     send(world, command);
   }

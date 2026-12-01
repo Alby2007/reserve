@@ -64,25 +64,25 @@ describe('M6 branch opening checklist', () => {
   it.each([
     {
       label: 'banking hall with a working teller counter',
-      breakBranch(world: World): void {
+      breakBranch: (world: World): void => {
         send(world, { type: 'item.remove', x: 4, y: 4, branchId: 'branch-1' });
       },
     },
     {
       label: 'usable vault',
-      breakBranch(world: World): void {
+      breakBranch: (world: World): void => {
         send(world, { type: 'item.remove', x: 9, y: 3, branchId: 'branch-1' });
       },
     },
     {
       label: 'records office',
-      breakBranch(world: World): void {
+      breakBranch: (world: World): void => {
         send(world, { type: 'item.remove', x: 17, y: 3, branchId: 'branch-1' });
       },
     },
     {
       label: 'hired teller',
-      breakBranch(world: World): void {
+      breakBranch: (world: World): void => {
         const teller = world.branches[0].staff.find((staff) => staff.role === 'teller');
         expect(teller).toBeDefined();
         send(world, { type: 'staff.fire', staffId: teller?.id ?? '', branchId: 'branch-1' });

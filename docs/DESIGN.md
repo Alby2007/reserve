@@ -90,16 +90,23 @@ as before. The Town panel shows the plot name and joiner effect.
 
 Ashcombe has 2,000 people. Every savings customer banks with the player; everyone else is
 counted with Castlegate Building Society, whose savings rate is fixed at 2% for now. Trust is a
-whole number from 0 to 100 and starts at 40. The bank is open when one branch has a usable vault,
-a usable counter and a hired teller, and the bank has account capacity.
+whole number from 0 to 100 and starts at 40. A branch does not trade until the player completes
+its opening checklist and presses Open for business: banking hall with a working teller counter,
+usable vault, records office with a filing cabinet, and a hired teller. Opening is permanent.
+After opening, a branch is trading only while it still has a usable vault, usable counter and
+hired teller; the bank trades when at least one branch is trading and it has filing-cabinet
+account capacity. Until opening, the branch receives no visitors of any kind. The screen shows a
+minimisable opening checklist card, removes it after opening, and reports "Open. Savers can join
+from tomorrow."
 
-Each midnight, refused withdrawals reduce trust by 3 each, capped at 30; otherwise an open bank
+Each midnight, refused withdrawals reduce trust by 3 each, capped at 30; otherwise a trading bank
 gains 1 trust, or 4 below 30. Service pools the last three days with counter visits: unhappiness
 is the share who gave up, were turned away or were unserved, and average wait is total waiting
 time divided by served customers. Appeal multiplies the savings-rate factor, service and trust.
 Nightly joiners come from Castlegate customers. The expected count is 0.4% of those customers
-multiplied by appeal and by the best joiner factor among branches open for joiners (1.30 on
-High Street, 1.00 at Edge of town). Nightly leavers come from accounts not already leaving,
+multiplied by appeal and by the best joiner factor among trading branches (1.30 on
+High Street, 1.00 at Edge of town). There are no joiners while no branch is trading, including
+when filing-cabinet capacity is zero. Nightly leavers come from accounts not already leaving,
 with extra losses while trust is below 30 and a 15% cap; plot choice does not alter leavers. Fractional people are rounded
 by seeded chance. Joiners and leaving accounts receive scheduled visits in the 09:00-16:30
 arrival window, with peak minutes twice as likely.
@@ -108,14 +115,13 @@ Joiners open accounts with the usual first deposit. If they cannot open one, the
 Castlegate and count as a lost joiner. Leavers close their account for its balance at arrival;
 if refused or unserved they keep the leaving flag and return the next day. Routine holder visits
 happen once per account across the bank, never once per branch, and leaving accounts do not make
-them. Visits choose a branch with the seeded PRNG; joiners choose only branches with usable
-vaults.
+them. Visits choose an opened branch with the seeded PRNG; joiners choose only opened branches with
+usable vaults.
 
 ## Planned design direction
 
 This section records the intended multi-branch design direction. Some county-map and plot
-foundations are now built; licences, extra towns, opening control, services, cash vans and
-branch-management features are not.
+foundations are now built; licences, extra towns, services, cash vans and branch-management features are not.
 
 ### Agreed
 

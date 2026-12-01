@@ -40,6 +40,7 @@ function bankWorld(seed = 9): World {
   send(world, { type: 'room.assign', x: 9, y: 3, roomType: 'vault' });
   send(world, { type: 'room.assign', x: 16, y: 3, roomType: 'office' });
   send(world, { type: 'staff.hire', role: 'teller' });
+  send(world, { type: 'branch.open' });
   return world;
 }
 function ticks(world: World, count: number) {

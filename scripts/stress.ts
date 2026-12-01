@@ -119,6 +119,10 @@ function buildWorkingBank(world: World): Command[] {
   return commands;
 }
 
+function openCommand(): Command {
+  return { type: 'branch.open' };
+}
+
 type MutationRandom = ReturnType<typeof createPrngState>;
 
 function randomTile(random: MutationRandom): { x: number; y: number } {
@@ -362,6 +366,20 @@ function checkInvariants(world: World, seed: number): void {
   if (!Number.isInteger(world.town.trust) || world.town.trust < 0 || world.town.trust > 100) {
     fail(seed, tick, 'town-trust-range', `trust ${world.town.trust}`);
   }
+  if (!world.branches.some((branch) => branch.opened)) {
+    const customers = world.branches.flatMap((branch) => branch.customers).length;
+    if (customers !== 0 || world.savingsAccounts.length !== 0) {
+      fail(
+        seed,
+        tick,
+        'unopened-has-no-customers',
+        `${customers} customers and ${world.savingsAccounts.length} savings accounts`,
+      );
+    }
+    if (world.town.pendingVisits.some((visit) => visit.kind === 'joiner')) {
+      fail(seed, tick, 'unopened-has-no-joiner-visits', 'pending joiner before opening');
+    }
+  }
   for (const visit of world.town.pendingVisits) {
     if (visit.accountId === null) continue;
     const account = world.savingsAccounts.find((candidate) => candidate.id === visit.accountId);
@@ -597,6 +615,15 @@ function runWorld(
   for (const command of buildWorkingBank(world)) {
     commandLog.push({ tick: 0, command });
   }
+  const openingTick = kind === 'long' && seed % 3 === 0 ? 960 : 0;
+  if (openingTick === 0) {
+    const command = openCommand();
+    const events = applyCommand(world, command);
+    if (events.some((event) => event.type === 'command.rejected')) {
+      throw new Error('working-bank setup rejected branch.open');
+    }
+    commandLog.push({ tick: 0, command });
+  }
 
   let loansApproved = 0;
   let loansDeclined = 0;
@@ -628,6 +655,16 @@ function runWorld(
 
   for (let tick = 0; tick < ticksTotal; tick += 1) {
     let commandIssued = false;
+    if (!world.branches[0].opened && world.tick >= openingTick) {
+      const command = openCommand();
+      const events = applyCommand(world, command);
+      if (events.some((event) => event.type === 'command.rejected')) {
+        fail(seed, world.tick, 'late-branch-opens', 'late branch.open was rejected');
+      }
+      if (shadow !== null) applyCommand(shadow, command);
+      commandLog.push({ tick: world.tick, command });
+      commandIssued = true;
+    }
     if (nextPrng(random) < MUTATION_PROBABILITY) {
       const command = mutationFor(random, world);
       applyCommand(world, command);
@@ -742,7 +779,7 @@ function timedRun(seed: number): {
     { type: 'staff.hire', role: 'teller' },
     { type: 'staff.hire', role: 'teller' },
   ];
-  for (const command of extras) {
+  for (const command of [...extras, openCommand()]) {
     const events = applyCommand(world, command);
     if (events.some((event) => event.type === 'command.rejected')) {
       throw new Error('timed-run setup rejected');
