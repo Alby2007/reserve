@@ -39,8 +39,8 @@ function addAccount(world: World, id: string, balance: number, leaving = false):
 }
 
 describe('M5 part 3 town formulas', () => {
-  it('gives a new bank appeal 1.00 and eight expected joiners', () => {
-    const world = createWorld({ seed: 1 });
+  it('gives an open edge-of-town bank appeal 1.00 and eight expected joiners', () => {
+    const world = openWorld(1);
     expect(getTownAppeal(world).appeal).toBeCloseTo(1, 8);
     expect(expectedJoiners(world)).toBeCloseTo(8, 8);
   });

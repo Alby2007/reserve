@@ -62,6 +62,9 @@ export type { GameSpeed } from './constants.js';
 export { formatMoney, isMoneyValue, toMoney } from './money.js';
 export type { Money } from './money.js';
 
+export { getPlotDefinition, isPlotId, PLOT_DEFINITIONS, PLOT_IDS } from './plots.js';
+export type { PlotDefinition, PlotId } from './plots.js';
+
 export { createPrngState, nextPrng } from './prng.js';
 export type { PrngState } from './prng.js';
 

@@ -7,7 +7,7 @@ Branch: `m5-part4` from latest `main`. Read `AGENTS.md` first. Commit and push a
 ## Status
 
 - [x] Brief recorded on `m5-part4`.
-- [ ] Checkpoint A: pacing fix and plots in the sim; draft PR opened.
+- [x] Checkpoint A: pacing fix and plots in the sim; draft PR opened.
 - [ ] Checkpoint B: map screen and new-game plot purchase flow.
 - [ ] Checkpoint C: tests, stress, pace results and documentation finished.
 - [ ] Final verification: `pnpm check`, `pnpm build`, default `pnpm stress`, green CI, PR ready.

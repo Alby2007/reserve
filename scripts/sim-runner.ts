@@ -7,6 +7,7 @@ import {
   getCashBalance,
   getVaultCashBalance,
   hashWorld,
+  isPlotId,
   replay,
   SAVE_VERSION,
   step,
@@ -126,14 +127,28 @@ function readReplayFile(path: string): ReplayFile {
   if (!Number.isSafeInteger(config['seed'])) {
     throw new Error('Replay config seed must be an integer');
   }
-  if (!Number.isSafeInteger(config['startingCash']) || (config['startingCash'] as number) < 0) {
+  if (
+    config['startingCash'] !== undefined &&
+    (!Number.isSafeInteger(config['startingCash']) || (config['startingCash'] as number) < 0)
+  ) {
     throw new Error('Replay config startingCash must be a non-negative integer');
   }
-  if (!Number.isSafeInteger(config['width']) || (config['width'] as number) < 1) {
+  if (
+    config['width'] !== undefined &&
+    (!Number.isSafeInteger(config['width']) || (config['width'] as number) < 1)
+  ) {
     throw new Error('Replay config width must be a positive integer');
   }
-  if (!Number.isSafeInteger(config['height']) || (config['height'] as number) < 1) {
+  if (
+    config['height'] !== undefined &&
+    (!Number.isSafeInteger(config['height']) || (config['height'] as number) < 1)
+  ) {
     throw new Error('Replay config height must be a positive integer');
+  }
+  if (config['plotId'] !== undefined && !isPlotId(config['plotId'])) {
+    const plotId = config['plotId'];
+    const shown = typeof plotId === 'string' ? plotId : typeof plotId;
+    throw new Error(`Replay config plotId is unknown: ${shown}`);
   }
   if (!Array.isArray(parsed['commandLog'])) {
     throw new Error('Replay command log must be an array');

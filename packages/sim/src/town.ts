@@ -7,8 +7,9 @@ import {
 } from './constants.js';
 import { getAccountCapacity, hasUsableVault } from './banking.js';
 import { nextPrng } from './prng.js';
+import { getPlotDefinition } from './plots.js';
 import { getUsableCounters } from './staff.js';
-import type { TownServiceHistoryDay, World } from './world.js';
+import type { Branch, TownServiceHistoryDay, World } from './world.js';
 
 export interface TownServiceSummary {
   service: number;
@@ -29,6 +30,24 @@ export interface BankOpenStatus {
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
+}
+
+function branchOpenForJoiners(branch: Branch): boolean {
+  return (
+    hasUsableVault(branch) &&
+    getUsableCounters(branch).length > 0 &&
+    branch.staff.some((staff) => staff.role === 'teller' && !staff.fired)
+  );
+}
+
+function highestOpenPlotJoinerFactor(world: World): number {
+  return world.branches.reduce(
+    (highest, branch) =>
+      branchOpenForJoiners(branch)
+        ? Math.max(highest, getPlotDefinition(branch.plotId).joinerFactor)
+        : highest,
+    0,
+  );
 }
 
 /** Whether the bank can take savings customers at all. */
@@ -103,7 +122,7 @@ export function getTownAppeal(world: World): TownAppealSummary {
 
 export function expectedJoiners(world: World): number {
   const castlegate = world.town.population - world.savingsAccounts.length;
-  return castlegate * 0.004 * getTownAppeal(world).appeal;
+  return castlegate * 0.004 * getTownAppeal(world).appeal * highestOpenPlotJoinerFactor(world);
 }
 
 export function expectedLeavers(world: World, appeal = getTownAppeal(world).appeal): number {
@@ -171,8 +190,7 @@ export function processTownMidnight(world: World): void {
   }
 
   const appeal = getTownAppeal(world).appeal;
-  const castlegate = world.town.population - world.savingsAccounts.length;
-  const joinerExpectation = getBankOpenStatus(world).open ? castlegate * 0.004 * appeal : 0;
+  const joinerExpectation = expectedJoiners(world);
   const leaverExpectation = expectedLeavers(world, appeal);
   const joiners = roundByChance(world, joinerExpectation);
   const leavers = roundByChance(world, leaverExpectation);
