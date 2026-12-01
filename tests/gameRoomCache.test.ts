@@ -12,7 +12,7 @@ describe('game room analysis cache', () => {
     controller.toggleEnclosureHighlight();
     expect(controller.getRoomEvaluations()).toBe(initial);
 
-    controller.sendCommand({ type: 'build.floor', x: 2, y: 2, width: 1, height: 1 });
+    controller.sendCommand({ type: 'build.foundation', x: 1, y: 1, width: 3, height: 3 });
     const afterBuild = controller.getRoomEvaluations();
     expect(afterBuild).not.toBe(initial);
     expect(controller.getRoomEvaluations()).toBe(afterBuild);

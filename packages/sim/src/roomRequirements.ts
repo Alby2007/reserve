@@ -27,6 +27,11 @@ export const ROOM_REQUIREMENT_DEFINITIONS: readonly RoomRequirementDefinition[] 
   },
   { roomType: 'all', code: 'fully-floored', text: 'Every room tile is fully floored.' },
   {
+    roomType: 'all',
+    code: 'inside-foundation',
+    text: 'The room is within a building foundation.',
+  },
+  {
     roomType: 'banking-hall',
     code: 'banking-hall-minimum-area',
     text: `The room has an area of at least ${ROOM_MINIMUM_INTERIOR_TILES['banking-hall']} interior tiles.`,

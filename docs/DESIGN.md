@@ -175,7 +175,12 @@ foundations are now built; licences, extra towns, services, cash vans and branch
   count; boundary walls and doors do not. This is purely an area rule, with no required width,
   height or rectangle, so irregular rooms use their actual tile count. Undersized rooms can still
   be zoned but are invalid, so they cannot support opening, vault cash capacity or filing-cabinet
-  account capacity.
+  account capacity. Every room must also lie within a building foundation: the Foundation tool
+  creates a building pad (floor, roof and perimeter walls) for £200 per interior tile and £700
+  per perimeter tile, while the cheaper Floor tool only lays outdoor paving at £100 per tile.
+  Walls drawn by hand never make a building by themselves, but a manually walled and paved shell
+  can be upgraded later by drawing a foundation over it; items such as counters, desks and safes
+  can only be placed inside a foundation.
 - Services are switched on individually, each with a rate or fee. Local level: current accounts,
   savings accounts, personal loans. Town level: fixed-term savings, business accounts, safe
   deposit boxes. Regional level: mortgages.

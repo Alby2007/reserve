@@ -49,6 +49,12 @@ test/tool behaviour. `addTestBranch` also uses `edge-of-town`.
 Each branch grid stores a flat row-major tile array. Each tile is plain data:
 
 - `floor`: `ground` or `indoor`;
+- `foundation`: boolean. `true` means the tile is part of a constructed building pad with an
+  implied ceiling/roof; `true` requires `floor: 'indoor'`, but indoor floor alone does not imply
+  a foundation. There are no rectangular foundation objects or ids: overlapping or adjoining
+  foundation tiles simply union tile-level state, so there is no merge/split or identity
+  lifecycle. Walls never create a foundation by themselves, and the flag is persistent until
+  demolition;
 - `structure`: `none`, `wall`, `door`, or `vault-door`;
 - integer `bookValue` in pence;
 - `zone`: `null` or one of `banking-hall`, `vault`, `office`.
@@ -101,11 +107,16 @@ Construction, item, room and staff hire/fire commands accept an optional `branch
 be omitted only while the bank has one branch; with several branches omitting it is rejected,
 as is an unknown or invalid id. Construction commands are:
 
-- `build.foundation {x, y, width, height}` — minimum 3 x 3. Perimeter tiles become walls and
-  open interior tiles receive indoor floor. Existing walls and doors are retained and are not
-  charged again. Existing interior walls also remain, so they can divide a larger building.
-- `build.floor {x, y, width, height}` — adds indoor floor to every unfloored tile without a
-  structure in the rectangle. Existing floor and structural tiles are skipped.
+- `build.foundation {x, y, width, height}` — minimum 3 x 3. Every tile in the rectangle,
+  including perimeter walls, existing interior walls and existing doors, receives indoor floor
+  and `foundation: true` where missing; perimeter tiles without a structure also become walls.
+  Existing walls and doors are retained and never charged again, and already complete tiles cost
+  nothing, so overlapping foundations union without double charging. Existing interior walls
+  also remain, so they can divide a larger building. Floor/foundation work over a zoned tile
+  preserves the zone; newly built walls still clear zones as wall construction does.
+- `build.floor {x, y, width, height}` — adds ordinary indoor floor to every unfloored tile
+  without a structure in the rectangle. Ordinary floor is paving, not a building: it stays
+  outdoor and never sets `foundation`. Existing floor and structural tiles are skipped.
 - `build.wall {from, to}` — an inclusive horizontal or vertical line. Tiles that already hold
   a wall or door are skipped.
 - `build.door {x, y}` — replaces a wall tile only when wall or door neighbours exist on two
@@ -113,10 +124,11 @@ as is an unknown or invalid id. Construction commands are:
 - `build.vault-door {x, y}` — like a door, but uses the vault-door structure and premium. Both
   door kinds count as support and room boundaries.
 - `build.demolish {x, y, width, height}` — resets structures and floors to open ground, clears
-  zones, and removes items in the rectangle. A door left unsupported by later demolition is not
+  foundation flags and zones, and removes items in the rectangle. A door left unsupported by later demolition is not
   automatically removed.
-- `item.place {itemType, x, y, facing}` — places one item on open indoor floor. Items cannot
-  overlap and cannot be orthogonally next to either door kind.
+- `item.place {itemType, x, y, facing}` — places one item on open indoor floor inside a
+  building foundation: every footprint tile must have `floor: 'indoor'`, `foundation: true` and
+  no structure. Items cannot overlap and cannot be orthogonally next to either door kind.
 - `item.remove {x, y}` — removes the item on a tile.
 - `room.assign {x, y, roomType}` — assigns every tile in the enclosed area containing the tile.
 - `room.clear {x, y}` — clears the connected same-type zoned group containing the tile.
@@ -143,9 +155,14 @@ ledger events and unpaid-wage events during a step.
 
 Placeholder prices live in `packages/sim/src/constants.ts`:
 
-- floor: £200 per tile;
+- ordinary floor: £100 per tile;
+- foundation premium: £100 per tile in addition to ordinary floor, so a foundation floor tile on
+  bare ground costs £200;
 - wall: £500 per tile;
 - door: £1,500 in addition to the wall it replaces.
+
+A bare-ground 3 x 3 foundation therefore costs £5,800: one £200 interior tile plus eight £700
+perimeter tiles (floor + premium + wall).
 
 Construction is capitalised. The ledger debits the `premises` asset and credits cash. The tile
 book-value increase exactly matches the capitalised cost, even when an existing floor remains
@@ -189,8 +206,16 @@ derived, never stored as objects: `getRooms(world)` flood-fills connected same-t
 and evaluates each group. Requirement text and codes are data in
 `packages/sim/src/roomRequirements.ts`, shared by tests and UI.
 
-Every room must be enclosed, fill exactly one enclosed area, be fully floored, and have its
-required items reachable. The enclosure and area-fill failures are distinct: a room open to the
+Every room must be enclosed, fill exactly one enclosed area, be fully floored, lie within a
+building foundation, and have its required items reachable. The universal `inside-foundation`
+requirement sits immediately after `fully-floored` in the shared definitions: it is met only
+when every zoned room tile has `foundation: true`, and a live unmet row reports `(currently N of
+M tiles)` over the zoned room tiles while the neutral popup keeps the static text `The room is
+within a building foundation.` It is evaluated independently of enclosure, area-fill, flooring,
+minimum area and item requirements, so a manually walled room with ordinary floor everywhere can
+pass `fully-floored` while failing `inside-foundation`. Room assignment remains free and is
+accepted for non-foundation areas; opening, vault cash capacity and filing-cabinet account
+capacity fail naturally through the existing valid-room dependencies. The enclosure and area-fill failures are distinct: a room open to the
 edge reports that a wall or door is missing, while `fills-enclosed-area` is reserved for an
 enclosed area that is only partly zoned. Reachability is a deterministic breadth-first walk
 from the plot edge through plain doors, vault doors and non-blocking tiles. Chairs can be
@@ -348,7 +373,7 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 18 stores the same world schema as version 17: two-tile desks and people (names
+`SAVE_VERSION` 19 adds the per-tile `foundation` boolean to the tile schema with no migration; older versions are unsupported. Version 18 stored the same world schema as version 17: two-tile desks and people (names
 and personalities) on accounts, pending visits and customers, account moods, today's and
 tomorrow's weather, bank-wide service switches, the current-account fee, account products and
 opening days, product-tagged visits and customers, and per-product switching counts. The version

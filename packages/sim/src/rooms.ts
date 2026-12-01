@@ -287,6 +287,10 @@ function evaluateRoom(
   const fullyFloored = floorTiles.every(
     (position) => grid.tiles[tileIndex(grid, position.x, position.y)]?.floor === 'indoor',
   );
+  const foundationTileCount = tiles.filter(
+    (position) => grid.tiles[tileIndex(grid, position.x, position.y)]?.foundation === true,
+  ).length;
+  const insideFoundation = foundationTileCount === tiles.length && tiles.length > 0;
   const doors = boundaryDoors(world, roomKeys);
   const itemsInRoom = world.items.filter((item) =>
     itemTiles(item).every((tile) => roomKeys.has(key(tile))),
@@ -333,6 +337,7 @@ function evaluateRoom(
     'room-enclosed': enclosed,
     'fills-enclosed-area': !enclosed || fillsArea,
     'fully-floored': fullyFloored,
+    'inside-foundation': insideFoundation,
     'banking-hall-minimum-area': minimumAreaMet,
     'vault-minimum-area': minimumAreaMet,
     'office-minimum-area': minimumAreaMet,
@@ -400,9 +405,11 @@ function evaluateRoom(
           ? met
             ? definition.text
             : `The room has an area of at least ${minimumInteriorTiles} interior tiles (currently ${tiles.length}).`
-          : definition.code === 'required-items-reachable' && !met
-            ? unreachableItemsText(unreachableTypes)
-            : definition.text,
+          : definition.code === 'inside-foundation' && !met
+            ? `The room is within a building foundation (currently ${foundationTileCount} of ${tiles.length} tiles).`
+            : definition.code === 'required-items-reachable' && !met
+              ? unreachableItemsText(unreachableTypes)
+              : definition.text,
         met,
       };
     });

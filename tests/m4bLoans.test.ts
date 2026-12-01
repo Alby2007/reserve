@@ -74,7 +74,7 @@ describe('M4b loan desks', () => {
 
   it('reports why a desk outside an office is not a loan desk', () => {
     const world = createWorld({ seed: 7 });
-    send(world, { type: 'build.floor', x: 5, y: 5, width: 3, height: 3 });
+    send(world, { type: 'build.foundation', x: 5, y: 5, width: 4, height: 4 });
     send(world, { type: 'item.place', itemType: 'desk', x: 6, y: 6, facing: 'north' });
     const desk = world.branches[0].items.find((item) => item.type === 'desk');
     expect(desk).toBeDefined();

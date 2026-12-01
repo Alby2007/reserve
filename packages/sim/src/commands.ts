@@ -8,6 +8,7 @@ import {
   DOOR_COST_PREMIUM_PENCE,
   FILING_CABINET_COST_PENCE,
   FLOOR_COST_PENCE,
+  FOUNDATION_COST_PREMIUM_PENCE,
   SAFE_COST_PENCE,
   MAX_CURRENT_ACCOUNT_FEE_PENCE,
   MAX_SAVINGS_RATE_BPS,
@@ -213,6 +214,7 @@ export type CommandQuote =
 
 interface TileMutation extends TilePosition {
   floor: FloorKind;
+  foundation: boolean;
   structure: StructureKind;
   bookValue: Money;
   zone: RoomType | null;
@@ -329,6 +331,7 @@ function mutationAt(
   y: number,
 ): {
   tileFloor: FloorKind;
+  tileFoundation: boolean;
   tileStructure: StructureKind;
   bookValue: Money;
   zone: RoomType | null;
@@ -338,6 +341,7 @@ function mutationAt(
   if (existing !== undefined) {
     return {
       tileFloor: existing.floor,
+      tileFoundation: existing.foundation,
       tileStructure: existing.structure,
       bookValue: existing.bookValue,
       zone: existing.zone,
@@ -347,6 +351,7 @@ function mutationAt(
   const tile = branch.grid.tiles[tileIndex(branch.grid, x, y)];
   return {
     tileFloor: tile?.floor ?? 'ground',
+    tileFoundation: tile?.foundation ?? false,
     tileStructure: tile?.structure ?? 'none',
     bookValue: tile?.bookValue ?? toMoney(0),
     zone: tile?.zone ?? null,
@@ -359,6 +364,7 @@ function recordMutation(
   x: number,
   y: number,
   floor: FloorKind,
+  foundation: boolean,
   structure: StructureKind,
   addedBookValue: number,
   zone?: RoomType | null,
@@ -368,6 +374,7 @@ function recordMutation(
     x,
     y,
     floor,
+    foundation,
     structure,
     bookValue: toMoney(current.bookValue + addedBookValue),
     zone: zone === undefined ? current.zone : zone,
@@ -523,12 +530,23 @@ function planFoundation(
         x === command.x + command.width - 1 ||
         y === command.y + command.height - 1;
 
-      if (perimeter && tile.structure === 'none') {
-        recordMutation(branch, mutations, x, y, tile.floor, 'wall', WALL_COST_PENCE, null);
-        cost += WALL_COST_PENCE;
-      } else if (!perimeter && tile.structure === 'none' && tile.floor === 'ground') {
-        recordMutation(branch, mutations, x, y, 'indoor', 'none', FLOOR_COST_PENCE);
-        cost += FLOOR_COST_PENCE;
+      const floorComponent = tile.floor === 'ground' ? FLOOR_COST_PENCE : 0;
+      const foundationComponent = tile.foundation ? 0 : FOUNDATION_COST_PREMIUM_PENCE;
+      const wallComponent = perimeter && tile.structure === 'none' ? WALL_COST_PENCE : 0;
+      const tileCost = floorComponent + foundationComponent + wallComponent;
+      if (tileCost > 0) {
+        recordMutation(
+          branch,
+          mutations,
+          x,
+          y,
+          floorComponent > 0 ? 'indoor' : tile.floor,
+          foundationComponent > 0 ? true : tile.foundation,
+          wallComponent > 0 ? 'wall' : tile.structure,
+          tileCost,
+          wallComponent > 0 ? null : undefined,
+        );
+        cost += tileCost;
       }
     }
   }
@@ -564,7 +582,16 @@ function planFloor(world: World, branch: Branch, command: BuildFloorCommand): Co
       }
 
       if (tile.floor === 'ground' && tile.structure === 'none') {
-        recordMutation(branch, mutations, x, y, 'indoor', 'none', FLOOR_COST_PENCE);
+        recordMutation(
+          branch,
+          mutations,
+          x,
+          y,
+          'indoor',
+          tile.foundation,
+          'none',
+          FLOOR_COST_PENCE,
+        );
         cost += FLOOR_COST_PENCE;
       }
     }
@@ -632,6 +659,7 @@ function planWall(world: World, branch: Branch, command: BuildWallCommand): Comm
         position.x,
         position.y,
         tile.floor,
+        tile.foundation,
         'wall',
         WALL_COST_PENCE,
         null,
@@ -723,7 +751,17 @@ function planDoorLike(
   }
 
   const mutations = new Map<string, TileMutation>();
-  recordMutation(branch, mutations, command.x, command.y, tile.floor, structure, premium, null);
+  recordMutation(
+    branch,
+    mutations,
+    command.x,
+    command.y,
+    tile.floor,
+    tile.foundation,
+    structure,
+    premium,
+    null,
+  );
 
   return finishConstructionPlan(
     world,
@@ -762,6 +800,7 @@ function planDemolish(world: World, branch: Branch, command: BuildDemolishComman
       const hasItem = removedItems.some((item) => item.x === x && item.y === y);
       if (
         tile.floor !== 'ground' ||
+        tile.foundation ||
         tile.structure !== 'none' ||
         tile.bookValue !== 0 ||
         tile.zone !== null ||
@@ -772,6 +811,7 @@ function planDemolish(world: World, branch: Branch, command: BuildDemolishComman
           x,
           y,
           floor: 'ground',
+          foundation: false,
           structure: 'none',
           bookValue: toMoney(0),
           zone: null,
@@ -842,6 +882,13 @@ function planItemPlace(world: World, branch: Branch, command: ItemPlaceCommand):
     const tile = branch.grid.tiles[tileIndex(branch.grid, position.x, position.y)];
     if (tile?.floor !== 'indoor' || tile.structure !== 'none') {
       return { ok: false, commandType, reason: 'items can only be placed on open indoor floor' };
+    }
+    if (!tile.foundation) {
+      return {
+        ok: false,
+        commandType,
+        reason: 'items can only be placed inside a building foundation',
+      };
     }
     if (itemAt(branch, position.x, position.y) !== undefined) {
       return { ok: false, commandType, reason: 'tile already holds an item' };
@@ -939,6 +986,7 @@ function tileZoneMutation(
     x: position.x,
     y: position.y,
     floor: tile.floor,
+    foundation: tile.foundation,
     structure: tile.structure,
     bookValue: tile.bookValue,
     zone,
@@ -1540,6 +1588,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
       const tile = branch.grid.tiles[tileIndex(branch.grid, mutation.x, mutation.y)];
       if (tile !== undefined) {
         tile.floor = mutation.floor;
+        tile.foundation = mutation.foundation;
         tile.structure = mutation.structure;
         tile.bookValue = mutation.bookValue;
         tile.zone = mutation.zone;
