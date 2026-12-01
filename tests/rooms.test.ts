@@ -126,7 +126,7 @@ function expectAssetInvariants(world: World): void {
 describe('item commands', () => {
   it('places, prices, capitalises and removes every item type', () => {
     const world = createWorld({ seed: 1, width: 12, height: 12 });
-    send(world, { type: 'build.floor', x: 2, y: 2, width: 6, height: 1 });
+    send(world, { type: 'build.foundation', x: 1, y: 1, width: 8, height: 3 });
     const placements = [
       ['teller-counter', 200_000],
       ['chair', 15_000],
@@ -165,7 +165,7 @@ describe('item commands', () => {
   it('rejects invalid placements without mutation', () => {
     const world = createWorld({ seed: 1, width: 10, height: 10 });
     expectRejected(world, { type: 'item.place', itemType: 'chair', x: 1, y: 1, facing: 'north' });
-    send(world, { type: 'build.floor', x: 1, y: 1, width: 3, height: 3 });
+    send(world, { type: 'build.foundation', x: 1, y: 1, width: 3, height: 3 });
     send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 2, facing: 'north' });
     expectRejected(world, { type: 'item.place', itemType: 'desk', x: 2, y: 2, facing: 'north' });
     expectRejected(world, { type: 'item.place', itemType: 'desk', x: 9, y: 2, facing: 'north' });
@@ -186,7 +186,7 @@ describe('item commands', () => {
 
   it('rejects walls, foundations and doors on items and demolition removes items', () => {
     const world = createWorld({ seed: 1, width: 12, height: 12 });
-    send(world, { type: 'build.floor', x: 3, y: 3, width: 1, height: 1 });
+    send(world, { type: 'build.foundation', x: 2, y: 2, width: 3, height: 3 });
     send(world, { type: 'item.place', itemType: 'safe', x: 3, y: 3, facing: 'north' });
     expectRejected(world, { type: 'build.wall', from: { x: 3, y: 3 }, to: { x: 5, y: 3 } });
     expectRejected(world, { type: 'build.foundation', x: 2, y: 2, width: 4, height: 4 });
@@ -599,11 +599,11 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
 });
 
 describe('M2 persistence, replay and invariants', () => {
-  it('round-trips a save version 18 world and rejects corrupt item/equipment saves', () => {
+  it('round-trips a save version 19 world and rejects corrupt item/equipment saves', () => {
     const world = createValidRoomWorld();
     const save = serialise(world);
-    expect(SAVE_VERSION).toBe(18);
-    expect((JSON.parse(save) as { version: number }).version).toBe(18);
+    expect(SAVE_VERSION).toBe(19);
+    expect((JSON.parse(save) as { version: number }).version).toBe(19);
     const loaded = deserialise(save);
     expect(hashWorld(loaded)).toBe(hashWorld(world));
     expect(loaded.branches[0].items).toHaveLength(world.branches[0].items.length);
@@ -644,7 +644,7 @@ describe('M2 persistence, replay and invariants', () => {
     }
     expect(() => deserialise(JSON.stringify(badZone))).toThrow('unknown room zone');
 
-    for (const version of [2, 17]) {
+    for (const version of [2, 17, 18]) {
       const oldVersion = JSON.parse(serialise(world)) as { version: number };
       oldVersion.version = version;
       expect(() => deserialise(JSON.stringify(oldVersion))).toThrow(
@@ -690,11 +690,12 @@ describe('M2 persistence, replay and invariants', () => {
       deserialise(
         saveWithTileMutation(counter.x, counter.y, (tile) => {
           tile['floor'] = 'ground';
+          tile['foundation'] = false;
         }),
       ),
     ).toThrow('not on indoor floor');
     const unzonedWorld = createWorld({ seed: 33 });
-    send(unzonedWorld, { type: 'build.floor', x: 2, y: 2, width: 3, height: 3 });
+    send(unzonedWorld, { type: 'build.foundation', x: 2, y: 2, width: 3, height: 3 });
     send(unzonedWorld, { type: 'item.place', itemType: 'chair', x: 3, y: 3, facing: 'north' });
     expect(() =>
       deserialise(

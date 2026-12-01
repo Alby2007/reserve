@@ -228,6 +228,9 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     if (!isMoneyValue(tileValue['bookValue']) || tileValue['bookValue'] < 0) {
       fail(`grid tile ${index} book value must be a non-negative safe integer`);
     }
+    if (typeof tileValue['foundation'] !== 'boolean') {
+      fail(`grid tile ${index} foundation must be boolean`);
+    }
 
     const zone = tileValue['zone'];
     if (zone !== null && (typeof zone !== 'string' || !ROOM_TYPES.has(zone as RoomType))) {
@@ -236,10 +239,17 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
 
     return {
       floor: tileValue['floor'] as FloorKind,
+      foundation: tileValue['foundation'],
       structure: tileValue['structure'] as StructureKind,
       bookValue: tileValue['bookValue'],
       zone: zone as RoomType | null,
     };
+  });
+
+  tiles.forEach((tile, index) => {
+    if (tile.foundation && tile.floor !== 'indoor') {
+      fail(`grid tile ${index} has a foundation without indoor floor`);
+    }
   });
 
   tiles.forEach((tile, index) => {
@@ -313,6 +323,9 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       }
       if (itemTile.floor !== 'indoor') {
         fail(`item ${index} is not on indoor floor`);
+      }
+      if (!itemTile.foundation) {
+        fail(`item ${index} is not inside a building foundation`);
       }
       const nextToDoor = [
         { x: position.x, y: position.y - 1 },

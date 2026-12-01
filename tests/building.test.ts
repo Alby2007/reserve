@@ -109,7 +109,7 @@ describe('construction commands', () => {
     const foundationCommand = foundation(2, 2, 10, 8);
     const foundationQuote = quoteCommand(world, foundationCommand);
 
-    expect(foundationQuote).toMatchObject({ ok: true, cost: 2_560_000, refund: 0 });
+    expect(foundationQuote).toMatchObject({ ok: true, cost: 3_200_000, refund: 0 });
     if (foundationQuote.ok) {
       expect(foundationQuote.affectedTiles).toHaveLength(80);
     }
@@ -117,7 +117,7 @@ describe('construction commands', () => {
     const cashBeforeFoundation = getCashBalance(world);
     const events = expectAccepted(world, foundationCommand);
     expect(events.some((event) => event.type === 'world.tiles-changed')).toBe(true);
-    expect(getCashBalance(world)).toBe(cashBeforeFoundation - 2_560_000);
+    expect(getCashBalance(world)).toBe(cashBeforeFoundation - 3_200_000);
     expect(tileAt(world, 2, 2).structure).toBe('wall');
     expect(tileAt(world, 3, 3).floor).toBe('indoor');
     expect(tileAt(world, 3, 3).structure).toBe('none');
@@ -127,9 +127,9 @@ describe('construction commands', () => {
     expectAccepted(world, door(7, 9));
 
     expect(tileAt(world, 7, 9).structure).toBe('door');
-    expect(tileAt(world, 7, 9).bookValue).toBe(WALL_COST_PENCE + DOOR_COST_PREMIUM_PENCE);
-    expect(world.ledger.balances[ACCOUNT_IDS.premises]).toBe(2_710_000);
-    expect(getCashBalance(world)).toBe(12_290_000);
+    expect(tileAt(world, 7, 9).bookValue).toBe(20_000 + WALL_COST_PENCE + DOOR_COST_PREMIUM_PENCE);
+    expect(world.ledger.balances[ACCOUNT_IDS.premises]).toBe(3_350_000);
+    expect(getCashBalance(world)).toBe(11_650_000);
     expectPremisesInvariant(world);
     expect(ledgerTotal(world)).toBe(0);
   });
@@ -154,10 +154,10 @@ describe('construction commands', () => {
     expectAccepted(world, foundation(1, 1, 5, 5));
 
     const quote = quoteCommand(world, foundation(5, 1, 5, 5));
-    expect(quote).toMatchObject({ ok: true, cost: 730_000 });
+    expect(quote).toMatchObject({ ok: true, cost: 950_000 });
     expectAccepted(world, foundation(5, 1, 5, 5));
 
-    expect(tileAt(world, 5, 2).bookValue).toBe(WALL_COST_PENCE);
+    expect(tileAt(world, 5, 2).bookValue).toBe(20_000 + WALL_COST_PENCE);
     expect(getEnclosedAreas(world.branches[0])).toHaveLength(2);
     expectPremisesInvariant(world);
   });
@@ -198,7 +198,7 @@ describe('construction commands', () => {
     expectAccepted(world, wall(2, 2, 2, 2));
 
     const quote = quoteCommand(world, floorArea(2, 2, 3, 2));
-    expect(quote).toMatchObject({ ok: true, cost: 5 * 20_000, refund: 0 });
+    expect(quote).toMatchObject({ ok: true, cost: 5 * 10_000, refund: 0 });
     if (quote.ok) {
       expect(quote.affectedTiles).toHaveLength(5);
     }

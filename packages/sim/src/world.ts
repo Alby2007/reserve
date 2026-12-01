@@ -42,6 +42,7 @@ export type StaffStatus =
 
 export interface Tile {
   floor: FloorKind;
+  foundation: boolean;
   structure: StructureKind;
   bookValue: Money;
   zone: RoomType | null;
@@ -302,7 +303,13 @@ function requireDimension(value: number, name: string): number {
 }
 
 function createTile(): Tile {
-  return { floor: 'ground', structure: 'none', bookValue: toMoney(0), zone: null };
+  return {
+    floor: 'ground',
+    foundation: false,
+    structure: 'none',
+    bookValue: toMoney(0),
+    zone: null,
+  };
 }
 
 function createGrid(width: number, height: number): GridState {
