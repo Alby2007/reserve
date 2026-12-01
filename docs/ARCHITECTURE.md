@@ -49,6 +49,12 @@ test/tool behaviour. `addTestBranch` also uses `edge-of-town`.
 Each branch grid stores a flat row-major tile array. Each tile is plain data:
 
 - `floor`: `ground` or `indoor`;
+- `foundation`: boolean. `true` means the tile is part of a constructed building pad with an
+  implied ceiling/roof; `true` requires `floor: 'indoor'`, but indoor floor alone does not imply
+  a foundation. There are no rectangular foundation objects or ids: overlapping or adjoining
+  foundation tiles simply union tile-level state, so there is no merge/split or identity
+  lifecycle. Walls never create a foundation by themselves, and the flag is persistent until
+  demolition;
 - `structure`: `none`, `wall`, `door`, or `vault-door`;
 - integer `bookValue` in pence;
 - `zone`: `null` or one of `banking-hall`, `vault`, `office`.
@@ -189,8 +195,16 @@ derived, never stored as objects: `getRooms(world)` flood-fills connected same-t
 and evaluates each group. Requirement text and codes are data in
 `packages/sim/src/roomRequirements.ts`, shared by tests and UI.
 
-Every room must be enclosed, fill exactly one enclosed area, be fully floored, and have its
-required items reachable. The enclosure and area-fill failures are distinct: a room open to the
+Every room must be enclosed, fill exactly one enclosed area, be fully floored, lie within a
+building foundation, and have its required items reachable. The universal `inside-foundation`
+requirement sits immediately after `fully-floored` in the shared definitions: it is met only
+when every zoned room tile has `foundation: true`, and a live unmet row reports `(currently N of
+M tiles)` over the zoned room tiles while the neutral popup keeps the static text `The room is
+within a building foundation.` It is evaluated independently of enclosure, area-fill, flooring,
+minimum area and item requirements, so a manually walled room with ordinary floor everywhere can
+pass `fully-floored` while failing `inside-foundation`. Room assignment remains free and is
+accepted for non-foundation areas; opening, vault cash capacity and filing-cabinet account
+capacity fail naturally through the existing valid-room dependencies. The enclosure and area-fill failures are distinct: a room open to the
 edge reports that a wall or door is missing, while `fills-enclosed-area` is reserved for an
 enclosed area that is only partly zoned. Reachability is a deterministic breadth-first walk
 from the plot edge through plain doors, vault doors and non-blocking tiles. Chairs can be
@@ -348,7 +362,7 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 18 stores the same world schema as version 17: two-tile desks and people (names
+`SAVE_VERSION` 19 adds the per-tile `foundation` boolean to the tile schema with no migration; older versions are unsupported. Version 18 stored the same world schema as version 17: two-tile desks and people (names
 and personalities) on accounts, pending visits and customers, account moods, today's and
 tomorrow's weather, bank-wide service switches, the current-account fee, account products and
 opening days, product-tagged visits and customers, and per-product switching counts. The version

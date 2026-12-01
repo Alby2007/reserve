@@ -8,10 +8,10 @@ This brief assumes the room-minimum-sizes work is already in `main` and the base
 
 ## Status checklist
 
-- [ ] Brief recorded on `explicit-foundations`.
-- [ ] Checkpoint A: tile foundation state, construction semantics, costs, serialization, ledger and demolition carry-through.
-- [ ] Draft PR opened after Checkpoint A.
-- [ ] Checkpoint B: foundation room requirement, item-placement rule, popup visibility and regression tests.
+- [x] Brief recorded on `explicit-foundations`.
+- [x] Checkpoint A: tile foundation state, construction semantics, costs, serialization, ledger and demolition carry-through.
+- [x] Draft PR opened after Checkpoint A.
+- [x] Checkpoint B: foundation room requirement, item-placement rule, popup visibility and regression tests.
 - [ ] Checkpoint C: fixtures/helpers/stress/pace updated, documentation, verification and ready PR.
 
 ## Agreed model
