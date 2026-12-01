@@ -413,6 +413,57 @@ button[aria-pressed='true'] {
   text-transform: uppercase;
 }
 
+.opening-card {
+  position: absolute;
+  z-index: 4;
+  left: 8px;
+  box-sizing: border-box;
+  width: 240px;
+  max-height: min(46vh, 19rem);
+  padding: 0.6rem 0.7rem;
+  overflow-y: auto;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 0.45rem;
+  background: rgb(15 23 18 / 95%);
+  color: #e5e7eb;
+  font-size: 0.8rem;
+}
+
+.opening-card.minimised {
+  width: auto;
+  max-height: none;
+  overflow: hidden;
+}
+
+.opening-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.opening-card ul {
+  margin: 0.45rem 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.opening-card li + li {
+  margin-top: 0.25rem;
+}
+
+.opening-card li.met {
+  color: #86efac;
+}
+
+.opening-card li.unmet {
+  color: #fca5a5;
+}
+
+.opening-card button[type='button'] {
+  font-size: 0.76rem;
+}
+
 @media (max-width: 900px) {
   .status-bar {
     height: auto;
