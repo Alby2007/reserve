@@ -11,6 +11,7 @@ import {
   type Command,
   type World,
 } from '@reserve/sim';
+import { testPerson } from './helpers/people.js';
 
 function send(world: World, command: Command) {
   const events = applyCommand(world, command);
@@ -44,6 +45,7 @@ function scheduleJoiners(world: World): void {
       kind: 'joiner',
       product: 'savings',
       accountId: null,
+      person: testPerson(),
       minute: 9 * 60 + index * 30,
     });
   }

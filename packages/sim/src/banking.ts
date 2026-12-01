@@ -323,6 +323,8 @@ export function completeCustomerTransaction(
       id,
       product,
       openedDay: worldTimeAtTick(world.tick).day,
+      person: customer.person,
+      mood: 70,
       balance: amount,
       interestRemainder: 0,
       leaving: false,

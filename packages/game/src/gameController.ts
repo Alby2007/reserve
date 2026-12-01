@@ -2,6 +2,7 @@ import {
   ACCOUNT_IDS,
   applyCommand,
   createWorld,
+  dayKind,
   DEFAULT_PLOT_HEIGHT,
   DEFAULT_PLOT_WIDTH,
   DEFAULT_STARTING_CASH_PENCE,
@@ -56,6 +57,9 @@ import {
   type BranchOpeningChecklist,
   type DepositProduct,
   type ServiceId,
+  type Personality,
+  type MoodBand,
+  type DayKind,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
@@ -84,6 +88,10 @@ export type HudPanelId = 'staff' | 'today' | 'bank' | 'services' | 'town' | 'len
 
 export interface HudSnapshot {
   day: number;
+  dayKind: DayKind;
+  weatherToday: string;
+  tomorrowDayKind: DayKind;
+  weatherTomorrow: string;
   timeText: string;
   reservesPence: Money;
   vaultCashPence: Money;
@@ -129,6 +137,8 @@ export interface HudSnapshot {
     trustFactor: number;
     unhappyShare: number;
     averageWaitMinutes: number;
+    personalities: Record<Personality, number>;
+    moodBands: Record<MoodBand, number>;
   };
   hasUsableVault: boolean;
   seed: number;
@@ -486,6 +496,10 @@ export class GameController {
 
     return {
       day: time.day,
+      dayKind: dayKind(time.day),
+      weatherToday: this.world.weather.today,
+      tomorrowDayKind: dayKind(time.day + 1),
+      weatherTomorrow: this.world.weather.tomorrow,
       timeText: formatClock(time),
       reservesPence: getReservesBalance(this.world),
       vaultCashPence: getVaultCashBalance(this.world, this.world.branches[0]),
@@ -553,6 +567,30 @@ export class GameController {
           trustFactor: savingsAppeal.trustFactor,
           unhappyShare: savingsAppeal.unhappyShare,
           averageWaitMinutes: savingsAppeal.averageWaitMinutes,
+          personalities: {
+            ordinary: this.world.savingsAccounts.filter(
+              (account) => account.person.personality === 'ordinary',
+            ).length,
+            loyal: this.world.savingsAccounts.filter(
+              (account) => account.person.personality === 'loyal',
+            ).length,
+            bargain: this.world.savingsAccounts.filter(
+              (account) => account.person.personality === 'bargain',
+            ).length,
+            impatient: this.world.savingsAccounts.filter(
+              (account) => account.person.personality === 'impatient',
+            ).length,
+            worrier: this.world.savingsAccounts.filter(
+              (account) => account.person.personality === 'worrier',
+            ).length,
+          },
+          moodBands: {
+            content: this.world.savingsAccounts.filter((account) => account.mood >= 50).length,
+            unhappy: this.world.savingsAccounts.filter(
+              (account) => account.mood >= 25 && account.mood < 50,
+            ).length,
+            'fed up': this.world.savingsAccounts.filter((account) => account.mood < 25).length,
+          },
         };
       })(),
       hasUsableVault: hasUsableVault(this.world.branches[0]),

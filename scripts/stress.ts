@@ -6,6 +6,7 @@ import {
   createPrngState,
   createWorld,
   deserialise,
+  PERSONALITIES,
   getDepositsBalance,
   getPlotDefinition,
   getVaultCashBalance,
@@ -410,6 +411,31 @@ function checkInvariants(world: World, seed: number): void {
     const account = world.savingsAccounts.find((candidate) => candidate.id === visit.accountId);
     if (account === undefined || !account.leaving || account.product !== visit.product) {
       fail(seed, tick, 'pending-leaver-valid', `pending visit for ${visit.accountId}`);
+    }
+  }
+
+  const validPerson = (person: { name: string; personality: string }): boolean =>
+    typeof person.name === 'string' &&
+    person.name.length > 0 &&
+    (PERSONALITIES as readonly string[]).includes(person.personality);
+  for (const account of world.savingsAccounts) {
+    if (!validPerson(account.person)) {
+      fail(seed, tick, 'account-person-valid', `${account.id}: ${account.person.name}`);
+    }
+    if (!Number.isInteger(account.mood) || account.mood < 0 || account.mood > 100) {
+      fail(seed, tick, 'account-mood-range', `${account.id}: mood ${account.mood}`);
+    }
+  }
+  for (const visit of world.town.pendingVisits) {
+    if (!validPerson(visit.person)) {
+      fail(seed, tick, 'pending-visit-person-valid', `${visit.kind} ${visit.person.name}`);
+    }
+  }
+  for (const branch of world.branches) {
+    for (const customer of branch.customers) {
+      if (!validPerson(customer.person)) {
+        fail(seed, tick, 'customer-person-valid', `${customer.id}: ${customer.person.name}`);
+      }
     }
   }
 

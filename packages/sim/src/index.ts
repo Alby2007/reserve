@@ -161,9 +161,13 @@ export type {
   LoanRisk,
   LoanStrictness,
   PendingTownVisit,
+  Person,
+  Personality,
   ServiceId,
   StructureKind,
   Tile,
+  Weather,
+  WeatherState,
   World,
   WorldConfig,
 } from './world.js';
@@ -225,15 +229,22 @@ export type {
 } from './opening.js';
 
 export {
+  dayKind,
   expectedJoiners,
   currentFeeAppeal,
   expectedLeavers,
   getTownAppeal,
+  leaverChances,
+  personPricePart,
   productPricePart,
   savingsRateAppeal,
   townServiceSummary,
   trustAppealFactor,
+  visitDayMultiplier,
 } from './town.js';
+export type { DayKind } from './town.js';
+export { moodBand, PERSONALITIES } from './people.js';
+export type { MoodBand } from './people.js';
 export type { TownAppealSummary, TownServiceSummary } from './town.js';
 
 export { canonicalJson, hashWorld } from './hash.js';

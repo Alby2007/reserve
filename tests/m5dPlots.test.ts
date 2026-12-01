@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { testPerson } from './helpers/people.js';
 
 import {
   ACCOUNT_IDS,
@@ -30,6 +31,8 @@ function addAccounts(world: World, count: number): void {
       id: `account-${index}`,
       product: 'savings',
       openedDay: 1,
+      person: testPerson(),
+      mood: 70,
       balance: toMoney(10_000),
       interestRemainder: 0,
       leaving: false,

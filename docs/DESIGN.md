@@ -108,18 +108,44 @@ minimisable opening checklist card, removes it after opening, and reports "Open.
 join from tomorrow." The Services panel switches savings, current accounts and personal loans,
 moves the savings-rate control from Bank, and sets the current-account fee.
 
+Customers are individual people. Every account, pending visit and visitor belongs to a named
+person with a personality: ordinary, loyal, bargain, impatient or worrier. Joiner personalities
+are drawn at midnight weighted 60/10/10/10/10 at level prices, with the bargain weight following
+the bargain-hunter price part (0.8 price sensitivity instead of 0.4); loan applicants draw a
+flat 60/10/10/10/10 on arrival. Impatient people have 0.6 times the usual patience. The Town
+panel counts customers of each personality and mood band.
+
+Each account has its own mood, an integer from 0 to 100 starting at 70, banded content (50+),
+unhappy (25-49) and fed up (0-24). Quick service raises mood by 5; slow service loses 5; giving
+up, being turned away or being unserved at closing loses 25; a refused withdrawal or closure for
+short vault cash loses 40. Loyal people take half of every loss, rounded up. Mood below 70 rises
+one point each midnight after the leaving rolls.
+
+Nightly leaving is one seeded roll per staying account:
+`0.004 / appeal^2 x mood factor + panic`, halved to 0.4 for loyal people. Appeal uses that
+person's own price part; the mood factor is 1/2/4 by band; panic is 0.004 x (30 - trust), or
+0.008 x (35 - trust) for worriers. If a product's chances total more than 15% of its staying
+accounts they all scale down to the cap. Leaving still applies while a service is off.
+
+Some days are busier than others: every seventh day starting on day 5 is payday (x1.4), every
+seventh day starting on day 3 is market day (x1.15), all other days x0.9. Weather is fine 85% of
+the time (x1.05) or bad otherwise (x0.75), drawn a day ahead so the player can order cash. Both
+multipliers apply to routine account visits and loan applicants only, never to joiners or
+leavers. The status bar always shows today's and tomorrow's day kind and weather.
+
 Each midnight, refused withdrawals reduce trust by 3 each, capped at 30; otherwise a trading bank
 gains 1 trust, or 4 below 30. Service pools the last three days with counter visits: unhappiness
 is the share who gave up, were turned away or were unserved, and average wait is total waiting
 time divided by served customers. Each product's appeal multiplies its price factor by shared
-service and trust. Savings keeps its rate factor; current accounts use
-`1 + 0.4 x (Castlegate fee - player fee)`, clamped from 0.2 to 2.5. Nightly joiners come from
+service and trust. The price part is blended: 0.9 of the normal `1 + 0.4 x difference` plus 0.1
+of the bargain `1 + 0.8 x difference`, each clamped from 0.2 to 2.5. Savings uses
+`player rate - Castlegate rate` in points; current accounts use `Castlegate fee - player fee` in
+pounds. Nightly joiners come from
 Castlegate customers only while the corresponding service is enabled. Each product's expected
 count is 0.4% of those customers multiplied by its appeal and by the best joiner factor among
 trading branches (1.30 on High Street, 1.00 at Edge of town). There are no joiners while no
-branch is trading, including when filing-cabinet capacity is zero. Nightly leavers are chosen
-from each product's accounts whether that service is on or off, with extra losses while trust is
-below 30 and a 15% cap; plot choice does not alter leavers. Fractional people are rounded by
+branch is trading, including when filing-cabinet capacity is zero. Fractional people are rounded
+by
 seeded chance. Joiners and leaving accounts receive product-tagged visits in the 09:00-16:30
 arrival window, with peak minutes twice as likely.
 

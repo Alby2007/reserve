@@ -8,8 +8,10 @@ import {
 } from './constants.js';
 import { isBankTrading, isBranchTrading } from './opening.js';
 import { nextPrng } from './prng.js';
+import { drawPerson } from './people.js';
 import { getPlotDefinition } from './plots.js';
-import type { DepositProduct, TownServiceHistoryDay, World } from './world.js';
+import { worldTimeAtTick } from './time.js';
+import type { DepositProduct, Person, Personality, TownServiceHistoryDay, World } from './world.js';
 
 export interface TownServiceSummary {
   service: number;
@@ -76,10 +78,27 @@ export function trustAppealFactor(trust: number): number {
   return 0.5 + trust / 120;
 }
 
-export function productPricePart(world: World, product: DepositProduct): number {
+function productPriceDifference(world: World, product: DepositProduct): number {
   return product === 'savings'
-    ? savingsRateAppeal(world.savingsRateBps, world.town.rivalSavingsRateBps)
-    : currentFeeAppeal(world.currentAccountFeePence, RIVAL_CURRENT_ACCOUNT_FEE_PENCE);
+    ? (world.savingsRateBps - world.town.rivalSavingsRateBps) / 100
+    : (RIVAL_CURRENT_ACCOUNT_FEE_PENCE - world.currentAccountFeePence) / 100;
+}
+
+export function productPricePart(world: World, product: DepositProduct): number {
+  return clamp(1 + 0.4 * productPriceDifference(world, product), 0.2, 2.5);
+}
+
+export function personPricePart(
+  world: World,
+  product: DepositProduct,
+  personality: Personality,
+): number {
+  const multiplier = personality === 'bargain' ? 0.8 : 0.4;
+  return clamp(1 + multiplier * productPriceDifference(world, product), 0.2, 2.5);
+}
+
+function blendedPricePart(world: World, product: DepositProduct): number {
+  return 0.9 * productPricePart(world, product) + 0.1 * personPricePart(world, product, 'bargain');
 }
 
 export function getTownAppeal(
@@ -93,7 +112,7 @@ export function getTownAppeal(
     ...service,
     price,
     trustFactor,
-    appeal: price * service.service * trustFactor,
+    appeal: blendedPricePart(world, product) * service.service * trustFactor,
   };
 }
 
@@ -108,17 +127,47 @@ export function expectedJoiners(world: World, product: DepositProduct = 'savings
   );
 }
 
-export function expectedLeavers(
-  world: World,
-  product: DepositProduct = 'savings',
-  appeal = getTownAppeal(world, product).appeal,
-): number {
+function moodFactor(mood: number): number {
+  return mood >= 50 ? 1 : mood >= 25 ? 2 : 4;
+}
+
+function accountLeaverChance(world: World, account: World['savingsAccounts'][number]): number {
+  const appeal =
+    personPricePart(world, account.product, account.person.personality) *
+    townServiceSummary(world.town.serviceHistory).service *
+    trustAppealFactor(world.town.trust);
+  const panic =
+    account.person.personality === 'worrier'
+      ? 0.008 * Math.max(0, 35 - world.town.trust)
+      : 0.004 * Math.max(0, 30 - world.town.trust);
+  const loyalFactor = account.person.personality === 'loyal' ? 0.4 : 1;
+  return ((0.004 / (appeal * appeal)) * moodFactor(account.mood) + panic) * loyalFactor;
+}
+
+/** Per-account leaving chances for one product, after the 15% staying cap. */
+export function leaverChances(world: World, product: DepositProduct): Map<string, number> {
   const staying = world.savingsAccounts.filter(
     (account) => account.product === product && !account.leaving,
-  ).length;
-  let expected = (staying * 0.004) / (appeal * appeal);
-  if (world.town.trust < 30) expected += staying * 0.004 * (30 - world.town.trust);
-  return Math.min(expected, staying * 0.15);
+  );
+  const chances = new Map<string, number>();
+  let total = 0;
+  for (const account of staying) {
+    const chance = accountLeaverChance(world, account);
+    chances.set(account.id, chance);
+    total += chance;
+  }
+  const cap = staying.length * 0.15;
+  if (total > cap) {
+    const scale = cap / total;
+    for (const [id, chance] of chances) chances.set(id, chance * scale);
+  }
+  return chances;
+}
+
+export function expectedLeavers(world: World, product: DepositProduct = 'savings'): number {
+  let expected = 0;
+  for (const chance of leaverChances(world, product).values()) expected += chance;
+  return expected;
 }
 
 function roundByChance(world: World, value: number): number {
@@ -141,22 +190,52 @@ function randomArrivalMinute(world: World): number {
   return CUSTOMER_ARRIVAL_END_MINUTE - 1;
 }
 
-function flagRandomStayingAccounts(world: World, count: number, product: DepositProduct): void {
-  const staying = world.savingsAccounts.filter(
-    (account) => account.product === product && !account.leaving,
-  );
-  for (let index = 0; index < count; index += 1) {
-    const choice = index + Math.floor(nextPrng(world.prng) * (staying.length - index));
-    const chosen = staying[choice];
-    if (chosen === undefined) break;
-    staying[choice] = staying[index]!;
-    staying[index] = chosen;
-    chosen.leaving = true;
+export type DayKind = 'payday' | 'market' | 'normal';
+
+/** Day-of-week kind by day number; the first day is day 1. */
+export function dayKind(day: number): DayKind {
+  const dayOfWeek = day % 7;
+  return dayOfWeek === 5 ? 'payday' : dayOfWeek === 3 ? 'market' : 'normal';
+}
+
+/** Visit-frequency multiplier for the day kind and today's weather. */
+export function visitDayMultiplier(world: World): number {
+  const { day } = worldTimeAtTick(world.tick);
+  const kindMultiplier = dayKind(day) === 'payday' ? 1.4 : dayKind(day) === 'market' ? 1.15 : 0.9;
+  return kindMultiplier * (world.weather.today === 'fine' ? 1.05 : 0.75);
+}
+
+function drawJoinerPerson(world: World, product: DepositProduct): Person {
+  const normal = productPricePart(world, product);
+  const bargain = personPricePart(world, product, 'bargain');
+  return drawPerson(world.prng, {
+    ordinary: 60 * normal,
+    loyal: 10 * normal,
+    bargain: 10 * bargain,
+    impatient: 10 * normal,
+    worrier: 10 * normal,
+  });
+}
+
+function rollLeavers(world: World, product: DepositProduct): number {
+  const chances = leaverChances(world, product);
+  let leavers = 0;
+  for (const account of world.savingsAccounts) {
+    const chance = chances.get(account.id);
+    if (chance === undefined) continue;
+    if (nextPrng(world.prng) < chance) {
+      account.leaving = true;
+      leavers += 1;
+    }
   }
+  return leavers;
 }
 
 /** Runs the nightly town switching rules after daily figures have rolled over. */
 export function processTownMidnight(world: World): void {
+  world.weather.today = world.weather.tomorrow;
+  world.weather.tomorrow = nextPrng(world.prng) < 0.85 ? 'fine' : 'bad';
+
   const yesterday = world.customerFiguresYesterday;
   if (yesterday.withdrawalsRefused > 0) {
     world.town.trust = Math.max(
@@ -188,13 +267,11 @@ export function processTownMidnight(world: World): void {
     joinersByProduct[product] =
       joinerExpectation === 0 ? 0 : roundByChance(world, joinerExpectation);
 
-    const staying = world.savingsAccounts.filter(
-      (account) => account.product === product && !account.leaving,
-    ).length;
-    const leaverExpectation = staying === 0 ? 0 : expectedLeavers(world, product);
-    leaversByProduct[product] =
-      leaverExpectation === 0 ? 0 : roundByChance(world, leaverExpectation);
-    flagRandomStayingAccounts(world, leaversByProduct[product], product);
+    leaversByProduct[product] = rollLeavers(world, product);
+  }
+
+  for (const account of world.savingsAccounts) {
+    if (account.mood < 70) account.mood += 1;
   }
 
   world.town.lastNightJoiners = joinersByProduct.savings + joinersByProduct.current;
@@ -208,6 +285,7 @@ export function processTownMidnight(world: World): void {
         kind: 'joiner',
         product,
         accountId: null,
+        person: drawJoinerPerson(world, product),
         minute: randomArrivalMinute(world),
       });
     }
@@ -218,6 +296,7 @@ export function processTownMidnight(world: World): void {
       kind: 'leaver',
       product: account.product,
       accountId: account.id,
+      person: account.person,
       minute: randomArrivalMinute(world),
     });
   }

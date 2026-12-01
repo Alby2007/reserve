@@ -35,6 +35,7 @@ import {
 import {
   loanDeskPlaceCount,
   loanDeskStatus,
+  moodBand,
   tellerCounterStatus,
   type World as SimWorld,
 } from '@reserve/sim';
@@ -201,7 +202,16 @@ export function PixiStage({ controller }: PixiStageProps) {
           const customer = world.branches[0]!.customers.find(
             (person) => person.x === lastPointer?.tile.x && person.y === lastPointer.tile.y,
           );
-          if (customer !== undefined) return customerHoverText(customer);
+          if (customer !== undefined) {
+            const account =
+              customer.accountId === null
+                ? undefined
+                : world.savingsAccounts.find((candidate) => candidate.id === customer.accountId);
+            return customerHoverText(
+              customer,
+              account === undefined ? undefined : moodBand(account.mood),
+            );
+          }
           const simWorld = world as unknown as SimWorld;
           const desk = world.branches[0]!.items.find(
             (item) =>

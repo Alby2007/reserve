@@ -264,7 +264,8 @@ switching counts. `world.services` records whether the bank offers savings, curr
 personal loans; `service.set {service, enabled}` toggles each service. Deposit accounts carry a
 `savings` or `current` product and remain in one shared list. `packages/sim/src/town.ts` owns the
 nightly trust, service, per-product appeal, joining, leaving and visit-scheduling rules; it runs
-at midnight after daily figures roll over.
+at midnight after daily figures roll over. `packages/sim/src/people.ts` owns the name lists,
+personality draws and the mood-band labels used by the HUD.
 
 Each branch stores a permanent `opened` flag. `branch.open` resolves its optional branch id
 under the same rules as other branch commands, rejects an already-open branch, and otherwise
@@ -281,10 +282,41 @@ enabled; otherwise it multiplies Castlegate's customer count (population minus a
 accounts) by 0.004, that product's appeal, and the highest joiner factor among trading branches.
 High Street has factor 1.3 and Edge of town has factor 1.0. The plot factor changes only joiners,
 not appeal or leavers, and midnight trust rise uses the same `isBankTrading` predicate. Product
-appeal is its price factor times shared service and trust; the current-account price factor is
-`1 + 0.4 x (rival fee - player fee in pounds)`, clamped from 0.2 to 2.5.
-`expectedLeavers(world, product)` applies the same formula to staying accounts of that product
-whether its service is enabled or not, including the low-trust panic and the 15% cap.
+appeal is a blended price factor times shared service and trust; the blend is 0.9 of the normal
+price part plus 0.1 of the bargain-hunter price part, where the normal part is
+`1 + 0.4 x (price difference)` and the bargain part is `1 + 0.8 x (price difference)`, each
+clamped from 0.2 to 2.5. For savings the difference is `player rate - rival rate` in percentage
+points; for current accounts it is `rival fee - player fee` in pounds. The Town panel displays
+the normal price part only.
+
+Joiner visits draw a person (name plus personality) at midnight from the weights
+`ordinary 60 x normal part`, `loyal 10 x normal part`, `impatient 10 x normal part`,
+`worrier 10 x normal part` and `bargain 10 x bargain part`; at level prices the shares are
+60/10/10/10/10 and joiner numbers are unchanged. Loan applicants draw a person on arrival with
+flat 60/10/10/10/10 weights. The person travels with the pending visit, the visitor and then the
+account. Impatient people get `ceil(0.6 x base)` patience at counters and loan desks.
+
+Each account stores its own integer mood from 0 to 100, starting at 70. Serving a holder within
+five minutes adds 5, serving after more than ten minutes subtracts 5, giving up or being turned
+away on arrival (including a full queue) or being unserved at closing subtracts 25, and a refused
+withdrawal or closure for short vault cash subtracts 40 instead of any served change. Loyal
+people take half of every loss, rounded up. Mood bands are content (50-100), unhappy (25-49) and
+fed up (0-24).
+
+Leaving is a per-account nightly roll, not a nightly total and random pick. Each staying
+account's chance is `(0.004 / appeal^2 x mood factor + panic) x loyal factor`, where appeal uses
+that person's own price part, the mood factor is 1/2/4 for content/unhappy/fed up, panic is
+`0.004 x max(0, 30 - trust)` for most people and `0.008 x max(0, 35 - trust)` for worriers, and
+the loyal factor is 0.4 for loyal people. If the product's chances total more than 15% of its
+staying accounts, they all scale down to that cap; `expectedLeavers(world, product)` is their sum
+after the cap, and leaving still applies while a service is off. The midnight order is: trust and
+service update, leaving rolls against current mood, then every mood below 70 rises by one.
+
+Days have a kind by day number (first day is 1): day mod 7 = 5 is payday (x1.4), day mod 7 = 3 is
+market day (x1.15), all other days x0.9. `world.weather` stores today's and tomorrow's weather,
+fine (85%, x1.05) or bad (15%, x0.75); at midnight tomorrow becomes today and a new tomorrow is
+drawn, and a new game draws both. Day kind and weather multiply routine account visits and new
+loan applicants only, never joiner or leaver numbers.
 
 Joiner and leaver visits are saved as product-tagged pending visits. Spawning is bank-wide rather
 than per branch: loan applicants appear only while personal loans are enabled, routine visits are
@@ -292,15 +324,18 @@ generated once per tick, routine visits are skipped for leaving accounts, and a 
 opened branch with the world PRNG. Unopened branches receive no joiners, leavers, routine visits
 or loan applicants. Joiners are restricted to opened branches with usable vaults. Counter spawn
 failure counts as turned away; withdrawal and closure visits turned away for lack of a usable
-counter, working teller or route also count one refused withdrawal. Save version 15 validates the
+counter, working teller or route also count one refused withdrawal. Save version 16 validates the
 services, current fee, town product totals, pending visit products, account product/opening day,
-customer products, and each branch's existing state.
+customer products, weather, every person's name and personality, account moods, and each
+branch's existing state. Leaver pending visits must carry the same person as their account.
 
 ## Customers and queues
 
-`SAVE_VERSION` 15 stores bank-wide service switches, the current-account fee, account products
-and opening days, product-tagged visits and customers, and per-product switching counts.
-Version 14 stored each branch's opened state; version 13 stored plot ids. Version 12 added town
+`SAVE_VERSION` 16 stores people (names and personalities) on accounts, pending visits and
+customers, account moods, today's and tomorrow's weather, bank-wide service switches, the
+current-account fee, account products and opening days, product-tagged visits and customers,
+and per-product switching counts. Version 15 added the product fields; version 14 stored each
+branch's opened state; version 13 stored plot ids. Version 12 added town
 and rival-customer state.
 Version 11 stored one vault cash ledger
 account and one pending cash order per branch; earlier version 9 added lending state on top of version 8, which added plain-data customers, banking state, the next customer/queue/account
@@ -520,7 +555,7 @@ Loan applicants walking in or leaving may transiently stand on any chair (for ex
 chair of a desk that was just removed or whose officer was fired), but a queuing or interviewed
 applicant may only ever be on the front chair of the desk their `counterId` references; any other
 chair position is rejected as outside the allowed customer floor. Unsupported versions and
-malformed saves throw errors. Save version 15 has no migration path because earlier versions were
+malformed saves throw errors. Save version 16 has no migration path because earlier versions were
 milestone saves only.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object

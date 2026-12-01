@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { testPerson } from './helpers/people.js';
 
 import {
   ACCOUNT_IDS,
@@ -114,6 +115,7 @@ function makeApplicant(amount: number): World['branches'][number]['customers'][n
     visitType: 'joiner',
     product: 'savings',
     accountId: null,
+    person: testPerson(),
     transactionType: 'open',
     transactionAmount: toMoney(amount),
     path: [],
@@ -158,6 +160,8 @@ describe('M4a banking clock and exact interest', () => {
       id: 'account-1',
       product: 'savings',
       openedDay: 1,
+      person: testPerson(),
+      mood: 70,
       balance: toMoney(openingBalance),
       interestRemainder: 0,
       leaving: false,
@@ -200,6 +204,8 @@ describe('M4a banking clock and exact interest', () => {
         id: 'account-1',
         product: 'savings',
         openedDay: 1,
+        person: testPerson(),
+        mood: 70,
         balance: toMoney(1_000),
         interestRemainder: 0,
         leaving: false,
@@ -208,6 +214,8 @@ describe('M4a banking clock and exact interest', () => {
         id: 'account-2',
         product: 'savings',
         openedDay: 1,
+        person: testPerson(),
+        mood: 70,
         balance: toMoney(1_000),
         interestRemainder: 0,
         leaving: false,
@@ -273,6 +281,8 @@ describe('M4a savings rate and account limits', () => {
         id: 'account-1',
         product: 'savings',
         openedDay: 1,
+        person: testPerson(),
+        mood: 70,
         balance: toMoney(10_000),
         interestRemainder: 0,
         leaving: false,
@@ -281,6 +291,8 @@ describe('M4a savings rate and account limits', () => {
         id: 'account-2',
         product: 'savings',
         openedDay: 1,
+        person: testPerson(),
+        mood: 70,
         balance: toMoney(10_000),
         interestRemainder: 0,
         leaving: false,

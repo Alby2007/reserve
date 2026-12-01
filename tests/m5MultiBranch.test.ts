@@ -20,6 +20,7 @@ import {
   type World,
 } from '@reserve/sim';
 import { buildOperatingBranch, send, twoBranchWorld } from './helpers/m5Branches.js';
+import { testPerson } from './helpers/people.js';
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
@@ -314,6 +315,8 @@ describe('M5 part 2 multi-branch cash', () => {
       id: 'account-1',
       product: 'savings',
       openedDay: 1,
+      person: testPerson(),
+      mood: 70,
       balance: toMoney(20_000),
       interestRemainder: 0,
       leaving: false,

@@ -14,7 +14,7 @@ import {
 import { ACCOUNT_IDS, createInitialLedger, postTransaction, type LedgerState } from './ledger.js';
 import { toMoney, type Money } from './money.js';
 import { getPlotDefinition, isPlotId, type PlotId } from './plots.js';
-import { createPrngState, type PrngState } from './prng.js';
+import { createPrngState, nextPrng, type PrngState } from './prng.js';
 
 export type FloorKind = 'ground' | 'indoor';
 export type StructureKind = 'none' | 'wall' | 'door' | 'vault-door';
@@ -24,6 +24,18 @@ export type ItemFacing = 'north' | 'east' | 'south' | 'west';
 export type StaffRole = 'teller' | 'loan-officer';
 export type DepositProduct = 'savings' | 'current';
 export type ServiceId = 'savings' | 'current' | 'personal-loans';
+export type Personality = 'ordinary' | 'loyal' | 'bargain' | 'impatient' | 'worrier';
+export type Weather = 'fine' | 'bad';
+
+export interface WeatherState {
+  today: Weather;
+  tomorrow: Weather;
+}
+
+export interface Person {
+  name: string;
+  personality: Personality;
+}
 export type StaffStatus =
   'off-shift' | 'walking-in' | 'at-counter' | 'no-counter' | 'leaving' | 'unpaid';
 
@@ -64,6 +76,8 @@ export interface SavingsAccount {
   id: string;
   product: DepositProduct;
   openedDay: number;
+  person: Person;
+  mood: number;
   balance: Money;
   interestRemainder: number;
   leaving: boolean;
@@ -81,6 +95,7 @@ export interface PendingTownVisit {
   kind: 'joiner' | 'leaver';
   product: DepositProduct;
   accountId: string | null;
+  person: Person;
   minute: number;
 }
 
@@ -118,6 +133,7 @@ export interface Customer {
   visitType: 'joiner' | 'leaver' | 'holder' | 'loan';
   product: DepositProduct | null;
   accountId: string | null;
+  person: Person;
   transactionType: 'open' | 'deposit' | 'withdraw' | 'close' | 'none';
   transactionAmount: Money;
   path: Array<{ x: number; y: number }>;
@@ -253,6 +269,7 @@ export interface World {
   lendingFiguresToday: LendingDailyFigures;
   lendingFiguresYesterday: LendingDailyFigures;
   services: Record<ServiceId, boolean>;
+  weather: WeatherState;
   savingsAccountLimit: number | null;
   currentAccountFeePence: Money;
   savingsAccounts: SavingsAccount[];
@@ -371,10 +388,14 @@ export function createWorld(config: WorldConfig): World {
   ledger.accounts[firstCashAccount] = { type: 'asset' };
   ledger.balances[firstCashAccount] = toMoney(0);
 
+  const prng = createPrngState(config.seed);
+  const drawWeather = (): Weather => (nextPrng(prng) < 0.85 ? 'fine' : 'bad');
+  const weather: WeatherState = { today: drawWeather(), tomorrow: drawWeather() };
+
   return {
     seed: config.seed,
     tick: 0,
-    prng: createPrngState(config.seed),
+    prng,
     branches: [firstBranch],
     town: {
       id: 'ashcombe',
@@ -408,6 +429,7 @@ export function createWorld(config: WorldConfig): World {
     lendingFiguresToday: emptyLendingDailyFigures(),
     lendingFiguresYesterday: emptyLendingDailyFigures(),
     services: { savings: true, current: false, 'personal-loans': false },
+    weather,
     savingsAccountLimit: null,
     currentAccountFeePence: toMoney(DEFAULT_CURRENT_ACCOUNT_FEE_PENCE),
     savingsAccounts: [],

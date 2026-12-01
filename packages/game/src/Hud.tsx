@@ -54,6 +54,10 @@ function capitaliseFirst(text: string): string {
   return text.length === 0 ? text : `${text[0]?.toUpperCase()}${text.slice(1)}`;
 }
 
+function dayKindLabel(kind: 'payday' | 'market' | 'normal'): string {
+  return kind === 'payday' ? 'Payday' : kind === 'market' ? 'Market day' : 'Normal';
+}
+
 function speedLabel(speed: number): string {
   return speed === 0 ? 'Pause' : `${speed}x`;
 }
@@ -294,8 +298,13 @@ export function Hud({ controller }: HudProps) {
     <>
       <header ref={headerRef} className="status-bar" aria-label="Bank status">
         <h1>Reserve</h1>
-        <span>Day {snapshot.day}</span>
+        <span>
+          Day {snapshot.day} — {dayKindLabel(snapshot.dayKind)} · {snapshot.weatherToday}
+        </span>
         <span>{snapshot.timeText}</span>
+        <span title="Tomorrow">
+          Tomorrow: {dayKindLabel(snapshot.tomorrowDayKind)} · {snapshot.weatherTomorrow}
+        </span>
         <span className="cash-status">Reserves {formatMoney(snapshot.reservesPence)}</span>
         <span>
           Vault {formatMoney(snapshot.vaultCashPence)} / {formatMoney(snapshot.vaultCapacityPence)}
@@ -737,6 +746,23 @@ export function Hud({ controller }: HudProps) {
                     {snapshot.town.products.current.leavingAccounts} current
                   </dd>
                 </div>
+                <div>
+                  <dt>Personalities</dt>
+                  <dd>
+                    {snapshot.town.personalities.ordinary} ordinary /{' '}
+                    {snapshot.town.personalities.loyal} loyal /{' '}
+                    {snapshot.town.personalities.bargain} bargain /{' '}
+                    {snapshot.town.personalities.impatient} impatient /{' '}
+                    {snapshot.town.personalities.worrier} worrier
+                  </dd>
+                </div>
+                <div>
+                  <dt>Mood</dt>
+                  <dd>
+                    {snapshot.town.moodBands.content} content / {snapshot.town.moodBands.unhappy}{' '}
+                    unhappy / {snapshot.town.moodBands['fed up']} fed up
+                  </dd>
+                </div>
               </dl>
               <p>
                 <small>Appeal 1.00 is level with Castlegate.</small>
@@ -749,6 +775,11 @@ export function Hud({ controller }: HudProps) {
               <div className="hud-panel-heading">
                 <strong>Lending</strong>
               </div>
+              {!snapshot.services['personal-loans'] && (
+                <div className="bank-warnings" role="alert">
+                  <p>Personal loans are switched off. Turn them on in Services.</p>
+                </div>
+              )}
               {lendingWarningList.length > 0 && (
                 <div className="bank-warnings" role="alert">
                   {lendingWarningList.map((warning) => (

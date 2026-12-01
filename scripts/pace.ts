@@ -6,6 +6,7 @@ import {
   getTownAppeal,
   getVaultCashBalance,
   MINUTES_PER_DAY,
+  moodBand,
   START_OF_DAY_MINUTES,
   step,
   worldTimeAtTick,
@@ -108,11 +109,17 @@ function accountSummary(world: World, products: readonly DepositProduct[]): stri
   return `${counts.join(', ')}, trust ${world.town.trust}, ${appeals.join(', ')}`;
 }
 
+function moodSummary(world: World): string {
+  const bands = { content: 0, unhappy: 0, 'fed up': 0 };
+  for (const account of world.savingsAccounts) bands[moodBand(account.mood)] += 1;
+  return `content ${bands.content}, unhappy ${bands.unhappy}, fed up ${bands['fed up']}`;
+}
+
 function runSeed(
   seed: number,
   plotId: PlotId,
   withCurrent: boolean,
-): { seed: number; day28: string; day56: string } {
+): { seed: number; day28: string; day56: string; moods: string } {
   const world = createWorld({ seed, startingCash: 30_000_000, plotId });
   buildPaceBank(world, withCurrent);
   send(world, { type: 'savings.set-rate', rateBps: 200 });
@@ -130,7 +137,7 @@ function runSeed(
     if (worldTimeAtTick(world.tick).minuteOfDay === START_OF_DAY_MINUTES) orderCashIfLow(world);
     if (world.tick === day28Tick) day28 = accountSummary(world, products);
   }
-  return { seed, day28, day56: accountSummary(world, products) };
+  return { seed, day28, day56: accountSummary(world, products), moods: moodSummary(world) };
 }
 
 for (const withCurrent of [false, true] as const) {
@@ -139,7 +146,10 @@ for (const withCurrent of [false, true] as const) {
     console.log(`${getPlotDefinition(plotId).name}:`);
     for (let seed = 1; seed <= 5; seed += 1) {
       const result = runSeed(seed, plotId, withCurrent);
-      console.log(`seed ${result.seed}: day 28 ${result.day28}; day 56 ${result.day56}`);
+      console.log(
+        `seed ${result.seed}: day 28 ${result.day28}; day 56 ${result.day56}; ` +
+          `mood at day 56: ${result.moods}`,
+      );
     }
   }
 }

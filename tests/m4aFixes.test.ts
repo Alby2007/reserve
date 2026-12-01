@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { testPerson } from './helpers/people.js';
 
 import {
   applyCommand,
@@ -82,6 +83,7 @@ function makeCustomer(
     visitType: 'joiner',
     product: 'savings',
     accountId: null,
+    person: testPerson(),
     transactionType: 'open',
     transactionAmount: toMoney(10_000),
     path: [],

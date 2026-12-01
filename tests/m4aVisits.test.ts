@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { testPerson } from './helpers/people.js';
 
 import {
   ACCOUNT_IDS,
@@ -58,6 +59,8 @@ function addAccount(world: World, id: string, balance: number, leaving = false):
     id,
     product: 'savings',
     openedDay: 1,
+    person: testPerson(),
+    mood: 70,
     balance: toMoney(balance),
     interestRemainder: 0,
     leaving,
@@ -84,6 +87,7 @@ function customer(
     visitType: 'holder',
     product: 'savings',
     accountId: 'account-1',
+    person: testPerson(),
     transactionType: 'withdraw',
     transactionAmount: toMoney(5_000),
     path: [],
@@ -137,6 +141,7 @@ describe('M4a rate-driven visits', () => {
       kind: 'joiner',
       product: 'savings',
       accountId: null,
+      person: testPerson(),
       minute: 10 * 60,
     });
     ticks(world, 10 * 60 - 8 * 60);
@@ -158,6 +163,7 @@ describe('M4a rate-driven visits', () => {
       kind: 'joiner',
       product: 'savings',
       accountId: null,
+      person: testPerson(),
       minute: 10 * 60,
     });
     ticks(world, 570);
@@ -174,6 +180,7 @@ describe('M4a rate-driven visits', () => {
       kind: 'joiner',
       product: 'savings',
       accountId: null,
+      person: testPerson(),
       minute: 10 * 60,
     });
     world.branches[0].staff = [];

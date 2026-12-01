@@ -37,6 +37,8 @@ import {
   type MovementOptions,
 } from './movement.js';
 import { decideLoanApplication, loanRateMultiplier } from './loans.js';
+import { drawPerson } from './people.js';
+import { visitDayMultiplier } from './town.js';
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
 import { getUsableCounters, getUsableLoanDesks } from './staff.js';
@@ -48,6 +50,7 @@ import {
   emptyLoanDailyFigures,
   type Customer,
   type Branch,
+  type Person,
 } from './world.js';
 
 function key(position: TilePosition): string {
@@ -165,15 +168,30 @@ function recordJoinerLost(world: World, customer: Customer): void {
   world.customerFiguresToday.accountsLost += 1;
 }
 
+function adjustAccountMood(world: World, accountId: string | null, delta: number): void {
+  if (accountId === null) return;
+  const account = world.savingsAccounts.find((candidate) => candidate.id === accountId);
+  if (account === undefined) return;
+  const effective =
+    delta < 0 && account.person.personality === 'loyal' ? -Math.ceil(-delta / 2) : delta;
+  account.mood = Math.min(100, Math.max(0, account.mood + effective));
+}
+
 function recordGaveUp(world: World, customer: Customer): void {
   if (isLoanApplicant(customer)) world.loanFiguresToday.gaveUp += 1;
-  else world.customerFiguresToday.gaveUp += 1;
+  else {
+    world.customerFiguresToday.gaveUp += 1;
+    adjustAccountMood(world, customer.accountId, -25);
+  }
   recordJoinerLost(world, customer);
 }
 
-function recordTurnedAway(world: World, visitType: Customer['visitType']): void {
-  if (visitType === 'loan') world.loanFiguresToday.turnedAway += 1;
-  else world.customerFiguresToday.turnedAway += 1;
+function recordTurnedAway(world: World, visit: VisitSpec): void {
+  if (visit.visitType === 'loan') world.loanFiguresToday.turnedAway += 1;
+  else {
+    world.customerFiguresToday.turnedAway += 1;
+    adjustAccountMood(world, visit.accountId, -25);
+  }
 }
 
 function recordArrived(world: World, visitType: Customer['visitType']): void {
@@ -418,7 +436,15 @@ function completeService(world: World, branch: Branch, customer: Customer): void
     beginLeaving(customer, world);
     return;
   }
+  const refusalsBefore = world.customerFiguresToday.withdrawalsRefused;
   completeCustomerTransaction(world, branch, customer);
+  if (world.customerFiguresToday.withdrawalsRefused > refusalsBefore) {
+    adjustAccountMood(world, customer.accountId, -40);
+  } else if (customer.waitedTicks <= 5) {
+    adjustAccountMood(world, customer.accountId, 5);
+  } else if (customer.waitedTicks > 10) {
+    adjustAccountMood(world, customer.accountId, -5);
+  }
   customer.served = true;
   world.customerFiguresToday.served += 1;
   world.customerFiguresToday.totalWaitMinutes += customer.waitedTicks;
@@ -442,8 +468,26 @@ interface VisitSpec {
   visitType: Customer['visitType'];
   product: Customer['product'];
   accountId: string | null;
+  person: Person;
   transactionType: Customer['transactionType'];
   transactionAmount: Customer['transactionAmount'];
+}
+
+const LOAN_APPLICANT_PERSON_WEIGHTS = {
+  ordinary: 60,
+  loyal: 10,
+  bargain: 10,
+  impatient: 10,
+  worrier: 10,
+} as const;
+
+function patienceTicks(world: World, visit: VisitSpec): number {
+  const patience =
+    visit.visitType === 'loan'
+      ? LOAN_MIN_PATIENCE_TICKS + Math.floor(nextPrng(world.prng) * LOAN_PATIENCE_SPAN_TICKS)
+      : CUSTOMER_MIN_PATIENCE_TICKS +
+        Math.floor(nextPrng(world.prng) * CUSTOMER_PATIENCE_SPAN_TICKS);
+  return visit.person.personality === 'impatient' ? Math.ceil(patience * 0.6) : patience;
 }
 
 type SpawnVisitFailure =
@@ -471,12 +515,12 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
   const kind = visit.visitType === 'loan' ? 'desk' : 'counter';
   const usable = kind === 'desk' ? getUsableLoanDesks(branch) : getUsableCounters(branch);
   if (usable.length === 0) {
-    recordTurnedAway(world, visit.visitType);
+    recordTurnedAway(world, visit);
     return 'no-usable-workstation';
   }
   const staffed = staffedWorkstations(branch, kind);
   if (staffed.length === 0) {
-    recordTurnedAway(world, visit.visitType);
+    recordTurnedAway(world, visit);
     return 'no-staffed-workstation';
   }
   // Loan applicants need a free waiting place: one applicant per place,
@@ -484,7 +528,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
   const pool = kind === 'desk' ? freeWorkstations(branch, staffed) : [...staffed];
   const chosen = chooseCounter(branch, pool);
   if (chosen === null) {
-    recordTurnedAway(world, visit.visitType);
+    recordTurnedAway(world, visit);
     return 'no-place';
   }
   const access: MovementAccess = kind === 'desk' ? 'loan-applicant' : 'customer';
@@ -517,7 +561,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
   const start = candidates[Math.floor(nextPrng(world.prng) * Math.max(1, candidates.length))];
   const path = start === undefined ? null : findPath(branch, start, target, access, spawnOptions);
   if (start === undefined || path === null) {
-    recordTurnedAway(world, visit.visitType);
+    recordTurnedAway(world, visit);
     return 'no-route';
   }
   const customer: Customer = {
@@ -529,11 +573,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
     arrivedTick: world.tick,
     queueOrdinal: null,
     waitedTicks: 0,
-    patienceRemainingTicks:
-      visit.visitType === 'loan'
-        ? LOAN_MIN_PATIENCE_TICKS + Math.floor(nextPrng(world.prng) * LOAN_PATIENCE_SPAN_TICKS)
-        : CUSTOMER_MIN_PATIENCE_TICKS +
-          Math.floor(nextPrng(world.prng) * CUSTOMER_PATIENCE_SPAN_TICKS),
+    patienceRemainingTicks: patienceTicks(world, visit),
     serviceStartedTick: null,
     serviceDurationTicks: null,
     served: false,
@@ -541,6 +581,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
     visitType: visit.visitType,
     product: visit.product,
     accountId: visit.accountId,
+    person: visit.person,
     transactionType: visit.transactionType,
     transactionAmount: visit.transactionAmount,
     path,
@@ -598,6 +639,7 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
       visitType: 'joiner',
       product: pending.product,
       accountId: null,
+      person: pending.person,
       transactionType: 'open',
       transactionAmount: firstDepositAmount(world, pending.product),
     });
@@ -617,6 +659,7 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
     visitType: 'leaver',
     product: account.product,
     accountId: account.id,
+    person: account.person,
     transactionType: 'close',
     transactionAmount: account.balance,
   });
@@ -636,10 +679,12 @@ export function spawnBankArrivals(world: World): void {
     for (const visit of due) spawnPendingVisit(world, visit);
   }
 
+  const dayMultiplier = visitDayMultiplier(world);
   const loanChance = world.services['personal-loans']
     ? ((LOAN_APPLICANT_BASE_DAILY_VISITS * loanRateMultiplier(world)) /
         CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
-      timeMultiplier
+      timeMultiplier *
+      dayMultiplier
     : 0;
   if (loanChance > 0 && nextPrng(world.prng) < loanChance) {
     const branch = randomBranch(world, openedBranches);
@@ -648,6 +693,7 @@ export function spawnBankArrivals(world: World): void {
         visitType: 'loan',
         product: null,
         accountId: null,
+        person: drawPerson(world.prng, LOAN_APPLICANT_PERSON_WEIGHTS),
         transactionType: 'none',
         transactionAmount: toMoneyZero(),
       });
@@ -667,7 +713,8 @@ export function spawnBankArrivals(world: World): void {
         ? CURRENT_HOLDER_DAILY_VISIT_CHANCE
         : HOLDER_DAILY_VISIT_CHANCE) /
         CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
-      timeMultiplier;
+      timeMultiplier *
+      dayMultiplier;
     if (nextPrng(world.prng) >= holderChance) continue;
     const branch = randomBranch(world, openedBranches);
     if (branch === null) continue;
@@ -676,6 +723,7 @@ export function spawnBankArrivals(world: World): void {
       visitType: 'holder',
       product: account.product,
       accountId: account.id,
+      person: account.person,
       transactionType: transaction.type,
       transactionAmount: transaction.amount,
     });
@@ -929,7 +977,10 @@ function updateClosing(world: World, branch: Branch): void {
   for (const customer of branch.customers) {
     if (customer.status !== 'leaving' && !customer.served) {
       if (isLoanApplicant(customer)) world.loanFiguresToday.unservedAtClosing += 1;
-      else world.customerFiguresToday.unservedAtClosing += 1;
+      else {
+        world.customerFiguresToday.unservedAtClosing += 1;
+        adjustAccountMood(world, customer.accountId, -25);
+      }
       recordJoinerLost(world, customer);
       beginLeaving(customer, world);
     }
