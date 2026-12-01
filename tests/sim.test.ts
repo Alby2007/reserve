@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { testPerson } from './helpers/people.js';
 
 import {
   ACCOUNT_IDS,
@@ -404,6 +405,8 @@ describe('save format', () => {
         id: 'not-an-account',
         product: 'savings',
         openedDay: 1,
+        person: testPerson(),
+        mood: 70,
         balance: toMoney(-1),
         interestRemainder: 0,
         leaving: false,
@@ -418,6 +421,8 @@ describe('save format', () => {
         id: 'account-1',
         product: 'savings',
         openedDay: 1,
+        person: testPerson(),
+        mood: 70,
         balance: toMoney(1_000),
         interestRemainder: 0,
         leaving: false,
@@ -445,6 +450,7 @@ describe('save format', () => {
       visitType: 'holder',
       product: 'savings',
       accountId,
+      person: testPerson(),
       transactionType: 'deposit',
       transactionAmount: toMoney(2_000),
       path: [],
@@ -469,6 +475,8 @@ describe('save format', () => {
         id: 'account-1',
         product: 'savings',
         openedDay: 1,
+        person: testPerson(),
+        mood: 70,
         balance: toMoney(1_000),
         interestRemainder: 0,
         leaving: false,
@@ -597,6 +605,8 @@ describe('save format', () => {
         id: 'account-1',
         product: 'savings',
         openedDay: 1,
+        person: testPerson(),
+        mood: 70,
         balance: toMoney(1_000),
         interestRemainder: 0,
         leaving: false,

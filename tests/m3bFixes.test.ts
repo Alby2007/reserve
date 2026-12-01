@@ -16,6 +16,7 @@ import {
   type Command,
   type World,
 } from '@reserve/sim';
+import { testPerson } from './helpers/people.js';
 
 function send(world: World, command: Command) {
   const events = applyCommand(world, command);
@@ -191,6 +192,7 @@ function makeCustomer(
     visitType: 'joiner',
     product: 'savings',
     accountId: null,
+    person: testPerson(),
     transactionType: 'open',
     transactionAmount: 0 as World['branches'][number]['customers'][number]['transactionAmount'],
     path: [],
@@ -459,6 +461,7 @@ describe('M3b persistence and random invariants', () => {
           kind: 'joiner',
           product: 'savings',
           accountId: null,
+          person: testPerson(),
           minute: 9 * 60 + index * 20,
         });
       }
@@ -618,6 +621,7 @@ describe('M3b invalid-tile and boundary regressions', () => {
         kind: 'joiner',
         product: 'savings',
         accountId: null,
+        person: testPerson(),
         minute: 9 * 60,
       });
       step(world);

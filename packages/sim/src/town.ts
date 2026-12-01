@@ -8,8 +8,15 @@ import {
 } from './constants.js';
 import { isBankTrading, isBranchTrading } from './opening.js';
 import { nextPrng } from './prng.js';
+import { drawPerson } from './people.js';
 import { getPlotDefinition } from './plots.js';
-import type { DepositProduct, TownServiceHistoryDay, World } from './world.js';
+import type {
+  DepositProduct,
+  Person,
+  Personality,
+  TownServiceHistoryDay,
+  World,
+} from './world.js';
 
 export interface TownServiceSummary {
   service: number;
@@ -76,10 +83,27 @@ export function trustAppealFactor(trust: number): number {
   return 0.5 + trust / 120;
 }
 
-export function productPricePart(world: World, product: DepositProduct): number {
+function productPriceDifference(world: World, product: DepositProduct): number {
   return product === 'savings'
-    ? savingsRateAppeal(world.savingsRateBps, world.town.rivalSavingsRateBps)
-    : currentFeeAppeal(world.currentAccountFeePence, RIVAL_CURRENT_ACCOUNT_FEE_PENCE);
+    ? (world.savingsRateBps - world.town.rivalSavingsRateBps) / 100
+    : (RIVAL_CURRENT_ACCOUNT_FEE_PENCE - world.currentAccountFeePence) / 100;
+}
+
+export function productPricePart(world: World, product: DepositProduct): number {
+  return clamp(1 + 0.4 * productPriceDifference(world, product), 0.2, 2.5);
+}
+
+export function personPricePart(
+  world: World,
+  product: DepositProduct,
+  personality: Personality,
+): number {
+  const multiplier = personality === 'bargain' ? 0.8 : 0.4;
+  return clamp(1 + multiplier * productPriceDifference(world, product), 0.2, 2.5);
+}
+
+function blendedPricePart(world: World, product: DepositProduct): number {
+  return 0.9 * productPricePart(world, product) + 0.1 * personPricePart(world, product, 'bargain');
 }
 
 export function getTownAppeal(
@@ -93,7 +117,7 @@ export function getTownAppeal(
     ...service,
     price,
     trustFactor,
-    appeal: price * service.service * trustFactor,
+    appeal: blendedPricePart(world, product) * service.service * trustFactor,
   };
 }
 
@@ -139,6 +163,18 @@ function randomArrivalMinute(world: World): number {
     if (draw < cursor) return minute;
   }
   return CUSTOMER_ARRIVAL_END_MINUTE - 1;
+}
+
+function drawJoinerPerson(world: World, product: DepositProduct): Person {
+  const normal = productPricePart(world, product);
+  const bargain = personPricePart(world, product, 'bargain');
+  return drawPerson(world.prng, {
+    ordinary: 60 * normal,
+    loyal: 10 * normal,
+    bargain: 10 * bargain,
+    impatient: 10 * normal,
+    worrier: 10 * normal,
+  });
 }
 
 function flagRandomStayingAccounts(world: World, count: number, product: DepositProduct): void {
@@ -208,6 +244,7 @@ export function processTownMidnight(world: World): void {
         kind: 'joiner',
         product,
         accountId: null,
+        person: drawJoinerPerson(world, product),
         minute: randomArrivalMinute(world),
       });
     }
@@ -218,6 +255,7 @@ export function processTownMidnight(world: World): void {
       kind: 'leaver',
       product: account.product,
       accountId: account.id,
+      person: account.person,
       minute: randomArrivalMinute(world),
     });
   }

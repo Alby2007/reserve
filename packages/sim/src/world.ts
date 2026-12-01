@@ -24,6 +24,12 @@ export type ItemFacing = 'north' | 'east' | 'south' | 'west';
 export type StaffRole = 'teller' | 'loan-officer';
 export type DepositProduct = 'savings' | 'current';
 export type ServiceId = 'savings' | 'current' | 'personal-loans';
+export type Personality = 'ordinary' | 'loyal' | 'bargain' | 'impatient' | 'worrier';
+
+export interface Person {
+  name: string;
+  personality: Personality;
+}
 export type StaffStatus =
   'off-shift' | 'walking-in' | 'at-counter' | 'no-counter' | 'leaving' | 'unpaid';
 
@@ -64,6 +70,8 @@ export interface SavingsAccount {
   id: string;
   product: DepositProduct;
   openedDay: number;
+  person: Person;
+  mood: number;
   balance: Money;
   interestRemainder: number;
   leaving: boolean;
@@ -81,6 +89,7 @@ export interface PendingTownVisit {
   kind: 'joiner' | 'leaver';
   product: DepositProduct;
   accountId: string | null;
+  person: Person;
   minute: number;
 }
 
@@ -118,6 +127,7 @@ export interface Customer {
   visitType: 'joiner' | 'leaver' | 'holder' | 'loan';
   product: DepositProduct | null;
   accountId: string | null;
+  person: Person;
   transactionType: 'open' | 'deposit' | 'withdraw' | 'close' | 'none';
   transactionAmount: Money;
   path: Array<{ x: number; y: number }>;

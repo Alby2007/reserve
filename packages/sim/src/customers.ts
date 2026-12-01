@@ -37,6 +37,7 @@ import {
   type MovementOptions,
 } from './movement.js';
 import { decideLoanApplication, loanRateMultiplier } from './loans.js';
+import { drawPerson } from './people.js';
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
 import { getUsableCounters, getUsableLoanDesks } from './staff.js';
@@ -48,6 +49,7 @@ import {
   emptyLoanDailyFigures,
   type Customer,
   type Branch,
+  type Person,
 } from './world.js';
 
 function key(position: TilePosition): string {
@@ -442,8 +444,26 @@ interface VisitSpec {
   visitType: Customer['visitType'];
   product: Customer['product'];
   accountId: string | null;
+  person: Person;
   transactionType: Customer['transactionType'];
   transactionAmount: Customer['transactionAmount'];
+}
+
+const LOAN_APPLICANT_PERSON_WEIGHTS = {
+  ordinary: 60,
+  loyal: 10,
+  bargain: 10,
+  impatient: 10,
+  worrier: 10,
+} as const;
+
+function patienceTicks(world: World, visit: VisitSpec): number {
+  const patience =
+    visit.visitType === 'loan'
+      ? LOAN_MIN_PATIENCE_TICKS + Math.floor(nextPrng(world.prng) * LOAN_PATIENCE_SPAN_TICKS)
+      : CUSTOMER_MIN_PATIENCE_TICKS +
+        Math.floor(nextPrng(world.prng) * CUSTOMER_PATIENCE_SPAN_TICKS);
+  return visit.person.personality === 'impatient' ? Math.ceil(patience * 0.6) : patience;
 }
 
 type SpawnVisitFailure =
@@ -529,11 +549,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
     arrivedTick: world.tick,
     queueOrdinal: null,
     waitedTicks: 0,
-    patienceRemainingTicks:
-      visit.visitType === 'loan'
-        ? LOAN_MIN_PATIENCE_TICKS + Math.floor(nextPrng(world.prng) * LOAN_PATIENCE_SPAN_TICKS)
-        : CUSTOMER_MIN_PATIENCE_TICKS +
-          Math.floor(nextPrng(world.prng) * CUSTOMER_PATIENCE_SPAN_TICKS),
+    patienceRemainingTicks: patienceTicks(world, visit),
     serviceStartedTick: null,
     serviceDurationTicks: null,
     served: false,
@@ -541,6 +557,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
     visitType: visit.visitType,
     product: visit.product,
     accountId: visit.accountId,
+    person: visit.person,
     transactionType: visit.transactionType,
     transactionAmount: visit.transactionAmount,
     path,
@@ -598,6 +615,7 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
       visitType: 'joiner',
       product: pending.product,
       accountId: null,
+      person: pending.person,
       transactionType: 'open',
       transactionAmount: firstDepositAmount(world, pending.product),
     });
@@ -617,6 +635,7 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
     visitType: 'leaver',
     product: account.product,
     accountId: account.id,
+    person: account.person,
     transactionType: 'close',
     transactionAmount: account.balance,
   });
@@ -648,6 +667,7 @@ export function spawnBankArrivals(world: World): void {
         visitType: 'loan',
         product: null,
         accountId: null,
+        person: drawPerson(world.prng, LOAN_APPLICANT_PERSON_WEIGHTS),
         transactionType: 'none',
         transactionAmount: toMoneyZero(),
       });
@@ -676,6 +696,7 @@ export function spawnBankArrivals(world: World): void {
       visitType: 'holder',
       product: account.product,
       accountId: account.id,
+      person: account.person,
       transactionType: transaction.type,
       transactionAmount: transaction.amount,
     });

@@ -39,6 +39,8 @@ import type {
   CustomerDailyFigures,
   CustomerStatus,
   DepositProduct,
+  Person,
+  Personality,
   ServiceId,
   Tile,
   Branch,
@@ -109,6 +111,31 @@ function requireString(value: unknown, name: string): string {
   }
 
   return value;
+}
+
+const PERSONALITY_SET = new Set<Personality>([
+  'ordinary',
+  'loyal',
+  'bargain',
+  'impatient',
+  'worrier',
+]);
+
+function requirePerson(value: unknown, name: string): Person {
+  if (!isRecord(value)) {
+    fail(`${name} must be an object`);
+  }
+  const personality = value['personality'];
+  if (
+    typeof personality !== 'string' ||
+    !PERSONALITY_SET.has(personality as Personality)
+  ) {
+    fail(`${name} has an unknown personality`);
+  }
+  return {
+    name: requireString(value['name'], `${name} name`),
+    personality: personality as Personality,
+  };
 }
 
 function parseTransactionNumber(id: string): number {
@@ -553,6 +580,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     if (accountId !== null && typeof accountId !== 'string') {
       fail(`customer ${index} account id must be null or a string`);
     }
+    const person = requirePerson(customerValue['person'], `customer ${index} person`);
     const transactionType = customerValue['transactionType'];
     if (
       transactionType !== 'open' &&
@@ -609,6 +637,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       visitType,
       product,
       accountId,
+      person,
       transactionType,
       transactionAmount,
       path,
@@ -995,6 +1024,8 @@ function normalizeWorld(value: unknown): World {
       id: string;
       product: unknown;
       openedDay: unknown;
+      person: unknown;
+      mood: unknown;
       balance: unknown;
       interestRemainder: unknown;
       leaving: unknown;
@@ -1016,6 +1047,14 @@ function normalizeWorld(value: unknown): World {
     }
     if (!isMoneyValue(record.balance) || record.balance < 0) invalid();
     if (typeof record.leaving !== 'boolean') invalid();
+    const person = requirePerson(record.person, `account ${record.id} person`);
+    if (
+      !Number.isSafeInteger(record.mood) ||
+      (record.mood as number) < 0 ||
+      (record.mood as number) > 100
+    ) {
+      invalid();
+    }
     if (
       !Number.isSafeInteger(record.interestRemainder) ||
       (record.interestRemainder as number) < 0 ||
@@ -1028,6 +1067,8 @@ function normalizeWorld(value: unknown): World {
       id: record.id,
       product: record.product as DepositProduct,
       openedDay: record.openedDay as number,
+      person,
+      mood: record.mood as number,
       balance: record.balance as World['savingsAccounts'][number]['balance'],
       interestRemainder: record.interestRemainder as number,
       leaving: record.leaving as boolean,
@@ -1094,18 +1135,28 @@ function normalizeWorld(value: unknown): World {
       ) {
         invalid();
       }
+      const person = requirePerson(visitRecord['person'], 'pending visit person');
       if (kind === 'joiner') {
         if (accountId !== null) invalid();
       } else {
         if (typeof accountId !== 'string' || pendingLeaverIds.has(accountId)) invalid();
         const account = savingsAccounts.find((candidate) => candidate.id === accountId);
-        if (account === undefined || !account.leaving || account.product !== product) invalid();
+        if (
+          account === undefined ||
+          !account.leaving ||
+          account.product !== product ||
+          account.person.name !== person.name ||
+          account.person.personality !== person.personality
+        ) {
+          invalid();
+        }
         pendingLeaverIds.add(accountId as string);
       }
       return {
         kind: kind as 'joiner' | 'leaver',
         product: product as DepositProduct,
         accountId: accountId as string | null,
+        person,
         minute: minute as number,
       };
     },

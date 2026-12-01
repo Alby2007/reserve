@@ -19,6 +19,7 @@ import {
   type World,
 } from '@reserve/sim';
 import { buildOperatingBranch, operatingBranchCommands, send } from './helpers/m5Branches.js';
+import { testPerson } from './helpers/people.js';
 
 function stepToTick(world: World, tick: number): void {
   while (world.tick < tick) step(world);
@@ -153,7 +154,7 @@ describe('M6 unopened and trading behaviour', () => {
     expect(world.town.pendingVisits).toHaveLength(world.town.lastNightJoiners);
 
     world.town.pendingVisits = [
-      { kind: 'joiner', product: 'savings', accountId: null, minute: 9 * 60 },
+      { kind: 'joiner', product: 'savings', accountId: null, person: testPerson(), minute: 9 * 60 },
     ];
     stepToTick(world, 960 + 12 * 60);
     expect(world.savingsAccounts.length).toBe(1);
@@ -196,7 +197,7 @@ describe('M6 unopened and trading behaviour', () => {
     expect(expectedJoiners(world)).toBe(0);
 
     world.town.pendingVisits = [
-      { kind: 'joiner', product: 'savings', accountId: null, minute: 10 * 60 },
+      { kind: 'joiner', product: 'savings', accountId: null, person: testPerson(), minute: 10 * 60 },
     ];
     stepToTick(world, 10 * 60 - 8 * 60);
     expect(world.customerFiguresToday.accountsLost).toBe(1);
@@ -214,6 +215,7 @@ describe('M6 unopened and trading behaviour', () => {
       kind: 'joiner' as const,
       product: 'savings' as const,
       accountId: null,
+      person: testPerson(),
       minute: 12 * 60,
     }));
     stepToTick(world, 12 * 60 - 8 * 60);
@@ -265,6 +267,8 @@ describe('M6 opening persistence', () => {
       id: 'account-1',
       product: 'savings',
       openedDay: 1,
+      person: testPerson(),
+      mood: 70,
       balance: toMoney(50_000),
       interestRemainder: 0,
       leaving: true,
@@ -272,7 +276,7 @@ describe('M6 opening persistence', () => {
     send(world, { type: 'item.remove', x: 4, y: 4, branchId: 'branch-1' });
 
     world.town.pendingVisits = [
-      { kind: 'leaver', product: 'savings', accountId: 'account-1', minute: 10 * 60 },
+      { kind: 'leaver', product: 'savings', accountId: 'account-1', person: testPerson(), minute: 10 * 60 },
     ];
     stepToTick(world, 10 * 60 - 8 * 60);
     expect(world.customerFiguresToday.withdrawalsRefused).toBe(1);

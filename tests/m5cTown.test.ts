@@ -18,6 +18,7 @@ import {
   type World,
 } from '@reserve/sim';
 import { buildOperatingBranch } from './helpers/m5Branches.js';
+import { testPerson } from './helpers/people.js';
 
 function stepToTick(world: World, tick: number): void {
   while (world.tick < tick) step(world);
@@ -39,6 +40,8 @@ function addAccount(world: World, id: string, balance: number, leaving = false):
     id,
     product: 'savings',
     openedDay: 1,
+    person: testPerson(),
+    mood: 70,
     balance: toMoney(balance),
     interestRemainder: 0,
     leaving,
@@ -77,6 +80,8 @@ describe('M5 part 3 town formulas', () => {
         id: `account-${index}`,
         product: 'savings',
         openedDay: 1,
+        person: testPerson(),
+        mood: 70,
         balance: toMoney(1),
         interestRemainder: 0,
         leaving: false,
@@ -103,7 +108,7 @@ describe('M5 part 3 town behaviour', () => {
     expect(world.town.lastNightJoiners).toBeGreaterThan(0);
     expect(world.town.pendingVisits.length).toBe(world.town.lastNightJoiners);
     world.town.pendingVisits = [
-      { kind: 'joiner', product: 'savings', accountId: null, minute: 9 * 60 },
+      { kind: 'joiner', product: 'savings', accountId: null, person: testPerson(), minute: 9 * 60 },
     ];
     stepToTick(world, 960 + 12 * 60);
     expect(world.savingsAccounts.length).toBe(1);
@@ -114,7 +119,7 @@ describe('M5 part 3 town behaviour', () => {
     const world = openWorld(6);
     world.branches[0].staff = [];
     world.town.pendingVisits = [
-      { kind: 'joiner', product: 'savings', accountId: null, minute: 10 * 60 },
+      { kind: 'joiner', product: 'savings', accountId: null, person: testPerson(), minute: 10 * 60 },
     ];
     stepToTick(world, 10 * 60 - 8 * 60);
     expect(world.customerFiguresToday.turnedAway).toBe(1);
@@ -131,7 +136,7 @@ describe('M5 part 3 town behaviour', () => {
     ]);
     expect(drain.ok).toBe(true);
     world.town.pendingVisits = [
-      { kind: 'leaver', product: 'savings', accountId: 'account-1', minute: 10 * 60 },
+      { kind: 'leaver', product: 'savings', accountId: 'account-1', person: testPerson(), minute: 10 * 60 },
     ];
     stepToTick(world, 960);
     expect(world.customerFiguresYesterday.withdrawalsRefused).toBe(1);
@@ -148,7 +153,7 @@ describe('M5 part 3 town behaviour', () => {
     addAccount(world, 'account-1', 50_000, true);
     world.branches[0].staff = [];
     world.town.pendingVisits = [
-      { kind: 'leaver', product: 'savings', accountId: 'account-1', minute: 10 * 60 },
+      { kind: 'leaver', product: 'savings', accountId: 'account-1', person: testPerson(), minute: 10 * 60 },
     ];
     stepToTick(world, 10 * 60 - 8 * 60);
     expect(world.customerFiguresToday.turnedAway).toBe(1);

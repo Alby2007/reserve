@@ -161,6 +161,8 @@ export type {
   LoanRisk,
   LoanStrictness,
   PendingTownVisit,
+  Person,
+  Personality,
   ServiceId,
   StructureKind,
   Tile,
@@ -229,11 +231,13 @@ export {
   currentFeeAppeal,
   expectedLeavers,
   getTownAppeal,
+  personPricePart,
   productPricePart,
   savingsRateAppeal,
   townServiceSummary,
   trustAppealFactor,
 } from './town.js';
+export { PERSONALITIES } from './people.js';
 export type { TownAppealSummary, TownServiceSummary } from './town.js';
 
 export { canonicalJson, hashWorld } from './hash.js';
