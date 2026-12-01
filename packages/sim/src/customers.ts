@@ -167,15 +167,30 @@ function recordJoinerLost(world: World, customer: Customer): void {
   world.customerFiguresToday.accountsLost += 1;
 }
 
+function adjustAccountMood(world: World, accountId: string | null, delta: number): void {
+  if (accountId === null) return;
+  const account = world.savingsAccounts.find((candidate) => candidate.id === accountId);
+  if (account === undefined) return;
+  const effective =
+    delta < 0 && account.person.personality === 'loyal' ? -Math.ceil(-delta / 2) : delta;
+  account.mood = Math.min(100, Math.max(0, account.mood + effective));
+}
+
 function recordGaveUp(world: World, customer: Customer): void {
   if (isLoanApplicant(customer)) world.loanFiguresToday.gaveUp += 1;
-  else world.customerFiguresToday.gaveUp += 1;
+  else {
+    world.customerFiguresToday.gaveUp += 1;
+    adjustAccountMood(world, customer.accountId, -25);
+  }
   recordJoinerLost(world, customer);
 }
 
-function recordTurnedAway(world: World, visitType: Customer['visitType']): void {
-  if (visitType === 'loan') world.loanFiguresToday.turnedAway += 1;
-  else world.customerFiguresToday.turnedAway += 1;
+function recordTurnedAway(world: World, visit: VisitSpec): void {
+  if (visit.visitType === 'loan') world.loanFiguresToday.turnedAway += 1;
+  else {
+    world.customerFiguresToday.turnedAway += 1;
+    adjustAccountMood(world, visit.accountId, -25);
+  }
 }
 
 function recordArrived(world: World, visitType: Customer['visitType']): void {
@@ -420,7 +435,15 @@ function completeService(world: World, branch: Branch, customer: Customer): void
     beginLeaving(customer, world);
     return;
   }
+  const refusalsBefore = world.customerFiguresToday.withdrawalsRefused;
   completeCustomerTransaction(world, branch, customer);
+  if (world.customerFiguresToday.withdrawalsRefused > refusalsBefore) {
+    adjustAccountMood(world, customer.accountId, -40);
+  } else if (customer.waitedTicks <= 5) {
+    adjustAccountMood(world, customer.accountId, 5);
+  } else if (customer.waitedTicks > 10) {
+    adjustAccountMood(world, customer.accountId, -5);
+  }
   customer.served = true;
   world.customerFiguresToday.served += 1;
   world.customerFiguresToday.totalWaitMinutes += customer.waitedTicks;
@@ -491,12 +514,12 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
   const kind = visit.visitType === 'loan' ? 'desk' : 'counter';
   const usable = kind === 'desk' ? getUsableLoanDesks(branch) : getUsableCounters(branch);
   if (usable.length === 0) {
-    recordTurnedAway(world, visit.visitType);
+    recordTurnedAway(world, visit);
     return 'no-usable-workstation';
   }
   const staffed = staffedWorkstations(branch, kind);
   if (staffed.length === 0) {
-    recordTurnedAway(world, visit.visitType);
+    recordTurnedAway(world, visit);
     return 'no-staffed-workstation';
   }
   // Loan applicants need a free waiting place: one applicant per place,
@@ -504,7 +527,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
   const pool = kind === 'desk' ? freeWorkstations(branch, staffed) : [...staffed];
   const chosen = chooseCounter(branch, pool);
   if (chosen === null) {
-    recordTurnedAway(world, visit.visitType);
+    recordTurnedAway(world, visit);
     return 'no-place';
   }
   const access: MovementAccess = kind === 'desk' ? 'loan-applicant' : 'customer';
@@ -537,7 +560,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
   const start = candidates[Math.floor(nextPrng(world.prng) * Math.max(1, candidates.length))];
   const path = start === undefined ? null : findPath(branch, start, target, access, spawnOptions);
   if (start === undefined || path === null) {
-    recordTurnedAway(world, visit.visitType);
+    recordTurnedAway(world, visit);
     return 'no-route';
   }
   const customer: Customer = {
@@ -950,7 +973,10 @@ function updateClosing(world: World, branch: Branch): void {
   for (const customer of branch.customers) {
     if (customer.status !== 'leaving' && !customer.served) {
       if (isLoanApplicant(customer)) world.loanFiguresToday.unservedAtClosing += 1;
-      else world.customerFiguresToday.unservedAtClosing += 1;
+      else {
+        world.customerFiguresToday.unservedAtClosing += 1;
+        adjustAccountMood(world, customer.accountId, -25);
+      }
       recordJoinerLost(world, customer);
       beginLeaving(customer, world);
     }
