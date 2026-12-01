@@ -7,7 +7,7 @@ Branch: `m6-part1` from latest `main`. Read `AGENTS.md` first. Commit and push a
 ## Status
 
 - [x] Brief recorded on `m6-part1`.
-- [ ] Checkpoint A: opening checklist, branch opening state, `branch.open`, validation, replay support, and sim regression tests.
+- [x] Checkpoint A: opening checklist, branch opening state, `branch.open`, validation, replay support, and sim regression tests.
 - [ ] Draft PR opened after Checkpoint A.
 - [ ] Checkpoint B: opening checklist card, status messages, town panel copy, map copy, and 1280x720 layout.
 - [ ] Checkpoint C: tests, stress, pace results and documentation finished.

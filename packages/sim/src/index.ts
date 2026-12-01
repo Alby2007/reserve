@@ -99,6 +99,7 @@ export type {
   BuildFloorCommand,
   BuildFoundationCommand,
   BuildWallCommand,
+  BranchOpenCommand,
   CashOrderCommand,
   Command,
   CommandQuote,
@@ -198,15 +199,31 @@ export {
 } from './banking.js';
 
 export {
+  getBankOpenStatus,
+  getBankTradingStatus,
+  getBranchOpeningChecklist,
+  getBranchTradingStatus,
+  isBankTrading,
+  isBranchTrading,
+} from './opening.js';
+export type {
+  BankOpenStatus,
+  BankTradingStatus,
+  BranchOpeningChecklist,
+  BranchOpeningChecklistItem,
+  BranchOpeningChecklistItemId,
+  BranchTradingStatus,
+} from './opening.js';
+
+export {
   expectedJoiners,
   expectedLeavers,
-  getBankOpenStatus,
   getTownAppeal,
   savingsRateAppeal,
   townServiceSummary,
   trustAppealFactor,
 } from './town.js';
-export type { BankOpenStatus, TownAppealSummary, TownServiceSummary } from './town.js';
+export type { TownAppealSummary, TownServiceSummary } from './town.js';
 
 export { canonicalJson, hashWorld } from './hash.js';
 

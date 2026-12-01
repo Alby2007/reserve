@@ -182,6 +182,8 @@ function commandLabel(command: Command): string {
       return 'Debug spend';
     case 'cash.order':
       return 'Cash order';
+    case 'branch.open':
+      return 'Open for business';
     case 'loans.set-rate':
       return 'Loan rate';
     case 'loans.set-strictness':

@@ -20,6 +20,7 @@ import type { CommandRejectedEvent, SimEvent } from './events.js';
 import { getEnclosedAreas, isInBounds, tileIndex, type TilePosition } from './grid.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
 import { formatMoney, isMoneyValue, toMoney, type Money } from './money.js';
+import { getBranchOpeningChecklist } from './opening.js';
 import { createStaffMember, payHiredStaffIfNeeded, reconcileStaffCounters } from './staff.js';
 import {
   getBranchCashBalance,
@@ -125,6 +126,11 @@ export interface CashOrderCommand {
   branchId?: string;
 }
 
+export interface BranchOpenCommand {
+  type: 'branch.open';
+  branchId?: string;
+}
+
 export interface SavingsSetRateCommand {
   type: 'savings.set-rate';
   rateBps: number;
@@ -175,6 +181,7 @@ export type Command =
   | RoomAssignCommand
   | RoomClearCommand
   | CashOrderCommand
+  | BranchOpenCommand
   | SavingsSetRateCommand
   | SavingsSetAccountLimitCommand
   | LoansSetRateCommand
@@ -214,6 +221,7 @@ type CommandPlan =
       loanRateBps?: number;
       loanStrictness?: 'strict' | 'normal' | 'loose';
       loanMinimumReservePence?: Money;
+      branchOpen?: boolean;
       branch?: Branch;
     }
   | { ok: false; commandType: string; reason: string };
@@ -245,6 +253,7 @@ const BRANCH_COMMAND_TYPES = new Set([
   'staff.hire',
   'staff.fire',
   'cash.order',
+  'branch.open',
 ]);
 
 function resolveCommandBranch(
@@ -1147,6 +1156,33 @@ function planCashOrder(world: World, branch: Branch, command: CashOrderCommand):
   };
 }
 
+function planBranchOpen(branch: Branch, command: BranchOpenCommand): CommandPlan {
+  if (branch.opened) {
+    return { ok: false, commandType: command.type, reason: 'branch is already open' };
+  }
+  const checklist = getBranchOpeningChecklist(branch);
+  if (!checklist.complete) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: `branch is not ready to open; missing: ${checklist.missing.join('; ')}`,
+    };
+  }
+  return {
+    ok: true,
+    commandType: command.type,
+    description: 'Open branch',
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: [],
+    mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [],
+    entries: [],
+    branchOpen: true,
+  };
+}
+
 function freeStaffPlan(
   commandType: string,
   extra: { staffHire?: boolean; staffFireId?: string },
@@ -1296,6 +1332,10 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
         const planned = planCashOrder(world, branch!, command as unknown as CashOrderCommand);
         return planned.ok ? { ...planned, branch: branch! } : planned;
       }
+    case 'branch.open': {
+      const planned = planBranchOpen(branch!, command as unknown as BranchOpenCommand);
+      return planned.ok ? { ...planned, branch: branch! } : planned;
+    }
     case 'savings.set-rate':
       if (!('rateBps' in command)) return malformed(commandType);
       return planSavingsSetRate(command as unknown as SavingsSetRateCommand);
@@ -1398,6 +1438,10 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
       reconcileCustomersAfterLayoutChange(world, staffBranch);
     }
     enforceVaultCapacity(world);
+    return [{ type: 'command.accepted', tick: world.tick, commandType: plan.commandType }];
+  }
+  if (plan.branchOpen === true) {
+    plan.branch!.opened = true;
     return [{ type: 'command.accepted', tick: world.tick, commandType: plan.commandType }];
   }
 

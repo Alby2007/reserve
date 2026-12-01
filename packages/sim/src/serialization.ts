@@ -158,6 +158,10 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
   if (!isPlotId(plotId)) {
     fail(`branch has an unknown plot id: ${String(plotId)}`);
   }
+  const opened = branchValue['opened'];
+  if (typeof opened !== 'boolean') {
+    fail('branch opened state must be boolean');
+  }
   if (!isRecord(branchValue['grid'])) {
     fail('world grid must be an object');
   }
@@ -613,6 +617,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
   });
   return {
     plotId,
+    opened,
     grid: { width: gridWidth, height: gridHeight, tiles },
     items,
     staff,
