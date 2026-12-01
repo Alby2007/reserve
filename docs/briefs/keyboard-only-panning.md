@@ -9,7 +9,7 @@ Branch: continue directly on `neutral-inspect`; do not create a separate PR. Rea
 - [x] Brief recorded on `neutral-inspect`.
 - [x] Mouse panning removed; right-click deselect and drag cancellation unaffected.
 - [x] Mid-drag deselection regression test added.
-- [ ] Browser verification and documentation complete; `pnpm check`/`pnpm build` green; pushed to PR #33.
+- [x] Browser verification and documentation complete; `pnpm check`/`pnpm build` green; pushed to PR #33.
 
 ## Required changes
 
