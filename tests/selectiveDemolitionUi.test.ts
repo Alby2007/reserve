@@ -183,11 +183,15 @@ describe('affected-tile ghost selection', () => {
     const quote = quoteCommand(world, { type: 'build.demolish', x: 2, y: 2, width: 6, height: 6 });
     if (!quote.ok) throw new Error('expected quote');
     expect(quote.affectedTiles.length).toBeGreaterThan(0);
-    expect(quote.affectedTiles.every((tile) => tile.x === 2 || tile.x === 7 || tile.y === 2 || tile.y === 7)).toBe(
-      true,
-    );
+    expect(
+      quote.affectedTiles.every(
+        (tile) => tile.x === 2 || tile.x === 7 || tile.y === 2 || tile.y === 7,
+      ),
+    ).toBe(true);
     expect(quote.affectedTiles).not.toContainEqual({ x: 4, y: 4 });
-    expect(positionsForCommand({ type: 'build.demolish', x: 2, y: 2, width: 6, height: 6 })).toHaveLength(36);
+    expect(
+      positionsForCommand({ type: 'build.demolish', x: 2, y: 2, width: 6, height: 6 }),
+    ).toHaveLength(36);
   });
 
   it('sell quotes expose the full footprint of a two-tile desk', () => {
@@ -200,7 +204,13 @@ describe('affected-tile ghost selection', () => {
   });
 
   it('bulldoze positions cover the normalised rectangle geometrically', () => {
-    const positions = positionsForCommand({ type: 'build.bulldoze', x: 2, y: 3, width: 3, height: 2 });
+    const positions = positionsForCommand({
+      type: 'build.bulldoze',
+      x: 2,
+      y: 3,
+      width: 3,
+      height: 2,
+    });
     expect(positions).toHaveLength(6);
     expect(positions).toContainEqual({ x: 2, y: 3 });
     expect(positions).toContainEqual({ x: 4, y: 4 });

@@ -242,8 +242,12 @@ describe('M3b queue behaviour', () => {
     if (door !== undefined) {
       door.structure = 'wall';
       door.bookValue = toMoney(door.bookValue - 150_000);
-      world.ledger.balances['premises'] = toMoney((world.ledger.balances['premises'] ?? 0) - 150_000);
-      world.ledger.balances['write-offs'] = toMoney((world.ledger.balances['write-offs'] ?? 0) + 150_000);
+      world.ledger.balances['premises'] = toMoney(
+        (world.ledger.balances['premises'] ?? 0) - 150_000,
+      );
+      world.ledger.balances['write-offs'] = toMoney(
+        (world.ledger.balances['write-offs'] ?? 0) + 150_000,
+      );
     }
     world.branches[0].layoutRevision += 1;
     ticks(world, 12);
@@ -263,8 +267,12 @@ describe('M3b queue behaviour', () => {
     if (door !== undefined) {
       door.structure = 'wall';
       door.bookValue = toMoney(door.bookValue - 150_000);
-      world.ledger.balances['premises'] = toMoney((world.ledger.balances['premises'] ?? 0) - 150_000);
-      world.ledger.balances['write-offs'] = toMoney((world.ledger.balances['write-offs'] ?? 0) + 150_000);
+      world.ledger.balances['premises'] = toMoney(
+        (world.ledger.balances['premises'] ?? 0) - 150_000,
+      );
+      world.ledger.balances['write-offs'] = toMoney(
+        (world.ledger.balances['write-offs'] ?? 0) + 150_000,
+      );
     }
     world.branches[0].layoutRevision += 1;
     ticks(world, 35);
@@ -340,8 +348,12 @@ describe('M3b customer walkable space', () => {
     if (door !== undefined) {
       door.structure = 'vault-door';
       door.bookValue = toMoney(door.bookValue + 850_000);
-      world.ledger.balances['premises'] = toMoney((world.ledger.balances['premises'] ?? 0) + 850_000);
-      world.ledger.balances['share-capital'] = toMoney((world.ledger.balances['share-capital'] ?? 0) - 850_000);
+      world.ledger.balances['premises'] = toMoney(
+        (world.ledger.balances['premises'] ?? 0) + 850_000,
+      );
+      world.ledger.balances['share-capital'] = toMoney(
+        (world.ledger.balances['share-capital'] ?? 0) - 850_000,
+      );
     }
     world.branches[0].layoutRevision += 1;
     const hall = getRooms(world.branches[0]).find((room) => room.roomType === 'banking-hall');
@@ -496,11 +508,15 @@ describe('M3b persistence and random invariants', () => {
       world.nextCustomerNumber = 2;
       const door = world.branches[0].grid.tiles[7 * world.branches[0].grid.width + 4];
       if (door !== undefined) {
-      door.structure = 'wall';
-      door.bookValue = toMoney(door.bookValue - 150_000);
-      world.ledger.balances['premises'] = toMoney((world.ledger.balances['premises'] ?? 0) - 150_000);
-      world.ledger.balances['write-offs'] = toMoney((world.ledger.balances['write-offs'] ?? 0) + 150_000);
-    }
+        door.structure = 'wall';
+        door.bookValue = toMoney(door.bookValue - 150_000);
+        world.ledger.balances['premises'] = toMoney(
+          (world.ledger.balances['premises'] ?? 0) - 150_000,
+        );
+        world.ledger.balances['write-offs'] = toMoney(
+          (world.ledger.balances['write-offs'] ?? 0) + 150_000,
+        );
+      }
       world.branches[0].layoutRevision += 1;
       return world;
     }, 20);
@@ -587,8 +603,12 @@ describe('M3b invalid-tile and boundary regressions', () => {
     if (tile !== undefined) {
       tile.floor = 'indoor';
       tile.bookValue = toMoney(10_000);
-      world.ledger.balances['premises'] = toMoney((world.ledger.balances['premises'] ?? 0) + 10_000);
-      world.ledger.balances['share-capital'] = toMoney((world.ledger.balances['share-capital'] ?? 0) - 10_000);
+      world.ledger.balances['premises'] = toMoney(
+        (world.ledger.balances['premises'] ?? 0) + 10_000,
+      );
+      world.ledger.balances['share-capital'] = toMoney(
+        (world.ledger.balances['share-capital'] ?? 0) - 10_000,
+      );
     }
     world.branches[0].customers.push(
       makeCustomer('customer-1', 4, 4, null, { status: 'walking-in' }),

@@ -1,5 +1,4 @@
 import {
-  formatMoney,
   isInBounds,
   itemTiles,
   type Command,

@@ -181,6 +181,18 @@ foundations are now built; licences, extra towns, services, cash vans and branch
   Walls drawn by hand never make a building by themselves, but a manually walled and paved shell
   can be upgraded later by drawing a foundation over it; items such as counters, desks and safes
   can only be placed inside a foundation.
+- Removal is split into three deliberate tools. Bulldoze is the nuclear rectangle: it destroys
+  items, structures, floor, foundation and zoning, returning tiles to open ground with no
+  refund. Demolish is the structure-only rectangle: walls, doors and vault doors come down while
+  floor, foundation, items and room zoning survive, again with no refund. Sell is a single-click
+  tool that recovers half the removed value, rounded down, writing off the remainder. Ordinary
+  walls, doors, vault doors and items are sellable; floor and foundation are never sellable
+  because installed material has no piecemeal resale value — bulldozing is the only way to remove
+  them. Doors sell as objects mounted in a wall, so selling a door reverts the tile to a wall
+  rather than opening a hole, and clearing a door tile fully takes two clicks (door, then wall).
+  The tradeoff is intentional: selling recovers money but is slow and single-target, while
+  bulldozing and demolition are convenient mass tools but lossy. Demolition and bulldozing
+  themselves cost nothing — "no money back" means no refund, not a labour charge.
 - Services are switched on individually, each with a rate or fee. Local level: current accounts,
   savings accounts, personal loans. Town level: fixed-term savings, business accounts, safe
   deposit boxes. Regional level: mortgages.

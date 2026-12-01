@@ -14,11 +14,11 @@ This brief assumes the explicit-foundations work is merged and the baseline `SAV
 
 ## Status checklist
 
-- [ ] Brief recorded on `selective-demolition`.
-- [ ] Checkpoint A: simulation commands, selective removal semantics, sale accounting, write-off quotes, serialization validation and regression tests.
-- [ ] Draft PR opened after Checkpoint A.
-- [ ] Checkpoint B: toolbar, input mapping, ghost previews, write-off preview text and 1280x720 browser verification.
-- [ ] Checkpoint C: fixture/helper/stress migration, documentation, verification and ready PR.
+- [x] Brief recorded on `selective-demolition`.
+- [x] Checkpoint A: simulation commands, selective removal semantics, sale accounting, write-off quotes, serialization validation and regression tests.
+- [x] Draft PR opened after Checkpoint A.
+- [x] Checkpoint B: toolbar, input mapping, ghost previews, write-off preview text and 1280x720 browser verification.
+- [x] Checkpoint C: fixture/helper/stress migration, documentation, verification and ready PR.
 
 ## Agreed high-level rules
 

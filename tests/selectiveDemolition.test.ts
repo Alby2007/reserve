@@ -100,7 +100,13 @@ describe('selective demolition: bulldoze', () => {
       const world = worldWithShell();
       send(world, { type: 'item.place', itemType: 'desk', x: 4, y: 4, facing: 'north' });
       const writeOffBefore = balance(world, ACCOUNT_IDS.writeOffs);
-      const quote = quoteCommand(world, { type: 'build.bulldoze', x: targetX, y: 4, width: 1, height: 1 });
+      const quote = quoteCommand(world, {
+        type: 'build.bulldoze',
+        x: targetX,
+        y: 4,
+        width: 1,
+        height: 1,
+      });
       expect(quote).toMatchObject({ ok: true, removedItemCount: 1, refund: 0 });
       if (quote.ok) {
         expect(quote.writeOff).toBeGreaterThanOrEqual(DESK_COST_PENCE);
@@ -133,7 +139,9 @@ describe('selective demolition: bulldoze', () => {
     send(world, { type: 'build.bulldoze', x: 4, y: 4, width: 2, height: 1 });
     expect(world.branches[0].items).toHaveLength(0);
     expect(getCashBalance(world)).toBe(cashBefore);
-    expect(balance(world, ACCOUNT_IDS.writeOffs)).toBe(writeOffBefore + tileValue + DESK_COST_PENCE);
+    expect(balance(world, ACCOUNT_IDS.writeOffs)).toBe(
+      writeOffBefore + tileValue + DESK_COST_PENCE,
+    );
     expectLedgerIntegrity(world);
   });
 
@@ -308,9 +316,7 @@ describe('selective demolition: sell', () => {
     expect(tile.structure).toBe('wall');
     expect(tile.floor).toBe('indoor');
     expect(tile.foundation).toBe(true);
-    expect(tile.bookValue).toBe(
-      FLOOR_COST_PENCE + FOUNDATION_PREMIUM + WALL_COST_PENCE,
-    );
+    expect(tile.bookValue).toBe(FLOOR_COST_PENCE + FOUNDATION_PREMIUM + WALL_COST_PENCE);
     expect(getCashBalance(world)).toBe(cashBefore + Math.floor(DOOR_COST_PREMIUM_PENCE / 2));
     expectLedgerIntegrity(world);
   });
@@ -325,9 +331,7 @@ describe('selective demolition: sell', () => {
     send(world, { type: 'asset.sell', x: 2, y: 5 });
     const tile = tileAt(world, 2, 5);
     expect(tile.structure).toBe('wall');
-    expect(tile.bookValue).toBe(
-      FLOOR_COST_PENCE + FOUNDATION_PREMIUM + WALL_COST_PENCE,
-    );
+    expect(tile.bookValue).toBe(FLOOR_COST_PENCE + FOUNDATION_PREMIUM + WALL_COST_PENCE);
     expect(getCashBalance(world)).toBe(cashBefore + Math.floor(VAULT_DOOR_COST_PREMIUM_PENCE / 2));
     expect(quote.refund + quote.writeOff).toBe(VAULT_DOOR_COST_PREMIUM_PENCE);
     expectLedgerIntegrity(world);
@@ -476,9 +480,13 @@ describe('selective demolition: serialization and replay', () => {
     const second = addTestBranch(world);
     const branchId = second.id;
     send(world, { type: 'build.foundation', x: 2, y: 2, width: 5, height: 5, branchId });
-    expect(reasonFor(world, { type: 'build.demolish', x: 2, y: 3, width: 1, height: 1, branchId })).toBeNull();
+    expect(
+      reasonFor(world, { type: 'build.demolish', x: 2, y: 3, width: 1, height: 1, branchId }),
+    ).toBeNull();
     expect(reasonFor(world, { type: 'asset.sell', x: 2, y: 2, branchId })).toBeNull();
-    expect(reasonFor(world, { type: 'build.bulldoze', x: 3, y: 3, width: 1, height: 1, branchId })).toBeNull();
+    expect(
+      reasonFor(world, { type: 'build.bulldoze', x: 3, y: 3, width: 1, height: 1, branchId }),
+    ).toBeNull();
   });
 });
 

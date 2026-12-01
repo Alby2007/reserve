@@ -388,8 +388,12 @@ describe('teller commands, shifts and wages', () => {
       if (door !== undefined) {
         door.structure = 'wall';
         door.bookValue = toMoney(door.bookValue - 150_000);
-        world.ledger.balances['premises'] = toMoney((world.ledger.balances['premises'] ?? 0) - 150_000);
-        world.ledger.balances['write-offs'] = toMoney((world.ledger.balances['write-offs'] ?? 0) + 150_000);
+        world.ledger.balances['premises'] = toMoney(
+          (world.ledger.balances['premises'] ?? 0) - 150_000,
+        );
+        world.ledger.balances['write-offs'] = toMoney(
+          (world.ledger.balances['write-offs'] ?? 0) + 150_000,
+        );
       }
       world.branches[0].layoutRevision += 1;
       return world;
