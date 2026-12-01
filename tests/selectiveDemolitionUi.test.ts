@@ -71,7 +71,7 @@ describe('removal command mapping', () => {
 
   it('sell never becomes a rectangle command', () => {
     const command = commandForDrag('sell', { x: 4, y: 4 }, { x: 7, y: 9 });
-    expect(command.type).toBe('asset.sell');
+    expect(command!.type).toBe('asset.sell');
     expect(command).not.toHaveProperty('width');
     expect(command).not.toHaveProperty('height');
   });

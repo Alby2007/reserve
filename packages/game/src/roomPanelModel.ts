@@ -26,7 +26,7 @@ function roomTypeForTool(tool: BuildTool): RoomType | null {
 
 /** A live hovered-room checklist takes precedence over the selected tool's static requirements. */
 export function roomPanelModel(
-  tool: BuildTool,
+  tool: BuildTool | null,
   hoveredRoom: RoomEvaluation | null,
 ): RoomPanelModel | null {
   if (hoveredRoom !== null) {
@@ -39,7 +39,7 @@ export function roomPanelModel(
     };
   }
 
-  const selectedRoomType = roomTypeForTool(tool);
+  const selectedRoomType = tool === null ? null : roomTypeForTool(tool);
   if (selectedRoomType === null) {
     return null;
   }

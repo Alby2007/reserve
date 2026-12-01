@@ -239,7 +239,10 @@ export function allMenuEntries(): BuildMenuEntry[] {
 }
 
 /** The category containing a tool, or null for non-menu states. */
-export function categoryForTool(tool: BuildTool): BuildMenuCategory | null {
+export function categoryForTool(tool: BuildTool | null): BuildMenuCategory | null {
+  if (tool === null) {
+    return null;
+  }
   for (const category of BUILD_MENU) {
     if (category.sections.some((section) => section.entries.some((e) => e.tool === tool))) {
       return category;
@@ -261,7 +264,10 @@ export function nextOpenCategory(open: string | null, clicked: string): string |
 }
 
 /** Active-tool summary for the rail; item placement tools include facing and the rotate hint. */
-export function activeToolSummary(tool: BuildTool, facing: ItemFacing): string {
+export function activeToolSummary(tool: BuildTool | null, facing: ItemFacing): string {
+  if (tool === null) {
+    return 'Inspect';
+  }
   const menuEntry = entryForTool(tool);
   if (menuEntry === null) {
     return tool;
@@ -307,4 +313,16 @@ export function detailEntry(category: BuildMenuCategory, active: BuildTool | nul
     throw new Error(`category ${category.id} has no entries`);
   }
   return first;
+}
+
+/**
+ * Clicking a flyout entry selects its tool, or deselects into neutral inspect mode
+ * when the entry is already active. The flyout itself is a persistent palette and
+ * stays open either way.
+ */
+export function toggleToolSelection(
+  current: BuildTool | null,
+  clicked: BuildTool,
+): BuildTool | null {
+  return current === clicked ? null : clicked;
 }

@@ -14,11 +14,15 @@ export function normaliseRectangle(start: TilePosition, end: TilePosition) {
 }
 
 export function commandForDrag(
-  tool: BuildTool,
+  tool: BuildTool | null,
   start: TilePosition,
   end: TilePosition,
   facing: ItemFacing = 'north',
-): Command {
+): Command | null {
+  if (tool === null) {
+    return null;
+  }
+
   if (tool === 'foundation') {
     return { type: 'build.foundation', ...normaliseRectangle(start, end) };
   }
@@ -77,10 +81,14 @@ export function commandForDrag(
 
 /** A one-tile hover command; foundations use their minimum meaningful size. */
 export function commandForHover(
-  tool: BuildTool,
+  tool: BuildTool | null,
   tile: TilePosition,
   facing: ItemFacing = 'north',
-): Command {
+): Command | null {
+  if (tool === null) {
+    return null;
+  }
+
   if (tool === 'foundation') {
     return { type: 'build.foundation', x: tile.x, y: tile.y, width: 3, height: 3 };
   }
@@ -159,16 +167,24 @@ export const MOVED_SELL_DRAG_TEXT = 'No sale: release on the pressed tile';
  * True while a sell drag is moved away from its pressed tile. Shared by the commit
  * path (which then commits nothing) and the preview path (which then shows no sale).
  */
-export function isMovedSellDrag(tool: BuildTool, start: TilePosition, end: TilePosition): boolean {
+export function isMovedSellDrag(
+  tool: BuildTool | null,
+  start: TilePosition,
+  end: TilePosition,
+): boolean {
   return tool === 'sell' && (start.x !== end.x || start.y !== end.y);
 }
 
 export function commandForCommit(
-  tool: BuildTool,
+  tool: BuildTool | null,
   start: TilePosition,
   end: TilePosition,
   facing: ItemFacing = 'north',
 ): Command | null {
+  if (tool === null) {
+    return null;
+  }
+
   if (isMovedSellDrag(tool, start, end)) {
     return null;
   }
