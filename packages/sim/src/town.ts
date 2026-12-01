@@ -10,6 +10,7 @@ import { isBankTrading, isBranchTrading } from './opening.js';
 import { nextPrng } from './prng.js';
 import { drawPerson } from './people.js';
 import { getPlotDefinition } from './plots.js';
+import { worldTimeAtTick } from './time.js';
 import type {
   DepositProduct,
   Person,
@@ -195,6 +196,21 @@ function randomArrivalMinute(world: World): number {
   return CUSTOMER_ARRIVAL_END_MINUTE - 1;
 }
 
+export type DayKind = 'payday' | 'market' | 'normal';
+
+/** Day-of-week kind by day number; the first day is day 1. */
+export function dayKind(day: number): DayKind {
+  const dayOfWeek = day % 7;
+  return dayOfWeek === 5 ? 'payday' : dayOfWeek === 3 ? 'market' : 'normal';
+}
+
+/** Visit-frequency multiplier for the day kind and today's weather. */
+export function visitDayMultiplier(world: World): number {
+  const { day } = worldTimeAtTick(world.tick);
+  const kindMultiplier = dayKind(day) === 'payday' ? 1.4 : dayKind(day) === 'market' ? 1.15 : 0.9;
+  return kindMultiplier * (world.weather.today === 'fine' ? 1.05 : 0.75);
+}
+
 function drawJoinerPerson(world: World, product: DepositProduct): Person {
   const normal = productPricePart(world, product);
   const bargain = personPricePart(world, product, 'bargain');
@@ -223,6 +239,9 @@ function rollLeavers(world: World, product: DepositProduct): number {
 
 /** Runs the nightly town switching rules after daily figures have rolled over. */
 export function processTownMidnight(world: World): void {
+  world.weather.today = world.weather.tomorrow;
+  world.weather.tomorrow = nextPrng(world.prng) < 0.85 ? 'fine' : 'bad';
+
   const yesterday = world.customerFiguresYesterday;
   if (yesterday.withdrawalsRefused > 0) {
     world.town.trust = Math.max(

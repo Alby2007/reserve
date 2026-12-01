@@ -38,6 +38,7 @@ import {
 } from './movement.js';
 import { decideLoanApplication, loanRateMultiplier } from './loans.js';
 import { drawPerson } from './people.js';
+import { visitDayMultiplier } from './town.js';
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
 import { getUsableCounters, getUsableLoanDesks } from './staff.js';
@@ -678,10 +679,12 @@ export function spawnBankArrivals(world: World): void {
     for (const visit of due) spawnPendingVisit(world, visit);
   }
 
+  const dayMultiplier = visitDayMultiplier(world);
   const loanChance = world.services['personal-loans']
     ? ((LOAN_APPLICANT_BASE_DAILY_VISITS * loanRateMultiplier(world)) /
         CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
-      timeMultiplier
+      timeMultiplier *
+      dayMultiplier
     : 0;
   if (loanChance > 0 && nextPrng(world.prng) < loanChance) {
     const branch = randomBranch(world, openedBranches);
@@ -710,7 +713,8 @@ export function spawnBankArrivals(world: World): void {
         ? CURRENT_HOLDER_DAILY_VISIT_CHANCE
         : HOLDER_DAILY_VISIT_CHANCE) /
         CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
-      timeMultiplier;
+      timeMultiplier *
+      dayMultiplier;
     if (nextPrng(world.prng) >= holderChance) continue;
     const branch = randomBranch(world, openedBranches);
     if (branch === null) continue;

@@ -166,6 +166,8 @@ export type {
   ServiceId,
   StructureKind,
   Tile,
+  Weather,
+  WeatherState,
   World,
   WorldConfig,
 } from './world.js';
@@ -227,16 +229,20 @@ export type {
 } from './opening.js';
 
 export {
+  dayKind,
   expectedJoiners,
   currentFeeAppeal,
   expectedLeavers,
   getTownAppeal,
+  leaverChances,
   personPricePart,
   productPricePart,
   savingsRateAppeal,
   townServiceSummary,
   trustAppealFactor,
+  visitDayMultiplier,
 } from './town.js';
+export type { DayKind } from './town.js';
 export { PERSONALITIES } from './people.js';
 export type { TownAppealSummary, TownServiceSummary } from './town.js';
 

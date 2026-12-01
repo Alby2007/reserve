@@ -1006,6 +1006,16 @@ function normalizeWorld(value: unknown): World {
     current: serviceRecord['current'] as boolean,
     'personal-loans': serviceRecord['personal-loans'] as boolean,
   };
+  const weatherValue = value['weather'];
+  if (!isRecord(weatherValue)) invalid();
+  const weatherRecord = weatherValue as Record<string, unknown>;
+  for (const key of ['today', 'tomorrow'] as const) {
+    if (weatherRecord[key] !== 'fine' && weatherRecord[key] !== 'bad') invalid();
+  }
+  const weather = {
+    today: weatherRecord['today'] as 'fine' | 'bad',
+    tomorrow: weatherRecord['tomorrow'] as 'fine' | 'bad',
+  };
   const currentAccountFeePence = value['currentAccountFeePence'];
   if (
     !isMoneyValue(currentAccountFeePence) ||
@@ -1441,6 +1451,7 @@ function normalizeWorld(value: unknown): World {
     lendingFiguresToday,
     lendingFiguresYesterday,
     services,
+    weather,
     savingsAccountLimit: savingsAccountLimit as number | null,
     currentAccountFeePence: currentAccountFeePence as World['currentAccountFeePence'],
     savingsAccounts,
