@@ -176,6 +176,7 @@ export class WorldRenderer {
     for (let index = 0; index < this.tileGraphics.length; index += 1) {
       this.drawTile(index);
     }
+    this.redrawItems();
     this.redrawRooms();
     this.redrawGrid();
   }
@@ -215,6 +216,24 @@ export class WorldRenderer {
     }
 
     for (const item of this.world.branches[0]!.items) {
+      const itemArt = this.art?.items;
+      const artTexture =
+        item.type === 'chair'
+          ? itemArt?.chair
+          : item.type === 'desk'
+            ? itemArt?.desk
+            : item.type === 'filing-cabinet'
+              ? itemArt?.filingCabinet
+              : null;
+      if (artTexture != null) {
+        const sprite = new Sprite(artTexture);
+        const height = (artTexture.height / artTexture.width) * TILE_SIZE_PX;
+        sprite.width = TILE_SIZE_PX;
+        sprite.height = height;
+        sprite.position.set(item.x * TILE_SIZE_PX, (item.y + 1) * TILE_SIZE_PX - height);
+        this.itemContainer.addChild(sprite);
+        continue;
+      }
       const graphics = new Graphics();
       graphics.position.set(item.x * TILE_SIZE_PX, item.y * TILE_SIZE_PX);
       if (item.type === 'teller-counter') {
