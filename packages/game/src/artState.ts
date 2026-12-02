@@ -93,7 +93,9 @@ export interface ItemArt {
   /** Two tiles wide across its facing; turned so the front faces the desk's facing. */
   readonly desk: Readonly<Record<ItemFacing, Texture>> | null;
   /** Taller than one tile (64x96 source): drawn bottom-aligned, overlapping northwards. */
-  readonly filingCabinet: Texture | null;
+  readonly filingCabinet: Readonly<Record<ItemFacing, Texture>> | null;
+  /** Squashed into the 1x1 footprint; carved front edge faces the customer side. */
+  readonly tellerCounter: Readonly<Record<ItemFacing, Texture>> | null;
 }
 
 export interface GameArt {
@@ -102,6 +104,7 @@ export interface GameArt {
   readonly indoor: FloorArt | null;
   readonly wall: WallArt | null;
   readonly door: DoorArt | null;
+  readonly vaultDoor: DoorArt | null;
   readonly warnings: readonly string[];
 }
 
@@ -325,6 +328,22 @@ function quarterTurned(texture: Texture, turns: 0 | 1 | 2 | 3): Texture {
   });
 }
 
+/** Mirror a texture horizontally into a new canvas texture — PA's east frames. */
+function mirrored(texture: Texture): Texture {
+  const canvas = document.createElement('canvas');
+  canvas.width = texture.width;
+  canvas.height = texture.height;
+  const context = canvas.getContext('2d');
+  if (context !== null) {
+    context.translate(texture.width, 0);
+    context.scale(-1, 1);
+    context.drawImage(texture.source.resource as CanvasImageSource, 0, 0);
+  }
+  return new Texture({
+    source: new CanvasSource({ resource: canvas, autoGenerateMipmaps: true }),
+  });
+}
+
 /** The desk sprite faces south as stored; the other facings turn it. */
 function deskByFacing(texture: Texture): Record<ItemFacing, Texture> {
   return {
@@ -335,12 +354,107 @@ function deskByFacing(texture: Texture): Record<ItemFacing, Texture> {
   };
 }
 
+interface FrameSpec {
+  /** Pixel offset from the registered frame's position within the sheet row. */
+  readonly dx: number;
+  readonly dy: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/**
+ * Teller counter (PA FancyDesk/OakDesk sprite, RotateType 1: contiguous
+ * south/north frames in the row, west bottom-aligned with reversed dimensions,
+ * east mirrored from west). Registered south frame x832 y1984 (128x64 px);
+ * north one frame-width forward; west two frame-widths forward and one
+ * frame-height up. The frames are 2 tiles wide and squeeze into the 1x1
+ * footprint at draw time.
+ */
+export const TELLER_COUNTER_FRAMES = {
+  south: { dx: 0, dy: 0, w: 128, h: 64 },
+  north: { dx: 128, dy: 0, w: 128, h: 64 },
+  west: { dx: 256, dy: -64, w: 64, h: 128 },
+} as const;
+
+/**
+ * Filing cabinet (RotateType 3: contiguous south/north/west frames with the
+ * same 64x96 dimensions, east mirrored from west). Registered south frame
+ * x320 y1312; each following frame one frame-width forward.
+ */
+export const FILING_CABINET_FRAMES = {
+  south: { dx: 0, dy: 0, w: 64, h: 96 },
+  north: { dx: 64, dy: 0, w: 64, h: 96 },
+  west: { dx: 128, dy: 0, w: 64, h: 96 },
+} as const;
+
+/**
+ * The texture for one directional frame, or null when the registered sprite is
+ * unavailable or the frame would fall outside the sheet.
+ */
+export function familyFrame(catalog: ArtCatalog, name: string, frame: FrameSpec): Texture | null {
+  const resolution = findObjectSprite(catalog, name);
+  const image = resolution === null ? null : catalog.sheets[resolution.sheet];
+  if (resolution === null || image === null || !resolution.insideSheet) {
+    return null;
+  }
+  const x = resolution.rect.x + frame.dx;
+  const y = resolution.rect.y + frame.dy;
+  if (x < 0 || y < 0 || x + frame.w > image.width || y + frame.h > image.height) {
+    return null;
+  }
+  return objectTexture(image, { x, y, w: frame.w, h: frame.h });
+}
+
+function facingFrames(
+  catalog: ArtCatalog,
+  name: string,
+  frames: { south: FrameSpec; north: FrameSpec; west: FrameSpec },
+): Record<ItemFacing, Texture> | null {
+  const south = familyFrame(catalog, name, frames.south);
+  const north = familyFrame(catalog, name, frames.north);
+  const west = familyFrame(catalog, name, frames.west);
+  if (south === null || north === null || west === null) {
+    return null;
+  }
+  return { south, north, west, east: mirrored(west) };
+}
+
+/**
+ * Solitary door (RotateType 11, undocumented but empirically the same family
+ * pattern as the wooden door): the registered frame is the flat front-on
+ * riveted face — the horizontal-wall leaf — and the next frame forward in the
+ * row is the thin vertical edge-on leaf.
+ */
+export const SOLITARY_DOOR_FRAMES = {
+  horizontal: { dx: 0, dy: 0, w: 64, h: 64 },
+  vertical: { dx: 64, dy: 0, w: 64, h: 64 },
+} as const;
+
+function buildVaultDoorArt(catalog: ArtCatalog): DoorArt | null {
+  const horizontal = familyFrame(catalog, 'SolitaryDoor', SOLITARY_DOOR_FRAMES.horizontal);
+  const vertical = familyFrame(catalog, 'SolitaryDoor', SOLITARY_DOOR_FRAMES.vertical);
+  if (horizontal === null || vertical === null) {
+    warnOnce('solitary door frames not available; vault doors draw flat');
+    return null;
+  }
+  return { horizontal, vertical };
+}
+
 function buildItemArt(catalog: ArtCatalog): ItemArt {
   const desk = itemTexture(catalog, 'OfficeDesk');
+  const filingCabinet = facingFrames(catalog, 'FilingCabinet', FILING_CABINET_FRAMES);
+  const tellerCounter = facingFrames(catalog, 'OakDesk', TELLER_COUNTER_FRAMES);
+  if (filingCabinet === null) {
+    warnOnce('FilingCabinet frames not available; item draws flat');
+  }
+  if (tellerCounter === null) {
+    warnOnce('OakDesk frames not available; teller counter draws flat');
+  }
   return {
     chair: itemTexture(catalog, 'OfficeChair'),
     desk: desk === null ? null : deskByFacing(desk),
-    filingCabinet: itemTexture(catalog, 'FilingCabinet'),
+    filingCabinet,
+    tellerCounter,
   };
 }
 
@@ -348,10 +462,11 @@ function buildItemArt(catalog: ArtCatalog): ItemArt {
 export function loadGameArt(catalog: ArtCatalog, choices: ArtChoices): GameArt {
   const warnings: string[] = [];
   const door = buildDoorArt(catalog);
+  const vaultDoor = buildVaultDoorArt(catalog);
   const items = buildItemArt(catalog);
   if (catalog.tileset === null) {
     warnOnce('tilesetpadded.png not loaded; drawing flat colours');
-    return { items, ground: null, indoor: null, wall: null, door, warnings };
+    return { items, ground: null, indoor: null, wall: null, door, vaultDoor, warnings };
   }
   const sheet = catalog.tileset;
   return {
@@ -360,6 +475,7 @@ export function loadGameArt(catalog: ArtCatalog, choices: ArtChoices): GameArt {
     indoor: buildFloorArt(catalog, choices.indoor, sheet),
     wall: buildWallArt(catalog, choices.wall, sheet),
     door,
+    vaultDoor,
     warnings,
   };
 }
