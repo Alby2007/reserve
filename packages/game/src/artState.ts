@@ -123,6 +123,13 @@ export interface RoadArt {
   readonly edgeLineEast: Texture;
   /** Kerb-edged pavement mirrored so the kerb faces west (towards the road). */
   readonly pavementEast: readonly Texture[];
+  /**
+   * Plain concrete slab variants without any kerb channel — cells (10,6),
+   * (11,6), (12,6), (10,7) and (11,7), the kerb-free members of the same
+   * pavement family. The plot-side continuation column is mid-pavement, so a
+   * kerb there would read as a spurious road edge.
+   */
+  readonly pavementPlain: readonly Texture[];
 }
 
 export interface GameArt {
@@ -495,6 +502,13 @@ export const ROAD_CELLS = {
   ],
   centreline: [19, 6],
   edgeLineEast: [18, 6],
+  plainPavement: [
+    [10, 6],
+    [11, 6],
+    [12, 6],
+    [10, 7],
+    [11, 7],
+  ],
 } as const;
 
 /** Extract the decorative road pieces from the padded tileset sheet. */
@@ -507,6 +521,7 @@ export function buildRoadArt(sheet: HTMLImageElement): RoadArt {
     centreline: cellTexture(sheet, ROAD_CELLS.centreline[0], ROAD_CELLS.centreline[1]),
     edgeLineEast: cellTexture(sheet, ROAD_CELLS.edgeLineEast[0], ROAD_CELLS.edgeLineEast[1]),
     pavementEast: kerb.map((texture) => mirrored(texture)),
+    pavementPlain: ROAD_CELLS.plainPavement.map(([cx, cy]) => cellTexture(sheet, cx, cy)),
   };
 }
 
@@ -582,13 +597,14 @@ export function wallTextureAt(wall: WallArt, mask: number): Texture {
 }
 
 /** West-to-east column order of PA's standard seven-tile road. */
-export const ROAD_COLUMN_COUNT = 7;
+export const ROAD_COLUMN_COUNT = 8;
 
 /**
- * Texture for one road cell: `column` is 0 (west pavement) through 6 (east
- * pavement), `row` the vertical position along the road. Edge-line and
- * centreline columns stay consistent down the length; pavement and lane
- * asphalt scatter their texture variants by row position.
+ * Texture for one road cell: `column` is 0 (west pavement) through 7 (the
+ * kerb-free plain slab continuation against the plot edge), `row` the
+ * vertical position along the road. Edge-line and centreline columns stay
+ * consistent down the length; pavement and lane asphalt scatter their
+ * texture variants by row position.
  */
 export function roadTextureAt(road: RoadArt, column: number, row: number): Texture {
   const pick = (variants: readonly Texture[], salt: number): Texture =>
@@ -607,6 +623,8 @@ export function roadTextureAt(road: RoadArt, column: number, row: number): Textu
       return road.edgeLineEast;
     case 6:
       return pick(road.pavementEast, 5);
+    case 7:
+      return pick(road.pavementPlain, 6);
     default:
       throw new Error(`road column ${column} out of range`);
   }

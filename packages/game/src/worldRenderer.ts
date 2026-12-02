@@ -658,15 +658,16 @@ export class WorldRenderer {
     const heightPx = rows * TILE_SIZE_PX;
     // Asphalt lanes: columns 1..5.
     this.roadFallback.rect(left + TILE_SIZE_PX, top, TILE_SIZE_PX * 5, heightPx).fill(0x2e2e33);
-    // Concrete pavements: columns 0 and 6.
+    // Concrete pavements: column 0 west, kerbed column 6 plus the kerb-free
+    // plain continuation column 7 east (identical slab colour mid-pavement).
     this.roadFallback.rect(left, top, TILE_SIZE_PX, heightPx).fill(0x8a8a86);
-    this.roadFallback.rect(-TILE_SIZE_PX, top, TILE_SIZE_PX, heightPx).fill(0x8a8a86);
+    this.roadFallback.rect(-TILE_SIZE_PX * 2, top, TILE_SIZE_PX * 2, heightPx).fill(0x8a8a86);
     // Solid white edge lines where asphalt meets pavement.
     this.roadFallback
       .rect(left + TILE_SIZE_PX + 1, top, 2, heightPx)
       .fill({ color: 0xd8d8d0, alpha: 0.85 });
     this.roadFallback
-      .rect(-TILE_SIZE_PX - 3, top, 2, heightPx)
+      .rect(-TILE_SIZE_PX * 2 - 3, top, 2, heightPx)
       .fill({ color: 0xd8d8d0, alpha: 0.85 });
     // Dashed centreline down column 3: long dashes with regular gaps.
     const centreX = left + 3 * TILE_SIZE_PX + TILE_SIZE_PX / 2 - 2;

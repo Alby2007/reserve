@@ -830,16 +830,17 @@ overlay pipeline and wall-neighbour orientation detection; teller counter frames
 wide and squeeze into the 1x1 footprint, while filing cabinet frames keep their 96px height with
 bottom-aligned upward overflow.
 
-The High Street plot draws PA's standard seven-tile road as decorative scenery in the seven
+The High Street plot draws PA's standard road as decorative scenery in the eight
 tile-columns immediately west of the plot boundary (negative x in world space), spanning exactly
 the plot height so the strip ends flush with the plot's north and south edges. The composition
 west-to-east is kerb-edged concrete pavement, asphalt with its solid white edge line west, a
-lane of plain asphalt, the dashed-centreline asphalt, plain asphalt, the east-edged white line
-and mirrored kerb pavement flush against the plot — everything west of the strip stays void.
-The pieces come from the padded tileset: kerb pavement variants at cells (13,6)/(14,6)/(12,7)/
-(13,7)/(14,7) — the sheet's only kerb orientation, mirrored horizontally for the east pavement —
-the solid white edge lines at (17,6) west and (18,6) east, the dashed centreline at (19,6) and
-plain asphalt variants at (15,6)/(16,6)/(15,7)/(16,7) scattered by row hash so the strip is not
-one repeated tile. Edge-of-town draws no road. The strip is renderer-only scenery: no sim,
+lane of plain asphalt, the dashed-centreline asphalt, plain asphalt, the east-edged white line,
+mirrored kerb pavement and a final plain kerb-free slab column continuing the pavement to the
+plot — everything west of the strip stays void. The pieces come from the padded tileset: kerb
+pavement variants at cells (13,6)/(14,6)/(12,7)/(13,7)/(14,7) — the sheet's only kerb
+orientation, mirrored horizontally for the east pavement — plain kerb-free slab variants at
+(10,6)/(11,6)/(12,6)/(10,7)/(11,7) for the plot-side continuation, the solid white edge lines at
+(17,6) west and (18,6) east, the dashed centreline at (19,6) and plain asphalt variants at
+(15,6)/(16,6)/(15,7)/(16,7), all scattered by row hash so the strip is not one repeated tile. Edge-of-town draws no road. The strip is renderer-only scenery: no sim,
 grid, movement, spawning or camera changes, and the procedural fallback (flat asphalt, lighter
 pavements, painted dashes) renders the same geometry when art is off.
