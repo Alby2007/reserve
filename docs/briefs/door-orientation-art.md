@@ -9,7 +9,7 @@ Branch: `door-orientation-art` from current `main`. Read `AGENTS.md` first and d
 - [x] Brief recorded on `door-orientation-art`.
 - [x] Vertical doors use the purpose-drawn vertical leaf frame; horizontal doors verified against the sheet's own frame layout.
 - [x] Browser verification at multiple zoom levels in both orientations complete.
-- [ ] Documentation corrected; `pnpm check`/`pnpm build` green; PR opened.
+- [x] Documentation corrected; `pnpm check`/`pnpm build` green; PR opened.
 
 ## Diagnosis (established by investigation — do not re-litigate)
 
