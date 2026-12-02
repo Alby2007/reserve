@@ -17,8 +17,8 @@ describe('dimension labels for drag previews', () => {
       height: 2,
     });
     expect(labels).toEqual([
-      { text: '5', x: 5.5, y: 4 - EDGE_LABEL_OFFSET_TILES },
-      { text: '2', x: 8 + EDGE_LABEL_OFFSET_TILES, y: 5 },
+      { text: '5m', x: 5.5, y: 4 - EDGE_LABEL_OFFSET_TILES },
+      { text: '2m', x: 8 + EDGE_LABEL_OFFSET_TILES, y: 5 },
     ]);
   });
 
@@ -30,7 +30,7 @@ describe('dimension labels for drag previews', () => {
       'build.bulldoze',
     ] as const) {
       const labels = dimensionLabelsForCommand({ type, x: 0, y: 0, width: 4, height: 3 });
-      expect(labels.map((label) => label.text).sort()).toEqual(['3', '4']);
+      expect(labels.map((label) => label.text).sort()).toEqual(['3m', '4m']);
     }
   });
 
@@ -48,7 +48,7 @@ describe('dimension labels for drag previews', () => {
       width: 1,
       height: 6,
     });
-    expect(labels.map((label) => label.text).sort()).toEqual(['1', '6']);
+    expect(labels.map((label) => label.text).sort()).toEqual(['1m', '6m']);
   });
 
   it('labels a horizontal wall line at its midpoint, offset perpendicular', () => {
@@ -59,7 +59,7 @@ describe('dimension labels for drag previews', () => {
     });
     expect(labels).toHaveLength(1);
     expect(labels[0]).toEqual({
-      text: '6',
+      text: '6m',
       x: 5,
       y: 5.5 - LINE_LABEL_OFFSET_TILES,
     });
@@ -72,7 +72,7 @@ describe('dimension labels for drag previews', () => {
       to: { x: 4, y: 5 },
     });
     expect(labels).toHaveLength(1);
-    expect(labels[0]?.text).toBe('5');
+    expect(labels[0]?.text).toBe('5m');
     expect(labels[0]?.x).toBe(4.5 - LINE_LABEL_OFFSET_TILES);
     expect(labels[0]?.y).toBe(3.5);
   });
@@ -114,6 +114,6 @@ describe('dimension labels for drag previews', () => {
       height: 2,
     });
     expect(labels[0]?.x).toBe(-4 + 1.5);
-    expect(labels[0]?.text).toBe('3');
+    expect(labels[0]?.text).toBe('3m');
   });
 });

@@ -2,8 +2,8 @@ import type { Command } from '@reserve/sim';
 
 /**
  * A dimension badge centred at (x, y) in fractional tile units, world-anchored
- * so it pans and zooms with the rectangle it measures. `text` is a bare tile
- * count — the game has no metre fiction.
+ * so it pans and zooms with the rectangle it measures. `text` is the tile
+ * count with an `m` suffix — one tile reads as one metre, matching PA — the game has no metre fiction.
  */
 export interface DimensionLabel {
   text: string;
@@ -32,8 +32,8 @@ function rectangleLabels(x: number, y: number, width: number, height: number): D
   // Two numbers only, per user review: the width once on the top edge and
   // the height once on the right edge, not duplicated on the opposite edges.
   return [
-    { text: String(width), x: centreX, y: y - EDGE_LABEL_OFFSET_TILES },
-    { text: String(height), x: x + width + EDGE_LABEL_OFFSET_TILES, y: centreY },
+    { text: `${width}m`, x: centreX, y: y - EDGE_LABEL_OFFSET_TILES },
+    { text: `${height}m`, x: x + width + EDGE_LABEL_OFFSET_TILES, y: centreY },
   ];
 }
 
@@ -69,7 +69,7 @@ export function dimensionLabelsForCommand(command: Command | null): DimensionLab
     const centreY = (from.y + to.y) / 2 + 0.5;
     return [
       {
-        text: String(length),
+        text: `${length}m`,
         x: horizontal ? centreX : centreX - LINE_LABEL_OFFSET_TILES,
         y: horizontal ? centreY - LINE_LABEL_OFFSET_TILES : centreY,
       },
