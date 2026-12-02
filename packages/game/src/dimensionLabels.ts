@@ -22,29 +22,27 @@ export const EDGE_LABEL_OFFSET_TILES = 0.5;
 export const LINE_LABEL_OFFSET_TILES = 0.75;
 
 function rectangleLabels(x: number, y: number, width: number, height: number): DimensionLabel[] {
-  // A single tile carries no useful dimension information and the four labels
+  // A single tile carries no useful dimension information and the labels
   // would collapse onto one another — degrade to nothing.
   if (width === 1 && height === 1) {
     return [];
   }
   const centreX = x + width / 2;
   const centreY = y + height / 2;
-  const widthText = String(width);
-  const heightText = String(height);
+  // Two numbers only, per user review: the width once on the top edge and
+  // the height once on the right edge, not duplicated on the opposite edges.
   return [
-    { text: widthText, x: centreX, y: y - EDGE_LABEL_OFFSET_TILES },
-    { text: widthText, x: centreX, y: y + height + EDGE_LABEL_OFFSET_TILES },
-    { text: heightText, x: x - EDGE_LABEL_OFFSET_TILES, y: centreY },
-    { text: heightText, x: x + width + EDGE_LABEL_OFFSET_TILES, y: centreY },
+    { text: String(width), x: centreX, y: y - EDGE_LABEL_OFFSET_TILES },
+    { text: String(height), x: x + width + EDGE_LABEL_OFFSET_TILES, y: centreY },
   ];
 }
 
 /**
- * Dimension labels for a drag-preview command: edge-centred tile counts for
- * rectangle drags (width on the top/bottom edges, height on the left/right,
- * matching PA), a single midpoint length label for wall line drags, and
- * nothing for single-tile commands. Keyed off the command shape alone — the
- * caller decides when a drag is active, so hover previews never show labels.
+ * Dimension labels for a drag-preview command: the width centred on the top
+ * edge and the height centred on the right edge of rectangle drags, a single
+ * midpoint length label for wall line drags, and nothing for single-tile
+ * commands. Keyed off the command shape alone — the caller decides when a
+ * drag is active, so hover previews never show labels.
  */
 export function dimensionLabelsForCommand(command: Command | null): DimensionLabel[] {
   if (command === null) {

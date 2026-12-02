@@ -5,9 +5,10 @@ import {
   EDGE_LABEL_OFFSET_TILES,
   LINE_LABEL_OFFSET_TILES,
 } from '../packages/game/src/dimensionLabels';
+import { DIMENSION_LABEL_FONT_SIZE_PX } from '../packages/game/src/worldRenderer';
 
 describe('dimension labels for drag previews', () => {
-  it('centres width counts on the top and bottom edges, height on the left and right', () => {
+  it('centres the width on the top edge and the height on the right edge only', () => {
     const labels = dimensionLabelsForCommand({
       type: 'build.foundation',
       x: 3,
@@ -17,8 +18,6 @@ describe('dimension labels for drag previews', () => {
     });
     expect(labels).toEqual([
       { text: '5', x: 5.5, y: 4 - EDGE_LABEL_OFFSET_TILES },
-      { text: '5', x: 5.5, y: 6 + EDGE_LABEL_OFFSET_TILES },
-      { text: '2', x: 3 - EDGE_LABEL_OFFSET_TILES, y: 5 },
       { text: '2', x: 8 + EDGE_LABEL_OFFSET_TILES, y: 5 },
     ]);
   });
@@ -31,7 +30,7 @@ describe('dimension labels for drag previews', () => {
       'build.bulldoze',
     ] as const) {
       const labels = dimensionLabelsForCommand({ type, x: 0, y: 0, width: 4, height: 3 });
-      expect(labels.map((label) => label.text).sort()).toEqual(['3', '3', '4', '4']);
+      expect(labels.map((label) => label.text).sort()).toEqual(['3', '4']);
     }
   });
 
@@ -41,7 +40,7 @@ describe('dimension labels for drag previews', () => {
     ).toEqual([]);
   });
 
-  it('keeps all four labels on a 1-wide strip', () => {
+  it('keeps both labels on a 1-wide strip', () => {
     const labels = dimensionLabelsForCommand({
       type: 'build.floor',
       x: 0,
@@ -49,7 +48,7 @@ describe('dimension labels for drag previews', () => {
       width: 1,
       height: 6,
     });
-    expect(labels.map((label) => label.text).sort()).toEqual(['1', '1', '6', '6']);
+    expect(labels.map((label) => label.text).sort()).toEqual(['1', '6']);
   });
 
   it('labels a horizontal wall line at its midpoint, offset perpendicular', () => {
@@ -100,6 +99,10 @@ describe('dimension labels for drag previews', () => {
         facing: 'north',
       }),
     ).toEqual([]);
+  });
+
+  it('pins the 35%-larger font size from the polish review', () => {
+    expect(DIMENSION_LABEL_FONT_SIZE_PX).toBeCloseTo(12 * 1.35);
   });
 
   it('negative-coordinate rectangles measure identically', () => {

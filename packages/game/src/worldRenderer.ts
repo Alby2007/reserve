@@ -40,6 +40,9 @@ const COLOURS = {
   invalidGhost: 0xef4444,
 };
 
+/** Dimension-label font size in screen pixels: the original 12px scaled up 35% per user review. */
+export const DIMENSION_LABEL_FONT_SIZE_PX = 12 * 1.35;
+
 /** Owns Pixi display objects and treats the simulation world as deeply read-only. */
 export class WorldRenderer {
   private readonly app: Application;
@@ -533,11 +536,12 @@ export class WorldRenderer {
   }
 
   /**
-   * Dimension badges for the active build drag: world-anchored so they pan
+   * Dimension labels for the active build drag: world-anchored so they pan
    * and zoom with the rectangle they measure, counter-scaled like room labels
-   * so their screen size stays constant. A dark plate behind each bare tile
-   * count keeps it legible over bright pavement, dark asphalt and void alike,
-   * matching the HUD's dark-chrome styling.
+   * so their screen size stays constant. Bare numbers with no backing plate —
+   * the cleaner look the user chose after seeing the real thing — with only a
+   * thin dark stroke so the white digits survive bright pavement and void
+   * alike (disclosed in the PR per the brief).
    */
   public drawDimensionLabels(labels: readonly DimensionLabel[]): void {
     for (const child of this.dimensionLabels.removeChildren()) {
@@ -546,34 +550,19 @@ export class WorldRenderer {
     const zoom = Number.isFinite(this.gridZoom) && this.gridZoom > 0 ? this.gridZoom : 1;
     const scale = roomLabelScaleForZoom(zoom);
     for (const label of labels) {
-      const badge = new Container();
       const text = new Text({
         text: label.text,
         style: {
           fill: 0xffffff,
-          fontSize: 12,
+          fontSize: DIMENSION_LABEL_FONT_SIZE_PX,
           fontWeight: 'bold',
+          stroke: { color: 0x000000, width: 3, join: 'round' },
         },
       });
       text.anchor.set(0.5);
-      const paddingX = 6;
-      const paddingY = 3;
-      const plate = new Graphics();
-      plate
-        .roundRect(
-          -text.width / 2 - paddingX,
-          -text.height / 2 - paddingY,
-          text.width + paddingX * 2,
-          text.height + paddingY * 2,
-          3,
-        )
-        .fill({ color: 0x111827, alpha: 0.85 })
-        .stroke({ color: 0xffffff, width: 1, alpha: 0.5 });
-      badge.addChild(plate);
-      badge.addChild(text);
-      badge.position.set(label.x * TILE_SIZE_PX, label.y * TILE_SIZE_PX);
-      badge.scale.set(scale);
-      this.dimensionLabels.addChild(badge);
+      text.position.set(label.x * TILE_SIZE_PX, label.y * TILE_SIZE_PX);
+      text.scale.set(scale);
+      this.dimensionLabels.addChild(text);
     }
   }
 
