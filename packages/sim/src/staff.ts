@@ -98,16 +98,21 @@ function derive(branch: Branch): StaffDerived {
     for (const counter of roomCounters) {
       const customerOffset = facingOffset(counter.facing);
       const customer = { x: counter.x + customerOffset.x, y: counter.y + customerOffset.y };
-      const staffSide = { x: counter.x - customerOffset.x, y: counter.y - customerOffset.y };
+      // A chair behind either footprint tile satisfies the workstation; the
+      // teller stands at the chair wherever it is.
       const chair = branch.items.find(
-        (item) => item.type === 'chair' && item.x === staffSide.x && item.y === staffSide.y,
+        (item) =>
+          item.type === 'chair' &&
+          itemTiles(counter).some(
+            (tile) => item.x === tile.x - customerOffset.x && item.y === tile.y - customerOffset.y,
+          ),
       );
       if (
         chair !== undefined &&
         roomKeys.has(key(customer)) &&
-        roomKeys.has(key(staffSide)) &&
+        roomKeys.has(key(chair)) &&
         customerReachable.has(key(customer)) &&
-        reachable.has(key(staffSide))
+        reachable.has(key(chair))
       ) {
         counterCandidates.push({ counter, chair });
       }
@@ -316,14 +321,18 @@ export function tellerCounterStatus(
   }
   const customerOffset = facingOffset(counter.facing);
   const customer = { x: counter.x + customerOffset.x, y: counter.y + customerOffset.y };
-  const staffSide = { x: counter.x - customerOffset.x, y: counter.y - customerOffset.y };
   const chair = branch.items.find(
-    (item) => item.type === 'chair' && item.x === staffSide.x && item.y === staffSide.y,
+    (item) =>
+      item.type === 'chair' &&
+      itemTiles(counter).some(
+        (tile) => item.x === tile.x - customerOffset.x && item.y === tile.y - customerOffset.y,
+      ),
   );
   if (chair === undefined) {
     reasons.push('no chair behind the counter');
     return { usable: false, reasons };
   }
+  const staffSide = { x: chair.x, y: chair.y };
   const derived = derive(branch);
   if (!derived.counters.some((candidate) => candidate.counter.id === counter.id)) {
     const owner = derived.chairClaims.get(key(chair));

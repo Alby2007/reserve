@@ -307,15 +307,24 @@ function evaluateRoom(
   const counters = itemsInRoom.filter((item) => item.type === 'teller-counter');
   const counterArrangements = counters.map((counter) => {
     const sides = counterSides(counter);
+    // A chair behind either footprint tile staffs the counter, matching the
+    // usability derivation; the staff side is valid when either behind-tile
+    // is inside and reachable.
+    const staffTiles = itemTiles(counter).map((tile) => ({
+      x: tile.x - (sides.customer.x - counter.x),
+      y: tile.y - (sides.customer.y - counter.y),
+    }));
     const chairOnStaff = world.items.some(
-      (item) => item.type === 'chair' && item.x === sides.staff.x && item.y === sides.staff.y,
+      (item) =>
+        item.type === 'chair' && staffTiles.some((tile) => item.x === tile.x && item.y === tile.y),
     );
     return {
-      sidesInside: roomKeys.has(key(sides.customer)) && roomKeys.has(key(sides.staff)),
+      sidesInside:
+        roomKeys.has(key(sides.customer)) && staffTiles.some((tile) => roomKeys.has(key(tile))),
       chairOnStaff,
       sidesReachable:
         context.customerReachable.has(key(sides.customer)) &&
-        context.reachable.has(key(sides.staff)),
+        staffTiles.some((tile) => context.reachable.has(key(tile))),
     };
   });
   const officeItems = {

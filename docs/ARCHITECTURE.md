@@ -228,7 +228,7 @@ still found from the anchor tile. The invariant is:
 equipment balance == sum of every item bookValue
 ```
 
-All items except chairs block traversal. A teller counter facing identifies its customer side;
+All items except chairs block traversal. Teller counters and desks occupy two tiles: facing north/south extends one tile east of the anchor, facing east/west one tile south; placement collision, movement blocking, sell/remove and ghosts all derive from that footprint. A teller counter facing identifies its customer side;
 the opposite adjacent tile is its staff side, and the renderer draws the customer-side marker.
 
 ## Rooms and reachability
@@ -267,7 +267,7 @@ vault cash capacity and filing-cabinet account capacity already derive from vali
 these minimums without special-case logic. A live unmet minimum-area row reports the actual count
 as `(currently N)`, while met rows and the neutral room-tool popup use the static shared text.
 
-Banking halls require a plain door directly to exterior open ground and a teller counter whose
+Banking halls require a plain door directly to exterior open ground and a teller counter whose customer side faces interior floor, with a chair behind either footprint tile serving as the staff position;
 customer and staff sides are inside the room and reachable, with a chair on the staff tile. The
 checklist evaluates side placement/reachability and chair placement as separate lines, but validity
 requires one single counter arrangement to satisfy all counter conditions together.

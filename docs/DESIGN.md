@@ -45,7 +45,7 @@ switching rather than random holder decisions. Withdrawals and closures are refu
 the vault lacks cash. These are placeholder systems, not final economic balance: confidence,
 bank runs, winning and losing are still out of scope.
 
-A chair never serves two workstations at once: the counter or desk placed first keeps a shared
+Teller counters are two tiles wide like office desks; a chair behind either half staffs the counter, though customer interaction stays at the anchor tile's front. A chair never serves two workstations at once: the counter or desk placed first keeps a shared
 chair, and the other one does not work — the same goes for queue floor tiles, which each belong to
 one desk line at most.
 

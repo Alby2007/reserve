@@ -45,6 +45,29 @@ function bankWorld(seed = 9): World {
   send(world, { type: 'branch.open' });
   return world;
 }
+function wideHallBankWorld(seed = 9): World {
+  // Hall one tile wider than bankWorld's so a second counter's two-tile
+  // footprint fits clear of the vault wall; positions in x2-6 are unchanged.
+  const world = createWorld({ seed });
+  send(world, { type: 'build.foundation', x: 1, y: 1, width: 8, height: 7 });
+  send(world, { type: 'build.foundation', x: 8, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.foundation', x: 14, y: 1, width: 8, height: 5 });
+  send(world, { type: 'build.door', x: 4, y: 7 });
+  send(world, { type: 'build.vault-door', x: 8, y: 4 });
+  send(world, { type: 'build.door', x: 16, y: 5 });
+  send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' });
+  send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall' });
+  send(world, { type: 'item.place', itemType: 'safe', x: 10, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 16, y: 2, facing: 'north' });
+  send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 15, y: 2, facing: 'north' });
+  send(world, { type: 'room.assign', x: 10, y: 3, roomType: 'vault' });
+  send(world, { type: 'room.assign', x: 16, y: 3, roomType: 'office' });
+  send(world, { type: 'staff.hire', role: 'teller' });
+  send(world, { type: 'branch.open' });
+  return world;
+}
 function ticks(world: World, count: number) {
   for (let index = 0; index < count; index += 1) step(world);
 }
@@ -212,7 +235,7 @@ function makeCustomer(
 
 describe('M3b queue behaviour', () => {
   it('stops the queue line before an unwalkable counter staff side', () => {
-    const world = bankWorld();
+    const world = wideHallBankWorld();
     send(world, { type: 'item.place', itemType: 'teller-counter', x: 6, y: 3, facing: 'north' });
     world.tick = 30;
     const teller = world.branches[0].staff[0];
@@ -622,7 +645,7 @@ describe('M3b invalid-tile and boundary regressions', () => {
   });
 
   it('makes a customer leave when their tile becomes a counter staff side', () => {
-    const world = bankWorld(32);
+    const world = wideHallBankWorld(32);
     world.branches[0].customers.push(makeCustomer('customer-1', 6, 4, 'item-1'));
     world.nextCustomerNumber = 2;
     send(world, { type: 'item.place', itemType: 'teller-counter', x: 6, y: 3, facing: 'north' });
