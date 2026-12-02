@@ -14,7 +14,7 @@ import {
   MOVED_SELL_DRAG_TEXT,
   commandForHover,
   ghostFacingForCommand,
-  positionsForCommand,
+  ghostPositionsForPreview,
 } from './buildCommands';
 import {
   cancelBuildInput,
@@ -169,13 +169,11 @@ export function PixiStage({ controller }: PixiStageProps) {
             return;
           }
           const quote = controller.quote(command);
-          const removalCommand =
-            command.type === 'build.bulldoze' ||
-            command.type === 'build.demolish' ||
-            command.type === 'asset.sell';
-          const ghostPositions =
-            quote.ok && removalCommand ? quote.affectedTiles : positionsForCommand(command);
-          renderer.drawGhost(ghostPositions, quote.ok, ghostFacingForCommand(command));
+          renderer.drawGhost(
+            ghostPositionsForPreview(command, quote),
+            quote.ok,
+            ghostFacingForCommand(command),
+          );
           const commandText = quote.ok ? formatQuotePreviewText(command, quote) : quote.reason;
           cursorPreview.textContent = combinePersonAndCommandPreview(personText, commandText);
           cursorPreview.className = quote.ok

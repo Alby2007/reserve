@@ -1,4 +1,10 @@
-import { itemTiles, type Command, type ItemFacing, type TilePosition } from '@reserve/sim';
+import {
+  itemTiles,
+  type Command,
+  type CommandQuote,
+  type ItemFacing,
+  type TilePosition,
+} from '@reserve/sim';
 
 import type { BuildTool } from './gameController';
 
@@ -149,6 +155,27 @@ export function positionsForCommand(command: Command): TilePosition[] {
   }
 
   return [];
+}
+
+/**
+ * Tiles the ghost preview highlights for a command: the quote's exact affected
+ * tiles for removal and room commands when the quote is ok (bulldoze/demolish/
+ * sell coverage, whole-enclosure assign, whole-group clear), otherwise the
+ * command's geometric positions — the single target tile for rejected room
+ * previews, drag rectangles for construction.
+ */
+export function ghostPositionsForPreview(
+  command: Command,
+  quote: CommandQuote,
+): readonly TilePosition[] {
+  const usesAffectedTiles =
+    command.type === 'build.bulldoze' ||
+    command.type === 'build.demolish' ||
+    command.type === 'asset.sell' ||
+    command.type === 'room.assign' ||
+    command.type === 'room.clear';
+  if (usesAffectedTiles && quote.ok) return quote.affectedTiles;
+  return positionsForCommand(command);
 }
 
 /** Returns the facing arrow shown for an item placement ghost, if any. */
