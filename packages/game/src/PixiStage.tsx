@@ -36,6 +36,7 @@ import {
   type CameraState,
   type ScreenPoint,
 } from './camera';
+import { dimensionLabelsForCommand, type DimensionLabel } from './dimensionLabels';
 import {
   ART_CHANGED_EVENT,
   loadArtCatalog,
@@ -158,7 +159,9 @@ export function PixiStage({ controller }: PixiStageProps) {
           point: ScreenPoint,
           personText?: string,
           hoverTool?: BuildTool | null,
+          dimensionLabels: readonly DimensionLabel[] = [],
         ): void {
+          renderer.drawDimensionLabels(dimensionLabels);
           if (command === null) {
             renderer.drawGhost([], true, null);
             if (personText === undefined) {
@@ -380,15 +383,18 @@ export function PixiStage({ controller }: PixiStageProps) {
             return;
           }
 
+          const command = commandForDrag(
+            controller.getSnapshot().tool,
+            drag.start,
+            drag.current,
+            controller.getSnapshot().itemFacing,
+          );
           showCommandPreview(
-            commandForDrag(
-              controller.getSnapshot().tool,
-              drag.start,
-              drag.current,
-              controller.getSnapshot().itemFacing,
-            ),
+            command,
             lastPointer.point,
             personPreviewText(),
+            undefined,
+            dimensionLabelsForCommand(command),
           );
           updateRoomPanel();
         }

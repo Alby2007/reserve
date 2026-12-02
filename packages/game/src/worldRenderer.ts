@@ -10,6 +10,8 @@ import {
 } from '@reserve/sim';
 import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
 
+import type { DimensionLabel } from './dimensionLabels';
+
 import {
   floorTextureAt,
   ROAD_COLUMN_COUNT,
@@ -38,6 +40,9 @@ const COLOURS = {
   invalidGhost: 0xef4444,
 };
 
+/** Dimension-label font size in screen pixels: the original 12px scaled up 35% per user review. */
+export const DIMENSION_LABEL_FONT_SIZE_PX = 12 * 1.35;
+
 /** Owns Pixi display objects and treats the simulation world as deeply read-only. */
 export class WorldRenderer {
   private readonly app: Application;
@@ -51,6 +56,7 @@ export class WorldRenderer {
   private readonly gridGraphics = new Graphics();
   private readonly highlightGraphics = new Graphics();
   private readonly ghostGraphics = new Graphics();
+  private readonly dimensionLabels = new Container();
   private readonly tileGraphics: Graphics[] = [];
   private readonly tileSprites: Sprite[] = [];
   private readonly doorContainer = new Container();
@@ -83,6 +89,7 @@ export class WorldRenderer {
     this.worldContainer.addChild(this.gridGraphics);
     this.worldContainer.addChild(this.highlightGraphics);
     this.worldContainer.addChild(this.ghostGraphics);
+    this.worldContainer.addChild(this.dimensionLabels);
     this.app.stage.addChild(this.worldContainer);
 
     for (let y = 0; y < world.branches[0]!.grid.height; y += 1) {
@@ -174,6 +181,9 @@ export class WorldRenderer {
     this.worldContainer.position.set(-camera.x * camera.zoom, -camera.y * camera.zoom);
     this.worldContainer.scale.set(camera.zoom);
     for (const label of this.roomLabels.children) {
+      label.scale.set(roomLabelScaleForZoom(camera.zoom));
+    }
+    for (const label of this.dimensionLabels.children) {
       label.scale.set(roomLabelScaleForZoom(camera.zoom));
     }
     if (camera.zoom !== this.gridZoom) {
@@ -525,8 +535,40 @@ export class WorldRenderer {
     }
   }
 
+  /**
+   * Dimension labels for the active build drag: world-anchored so they pan
+   * and zoom with the rectangle they measure, counter-scaled like room labels
+   * so their screen size stays constant. Bare numbers with no backing plate —
+   * the cleaner look the user chose after seeing the real thing — with only a
+   * thin dark stroke so the white digits survive bright pavement and void
+   * alike (disclosed in the PR per the brief).
+   */
+  public drawDimensionLabels(labels: readonly DimensionLabel[]): void {
+    for (const child of this.dimensionLabels.removeChildren()) {
+      child.destroy({ children: true });
+    }
+    const zoom = Number.isFinite(this.gridZoom) && this.gridZoom > 0 ? this.gridZoom : 1;
+    const scale = roomLabelScaleForZoom(zoom);
+    for (const label of labels) {
+      const text = new Text({
+        text: label.text,
+        style: {
+          fill: 0xffffff,
+          fontSize: DIMENSION_LABEL_FONT_SIZE_PX,
+          fontWeight: 'bold',
+          stroke: { color: 0x000000, width: 3, join: 'round' },
+        },
+      });
+      text.anchor.set(0.5);
+      text.position.set(label.x * TILE_SIZE_PX, label.y * TILE_SIZE_PX);
+      text.scale.set(scale);
+      this.dimensionLabels.addChild(text);
+    }
+  }
+
   public clearGhost(): void {
     this.ghostGraphics.clear();
+    this.drawDimensionLabels([]);
   }
 
   public destroy(): void {
