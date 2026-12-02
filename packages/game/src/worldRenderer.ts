@@ -227,11 +227,22 @@ export class WorldRenderer {
         this.itemContainer.addChild(sprite);
         continue;
       }
+      const tellerArt = item.type === 'teller-counter' ? itemArt?.tellerCounter : null;
+      if (tellerArt != null && item.type === 'teller-counter') {
+        // The OakDesk frames are two tiles wide; they squeeze into the 1x1
+        // footprint exactly as the desk art stretches to its own rect.
+        const sprite = new Sprite(tellerArt[item.facing]);
+        sprite.width = TILE_SIZE_PX;
+        sprite.height = TILE_SIZE_PX;
+        sprite.position.set(item.x * TILE_SIZE_PX, item.y * TILE_SIZE_PX);
+        this.itemContainer.addChild(sprite);
+        continue;
+      }
       const artTexture =
         item.type === 'chair'
           ? itemArt?.chair
           : item.type === 'filing-cabinet'
-            ? itemArt?.filingCabinet
+            ? (itemArt?.filingCabinet?.[item.facing] ?? null)
             : null;
       if (artTexture != null) {
         const sprite = new Sprite(artTexture);
@@ -489,7 +500,12 @@ export class WorldRenderer {
 
     // Door leaves are transparent overlays: the doorway keeps its own floor
     // underneath, drawn exactly as if the tile were open floor.
-    const doorArt = tile.structure === 'door' ? (this.art?.door ?? null) : null;
+    const doorArt =
+      tile.structure === 'door'
+        ? (this.art?.door ?? null)
+        : tile.structure === 'vault-door'
+          ? (this.art?.vaultDoor ?? null)
+          : null;
     const doorOverlay = this.doorSprites[index];
     if (doorOverlay !== undefined) {
       doorOverlay.visible = false;
