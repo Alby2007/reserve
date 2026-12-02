@@ -14,6 +14,7 @@ import {
   MOVED_SELL_DRAG_TEXT,
   commandForHover,
   ghostFacingForCommand,
+  ghostPositionsForHover,
   ghostPositionsForPreview,
 } from './buildCommands';
 import {
@@ -62,7 +63,7 @@ import { combinePersonAndCommandPreview, customerHoverText } from './previewText
 import { roomPanelLeftTop, roomPanelModel, roomPanelSide } from './roomPanelModel';
 import { formatStaffRole, formatStaffStatus } from './staffText';
 import { watchStageResize } from './stageResize';
-import type { GameController } from './gameController';
+import type { BuildTool, GameController } from './gameController';
 import { WorldRenderer } from './worldRenderer';
 
 interface PixiStageProps {
@@ -156,6 +157,7 @@ export function PixiStage({ controller }: PixiStageProps) {
           command: Command | null,
           point: ScreenPoint,
           personText?: string,
+          hoverTool?: BuildTool | null,
         ): void {
           if (command === null) {
             renderer.drawGhost([], true, null);
@@ -169,11 +171,11 @@ export function PixiStage({ controller }: PixiStageProps) {
             return;
           }
           const quote = controller.quote(command);
-          renderer.drawGhost(
-            ghostPositionsForPreview(command, quote),
-            quote.ok,
-            ghostFacingForCommand(command),
-          );
+          const ghostPositions =
+            hoverTool === undefined
+              ? ghostPositionsForPreview(command, quote)
+              : ghostPositionsForHover(hoverTool, command, quote);
+          renderer.drawGhost(ghostPositions, quote.ok, ghostFacingForCommand(command));
           const commandText = quote.ok ? formatQuotePreviewText(command, quote) : quote.reason;
           cursorPreview.textContent = combinePersonAndCommandPreview(personText, commandText);
           cursorPreview.className = quote.ok
@@ -362,6 +364,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             ),
             lastPointer.point,
             personText,
+            controller.getSnapshot().tool,
           );
           updateRoomPanel();
         }
