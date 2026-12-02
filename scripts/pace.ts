@@ -27,7 +27,7 @@ function send(world: World, command: Command): void {
 function buildPaceBank(world: World, withCurrent: boolean): void {
   const branchId = 'branch-1';
   const commands: Command[] = [
-    { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7, branchId },
+    { type: 'build.foundation', x: 1, y: 1, width: 7, height: 9, branchId },
     { type: 'build.foundation', x: 7, y: 1, width: 5, height: 5, branchId },
     {
       type: 'build.foundation',
@@ -37,7 +37,7 @@ function buildPaceBank(world: World, withCurrent: boolean): void {
       height: withCurrent ? 7 : 5,
       branchId,
     },
-    { type: 'build.door', x: 4, y: 7, branchId },
+    { type: 'build.door', x: 5, y: 9, branchId },
     { type: 'build.vault-door', x: 7, y: 4, branchId },
     { type: 'build.door', x: 16, y: withCurrent ? 7 : 5, branchId },
     { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east', branchId },
@@ -51,8 +51,8 @@ function buildPaceBank(world: World, withCurrent: boolean): void {
   ];
   if (withCurrent) {
     commands.push(
-      { type: 'item.place', itemType: 'teller-counter', x: 4, y: 5, facing: 'east', branchId },
-      { type: 'item.place', itemType: 'chair', x: 3, y: 5, facing: 'east', branchId },
+      { type: 'item.place', itemType: 'teller-counter', x: 4, y: 6, facing: 'east', branchId },
+      { type: 'item.place', itemType: 'chair', x: 3, y: 6, facing: 'east', branchId },
     );
     for (let y = 2; y <= 6; y += 1) {
       for (let x = 18; x <= 22; x += 1) {

@@ -210,19 +210,19 @@ describe('teller commands, shifts and wages', () => {
     send(world, { type: 'staff.hire', role: 'teller' });
     let steps = 0;
     while (
-      !(world.branches[0].staff[0]?.x === 4 && world.branches[0].staff[0]?.y === 5) &&
+      !(world.branches[0].staff[0]?.x === 3 && world.branches[0].staff[0]?.y === 6) &&
       steps < 200
     ) {
       step(world);
       steps += 1;
     }
-    expect(world.branches[0].staff[0]).toMatchObject({ x: 4, y: 5 });
+    expect(world.branches[0].staff[0]).toMatchObject({ x: 3, y: 6 });
     const before = serialise(world);
     const events = applyCommand(world, {
       type: 'item.place',
-      itemType: 'desk',
-      x: 4,
-      y: 5,
+      itemType: 'chair',
+      x: 3,
+      y: 6,
       facing: 'north',
     });
     expect(events.some((event) => event.type === 'command.rejected')).toBe(true);

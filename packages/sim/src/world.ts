@@ -63,7 +63,7 @@ export interface Item {
  * next one east (facing north or south) or south (facing east or west).
  */
 export function itemTiles(item: Pick<Item, 'type' | 'x' | 'y' | 'facing'>): TilePosition[] {
-  if (item.type !== 'desk') return [{ x: item.x, y: item.y }];
+  if (item.type !== 'desk' && item.type !== 'teller-counter') return [{ x: item.x, y: item.y }];
   const alongX = item.facing === 'north' || item.facing === 'south';
   return [
     { x: item.x, y: item.y },

@@ -229,11 +229,12 @@ export class WorldRenderer {
       }
       const tellerArt = item.type === 'teller-counter' ? itemArt?.tellerCounter : null;
       if (tellerArt != null && item.type === 'teller-counter') {
-        // The OakDesk frames are two tiles wide; they squeeze into the 1x1
-        // footprint exactly as the desk art stretches to its own rect.
+        // The OakDesk frames are exactly the two-tile footprint: drawn at
+        // natural scale, carved front edge toward the customer side.
         const sprite = new Sprite(tellerArt[item.facing]);
-        sprite.width = TILE_SIZE_PX;
-        sprite.height = TILE_SIZE_PX;
+        const alongX = item.facing === 'north' || item.facing === 'south';
+        sprite.width = (alongX ? 2 : 1) * TILE_SIZE_PX;
+        sprite.height = (alongX ? 1 : 2) * TILE_SIZE_PX;
         sprite.position.set(item.x * TILE_SIZE_PX, item.y * TILE_SIZE_PX);
         this.itemContainer.addChild(sprite);
         continue;
@@ -256,8 +257,12 @@ export class WorldRenderer {
       const graphics = new Graphics();
       graphics.position.set(item.x * TILE_SIZE_PX, item.y * TILE_SIZE_PX);
       if (item.type === 'teller-counter') {
-        graphics.rect(4, 10, 24, 12).fill(0x7c4a21);
-        graphics.rect(4, 10, 24, 3).fill(0xd6a65a);
+        // Two-tile footprint: the counter body spans both tiles, with the
+        // facing arrow at the customer side of the anchor tile.
+        const alongX = item.facing === 'north' || item.facing === 'south';
+        const length = TILE_SIZE_PX + 24;
+        graphics.rect(4, 6, alongX ? length : 24, alongX ? 20 : length).fill(0x7c4a21);
+        graphics.rect(4, 6, alongX ? length : 3, alongX ? 3 : length).fill(0xd6a65a);
         if (item.facing === 'north') {
           graphics.moveTo(16, 2).lineTo(10, 9).lineTo(22, 9).closePath().fill(0xfde047);
         } else if (item.facing === 'south') {

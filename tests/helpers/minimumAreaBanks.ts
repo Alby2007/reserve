@@ -15,7 +15,7 @@ export function minimumAreaBankWorld(roomType?: UndersizedRoomType): World {
     send(world, { type: 'build.foundation', x: 5, y: 2, width: 5, height: 4 });
     send(world, { type: 'build.door', x: 3, y: 5 });
     send(world, { type: 'build.vault-door', x: 5, y: 3 });
-    send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' });
+    send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 2, facing: 'east' });
     send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' });
     send(world, { type: 'item.place', itemType: 'safe', x: 7, y: 4, facing: 'north' });
     send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'banking-hall' });

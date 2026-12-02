@@ -125,8 +125,8 @@ function expectAssetInvariants(world: World): void {
 
 describe('item commands', () => {
   it('places, prices, capitalises and removes every item type', () => {
-    const world = createWorld({ seed: 1, width: 12, height: 12 });
-    send(world, { type: 'build.foundation', x: 1, y: 1, width: 8, height: 3 });
+    const world = createWorld({ seed: 1, width: 16, height: 12 });
+    send(world, { type: 'build.foundation', x: 1, y: 1, width: 13, height: 3 });
     const placements = [
       ['teller-counter', 200_000],
       ['chair', 15_000],
@@ -140,7 +140,7 @@ describe('item commands', () => {
       send(world, {
         type: 'item.place',
         itemType,
-        x: 2 + index + (index > 2 ? 1 : 0),
+        x: 2 + index * 2,
         y: 2,
         facing: 'north',
       });
@@ -155,7 +155,7 @@ describe('item commands', () => {
     expect(world.branches[0].items).toHaveLength(5);
     expectAssetInvariants(world);
     const cashBefore = getCashBalance(world);
-    send(world, { type: 'asset.sell', x: 3, y: 2 });
+    send(world, { type: 'asset.sell', x: 4, y: 2 });
     expect(world.branches[0].items).toHaveLength(4);
     expect(getCashBalance(world)).toBe(cashBefore + 7_500);
     expect(world.ledger.balances[ACCOUNT_IDS.writeOffs]).toBe(7_500);
@@ -541,17 +541,16 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
   it('does not combine sides and seating from different counter arrangements', () => {
     const world = createWorld({ seed: 33 });
     send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
-    send(world, { type: 'build.door', x: 4, y: 7 });
-    send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 5, facing: 'east' });
-    send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 3, facing: 'east' });
-    send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 3, facing: 'east' });
+    send(world, { type: 'build.door', x: 6, y: 7 });
+    // Counter with clear sides but no chair behind either half.
+    send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
+    // Counter with a chair behind the anchor but a sealed-off customer side:
+    // (5,2) is boxed in by the counter, the north wall and two cabinets.
+    send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 2, facing: 'east' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 2, facing: 'east' });
     const blockingPositions = [
-      { x: 5, y: 2 },
-      { x: 5, y: 4 },
-      { x: 6, y: 3 },
-      { x: 3, y: 2 },
-      { x: 3, y: 4 },
-      { x: 2, y: 3 },
+      { x: 6, y: 2 },
+      { x: 5, y: 3 },
     ];
     for (const position of blockingPositions) {
       send(world, {
@@ -562,8 +561,9 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
         facing: 'north',
       });
     }
+    // A decoy chair elsewhere in the hall staffs neither counter.
     send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 6, facing: 'north' });
-    send(world, { type: 'room.assign', x: 4, y: 3, roomType: 'banking-hall' });
+    send(world, { type: 'room.assign', x: 3, y: 5, roomType: 'banking-hall' });
 
     const hall = room(world, 'banking-hall');
     const codes = hall.unmetRequirements.map((requirement) => requirement.code);
