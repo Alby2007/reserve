@@ -89,9 +89,9 @@ function buildWorkingBank(world: World): Command[] {
     { type: 'build.vault-door', x: 9, y: 3 },
     { type: 'build.door', x: 15, y: 7 },
     { type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' },
-    { type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' },
+    { type: 'item.place', itemType: 'chair', x: 4, y: 3, facing: 'east' },
     { type: 'item.place', itemType: 'teller-counter', x: 6, y: 3, facing: 'east' },
-    { type: 'item.place', itemType: 'chair', x: 5, y: 3, facing: 'east' },
+    { type: 'item.place', itemType: 'chair', x: 7, y: 3, facing: 'east' },
     { type: 'item.place', itemType: 'safe', x: 11, y: 2, facing: 'north' },
     { type: 'item.place', itemType: 'safe', x: 11, y: 4, facing: 'north' },
     { type: 'item.place', itemType: 'desk', x: 14, y: 3, facing: 'north' },
@@ -847,9 +847,9 @@ function timedRun(seed: number): {
   buildWorkingBank(world);
   const extras: Command[] = [
     { type: 'item.place', itemType: 'teller-counter', x: 3, y: 5, facing: 'east' },
-    { type: 'item.place', itemType: 'chair', x: 2, y: 5, facing: 'east' },
+    { type: 'item.place', itemType: 'chair', x: 4, y: 5, facing: 'east' },
     { type: 'item.place', itemType: 'teller-counter', x: 6, y: 5, facing: 'east' },
-    { type: 'item.place', itemType: 'chair', x: 5, y: 5, facing: 'east' },
+    { type: 'item.place', itemType: 'chair', x: 7, y: 5, facing: 'east' },
     { type: 'staff.hire', role: 'teller' },
     { type: 'staff.hire', role: 'teller' },
   ];

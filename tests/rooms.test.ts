@@ -49,7 +49,7 @@ function createValidRoomWorld(): World {
   send(world, { type: 'build.vault-door', x: 7, y: 3 });
   send(world, { type: 'build.door', x: 15, y: 6 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 3, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 3, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 3, facing: 'east' });
   send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 4, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'desk', x: 14, y: 2, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'chair', x: 14, y: 3, facing: 'north' });
@@ -247,7 +247,7 @@ describe('room assignment and validation', () => {
 
   const missingRequirementCases: Array<[RoomType, Command, string]> = [
     ['banking-hall', { type: 'asset.sell', x: 4, y: 3 }, 'teller-counter-present'],
-    ['banking-hall', { type: 'asset.sell', x: 3, y: 3 }, 'counter-chair-staff-side'],
+    ['banking-hall', { type: 'asset.sell', x: 5, y: 3 }, 'counter-chair-staff-side'],
     ['vault', { type: 'asset.sell', x: 9, y: 4 }, 'safe-present'],
     ['office', { type: 'asset.sell', x: 14, y: 2 }, 'desk-present'],
     ['office', { type: 'asset.sell', x: 14, y: 3 }, 'chair-present'],
@@ -347,7 +347,7 @@ describe('room assignment and validation', () => {
 
   it('fails only the chair line when only the staff-side chair is removed', () => {
     const world = createValidRoomWorld();
-    send(world, { type: 'asset.sell', x: 3, y: 3 });
+    send(world, { type: 'asset.sell', x: 5, y: 3 });
     const result = room(world, 'banking-hall');
     const codes = result.unmetRequirements.map((requirement) => requirement.code);
     expect(codes).toContain('counter-chair-staff-side');
@@ -388,7 +388,7 @@ describe('room assignment and validation', () => {
   it('detects bad counter orientation and vault door violations', () => {
     const counterWorld = createValidRoomWorld();
     send(counterWorld, { type: 'asset.sell', x: 4, y: 3 });
-    send(counterWorld, { type: 'asset.sell', x: 3, y: 3 });
+    send(counterWorld, { type: 'asset.sell', x: 5, y: 3 });
     send(counterWorld, {
       type: 'item.place',
       itemType: 'teller-counter',
@@ -518,7 +518,7 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
     );
     expect(requirements).not.toContain('counter-sides-inside');
     expect(requirements).not.toContain('counter-chair-staff-side');
-    send(world, { type: 'asset.sell', x: 3, y: 3 });
+    send(world, { type: 'asset.sell', x: 5, y: 3 });
     expect(
       room(world, 'banking-hall').requirements.map((requirement) => requirement.code),
     ).not.toContain('required-items-reachable');
@@ -545,12 +545,12 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
     // Counter with clear sides but no chair behind either half.
     send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
     // Counter with a chair behind the anchor but a sealed-off customer side:
-    // (5,2) is boxed in by the counter, the north wall and two cabinets.
+    // (3,2) is boxed in by the counter, the north wall and two cabinets.
     send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 2, facing: 'east' });
-    send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 2, facing: 'east' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 2, facing: 'east' });
     const blockingPositions = [
-      { x: 6, y: 2 },
-      { x: 5, y: 3 },
+      { x: 2, y: 2 },
+      { x: 3, y: 3 },
     ];
     for (const position of blockingPositions) {
       send(world, {

@@ -36,7 +36,7 @@ function bankWorld(seed = 9): World {
   send(world, { type: 'build.vault-door', x: 7, y: 4 });
   send(world, { type: 'build.door', x: 16, y: 5 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 4, facing: 'east' });
   send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall' });
   send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'north' });
@@ -72,7 +72,7 @@ function customer(
 ): World['branches'][number]['customers'][number] {
   return {
     id: 'customer-1',
-    x: 5,
+    x: 3,
     y: 4,
     status: 'queuing',
     counterId: 'item-1',
@@ -109,7 +109,7 @@ function staffedAtCounter(world: World): void {
   const teller = world.branches[0].staff[0];
   if (teller !== undefined) {
     Object.assign(teller, {
-      x: 3,
+      x: 5,
       y: 4,
       status: 'at-counter',
       counterId: 'item-1',

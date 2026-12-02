@@ -54,8 +54,10 @@ function counterStaffSides(world: MovementWorld): Set<string> {
   const sides = new Set<string>();
   for (const item of world.items) {
     if (item.type !== 'teller-counter') continue;
-    const dx = item.facing === 'east' ? -1 : item.facing === 'west' ? 1 : 0;
-    const dy = item.facing === 'south' ? -1 : item.facing === 'north' ? 1 : 0;
+    // The counter faces its staff side: customers may not walk on the tile in
+    // the faced direction where the teller stands.
+    const dx = item.facing === 'east' ? 1 : item.facing === 'west' ? -1 : 0;
+    const dy = item.facing === 'south' ? 1 : item.facing === 'north' ? -1 : 0;
     sides.add(key(item.x + dx, item.y + dy));
   }
   return sides;

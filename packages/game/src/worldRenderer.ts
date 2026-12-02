@@ -258,7 +258,7 @@ export class WorldRenderer {
       graphics.position.set(item.x * TILE_SIZE_PX, item.y * TILE_SIZE_PX);
       if (item.type === 'teller-counter') {
         // Two-tile footprint: the counter body spans both tiles, with the
-        // facing arrow at the customer side of the anchor tile.
+        // facing arrow pointing into the faced staff side of the anchor tile.
         const alongX = item.facing === 'north' || item.facing === 'south';
         const length = TILE_SIZE_PX + 24;
         graphics.rect(4, 6, alongX ? length : 24, alongX ? 20 : length).fill(0x7c4a21);

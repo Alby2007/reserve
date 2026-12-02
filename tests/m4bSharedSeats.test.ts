@@ -45,7 +45,7 @@ function buildOpeningBasics(world: World): void {
   send(world, { type: 'build.door', x: 3, y: 7 });
   send(world, { type: 'build.vault-door', x: 7, y: 3 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 4, y: 3, facing: 'east' });
   send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
   send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'banking-hall' });
   send(world, { type: 'room.assign', x: 9, y: 3, roomType: 'vault' });
@@ -78,8 +78,8 @@ describe('M4b fix2: one seat, one workstation', () => {
     const world = createWorld({ seed: 7, startingCash: 30_000_000 });
     send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
     send(world, { type: 'build.door', x: 4, y: 7 });
-    send(world, { type: 'item.place', itemType: 'teller-counter', x: 5, y: 4, facing: 'east' });
-    send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 4, facing: 'west' });
+    send(world, { type: 'item.place', itemType: 'teller-counter', x: 5, y: 4, facing: 'west' });
+    send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 4, facing: 'east' });
     send(world, { type: 'item.place', itemType: 'chair', x: 4, y: 4, facing: 'north' });
     send(world, { type: 'room.assign', x: 4, y: 3, roomType: 'banking-hall' });
     const counters = getUsableCounters(world.branches[0]);

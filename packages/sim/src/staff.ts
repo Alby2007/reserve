@@ -67,6 +67,13 @@ function facingOffset(facing: Item['facing']): TilePosition {
   if (facing === 'east') return { x: 1, y: 0 };
   return { x: -1, y: 0 };
 }
+// A teller counter faces its staff side: customers interact from the side
+// opposite the facing direction, and the staffing chair sits one tile into
+// the faced side of either footprint tile.
+function counterCustomerOffset(facing: Item['facing']): TilePosition {
+  const offset = facingOffset(facing);
+  return { x: -offset.x, y: -offset.y };
+}
 function onPlot(staff: StaffMember): boolean {
   return staff.x >= 0 && staff.y >= 0;
 }
@@ -96,7 +103,7 @@ function derive(branch: Branch): StaffDerived {
       .filter((item) => item.type === 'teller-counter' && roomKeys.has(key(item)))
       .sort((a, b) => numberFromId(a.id) - numberFromId(b.id));
     for (const counter of roomCounters) {
-      const customerOffset = facingOffset(counter.facing);
+      const customerOffset = counterCustomerOffset(counter.facing);
       const customer = { x: counter.x + customerOffset.x, y: counter.y + customerOffset.y };
       // A chair behind either footprint tile satisfies the workstation; the
       // teller stands at the chair wherever it is.
@@ -319,7 +326,7 @@ export function tellerCounterStatus(
   } else if (!hall.valid) {
     reasons.push('banking hall is not valid');
   }
-  const customerOffset = facingOffset(counter.facing);
+  const customerOffset = counterCustomerOffset(counter.facing);
   const customer = { x: counter.x + customerOffset.x, y: counter.y + customerOffset.y };
   const chair = branch.items.find(
     (item) =>

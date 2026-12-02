@@ -22,7 +22,7 @@ export function operatingBranchCommands(branchId: string, openBranch = true): Co
       facing: 'east',
       branchId,
     },
-    { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east', branchId },
+    { type: 'item.place', itemType: 'chair', x: 5, y: 4, facing: 'east', branchId },
     { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall', branchId },
     { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north', branchId },
     { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'north', branchId },

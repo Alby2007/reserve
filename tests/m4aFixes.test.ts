@@ -24,7 +24,7 @@ function bankWorld(seed = 9): World {
   send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
   send(world, { type: 'build.door', x: 4, y: 7 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 4, facing: 'east' });
   send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall' });
   send(world, { type: 'staff.hire', role: 'teller' });
   return world;
@@ -33,14 +33,14 @@ function bankWorld(seed = 9): World {
 function twoCounterWorld(): World {
   const world = bankWorld();
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 2, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 2, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 2, facing: 'east' });
   send(world, { type: 'staff.hire', role: 'teller' });
   world.tick = 30;
   const first = world.branches[0].staff[0];
   const second = world.branches[0].staff[1];
   if (first !== undefined) {
     Object.assign(first, {
-      x: 3,
+      x: 5,
       y: 4,
       status: 'at-counter',
       counterId: 'item-1',
@@ -49,7 +49,7 @@ function twoCounterWorld(): World {
   }
   if (second !== undefined) {
     Object.assign(second, {
-      x: 3,
+      x: 5,
       y: 2,
       status: 'at-counter',
       counterId: 'item-3',
@@ -102,8 +102,8 @@ function makeCustomer(
 describe('M4a carry-over fixes', () => {
   it('does not reserve a queue ordinal while a reassigned customer is still walking', () => {
     const world = twoCounterWorld();
-    const moved = makeCustomer('customer-1', 5, 4, 'item-1', 1);
-    const alreadyQueued = makeCustomer('customer-2', 5, 2, 'item-3', 2);
+    const moved = makeCustomer('customer-1', 3, 4, 'item-1', 1);
+    const alreadyQueued = makeCustomer('customer-2', 3, 2, 'item-3', 2);
     world.branches[0].customers.push(moved, alreadyQueued);
     world.nextCustomerNumber = 3;
     world.nextCustomerQueueNumber = 3;

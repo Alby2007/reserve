@@ -40,7 +40,7 @@ function createValidRoomWorld(startingCash = 30_000_000): World {
   send(world, { type: 'build.vault-door', x: 7, y: 3 });
   send(world, { type: 'build.door', x: 13, y: 5 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 4, y: 3, facing: 'east' });
   send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'chair', x: 12, y: 3, facing: 'north' });
@@ -90,7 +90,7 @@ function createOpenBankWorld(): World {
   const teller = world.branches[0].staff[0];
   if (teller !== undefined) {
     Object.assign(teller, {
-      x: 2,
+      x: 4,
       y: 3,
       status: 'at-counter',
       counterId: 'item-1',
@@ -103,7 +103,7 @@ function createOpenBankWorld(): World {
 function makeApplicant(amount: number): World['branches'][number]['customers'][number] {
   return {
     id: 'customer-1',
-    x: 4,
+    x: 2,
     y: 3,
     status: 'queuing',
     counterId: 'item-1',

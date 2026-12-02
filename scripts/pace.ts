@@ -41,9 +41,9 @@ function buildPaceBank(world: World, withCurrent: boolean): void {
     { type: 'build.vault-door', x: 7, y: 4, branchId },
     { type: 'build.door', x: 16, y: withCurrent ? 7 : 5, branchId },
     { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east', branchId },
-    { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east', branchId },
+    { type: 'item.place', itemType: 'chair', x: 5, y: 4, facing: 'east', branchId },
     { type: 'item.place', itemType: 'teller-counter', x: 4, y: 2, facing: 'east', branchId },
-    { type: 'item.place', itemType: 'chair', x: 3, y: 2, facing: 'east', branchId },
+    { type: 'item.place', itemType: 'chair', x: 5, y: 2, facing: 'east', branchId },
     { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall', branchId },
     { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north', branchId },
     { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'north', branchId },
@@ -52,7 +52,7 @@ function buildPaceBank(world: World, withCurrent: boolean): void {
   if (withCurrent) {
     commands.push(
       { type: 'item.place', itemType: 'teller-counter', x: 4, y: 6, facing: 'east', branchId },
-      { type: 'item.place', itemType: 'chair', x: 3, y: 6, facing: 'east', branchId },
+      { type: 'item.place', itemType: 'chair', x: 5, y: 6, facing: 'east', branchId },
     );
     for (let y = 2; y <= 6; y += 1) {
       for (let x = 18; x <= 22; x += 1) {

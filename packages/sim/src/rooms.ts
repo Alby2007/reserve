@@ -184,10 +184,11 @@ export function itemReachable(item: Item, reachable: ReadonlySet<string>): boole
 }
 
 function counterSides(item: Item): { customer: TilePosition; staff: TilePosition } {
+  // The counter faces its staff side: customers approach from the opposite side.
   const offset = facingOffset(item.facing);
   return {
-    customer: { x: item.x + offset.x, y: item.y + offset.y },
-    staff: { x: item.x - offset.x, y: item.y - offset.y },
+    customer: { x: item.x - offset.x, y: item.y - offset.y },
+    staff: { x: item.x + offset.x, y: item.y + offset.y },
   };
 }
 

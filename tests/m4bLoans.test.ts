@@ -38,7 +38,7 @@ function createLoanBankWorld(startingCash = 30_000_000): World {
   send(world, { type: 'build.vault-door', x: 7, y: 3 });
   send(world, { type: 'build.door', x: 12, y: 5 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 4, y: 3, facing: 'east' });
   send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 2, facing: 'north' });
