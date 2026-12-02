@@ -10,7 +10,13 @@ import {
 } from '@reserve/sim';
 import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
 
-import { floorTextureAt, wallTextureAt, type GameArt } from './artState';
+import {
+  floorTextureAt,
+  ROAD_COLUMN_COUNT,
+  roadTextureAt,
+  wallTextureAt,
+  type GameArt,
+} from './artState';
 import type { CameraState } from './camera';
 import { TILE_SIZE_PX } from './camera';
 import type { DeepReadonly } from './deepReadonly';
@@ -49,6 +55,10 @@ export class WorldRenderer {
   private readonly tileSprites: Sprite[] = [];
   private readonly doorContainer = new Container();
   private readonly doorSprites: Sprite[] = [];
+  private readonly roadContainer = new Container();
+  private readonly roadSprites: Sprite[] = [];
+  private readonly roadFallback = new Graphics();
+  private readonly hasRoad;
   private highlightEnclosed = false;
   private art: GameArt | null = null;
   private gridZoom = Number.NaN;
@@ -58,6 +68,12 @@ export class WorldRenderer {
   private constructor(app: Application, world: DeepReadonly<World>) {
     this.app = app;
     this.world = world;
+    // The decorative road sits west of the High Street plot at negative x,
+    // underneath everything else. It never overlaps the plot itself.
+    this.hasRoad = world.branches[0]!.plotId === 'high-street';
+    if (this.hasRoad) {
+      this.worldContainer.addChild(this.roadContainer);
+    }
     this.worldContainer.addChild(this.tileContainer);
     this.worldContainer.addChild(this.doorContainer);
     this.worldContainer.addChild(this.roomGraphics);
@@ -96,6 +112,25 @@ export class WorldRenderer {
         this.doorContainer.addChild(doorSprite);
         this.doorSprites.push(doorSprite);
       }
+    }
+
+    if (this.hasRoad) {
+      // Rows span exactly the plot height: the strip ends flush with the
+      // plot's north and south edges.
+      const rows = world.branches[0]!.grid.height;
+      for (let row = 0; row < rows; row += 1) {
+        for (let column = 0; column < ROAD_COLUMN_COUNT; column += 1) {
+          const sprite = new Sprite();
+          sprite.position.set((column - ROAD_COLUMN_COUNT) * TILE_SIZE_PX, row * TILE_SIZE_PX);
+          sprite.width = TILE_SIZE_PX;
+          sprite.height = TILE_SIZE_PX;
+          sprite.visible = false;
+          this.roadContainer.addChild(sprite);
+          this.roadSprites.push(sprite);
+        }
+      }
+      this.roadContainer.addChild(this.roadFallback);
+      this.redrawRoad();
     }
 
     for (let index = 0; index < this.tileGraphics.length; index += 1) {
@@ -179,6 +214,7 @@ export class WorldRenderer {
     this.redrawItems();
     this.redrawRooms();
     this.redrawGrid();
+    this.redrawRoad();
   }
 
   public setHighlightEnclosed(enabled: boolean): void {
@@ -587,6 +623,57 @@ export class WorldRenderer {
       return structure === 'wall' || structure === 'door' || structure === 'vault-door';
     };
     return connects(x - 1, y) || connects(x + 1, y) ? 'horizontal' : 'vertical';
+  }
+
+  /**
+   * Decorative road west of the High Street plot. Art path: one sprite per
+   * cell pointed at shared extracted textures. Fallback: flat asphalt strip
+   * with pavement edge columns and painted dashes in the same geometry.
+   */
+  private redrawRoad(): void {
+    if (!this.hasRoad) {
+      return;
+    }
+    const road = this.art?.road ?? null;
+    const rows = this.world.branches[0]!.grid.height;
+    if (road !== null) {
+      for (let index = 0; index < this.roadSprites.length; index += 1) {
+        const column = index % ROAD_COLUMN_COUNT;
+        const row = Math.floor(index / ROAD_COLUMN_COUNT);
+        const sprite = this.roadSprites[index]!;
+        sprite.texture = roadTextureAt(road, column, row);
+        sprite.visible = true;
+      }
+      this.roadFallback.visible = false;
+      this.roadFallback.clear();
+      return;
+    }
+    for (const sprite of this.roadSprites) {
+      sprite.visible = false;
+    }
+    this.roadFallback.visible = true;
+    this.roadFallback.clear();
+    const left = -ROAD_COLUMN_COUNT * TILE_SIZE_PX;
+    const top = 0;
+    const heightPx = rows * TILE_SIZE_PX;
+    // Asphalt lanes: columns 1..5.
+    this.roadFallback.rect(left + TILE_SIZE_PX, top, TILE_SIZE_PX * 5, heightPx).fill(0x2e2e33);
+    // Concrete pavements: column 0 west, kerbed column 6 plus the kerb-free
+    // plain continuation column 7 east (identical slab colour mid-pavement).
+    this.roadFallback.rect(left, top, TILE_SIZE_PX, heightPx).fill(0x8a8a86);
+    this.roadFallback.rect(-TILE_SIZE_PX * 2, top, TILE_SIZE_PX * 2, heightPx).fill(0x8a8a86);
+    // Solid white edge lines where asphalt meets pavement.
+    this.roadFallback
+      .rect(left + TILE_SIZE_PX + 1, top, 2, heightPx)
+      .fill({ color: 0xd8d8d0, alpha: 0.85 });
+    this.roadFallback
+      .rect(-TILE_SIZE_PX * 2 - 3, top, 2, heightPx)
+      .fill({ color: 0xd8d8d0, alpha: 0.85 });
+    // Dashed centreline down column 3: long dashes with regular gaps.
+    const centreX = left + 3 * TILE_SIZE_PX + TILE_SIZE_PX / 2 - 2;
+    for (let y = top + 6; y < top + heightPx - 20; y += TILE_SIZE_PX) {
+      this.roadFallback.rect(centreX, y, 4, 20).fill({ color: 0xd8d8d0, alpha: 0.8 });
+    }
   }
 
   private redrawGrid(): void {

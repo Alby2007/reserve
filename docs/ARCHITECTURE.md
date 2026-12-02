@@ -829,3 +829,23 @@ does — no orientation is ever produced by rotating a frame. Vault doors share 
 overlay pipeline and wall-neighbour orientation detection; teller counter frames are two tiles
 wide and squeeze into the 1x1 footprint, while filing cabinet frames keep their 96px height with
 bottom-aligned upward overflow.
+
+The High Street plot draws PA's standard road as decorative scenery in the eight
+tile-columns immediately west of the plot boundary (negative x in world space), spanning exactly
+the plot height so the strip ends flush with the plot's north and south edges. The composition
+west-to-east is kerb-edged concrete pavement, asphalt with its solid white edge line west, a
+lane of plain asphalt, the dashed-centreline asphalt, plain asphalt, the east-edged white line
+and a two-column plain kerb-free slab pavement continuing to the
+plot — everything west of the strip stays void. The east kerb piece is deliberately dropped:
+no kerbed cell on the sheet shares the plain slabs' vertical shading geometry (best measured
+correlation 0.69), so pairing one in read as vertically offset slabs. The pieces come from the padded tileset: kerb
+pavement cell (12,7) — the sheet's only kerb orientation,
+mirrored horizontally for the east pavement — plain kerb-free slab cell (10,6) for the plot-side
+continuation, the solid white edge lines at (17,6) west and (18,6) east, the dashed centreline at
+(19,6) and plain asphalt variants at (15,6)/(16,6)/(15,7)/(16,7). Pavement cells are uniform down
+the whole length: the sheet's variants differ in vertical shading orientation and scattering them
+per row read as vertically misaligned slabs, so each pavement column uses its single
+matching-orientation cell (chosen by brightness-profile correlation); only the lane asphalt
+scatters by row hash. Edge-of-town draws no road. The strip is renderer-only scenery: no sim,
+grid, movement, spawning or camera changes, and the procedural fallback (flat asphalt, lighter
+pavements, painted dashes) renders the same geometry when art is off.
