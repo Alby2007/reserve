@@ -8,12 +8,15 @@ import {
   type World,
   type RoomEvaluation,
   type ItemFacing,
+  type Command,
+  type ItemType,
 } from '@reserve/sim';
 import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
 
 import type { DimensionLabel } from './dimensionLabels';
 
 import {
+  type ItemArt,
   floorTextureAt,
   ROAD_COLUMN_COUNT,
   roadTextureAt,
@@ -40,6 +43,56 @@ const COLOURS = {
   validGhost: 0x44d66d,
   invalidGhost: 0xef4444,
 };
+
+/**
+ * Sprite for an item render exactly as it appears in the world: footprint
+ * sizing for the two-tile desk and teller counter, bottom-aligned aspect
+ * sizing for chairs and filing cabinets. Shared by the in-world item redraw
+ * and the translucent placement ghost so the ghost always matches the placed
+ * result. Returns null when the item type has no art — the caller falls back
+ * to procedural drawing.
+ */
+function itemArtSprite(
+  itemArt: ItemArt,
+  type: ItemType,
+  facing: ItemFacing,
+  x: number,
+  y: number,
+): Sprite | null {
+  if (type === 'desk' && itemArt.desk != null) {
+    const sprite = new Sprite(itemArt.desk[facing]);
+    const alongX = facing === 'north' || facing === 'south';
+    sprite.width = (alongX ? 2 : 1) * TILE_SIZE_PX;
+    sprite.height = (alongX ? 1 : 2) * TILE_SIZE_PX;
+    sprite.position.set(x * TILE_SIZE_PX, y * TILE_SIZE_PX);
+    return sprite;
+  }
+  if (type === 'teller-counter' && itemArt.tellerCounter != null) {
+    // The OakDesk frames are exactly the two-tile footprint: drawn at
+    // natural scale, carved front edge toward the customer side.
+    const sprite = new Sprite(itemArt.tellerCounter[facing]);
+    const alongX = facing === 'north' || facing === 'south';
+    sprite.width = (alongX ? 2 : 1) * TILE_SIZE_PX;
+    sprite.height = (alongX ? 1 : 2) * TILE_SIZE_PX;
+    sprite.position.set(x * TILE_SIZE_PX, y * TILE_SIZE_PX);
+    return sprite;
+  }
+  const artTexture =
+    type === 'chair'
+      ? (itemArt.chair?.[facing] ?? null)
+      : type === 'filing-cabinet'
+        ? (itemArt.filingCabinet?.[facing] ?? null)
+        : null;
+  if (artTexture != null) {
+    const sprite = new Sprite(artTexture);
+    const height = (artTexture.height / artTexture.width) * TILE_SIZE_PX;
+    sprite.width = TILE_SIZE_PX;
+    sprite.height = height;
+    sprite.position.set(x * TILE_SIZE_PX, (y + 1) * TILE_SIZE_PX - height);
+    return sprite;
+  }
+  return null;
+}
 
 /**
  * Door frame jambs for orientation feedback, shared by the art-off fallback and
@@ -79,6 +132,7 @@ export class WorldRenderer {
   private readonly gridGraphics = new Graphics();
   private readonly highlightGraphics = new Graphics();
   private readonly ghostGraphics = new Graphics();
+  private readonly ghostSpriteContainer = new Container();
   private readonly dimensionLabels = new Container();
   private readonly tileGraphics: Graphics[] = [];
   private readonly tileSprites: Sprite[] = [];
@@ -112,6 +166,7 @@ export class WorldRenderer {
     this.worldContainer.addChild(this.gridGraphics);
     this.worldContainer.addChild(this.highlightGraphics);
     this.worldContainer.addChild(this.ghostGraphics);
+    this.worldContainer.addChild(this.ghostSpriteContainer);
     this.worldContainer.addChild(this.dimensionLabels);
     this.app.stage.addChild(this.worldContainer);
 
@@ -286,42 +341,12 @@ export class WorldRenderer {
 
     for (const item of this.world.branches[0]!.items) {
       const itemArt = this.art?.items;
-      const deskArt = item.type === 'desk' ? itemArt?.desk : null;
-      if (deskArt != null) {
-        const sprite = new Sprite(deskArt[item.facing]);
-        const alongX = item.facing === 'north' || item.facing === 'south';
-        sprite.width = (alongX ? 2 : 1) * TILE_SIZE_PX;
-        sprite.height = (alongX ? 1 : 2) * TILE_SIZE_PX;
-        sprite.position.set(item.x * TILE_SIZE_PX, item.y * TILE_SIZE_PX);
-        this.itemContainer.addChild(sprite);
-        continue;
-      }
-      const tellerArt = item.type === 'teller-counter' ? itemArt?.tellerCounter : null;
-      if (tellerArt != null && item.type === 'teller-counter') {
-        // The OakDesk frames are exactly the two-tile footprint: drawn at
-        // natural scale, carved front edge toward the customer side.
-        const sprite = new Sprite(tellerArt[item.facing]);
-        const alongX = item.facing === 'north' || item.facing === 'south';
-        sprite.width = (alongX ? 2 : 1) * TILE_SIZE_PX;
-        sprite.height = (alongX ? 1 : 2) * TILE_SIZE_PX;
-        sprite.position.set(item.x * TILE_SIZE_PX, item.y * TILE_SIZE_PX);
-        this.itemContainer.addChild(sprite);
-        continue;
-      }
-      const artTexture =
-        item.type === 'chair'
-          ? (itemArt?.chair?.[item.facing] ?? null)
-          : item.type === 'filing-cabinet'
-            ? (itemArt?.filingCabinet?.[item.facing] ?? null)
-            : null;
-      if (artTexture != null) {
-        const sprite = new Sprite(artTexture);
-        const height = (artTexture.height / artTexture.width) * TILE_SIZE_PX;
-        sprite.width = TILE_SIZE_PX;
-        sprite.height = height;
-        sprite.position.set(item.x * TILE_SIZE_PX, (item.y + 1) * TILE_SIZE_PX - height);
-        this.itemContainer.addChild(sprite);
-        continue;
+      if (itemArt !== undefined) {
+        const sprite = itemArtSprite(itemArt, item.type, item.facing, item.x, item.y);
+        if (sprite !== null) {
+          this.itemContainer.addChild(sprite);
+          continue;
+        }
       }
       const graphics = new Graphics();
       graphics.position.set(item.x * TILE_SIZE_PX, item.y * TILE_SIZE_PX);
@@ -505,16 +530,72 @@ export class WorldRenderer {
     }
   }
 
+  /**
+   * Placement ghost for the hovered or dragged command: translucent green/red
+   * tile underlay for validity, plus — when the art is loaded — the actual
+   * sprite the placement would produce, semi-transparent, rotating with the
+   * item facing or sitting in the chosen door wall line. The sprite replaces
+   * the abstract facing arrow and door jambs as the primary read when it can
+   * draw; both stay as the art-off fallback. Validity reads from the underlay
+   * tint in every mode — implementer's choice per the brief, reported in the
+   * PR.
+   */
   public drawGhost(
     positions: readonly TilePosition[],
     ok: boolean,
-    facing: ItemFacing | null = null,
-    doorOrientation: 'horizontal' | 'vertical' | null = null,
+    command: Command | null = null,
   ): void {
     this.ghostGraphics.clear();
+    for (const child of this.ghostSpriteContainer.removeChildren()) {
+      child.destroy();
+    }
+    const grid = this.world.branches[0]!.grid;
+    const facing = command?.type === 'item.place' ? command.facing : null;
+    const doorish = command?.type === 'build.door' || command?.type === 'build.vault-door';
+
+    let commandInBounds = false;
+    if (command != null && 'x' in command && 'y' in command) {
+      commandInBounds = isInBounds(grid, command.x, command.y);
+    }
+    const doorOrientation =
+      doorish && command != null && commandInBounds
+        ? (command.orientation ?? this.doorOrientation(command.x, command.y))
+        : null;
+
+    let itemSpriteDrawn = false;
+    let doorSpriteDrawn = false;
+    if (command != null && commandInBounds) {
+      if (command.type === 'item.place' && this.art != null) {
+        const sprite = itemArtSprite(
+          this.art.items,
+          command.itemType,
+          command.facing,
+          command.x,
+          command.y,
+        );
+        if (sprite !== null) {
+          sprite.alpha = 0.55;
+          this.ghostSpriteContainer.addChild(sprite);
+          itemSpriteDrawn = true;
+        }
+      } else if (doorish && doorOrientation !== null) {
+        const doorArt = command.type === 'build.vault-door' ? this.art?.vaultDoor : this.art?.door;
+        if (doorArt != null) {
+          const leaf = doorOrientation === 'horizontal' ? doorArt.horizontal : doorArt.vertical;
+          const sprite = new Sprite(leaf);
+          sprite.position.set(command.x * TILE_SIZE_PX, command.y * TILE_SIZE_PX);
+          sprite.width = TILE_SIZE_PX;
+          sprite.height = TILE_SIZE_PX;
+          sprite.alpha = 0.55;
+          this.ghostSpriteContainer.addChild(sprite);
+          doorSpriteDrawn = true;
+        }
+      }
+    }
+
     const colour = ok ? COLOURS.validGhost : COLOURS.invalidGhost;
     for (const position of positions) {
-      if (!isInBounds(this.world.branches[0]!.grid, position.x, position.y)) {
+      if (!isInBounds(grid, position.x, position.y)) {
         continue;
       }
       const left = position.x * TILE_SIZE_PX;
@@ -523,11 +604,11 @@ export class WorldRenderer {
         .rect(left + 1, top + 1, TILE_SIZE_PX - 2, TILE_SIZE_PX - 2)
         .fill({ color: colour, alpha: 0.36 });
 
-      if (doorOrientation !== null && position === positions[0]) {
+      if (doorOrientation !== null && !doorSpriteDrawn && position === positions[0]) {
         drawOrientationJambs(this.ghostGraphics, doorOrientation, left, top);
       }
 
-      if (facing !== null && position === positions[0]) {
+      if (facing !== null && !itemSpriteDrawn && position === positions[0]) {
         const centreX = left + TILE_SIZE_PX / 2;
         const centreY = top + TILE_SIZE_PX / 2;
         if (facing === 'north') {
@@ -596,6 +677,9 @@ export class WorldRenderer {
 
   public clearGhost(): void {
     this.ghostGraphics.clear();
+    for (const child of this.ghostSpriteContainer.removeChildren()) {
+      child.destroy();
+    }
     this.drawDimensionLabels([]);
   }
 

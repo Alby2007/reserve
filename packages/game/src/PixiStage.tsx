@@ -14,7 +14,6 @@ import {
   isMovedSellDrag,
   MOVED_SELL_DRAG_TEXT,
   commandForHover,
-  ghostFacingForCommand,
   ghostPositionsForHover,
   ghostPositionsForPreview,
 } from './buildCommands';
@@ -182,14 +181,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             hoverTool === undefined
               ? ghostPositionsForPreview(command, quote)
               : ghostPositionsForHover(hoverTool, command, quote);
-          renderer.drawGhost(
-            ghostPositions,
-            quote.ok,
-            ghostFacingForCommand(command),
-            command.type === 'build.door' || command.type === 'build.vault-door'
-              ? (command.orientation ?? null)
-              : null,
-          );
+          renderer.drawGhost(ghostPositions, quote.ok, command);
           const commandText = quote.ok ? formatQuotePreviewText(command, quote) : quote.reason;
           cursorPreview.textContent = combinePersonAndCommandPreview(personText, commandText);
           cursorPreview.className = quote.ok
