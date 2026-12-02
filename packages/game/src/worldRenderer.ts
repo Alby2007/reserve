@@ -262,7 +262,7 @@ export class WorldRenderer {
         const alongX = item.facing === 'north' || item.facing === 'south';
         const length = TILE_SIZE_PX + 24;
         graphics.rect(4, 6, alongX ? length : 24, alongX ? 20 : length).fill(0x7c4a21);
-        graphics.rect(4, 6, alongX ? length : 24, alongX ? 3 : length).fill(0xd6a65a);
+        graphics.rect(4, 6, alongX ? length : 3, alongX ? 3 : length).fill(0xd6a65a);
         if (item.facing === 'north') {
           graphics.moveTo(16, 2).lineTo(10, 9).lineTo(22, 9).closePath().fill(0xfde047);
         } else if (item.facing === 'south') {
