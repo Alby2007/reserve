@@ -97,6 +97,8 @@ function makeHolder(
     leavingSinceTick: null,
     unstaffedSinceTick: null,
     queueRouteFailedSinceTick: null,
+    arrivalEnd: 'south',
+    departureEnd: null,
     ...overrides,
   };
 }

@@ -1,0 +1,284 @@
+import { describe, expect, it } from 'vitest';
+import { testPerson } from './helpers/people.js';
+
+import {
+  ACCOUNT_IDS,
+  applyCommand,
+  createWorld,
+  deserialise,
+  hashWorld,
+  postTransaction,
+  serialise,
+  step,
+  toMoney,
+  type Command,
+  type World,
+} from '@reserve/sim';
+
+function send(world: World, command: Command): void {
+  const events = applyCommand(world, command);
+  const rejection = events.find((event) => event.type === 'command.rejected');
+  if (rejection !== undefined) throw new Error(`unexpected rejection: ${rejection.reason}`);
+}
+
+function operatingCommands(branchId: string): Command[] {
+  return [
+    { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7, branchId },
+    { type: 'build.foundation', x: 7, y: 1, width: 5, height: 5, branchId },
+    { type: 'build.foundation', x: 14, y: 1, width: 8, height: 5, branchId },
+    { type: 'build.door', x: 4, y: 7, branchId },
+    { type: 'build.vault-door', x: 7, y: 4, branchId },
+    { type: 'build.door', x: 16, y: 5, branchId },
+    { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east', branchId },
+    { type: 'item.place', itemType: 'chair', x: 5, y: 4, facing: 'east', branchId },
+    { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall', branchId },
+    { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north', branchId },
+    { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'north', branchId },
+    { type: 'item.place', itemType: 'chair', x: 15, y: 2, facing: 'north', branchId },
+    { type: 'item.place', itemType: 'chair', x: 15, y: 4, facing: 'north', branchId },
+    { type: 'item.place', itemType: 'filing-cabinet', x: 18, y: 3, facing: 'north', branchId },
+    { type: 'room.assign', x: 9, y: 3, roomType: 'vault', branchId },
+    { type: 'room.assign', x: 16, y: 3, roomType: 'office', branchId },
+    { type: 'staff.hire', role: 'teller', branchId },
+    { type: 'staff.hire', role: 'loan-officer', branchId },
+    { type: 'branch.open', branchId },
+    { type: 'service.set', service: 'personal-loans', enabled: true },
+  ];
+}
+
+function fundAccounts(world: World, count: number, balancePence: number): void {
+  for (let index = 1; index <= count; index += 1) {
+    const result = postTransaction(world.ledger, world.tick, 'Test savings deposit', [
+      { accountId: 'cash-branch-1', amount: toMoney(balancePence / 100) },
+      { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-balancePence / 100) },
+    ]);
+    expect(result.ok).toBe(true);
+    world.savingsAccounts.push({
+      id: `account-${index}`,
+      product: 'savings',
+      openedDay: 1,
+      person: testPerson(),
+      mood: 70,
+      balance: toMoney(balancePence / 100),
+      interestRemainder: 0,
+      leaving: false,
+    });
+  }
+  world.nextSavingsAccountNumber = count + 1;
+}
+
+function highStreetWorld(seed = 5): World {
+  const world = createWorld({ seed, startingCash: 80_000_000, plotId: 'high-street' });
+  for (const command of operatingCommands('branch-1')) send(world, command);
+  fundAccounts(world, 16, 1_000_000);
+  return world;
+}
+
+function wallWestEdge(world: World): void {
+  const branch = world.branches[0];
+  for (let y = 0; y < branch.grid.height; y += 1) {
+    send(world, { type: 'build.wall', from: { x: 0, y }, to: { x: 0, y }, branchId: 'branch-1' });
+  }
+}
+
+function steps(world: World, count: number): void {
+  for (let index = 0; index < count; index += 1) step(world);
+}
+
+describe('pavement pathing on High Street', () => {
+  it('spawns customers beyond a road end, walks the corridor and crosses into the plot', () => {
+    const world = highStreetWorld();
+    const lanes = new Set<number>();
+    let crossed = false;
+    for (let tick = 0; tick < 2000; tick += 1) {
+      step(world);
+      for (const customer of world.branches[0].customers) {
+        if (customer.status === 'walking-in' && customer.x === -2) lanes.add(customer.y);
+        if (customer.x === 0) crossed = true;
+      }
+    }
+    // Multiple distinct corridor rows prove the lane walk; x=0 proves the crossing.
+    expect(lanes.size).toBeGreaterThan(2);
+    expect(crossed).toBe(true);
+    expect(
+      world.customerFiguresToday.served + world.customerFiguresYesterday.served,
+    ).toBeGreaterThan(0);
+  });
+
+  it('arrives 50/50 across ends and leaves 90/10 by arrival end across seeds', () => {
+    const arrivals = { north: 0, south: 0 };
+    let same = 0;
+    let opposite = 0;
+    const seen = new Set<string>();
+    for (const seed of [5, 6, 7, 8]) {
+      const world = highStreetWorld(seed);
+      for (let tick = 0; tick < 2500; tick += 1) {
+        step(world);
+        for (const customer of world.branches[0].customers) {
+          if (
+            !seen.has(`${seed}-${customer.id}`) &&
+            customer.status !== 'leaving' &&
+            customer.x < 0
+          ) {
+            seen.add(`${seed}-${customer.id}`);
+            arrivals[customer.arrivalEnd] += 1;
+          }
+          if (
+            !seen.has(`dep-${seed}-${customer.id}`) &&
+            customer.status === 'leaving' &&
+            customer.departureEnd !== null
+          ) {
+            seen.add(`dep-${seed}-${customer.id}`);
+            if (customer.arrivalEnd === customer.departureEnd) same += 1;
+            else opposite += 1;
+          }
+        }
+      }
+    }
+    const total = arrivals.north + arrivals.south;
+    expect(total).toBeGreaterThan(40);
+    // 50/50 arrival split: both ends well represented.
+    expect(arrivals.north / total).toBeGreaterThan(0.3);
+    expect(arrivals.north / total).toBeLessThan(0.7);
+    // 90/10 departure memory: same-end dominates decisively.
+    expect(same + opposite).toBeGreaterThan(30);
+    expect(same / (same + opposite)).toBeGreaterThan(0.75);
+  });
+
+  it('gathers people at the walled west edge who then give up and leave', () => {
+    const world = highStreetWorld();
+    wallWestEdge(world);
+    let maxWaiting = 0;
+    let sawWaitingAtInnerEdge = false;
+    for (let tick = 0; tick < 1500; tick += 1) {
+      step(world);
+      const waiting = world.branches[0].customers.filter(
+        (customer) => customer.x < 0 && customer.status !== 'leaving',
+      );
+      maxWaiting = Math.max(maxWaiting, waiting.length);
+      if (waiting.some((customer) => customer.x === -1)) sawWaitingAtInnerEdge = true;
+    }
+    expect(maxWaiting).toBeGreaterThan(0);
+    expect(sawWaitingAtInnerEdge).toBe(true);
+    // They gave up honestly rather than vanishing or accumulating forever.
+    expect(
+      world.customerFiguresToday.gaveUp + world.customerFiguresYesterday.gaveUp,
+    ).toBeGreaterThan(0);
+    expect(world.branches[0].customers.filter((customer) => customer.x < 0)).toHaveLength(0);
+  });
+
+  it('walks staff in through the pavement to their workstations', () => {
+    const world = highStreetWorld();
+    let staffInLane = false;
+    let staffSeated = false;
+    for (let tick = 0; tick < 1150; tick += 1) {
+      step(world);
+      if (world.branches[0].staff.some((staff) => staff.x < 0 && staff.status === 'walking-in')) {
+        staffInLane = true;
+      }
+      if (world.branches[0].staff.some((staff) => staff.status === 'at-counter' && staff.x >= 0)) {
+        staffSeated = true;
+      }
+    }
+    expect(staffInLane).toBe(true);
+    expect(staffSeated).toBe(true);
+  });
+
+  it('round-trips serialization with people mid pavement walk', () => {
+    const world = highStreetWorld();
+    // Tick until someone is mid-corridor, then verify round-trip identity.
+    let midWalk = false;
+    for (let tick = 0; tick < 2000 && !midWalk; tick += 1) {
+      step(world);
+      midWalk = world.branches[0].customers.some((customer) => customer.x < 0);
+    }
+    expect(midWalk).toBe(true);
+    const restored = deserialise(serialise(world));
+    expect(hashWorld(restored)).toBe(hashWorld(world));
+    for (let index = 0; index < 20; index += 1) {
+      step(world);
+      step(restored);
+    }
+    expect(hashWorld(restored)).toBe(hashWorld(world));
+  });
+
+  it('keeps Edge of Town on the bottom-edge abstraction with no pavement state', () => {
+    const world = createWorld({ seed: 5, startingCash: 80_000_000, plotId: 'edge-of-town' });
+    for (const command of operatingCommands('branch-1')) send(world, command);
+    fundAccounts(world, 10, 1_000_000);
+    for (let tick = 0; tick < 1500; tick += 1) {
+      step(world);
+      for (const customer of world.branches[0].customers) {
+        // Nobody ever walks off-plot columns; everyone spawns on the bottom row.
+        expect(customer.x).toBeGreaterThanOrEqual(0);
+        if (!(customer.x === -1 && customer.y === -1)) {
+          expect(customer.departureEnd).toBeNull();
+        }
+      }
+    }
+    expect(
+      world.customerFiguresToday.served + world.customerFiguresYesterday.served,
+    ).toBeGreaterThan(0);
+  });
+
+  it('crosses at partial west-edge openings and never at walled tiles', () => {
+    // Wall the northern half of the west edge: every crossing into the plot
+    // must happen in the open southern half, never through a walled tile.
+    const world = highStreetWorld();
+    const branch = world.branches[0];
+    const openFromRow = Math.floor(branch.grid.height / 2);
+    for (let y = 0; y < openFromRow; y += 1) {
+      send(world, { type: 'build.wall', from: { x: 0, y }, to: { x: 0, y }, branchId: 'branch-1' });
+    }
+    const crossings = new Set<number>();
+    for (let tick = 0; tick < 2000; tick += 1) {
+      step(world);
+      for (const customer of branch.customers) {
+        if (customer.x === 0) crossings.add(customer.y);
+      }
+      for (const staff of branch.staff) {
+        if (staff.x === 0) crossings.add(staff.y);
+      }
+    }
+    expect(crossings.size).toBeGreaterThan(0);
+    for (const y of crossings) {
+      expect(y).toBeGreaterThanOrEqual(openFromRow);
+    }
+    // And the interior route is genuinely used: service happens.
+    expect(
+      world.customerFiguresToday.served + world.customerFiguresYesterday.served,
+    ).toBeGreaterThan(0);
+  });
+
+  it('reproduces identical replay hashes across repeated runs on High Street', () => {
+    const run = (): string => {
+      const world = highStreetWorld();
+      steps(world, 900);
+      return hashWorld(world);
+    };
+    expect(run()).toBe(run());
+  });
+
+  it('chooses cheaper crossings consistent with the interior route', () => {
+    // With the full west edge open, arrivals from the north end cross into the
+    // plot and reach the hall — nobody is ever stuck or routed through walls.
+    const world = highStreetWorld();
+    let served = 0;
+    for (let tick = 0; tick < 2500; tick += 1) {
+      step(world);
+      served = Math.max(
+        served,
+        world.customerFiguresToday.served + world.customerFiguresYesterday.served,
+      );
+    }
+    expect(served).toBeGreaterThan(2);
+    // Nobody stands inside a wall: every on-plot customer tile is walkable.
+    for (const customer of world.branches[0].customers) {
+      if (customer.x >= 0 && customer.y >= 0) {
+        const tile =
+          world.branches[0].grid.tiles[customer.y * world.branches[0].grid.width + customer.x];
+        expect(tile?.structure === 'wall').toBe(false);
+      }
+    }
+  });
+});

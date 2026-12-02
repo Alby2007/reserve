@@ -331,13 +331,20 @@ export class WorldRenderer {
   public redrawPeople(progress = 1): void {
     const seen = new Set<string>();
     const amount = Math.max(0, Math.min(1, progress));
+    // Everyone except the exact (-1,-1) sentinel is present in the world:
+    // High Street pavement walkers legitimately stand at negative x or beyond
+    // the grid rows while they walk the corridor.
+    const present = (person: { x: number; y: number }): boolean =>
+      !(person.x === -1 && person.y === -1);
     const people = [
-      ...this.world.branches[0]!.staff.filter((staff) => staff.x >= 0 && staff.y >= 0).map(
-        (person) => ({ ...person, kind: 'staff' as const }),
-      ),
-      ...this.world.branches[0]!.customers.filter(
-        (customer) => customer.x >= 0 && customer.y >= 0,
-      ).map((person) => ({ ...person, kind: 'customer' as const })),
+      ...this.world.branches[0]!.staff.filter(present).map((person) => ({
+        ...person,
+        kind: 'staff' as const,
+      })),
+      ...this.world.branches[0]!.customers.filter(present).map((person) => ({
+        ...person,
+        kind: 'customer' as const,
+      })),
     ];
 
     for (const person of people) {
@@ -385,7 +392,7 @@ export class WorldRenderer {
     }
     const stacks = new Map<string, number>();
     for (const customer of this.world.branches[0]!.customers) {
-      if (customer.x < 0 || customer.y < 0) continue;
+      if (customer.x === -1 && customer.y === -1) continue;
       const tileKey = `${customer.x},${customer.y}`;
       stacks.set(tileKey, (stacks.get(tileKey) ?? 0) + 1);
     }

@@ -148,8 +148,25 @@ function traversalKeys(world: ReadableWorld): Set<string> {
     }
   }
 
-  for (let x = 0; x < grid.width; x += 1) {
-    add({ x, y: grid.height - 1 });
+  if ((world as { plotId?: string }).plotId === 'high-street') {
+    // West-edge entry via the pavement: seed the boundary column structurally
+    // so room validity does not depend on west-edge walling — people gather
+    // outside honestly instead of the bank silently degenerating.
+    for (let y = 0; y < grid.height; y += 1) {
+      const position = { x: 0, y };
+      const positionKey = key(position);
+      if (!visited.has(positionKey) && isInBounds(grid, 0, y) && !blocking.has(positionKey)) {
+        const structure = grid.tiles[tileIndex(grid, 0, y)]?.structure;
+        if (structure !== undefined) {
+          visited.add(positionKey);
+          queue.push(position);
+        }
+      }
+    }
+  } else {
+    for (let x = 0; x < grid.width; x += 1) {
+      add({ x, y: grid.height - 1 });
+    }
   }
 
   for (let cursor = 0; cursor < queue.length; cursor += 1) {

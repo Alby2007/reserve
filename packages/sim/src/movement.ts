@@ -20,6 +20,7 @@ export type MovementWorld = {
   grid: ReadableGridState;
   items: readonly Readonly<Item>[];
   layoutRevision?: number;
+  plotId?: string;
 };
 
 type MovementInput = MovementWorld;
@@ -180,7 +181,11 @@ export function findPathToPositions(
   return null;
 }
 
-/** Passable tiles reachable from the bottom-edge street, using the requested movement rules. */
+/**
+ * Passable tiles reachable from the street edge, using the requested movement
+ * rules. High Street plots are entered through the west edge via the pavement;
+ * every other plot keeps the bottom-edge abstraction.
+ */
 export function reachableMovementTiles(
   input: MovementInput,
   access: MovementAccess = 'staff',
@@ -190,11 +195,22 @@ export function reachableMovementTiles(
   const blocked = blockingItems(world, access, options);
   const visited = new Set<string>();
   const queue: TilePosition[] = [];
-  for (let x = 0; x < world.grid.width; x += 1) {
-    const y = world.grid.height - 1;
-    if (movementPassable(world, x, y, blocked, access)) {
-      visited.add(key(x, y));
-      queue.push({ x, y });
+  const highStreet = world.plotId === 'high-street';
+  const seeds: TilePosition[] = highStreet
+    ? Array.from({ length: world.grid.height }, (_, y) => ({ x: 0, y }))
+    : Array.from({ length: world.grid.width }, (_, x) => ({ x, y: world.grid.height - 1 }));
+  for (const seed of seeds) {
+    // High Street seeds ignore west-edge wall state: reachability measures
+    // whether a tile is reachable assuming the plot boundary is open, because
+    // people outside cannot tell it is not — the physical entry constraint is
+    // enforced by the pavement crossing logic instead. Interior walls still
+    // constrain the flood honestly.
+    const seeded = highStreet
+      ? seed.x === 0 && isInBounds(world.grid, seed.x, seed.y)
+      : movementPassable(world, seed.x, seed.y, blocked, access);
+    if (seeded) {
+      visited.add(key(seed.x, seed.y));
+      queue.push(seed);
     }
   }
   for (let cursor = 0; cursor < queue.length; cursor += 1) {

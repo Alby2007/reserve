@@ -846,6 +846,22 @@ continuation, the solid white edge lines at (17,6) west and (18,6) east, the das
 the whole length: the sheet's variants differ in vertical shading orientation and scattering them
 per row read as vertically misaligned slabs, so each pavement column uses its single
 matching-orientation cell (chosen by brightness-profile correlation); only the lane asphalt
-scatters by row hash. Edge-of-town draws no road. The strip is renderer-only scenery: no sim,
-grid, movement, spawning or camera changes, and the procedural fallback (flat asphalt, lighter
+scatters by row hash. Edge-of-town draws no road. The procedural fallback (flat asphalt, lighter
 pavements, painted dashes) renders the same geometry when art is off.
+
+The road is not only scenery: on High Street, people visibly walk the pavement to reach the
+bank. Customers and staff spawn one tile beyond either end of the road (50/50 north or south)
+at x=-2 — the walking lane inside the east pavement — walk along it to the cheapest crossing
+consistent with the interior route, step onto the plot through the west boundary, and leave the
+same way, departing towards the end they arrived from 90% of the time (the `arrivalEnd` /
+`departureEnd` fields on customers and staff serialise this memory). Reaching the road end
+counts as leaving the world; the off-world sentinel (-1,-1) remains the canonical absent
+position. Movement seeds entry edges differently per plot: High Street floods from the west
+boundary, Edge of Town keeps the south-edge bottom-row abstraction entirely unchanged, including
+its exact PRNG sequencing (staff arrival ends roll lazily at spawn, never on Edge of Town).
+Because people outside cannot see whether the way in is blocked, entry-reachability on High
+Street is measured as if the west boundary were open — room validity, counter and desk usability
+no longer degenerate silently when the player walls the west edge; instead customers and staff
+walk the pavement, wait at the inner edge by their target row, and customers give up honestly
+through the usual patience path while staff keep trying. The renderer culls people by the
+sentinel rather than plot membership so the off-plot pavement walk is visible.

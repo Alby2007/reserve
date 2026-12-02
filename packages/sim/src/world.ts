@@ -86,6 +86,10 @@ export interface StaffMember {
   pathLayoutRevision: number;
   leavingSinceTick: number | null;
   fired: boolean;
+  /** Pavement end the staff member entered from on High Street; legacy saves default south. */
+  arrivalEnd: 'north' | 'south';
+  /** Rolled once when leaving begins: 90% the arrival end, 10% the opposite. */
+  departureEnd: 'north' | 'south' | null;
 }
 
 export interface SavingsAccount {
@@ -162,6 +166,10 @@ export interface Customer {
   leavingSinceTick: number | null;
   unstaffedSinceTick: number | null;
   queueRouteFailedSinceTick: number | null;
+  /** Pavement end the person entered from on High Street; legacy saves default south. */
+  arrivalEnd: 'north' | 'south';
+  /** Rolled once when leaving begins: 90% the arrival end, 10% the opposite. */
+  departureEnd: 'north' | 'south' | null;
 }
 
 export interface LoanDailyFigures {

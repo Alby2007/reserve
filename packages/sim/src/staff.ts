@@ -15,6 +15,19 @@ import {
   findPathToPositions,
   reachableMovementTiles,
 } from './movement.js';
+import {
+  chooseArrivalCrossing,
+  chooseDepartureCrossing,
+  endRow,
+  inPavementWalk,
+  isSentinel,
+  rollDepartureEnd,
+  spawnPosition,
+  stepPavementArrival,
+  stepPavementDeparture,
+  usesPavement,
+  PAVEMENT_INNER_X,
+} from './pavement.js';
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
 import { worldTimeAtTick } from './time.js';
@@ -114,12 +127,16 @@ function derive(branch: Branch): StaffDerived {
             (tile) => item.x === tile.x - customerOffset.x && item.y === tile.y - customerOffset.y,
           ),
       );
+      // High Street drops the entry-reachability gates: people outside cannot
+      // know the way in is blocked, so unusable-through-walling must surface as
+      // visible pavement accumulation, not silent turn-aways. Interior and
+      // structural requirements still apply everywhere.
       if (
         chair !== undefined &&
         roomKeys.has(key(customer)) &&
         roomKeys.has(key(chair)) &&
-        customerReachable.has(key(customer)) &&
-        reachable.has(key(chair))
+        (branch.plotId === 'high-street' ||
+          (customerReachable.has(key(customer)) && reachable.has(key(chair))))
       ) {
         counterCandidates.push({ counter, chair });
       }
@@ -199,7 +216,7 @@ function derive(branch: Branch): StaffDerived {
     const frontReachable = reachableMovementTiles(branch, 'loan-applicant', applicantOptions).has(
       key(candidate.front),
     );
-    if (reachable.has(key(candidate.rear)) && frontReachable) {
+    if (branch.plotId === 'high-street' || (reachable.has(key(candidate.rear)) && frontReachable)) {
       deskCandidates.push({
         desk: candidate.desk,
         chair: candidate.chair,
@@ -521,7 +538,44 @@ function shortestEntry(
   return path === null ? null : { start: bestStart, path };
 }
 
+function moveOutPavement(world: World, branch: Branch, staff: StaffMember): void {
+  if (isSentinel(staff)) return;
+  if (staff.departureEnd === null) {
+    staff.departureEnd = rollDepartureEnd(world, staff.arrivalEnd);
+  }
+  const exitY = endRow(staff.departureEnd, branch.grid.height);
+  if (inPavementWalk(branch, staff)) {
+    if (stepPavementDeparture(staff, exitY, branch.grid.height)) {
+      staff.x = OFF_PLOT.x;
+      staff.y = OFF_PLOT.y;
+      resetPath(staff);
+    }
+    return;
+  }
+  if (!onPlot(staff)) return;
+  if (staff.leavingSinceTick === null) staff.leavingSinceTick = world.tick;
+  const choice = chooseDepartureCrossing(branch, staff, 'staff', staff.departureEnd);
+  if (choice === null) {
+    if (world.tick - staff.leavingSinceTick >= EXIT_TIMEOUT_TICKS) {
+      staff.x = OFF_PLOT.x;
+      staff.y = OFF_PLOT.y;
+      resetPath(staff);
+    }
+    return;
+  }
+  if (staff.x === choice.crossing.x && staff.y === choice.crossing.y) {
+    staff.x = PAVEMENT_INNER_X;
+    resetPath(staff);
+    return;
+  }
+  moveToward(branch, staff, choice.crossing);
+}
+
 function moveOut(world: World, branch: Branch, staff: StaffMember): void {
+  if (usesPavement(branch)) {
+    moveOutPavement(world, branch, staff);
+    return;
+  }
   if (!onPlot(staff)) return;
   if (staff.leavingSinceTick === null) staff.leavingSinceTick = world.tick;
   if (staff.y === branch.grid.height - 1) {
@@ -573,7 +627,7 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
   }
   if (minute === SHIFT_END_MINUTE) {
     for (const staff of branch.staff) {
-      if (onPlot(staff)) {
+      if (onPlot(staff) || inPavementWalk(branch, staff)) {
         staff.status = 'leaving';
         staff.leavingSinceTick = world.tick;
       } else if (!staff.fired && staff.status !== 'unpaid') {
@@ -598,7 +652,10 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
       if (!canReturn) {
         staff.status = 'leaving';
         moveOut(world, branch, staff);
-        if (!onPlot(staff)) {
+        // Leaving is complete only at the sentinel: on High Street the whole
+        // pavement walk happens off-plot, so a positional check would strand
+        // leavers mid-corridor.
+        if (isSentinel(staff)) {
           if (staff.fired)
             branch.staff = branch.staff.filter((candidate) => candidate.id !== staff.id);
           else staff.status = 'off-shift';
@@ -609,7 +666,7 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
     }
 
     if (!canWork) {
-      if (onPlot(staff)) {
+      if (onPlot(staff) || inPavementWalk(branch, staff)) {
         staff.status = 'leaving';
         staff.leavingSinceTick = world.tick;
       }
@@ -623,6 +680,39 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
       continue;
     }
     if (!onPlot(staff)) {
+      if (usesPavement(branch)) {
+        if (inPavementWalk(branch, staff)) {
+          // Mid pavement walk: step towards today's cheapest crossing. If the
+          // way in is walled the teller waits at the inner pavement edge by
+          // their workstation row and re-checks every tick — employees do not
+          // give up, but they never silently fail either.
+          const choice = chooseArrivalCrossing(branch, counter.chair, 'staff', staff.arrivalEnd);
+          if (choice !== null) {
+            stepPavementArrival(staff, choice.crossing.y);
+          } else {
+            const waitRow = Math.min(Math.max(counter.chair.y, 0), branch.grid.height - 1);
+            if (staff.y !== waitRow) {
+              staff.y += Math.sign(waitRow - staff.y);
+            } else if (staff.x < PAVEMENT_INNER_X) {
+              staff.x += 1;
+            }
+          }
+          continue;
+        }
+        // Each morning's arrival re-rolls the end 50/50; the day's departure
+        // then remembers it 90/10. Edge of Town never reaches this roll, so
+        // its PRNG sequencing is untouched.
+        staff.arrivalEnd = nextPrng(world.prng) < 0.5 ? 'north' : 'south';
+        staff.departureEnd = null;
+        // Staff walk the pavement even when no crossing exists yet: they wait
+        // at the inner edge trying to get in rather than silently not arriving.
+        const start = spawnPosition(staff.arrivalEnd, branch.grid.height);
+        staff.x = start.x;
+        staff.y = start.y;
+        resetPath(staff);
+        staff.status = 'walking-in';
+        continue;
+      }
       const entry = shortestEntry(branch, counter.chair);
       if (entry !== null) {
         staff.x = entry.start.x;
@@ -661,6 +751,10 @@ export function createStaffMember(world: World, branch: Branch, role: StaffRole)
     pathLayoutRevision: -1,
     leavingSinceTick: null,
     fired: false,
+    // Rolled lazily at the first High Street pavement spawn so Edge of Town
+    // replays keep their exact PRNG sequencing; 'south' is the unused default.
+    arrivalEnd: 'south',
+    departureEnd: null,
   };
 }
 
