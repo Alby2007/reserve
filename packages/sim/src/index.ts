@@ -120,7 +120,13 @@ export type {
   StaffFireCommand,
 } from './commands.js';
 
-export { compareTilePositions, getEnclosedAreas, isInBounds, tileIndex } from './grid.js';
+export {
+  compareTilePositions,
+  deriveDoorOrientation,
+  getEnclosedAreas,
+  isInBounds,
+  tileIndex,
+} from './grid.js';
 export type { EnclosedArea, ReadableGridState, TilePosition } from './grid.js';
 
 export {
@@ -166,6 +172,7 @@ export type {
   Person,
   Personality,
   ServiceId,
+  DoorOrientation,
   StructureKind,
   Tile,
   Weather,

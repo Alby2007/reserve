@@ -1,4 +1,5 @@
 import {
+  deriveDoorOrientation,
   getEnclosedAreas,
   getRooms,
   isInBounds,
@@ -39,6 +40,28 @@ const COLOURS = {
   validGhost: 0x44d66d,
   invalidGhost: 0xef4444,
 };
+
+/**
+ * Door frame jambs for orientation feedback, shared by the art-off fallback and
+ * the placement ghost: dark strips at the two ends of the wall line the door
+ * sits in, leaving the passage through the middle visually open. Horizontal
+ * wall line — jambs east/west; vertical — jambs north/south.
+ */
+export function drawOrientationJambs(
+  graphics: Graphics,
+  orientation: 'horizontal' | 'vertical',
+  offsetX = 0,
+  offsetY = 0,
+): void {
+  const jamb = 0x1f2937;
+  if (orientation === 'horizontal') {
+    graphics.rect(offsetX, offsetY + 4, 4, TILE_SIZE_PX - 8).fill(jamb);
+    graphics.rect(offsetX + TILE_SIZE_PX - 4, offsetY + 4, 4, TILE_SIZE_PX - 8).fill(jamb);
+  } else {
+    graphics.rect(offsetX + 4, offsetY, TILE_SIZE_PX - 8, 4).fill(jamb);
+    graphics.rect(offsetX + 4, offsetY + TILE_SIZE_PX - 4, TILE_SIZE_PX - 8, 4).fill(jamb);
+  }
+}
 
 /** Dimension-label font size in screen pixels: the original 12px scaled up 35% per user review. */
 export const DIMENSION_LABEL_FONT_SIZE_PX = 12 * 1.35;
@@ -486,6 +509,7 @@ export class WorldRenderer {
     positions: readonly TilePosition[],
     ok: boolean,
     facing: ItemFacing | null = null,
+    doorOrientation: 'horizontal' | 'vertical' | null = null,
   ): void {
     this.ghostGraphics.clear();
     const colour = ok ? COLOURS.validGhost : COLOURS.invalidGhost;
@@ -498,6 +522,10 @@ export class WorldRenderer {
       this.ghostGraphics
         .rect(left + 1, top + 1, TILE_SIZE_PX - 2, TILE_SIZE_PX - 2)
         .fill({ color: colour, alpha: 0.36 });
+
+      if (doorOrientation !== null && position === positions[0]) {
+        drawOrientationJambs(this.ghostGraphics, doorOrientation, left, top);
+      }
 
       if (facing !== null && position === positions[0]) {
         const centreX = left + TILE_SIZE_PX / 2;
@@ -640,7 +668,15 @@ export class WorldRenderer {
     graphics.rect(0, 0, TILE_SIZE_PX, TILE_SIZE_PX).fill(colour);
     if (tile.structure === 'vault-door') {
       graphics.rect(7, 7, 18, 18).fill(0x312e81);
-      graphics.rect(9, 14, 14, 4).fill(0xfacc15);
+      const horizontal = this.doorOrientation(x, y) === 'horizontal';
+      if (horizontal) {
+        graphics.rect(9, 14, 14, 4).fill(0xfacc15);
+      } else {
+        graphics.rect(14, 9, 4, 14).fill(0xfacc15);
+      }
+    }
+    if ((tile.structure === 'door' || tile.structure === 'vault-door') && doorArt === null) {
+      drawOrientationJambs(graphics, this.doorOrientation(x, y));
     }
   }
 
@@ -666,12 +702,8 @@ export class WorldRenderer {
    */
   private doorOrientation(x: number, y: number): 'horizontal' | 'vertical' {
     const grid = this.world.branches[0]!.grid;
-    const connects = (nx: number, ny: number): boolean => {
-      if (!isInBounds(grid, nx, ny)) return false;
-      const structure = grid.tiles[tileIndex(grid, nx, ny)]?.structure;
-      return structure === 'wall' || structure === 'door' || structure === 'vault-door';
-    };
-    return connects(x - 1, y) || connects(x + 1, y) ? 'horizontal' : 'vertical';
+    const explicit = grid.tiles[tileIndex(grid, x, y)]?.doorOrientation;
+    return explicit ?? deriveDoorOrientation(grid, x, y);
   }
 
   /**

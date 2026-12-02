@@ -1,4 +1,5 @@
 import {
+  deriveDoorOrientation,
   isInBounds,
   itemTiles,
   type Command,
@@ -119,6 +120,9 @@ export function PixiStage({ controller }: PixiStageProps) {
         let cameraFrame = 0;
         let buildInputState: BuildInputState = initialBuildInputState;
         let activeDrag: BuildDragState | null = null;
+        // Player's explicit door orientation once R is pressed with a door tool
+        // armed — sticky like item facing. Null means derive from neighbours.
+        let doorOrientationOverride: 'horizontal' | 'vertical' | null = null;
         let rightClickTracker: RightClickTracker | null = null;
         let lastPointer: PointerSnapshot | null = null;
         const cameraKeys = new CameraKeyInput();
@@ -178,7 +182,14 @@ export function PixiStage({ controller }: PixiStageProps) {
             hoverTool === undefined
               ? ghostPositionsForPreview(command, quote)
               : ghostPositionsForHover(hoverTool, command, quote);
-          renderer.drawGhost(ghostPositions, quote.ok, ghostFacingForCommand(command));
+          renderer.drawGhost(
+            ghostPositions,
+            quote.ok,
+            ghostFacingForCommand(command),
+            command.type === 'build.door' || command.type === 'build.vault-door'
+              ? (command.orientation ?? null)
+              : null,
+          );
           const commandText = quote.ok ? formatQuotePreviewText(command, quote) : quote.reason;
           cursorPreview.textContent = combinePersonAndCommandPreview(personText, commandText);
           cursorPreview.className = quote.ok
@@ -348,6 +359,19 @@ export function PixiStage({ controller }: PixiStageProps) {
           }
         }
 
+        /** Orientation a door placed on this tile would get right now: the R override when set, else neighbour derivation. */
+        function effectiveDoorOrientation(tile: TilePosition): 'horizontal' | 'vertical' {
+          return (
+            doorOrientationOverride ??
+            deriveDoorOrientation(world.branches[0]!.grid, tile.x, tile.y)
+          );
+        }
+
+        function doorToolArmed(): boolean {
+          const tool = controller.getSnapshot().tool;
+          return tool === 'door' || tool === 'vault-door';
+        }
+
         function refreshHoverPreview(): void {
           if (activeDrag !== null || lastPointer === null) {
             return;
@@ -364,6 +388,7 @@ export function PixiStage({ controller }: PixiStageProps) {
               controller.getSnapshot().tool,
               lastPointer.tile,
               controller.getSnapshot().itemFacing,
+              doorToolArmed() ? effectiveDoorOrientation(lastPointer.tile) : null,
             ),
             lastPointer.point,
             personText,
@@ -388,6 +413,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             drag.start,
             drag.current,
             controller.getSnapshot().itemFacing,
+            doorToolArmed() ? effectiveDoorOrientation(drag.current) : null,
           );
           showCommandPreview(
             command,
@@ -414,6 +440,7 @@ export function PixiStage({ controller }: PixiStageProps) {
               action.drag.start,
               action.drag.current,
               controller.getSnapshot().itemFacing,
+              doorToolArmed() ? effectiveDoorOrientation(action.drag.current) : null,
             );
             activeDrag = null;
             clearPreview();
@@ -583,7 +610,14 @@ export function PixiStage({ controller }: PixiStageProps) {
 
           if (key === 'r') {
             if (controller.getSnapshot().tool !== null) {
-              controller.rotateItemFacing();
+              if (doorToolArmed() && lastPointer !== null) {
+                doorOrientationOverride =
+                  effectiveDoorOrientation(lastPointer.tile) === 'horizontal'
+                    ? 'vertical'
+                    : 'horizontal';
+              } else {
+                controller.rotateItemFacing();
+              }
               refreshHoverPreview();
             }
             return;

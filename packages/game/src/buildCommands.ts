@@ -1,6 +1,7 @@
 import {
   itemTiles,
   type Command,
+  type DoorOrientation,
   type CommandQuote,
   type ItemFacing,
   type TilePosition,
@@ -24,6 +25,7 @@ export function commandForDrag(
   start: TilePosition,
   end: TilePosition,
   facing: ItemFacing = 'north',
+  doorOrientation: DoorOrientation | null = null,
 ): Command | null {
   if (tool === null) {
     return null;
@@ -46,10 +48,20 @@ export function commandForDrag(
   }
 
   if (tool === 'door') {
-    return { type: 'build.door', x: end.x, y: end.y };
+    return {
+      type: 'build.door',
+      x: end.x,
+      y: end.y,
+      ...(doorOrientation !== null ? { orientation: doorOrientation } : {}),
+    };
   }
   if (tool === 'vault-door') {
-    return { type: 'build.vault-door', x: end.x, y: end.y };
+    return {
+      type: 'build.vault-door',
+      x: end.x,
+      y: end.y,
+      ...(doorOrientation !== null ? { orientation: doorOrientation } : {}),
+    };
   }
   if (tool === 'room-banking-hall' || tool === 'room-vault' || tool === 'room-office') {
     return {
@@ -90,6 +102,7 @@ export function commandForHover(
   tool: BuildTool | null,
   tile: TilePosition,
   facing: ItemFacing = 'north',
+  doorOrientation: DoorOrientation | null = null,
 ): Command | null {
   if (tool === null) {
     return null;
@@ -99,7 +112,7 @@ export function commandForHover(
     return { type: 'build.foundation', x: tile.x, y: tile.y, width: 3, height: 3 };
   }
 
-  return commandForDrag(tool, tile, tile, facing);
+  return commandForDrag(tool, tile, tile, facing, doorOrientation);
 }
 
 export function positionsForCommand(command: Command): TilePosition[] {
@@ -225,6 +238,7 @@ export function commandForCommit(
   start: TilePosition,
   end: TilePosition,
   facing: ItemFacing = 'north',
+  doorOrientation: DoorOrientation | null = null,
 ): Command | null {
   if (tool === null) {
     return null;
@@ -233,5 +247,5 @@ export function commandForCommit(
   if (isMovedSellDrag(tool, start, end)) {
     return null;
   }
-  return commandForDrag(tool, start, end, facing);
+  return commandForDrag(tool, start, end, facing, doorOrientation);
 }

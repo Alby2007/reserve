@@ -42,6 +42,25 @@ function neighbours(grid: ReadableGridState, position: TilePosition): TilePositi
   ].filter((candidate) => isInBounds(grid, candidate.x, candidate.y));
 }
 
+/**
+ * Which wall line a door tile reads as sitting in, derived from its neighbours:
+ * east/west wall-like neighbours mean a horizontal wall line, else vertical.
+ * Purely presentational — the player's explicit orientation, when persisted on
+ * the tile, always wins over this derivation.
+ */
+export function deriveDoorOrientation(
+  grid: ReadableGridState,
+  x: number,
+  y: number,
+): 'horizontal' | 'vertical' {
+  const connects = (nx: number, ny: number): boolean => {
+    if (!isInBounds(grid, nx, ny)) return false;
+    const structure = grid.tiles[tileIndex(grid, nx, ny)]?.structure;
+    return structure === 'wall' || structure === 'door' || structure === 'vault-door';
+  };
+  return connects(x - 1, y) || connects(x + 1, y) ? 'horizontal' : 'vertical';
+}
+
 function isOpen(tile: Tile | undefined): boolean {
   return tile?.structure === 'none';
 }

@@ -275,6 +275,9 @@ export function activeToolSummary(tool: BuildTool | null, facing: ItemFacing): s
   if (tool.startsWith('item-')) {
     return `${menuEntry.label} — facing ${facing} (R)`;
   }
+  if (tool === 'door' || tool === 'vault-door') {
+    return `${menuEntry.label} — R rotates`;
+  }
   return menuEntry.label;
 }
 

@@ -31,6 +31,7 @@ import {
   getCashBalance,
   getReservesBalance,
   itemTiles,
+  type DoorOrientation,
   type FloorKind,
   type Item,
   type ItemFacing,
@@ -76,6 +77,7 @@ export interface BuildDoorCommand {
   type: 'build.door';
   x: number;
   y: number;
+  orientation?: DoorOrientation;
   branchId?: string;
 }
 
@@ -101,6 +103,7 @@ export interface BuildVaultDoorCommand {
   type: 'build.vault-door';
   x: number;
   y: number;
+  orientation?: DoorOrientation;
   branchId?: string;
 }
 
@@ -236,6 +239,7 @@ interface TileMutation extends TilePosition {
   structure: StructureKind;
   bookValue: Money;
   zone: RoomType | null;
+  doorOrientation?: DoorOrientation;
 }
 
 type CommandPlan =
@@ -733,6 +737,10 @@ function planDoorLike(
   if (!isInBounds(branch.grid, command.x, command.y)) {
     return { ok: false, commandType, reason: `${label} position is out of bounds` };
   }
+  const orientation = command.orientation;
+  if (orientation !== undefined && orientation !== 'horizontal' && orientation !== 'vertical') {
+    return { ok: false, commandType, reason: `${label} orientation is unknown` };
+  }
 
   const tile = branch.grid.tiles[tileIndex(branch.grid, command.x, command.y)];
   if (tile?.structure === structure) {
@@ -752,22 +760,36 @@ function planDoorLike(
   const south = structureAt(branch, command.x, command.y + 1);
   const east = structureAt(branch, command.x + 1, command.y);
   const west = structureAt(branch, command.x - 1, command.y);
-  const verticalSupport =
-    isSupportStructure(north) &&
-    isSupportStructure(south) &&
-    !isSupportStructure(east) &&
-    !isSupportStructure(west);
-  const horizontalSupport =
-    isSupportStructure(east) &&
-    isSupportStructure(west) &&
-    !isSupportStructure(north) &&
-    !isSupportStructure(south);
+  let supported: boolean;
+  if (orientation === 'horizontal') {
+    // Explicit player intent: the door must be embedded in the chosen wall
+    // line, but perpendicular neighbours no longer disqualify — that is the
+    // corner/T-junction case rotation exists for.
+    supported = isSupportStructure(east) && isSupportStructure(west);
+  } else if (orientation === 'vertical') {
+    supported = isSupportStructure(north) && isSupportStructure(south);
+  } else {
+    const verticalSupport =
+      isSupportStructure(north) &&
+      isSupportStructure(south) &&
+      !isSupportStructure(east) &&
+      !isSupportStructure(west);
+    const horizontalSupport =
+      isSupportStructure(east) &&
+      isSupportStructure(west) &&
+      !isSupportStructure(north) &&
+      !isSupportStructure(south);
+    supported = verticalSupport || horizontalSupport;
+  }
 
-  if (!verticalSupport && !horizontalSupport) {
+  if (!supported) {
     return {
       ok: false,
       commandType,
-      reason: `${label} requires wall or door neighbours on two opposite sides only`,
+      reason:
+        orientation === undefined
+          ? `${label} requires wall or door neighbours on two opposite sides only`
+          : `${label} requires wall or door neighbours on both sides of the chosen wall line`,
     };
   }
 
@@ -783,6 +805,12 @@ function planDoorLike(
     premium,
     null,
   );
+  if (orientation !== undefined) {
+    const placed = mutations.get(`${command.x},${command.y}`);
+    if (placed !== undefined) {
+      placed.doorOrientation = orientation;
+    }
+  }
 
   return finishConstructionPlan(
     world,
@@ -1761,6 +1789,11 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
         tile.structure = mutation.structure;
         tile.bookValue = mutation.bookValue;
         tile.zone = mutation.zone;
+        if (mutation.doorOrientation !== undefined) {
+          tile.doorOrientation = mutation.doorOrientation;
+        } else if (!isDoorLike(mutation.structure)) {
+          delete tile.doorOrientation;
+        }
       }
     }
 
