@@ -97,7 +97,7 @@ describe('wide teller counter footprint', () => {
   it('accepts a chair behind the anchor half', () => {
     const world = hallWorld();
     send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
-    send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 4, facing: 'east' });
     send(world, { type: 'room.assign', x: 5, y: 4, roomType: 'banking-hall' });
     const counter = world.branches[0].items.find((item) => item.type === 'teller-counter');
     expect(counter).toBeDefined();
@@ -112,7 +112,7 @@ describe('wide teller counter footprint', () => {
     const world = hallWorld();
     send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
     // Extension tile is (4,5); behind it is (3,5).
-    send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 5, facing: 'east' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 5, facing: 'east' });
     send(world, { type: 'room.assign', x: 5, y: 4, roomType: 'banking-hall' });
     const counter = world.branches[0].items.find((item) => item.type === 'teller-counter');
     expect(counter).toBeDefined();
@@ -139,7 +139,7 @@ describe('wide teller counter footprint', () => {
   it('serialises and reloads a rotated counter with the same footprint', () => {
     const world = hallWorld();
     send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'west' });
-    send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 5, facing: 'west' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 5, facing: 'west' });
     send(world, { type: 'room.assign', x: 3, y: 4, roomType: 'banking-hall' });
     const snapshot = serialise(world);
     const reloaded = deserialise(snapshot);

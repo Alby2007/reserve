@@ -33,7 +33,7 @@ function bankWorld(seed = 9): World {
   send(world, { type: 'build.vault-door', x: 7, y: 4 });
   send(world, { type: 'build.door', x: 16, y: 5 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 4, facing: 'east' });
   send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall' });
   send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'north' });
@@ -56,7 +56,7 @@ function wideHallBankWorld(seed = 9): World {
   send(world, { type: 'build.vault-door', x: 8, y: 4 });
   send(world, { type: 'build.door', x: 16, y: 5 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 4, facing: 'east' });
   send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall' });
   send(world, { type: 'item.place', itemType: 'safe', x: 10, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'north' });
@@ -153,7 +153,7 @@ describe('M3b changes while people are on site', () => {
       type: 'teller-counter',
       x: 1,
       y: 2,
-      facing: 'west',
+      facing: 'east',
       bookValue: 0 as World['branches'][number]['items'][number]['bookValue'],
     });
     expect(findPath(world.branches[0], { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer')).toBeNull();
@@ -166,14 +166,14 @@ describe('M3b changes while people are on site', () => {
 function twoCounterWorld(seed = 9): World {
   const world = bankWorld(seed);
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 2, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 2, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 2, facing: 'east' });
   send(world, { type: 'staff.hire', role: 'teller' });
   world.tick = 30;
   const first = world.branches[0].staff[0];
   const second = world.branches[0].staff[1];
   if (first !== undefined) {
     Object.assign(first, {
-      x: 3,
+      x: 5,
       y: 4,
       status: 'at-counter',
       counterId: 'item-1',
@@ -182,7 +182,7 @@ function twoCounterWorld(seed = 9): World {
   }
   if (second !== undefined) {
     Object.assign(second, {
-      x: 3,
+      x: 5,
       y: 2,
       status: 'at-counter',
       counterId: 'item-7',
@@ -236,21 +236,21 @@ function makeCustomer(
 describe('M3b queue behaviour', () => {
   it('stops the queue line before an unwalkable counter staff side', () => {
     const world = wideHallBankWorld();
-    send(world, { type: 'item.place', itemType: 'teller-counter', x: 6, y: 3, facing: 'north' });
+    send(world, { type: 'item.place', itemType: 'teller-counter', x: 2, y: 3, facing: 'south' });
     world.tick = 30;
     const teller = world.branches[0].staff[0];
     if (teller !== undefined) {
-      Object.assign(teller, { x: 3, y: 4, status: 'at-counter', counterId: 'item-1', paidDay: 1 });
+      Object.assign(teller, { x: 5, y: 4, status: 'at-counter', counterId: 'item-1', paidDay: 1 });
     }
     world.branches[0].customers.push(
-      makeCustomer('customer-1', 5, 4, 'item-1', { queueOrdinal: 1 }),
+      makeCustomer('customer-1', 3, 4, 'item-1', { queueOrdinal: 1 }),
       makeCustomer('customer-2', 4, 29, 'item-1', { status: 'walking-in' }),
     );
     world.nextCustomerNumber = 3;
     world.nextCustomerQueueNumber = 2;
     ticks(world, 27);
     const second = world.branches[0].customers.find((customer) => customer.id === 'customer-2');
-    expect(second?.x).toBe(5);
+    expect(second?.x).toBe(3);
     expect(second?.y).toBe(4);
     expect(second?.status).not.toBe('walking-in');
   });
@@ -283,7 +283,7 @@ describe('M3b queue behaviour', () => {
   it('removes a leaving customer with no route out after thirty minutes', () => {
     const world = twoCounterWorld();
     world.branches[0].customers.push(
-      makeCustomer('customer-1', 5, 4, null, { status: 'leaving', counterId: null }),
+      makeCustomer('customer-1', 3, 4, null, { status: 'leaving', counterId: null }),
     );
     world.nextCustomerNumber = 2;
     const door = world.branches[0].grid.tiles[7 * world.branches[0].grid.width + 4];
@@ -306,8 +306,8 @@ describe('M3b queue behaviour', () => {
 
   it('moves customers to the back of a new queue and serves only the first person', () => {
     const world = twoCounterWorld();
-    const moved = makeCustomer('customer-1', 5, 2, 'item-1', { queueOrdinal: 1 });
-    const alreadyQueued = makeCustomer('customer-2', 5, 2, 'item-7', { queueOrdinal: 2 });
+    const moved = makeCustomer('customer-1', 3, 2, 'item-1', { queueOrdinal: 1 });
+    const alreadyQueued = makeCustomer('customer-2', 3, 2, 'item-7', { queueOrdinal: 2 });
     world.branches[0].customers.push(moved, alreadyQueued);
     world.nextCustomerNumber = 3;
     world.nextCustomerQueueNumber = 3;
@@ -326,7 +326,7 @@ describe('M3b queue behaviour', () => {
 
   it('does not count service time as patience or waiting and uses accumulated waiting', () => {
     const world = twoCounterWorld();
-    const customer = makeCustomer('customer-1', 5, 4, 'item-1', {
+    const customer = makeCustomer('customer-1', 3, 4, 'item-1', {
       queueOrdinal: 1,
       patienceRemainingTicks: 10,
     });
@@ -392,8 +392,8 @@ describe('M3b customer walkable space', () => {
 function controlledCustomerWorld(): World {
   const world = twoCounterWorld();
   world.branches[0].customers.push(
-    makeCustomer('customer-1', 5, 4, 'item-1', { queueOrdinal: 1 }),
-    makeCustomer('customer-2', 5, 4, 'item-1', { queueOrdinal: 2 }),
+    makeCustomer('customer-1', 3, 4, 'item-1', { queueOrdinal: 1 }),
+    makeCustomer('customer-2', 3, 4, 'item-1', { queueOrdinal: 2 }),
   );
   world.nextCustomerNumber = 3;
   world.nextCustomerQueueNumber = 3;
@@ -435,7 +435,7 @@ describe('M3b service, patience and closing regressions', () => {
   it('keeps queue order when a counter is lost mid-queue', () => {
     const world = controlledCustomerWorld();
     const moved = world.branches[0].customers[0];
-    const existing = makeCustomer('customer-3', 5, 2, 'item-7', { queueOrdinal: 3 });
+    const existing = makeCustomer('customer-3', 3, 2, 'item-7', { queueOrdinal: 3 });
     world.branches[0].customers.push(existing);
     world.nextCustomerNumber = 4;
     world.nextCustomerQueueNumber = 4;
@@ -526,7 +526,7 @@ describe('M3b persistence and random invariants', () => {
     verifySaveReloadScenario(() => {
       const world = twoCounterWorld(20);
       world.branches[0].customers.push(
-        makeCustomer('customer-1', 5, 4, 'item-1', { status: 'walking-in' }),
+        makeCustomer('customer-1', 3, 4, 'item-1', { status: 'walking-in' }),
       );
       world.nextCustomerNumber = 2;
       const door = world.branches[0].grid.tiles[7 * world.branches[0].grid.width + 4];
@@ -648,7 +648,7 @@ describe('M3b invalid-tile and boundary regressions', () => {
     const world = wideHallBankWorld(32);
     world.branches[0].customers.push(makeCustomer('customer-1', 6, 4, 'item-1'));
     world.nextCustomerNumber = 2;
-    send(world, { type: 'item.place', itemType: 'teller-counter', x: 6, y: 3, facing: 'north' });
+    send(world, { type: 'item.place', itemType: 'teller-counter', x: 6, y: 3, facing: 'south' });
     const customer = world.branches[0].customers.find((candidate) => candidate.id === 'customer-1');
     expect(customer?.status).toBe('leaving');
     expect(world.customerFiguresToday.gaveUp).toBe(1);

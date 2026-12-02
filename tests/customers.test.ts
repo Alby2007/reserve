@@ -27,7 +27,7 @@ function bankWorld(seed = 9): World {
   send(world, { type: 'build.vault-door', x: 7, y: 4 });
   send(world, { type: 'build.door', x: 16, y: 5 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 4, facing: 'east' });
   send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall' });
   send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'north' });
@@ -113,7 +113,7 @@ describe('customers and queues', () => {
     world.tick = 30;
     const staff = world.branches[0].staff[0];
     if (staff !== undefined) {
-      Object.assign(staff, { x: 3, y: 4, status: 'at-counter', counterId: 'item-1', paidDay: 1 });
+      Object.assign(staff, { x: 5, y: 4, status: 'at-counter', counterId: 'item-1', paidDay: 1 });
     }
     applyCommand(world, { type: 'staff.fire', staffId: 'staff-1' });
     expect(staff?.fired).toBe(true);

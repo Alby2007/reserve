@@ -332,7 +332,10 @@ function deskInfoUncached(branch: Branch, deskId: string): CounterInfo | null {
 function counterInfoUncached(branch: Branch, counterId: string): CounterInfo | null {
   const usable = getUsableCounters(branch).find(({ counter }) => counter.id === counterId);
   if (usable === undefined) return null;
-  const direction = facingOffset(usable.counter.facing);
+  // The counter faces its staff side: customers interact from the opposite
+  // side, and the queue extends away from the counter into that customer side.
+  const counterFacing = facingOffset(usable.counter.facing);
+  const direction = { x: -counterFacing.x, y: -counterFacing.y };
   const first = { x: usable.counter.x + direction.x, y: usable.counter.y + direction.y };
   const counterKey = key(usable.counter);
   const room = getRooms(branch).find(

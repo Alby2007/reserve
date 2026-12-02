@@ -16,7 +16,7 @@ export function minimumAreaBankWorld(roomType?: UndersizedRoomType): World {
     send(world, { type: 'build.door', x: 3, y: 5 });
     send(world, { type: 'build.vault-door', x: 5, y: 3 });
     send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 2, facing: 'east' });
-    send(world, { type: 'item.place', itemType: 'chair', x: 2, y: 3, facing: 'east' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 4, y: 2, facing: 'east' });
     send(world, { type: 'item.place', itemType: 'safe', x: 7, y: 4, facing: 'north' });
     send(world, { type: 'room.assign', x: 3, y: 3, roomType: 'banking-hall' });
     send(world, { type: 'room.assign', x: 7, y: 4, roomType: 'vault' });
@@ -29,7 +29,7 @@ export function minimumAreaBankWorld(roomType?: UndersizedRoomType): World {
     send(world, { type: 'build.door', x: 4, y: 6 });
     send(world, { type: 'build.vault-door', x: 7, y: 3 });
     send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 3, facing: 'east' });
-    send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 3, facing: 'east' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 3, facing: 'east' });
     send(world, { type: 'item.place', itemType: 'safe', x: 9, y: safeY, facing: 'north' });
     send(world, { type: 'room.assign', x: 4, y: 3, roomType: 'banking-hall' });
     send(world, { type: 'room.assign', x: 9, y: safeY, roomType: 'vault' });
@@ -56,7 +56,7 @@ export function buildReplacementMinimumAreaRooms(world: World): void {
   send(world, { type: 'build.vault-door', x: 7, y: 12 });
   send(world, { type: 'build.door', x: 15, y: 15 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 12, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 12, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 12, facing: 'east' });
   send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 13, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'desk', x: 14, y: 11, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'chair', x: 14, y: 12, facing: 'north' });

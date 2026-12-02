@@ -228,8 +228,9 @@ still found from the anchor tile. The invariant is:
 equipment balance == sum of every item bookValue
 ```
 
-All items except chairs block traversal. Teller counters and desks occupy two tiles: facing north/south extends one tile east of the anchor, facing east/west one tile south; placement collision, movement blocking, sell/remove and ghosts all derive from that footprint. A teller counter facing identifies its customer side;
-the opposite adjacent tile is its staff side, and the renderer draws the customer-side marker.
+All items except chairs block traversal. Teller counters and desks occupy two tiles: facing north/south extends one tile east of the anchor, facing east/west one tile south; placement collision, movement blocking, sell/remove and ghosts all derive from that footprint. A teller counter faces its staff side: the chair
+belongs one tile into the faced direction of either footprint tile, customers interact from the
+opposite adjacent tile of the anchor, and queues extend away into that customer side.
 
 ## Rooms and reachability
 

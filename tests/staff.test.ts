@@ -40,7 +40,7 @@ function bankWorld(seed = 9): World {
   send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
   send(world, { type: 'build.door', x: 4, y: 7 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 4, facing: 'east' });
   send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall' });
   return world;
 }
@@ -48,7 +48,7 @@ function bankWorld(seed = 9): World {
 function twoCounterWorld(seed = 9): World {
   const world = bankWorld(seed);
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 2, facing: 'east' });
-  send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 2, facing: 'east' });
+  send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 2, facing: 'east' });
   return world;
 }
 
@@ -75,18 +75,18 @@ function ticks(world: World, count: number) {
 describe('movement pathfinding', () => {
   it('paths deterministically through doors and chairs while walls and blocking items block', () => {
     const world = bankWorld();
-    const first = findPath(world.branches[0], { x: 4, y: 29 }, { x: 3, y: 4 });
-    const second = findPath(world.branches[0], { x: 4, y: 29 }, { x: 3, y: 4 });
+    const first = findPath(world.branches[0], { x: 4, y: 29 }, { x: 5, y: 4 });
+    const second = findPath(world.branches[0], { x: 4, y: 29 }, { x: 5, y: 4 });
     expect(first).not.toBeNull();
     expect(first).toEqual(second);
-    expect(first?.[first.length - 1]).toEqual({ x: 3, y: 4 });
+    expect(first?.[first.length - 1]).toEqual({ x: 5, y: 4 });
     expect(first?.some((position) => position.x === 4 && position.y === 7)).toBe(true);
     expect(first?.some((position) => position.x === 4 && position.y === 4)).toBe(false);
 
     const blocked = bankWorld();
     const door = blocked.branches[0].grid.tiles[tileIndex(blocked.branches[0].grid, 4, 7)];
     if (door !== undefined) door.structure = 'wall';
-    expect(findPath(blocked.branches[0], { x: 4, y: 29 }, { x: 3, y: 4 })).toBeNull();
+    expect(findPath(blocked.branches[0], { x: 4, y: 29 }, { x: 5, y: 4 })).toBeNull();
   });
 });
 
@@ -176,7 +176,7 @@ describe('teller commands, shifts and wages', () => {
     send(world, { type: 'staff.hire', role: 'teller' });
     ticks(world, 60);
     expect(world.branches[0].staff[0]?.status).toBe('at-counter');
-    send(world, { type: 'asset.sell', x: 3, y: 4 });
+    send(world, { type: 'asset.sell', x: 5, y: 4 });
     ticks(world, 2);
     expect(world.branches[0].staff[0]?.status).toBe('leaving');
 
@@ -210,19 +210,19 @@ describe('teller commands, shifts and wages', () => {
     send(world, { type: 'staff.hire', role: 'teller' });
     let steps = 0;
     while (
-      !(world.branches[0].staff[0]?.x === 3 && world.branches[0].staff[0]?.y === 6) &&
+      !(world.branches[0].staff[0]?.x === 5 && world.branches[0].staff[0]?.y === 5) &&
       steps < 200
     ) {
       step(world);
       steps += 1;
     }
-    expect(world.branches[0].staff[0]).toMatchObject({ x: 3, y: 6 });
+    expect(world.branches[0].staff[0]).toMatchObject({ x: 5, y: 5 });
     const before = serialise(world);
     const events = applyCommand(world, {
       type: 'item.place',
       itemType: 'chair',
-      x: 3,
-      y: 6,
+      x: 5,
+      y: 5,
       facing: 'north',
     });
     expect(events.some((event) => event.type === 'command.rejected')).toBe(true);
@@ -291,7 +291,7 @@ describe('teller commands, shifts and wages', () => {
       },
       {
         tick: 0,
-        command: { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' } as Command,
+        command: { type: 'item.place', itemType: 'chair', x: 5, y: 4, facing: 'east' } as Command,
       },
       {
         tick: 0,
@@ -340,10 +340,10 @@ describe('teller commands, shifts and wages', () => {
     const world = bankWorld();
     send(world, { type: 'staff.hire', role: 'teller' });
     ticks(world, 60);
-    send(world, { type: 'asset.sell', x: 3, y: 4 });
+    send(world, { type: 'asset.sell', x: 5, y: 4 });
     ticks(world, 2);
     expect(world.branches[0].staff[0]?.status).toBe('leaving');
-    send(world, { type: 'item.place', itemType: 'chair', x: 3, y: 4, facing: 'east' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 4, facing: 'east' });
     ticks(world, 2);
     expect(world.branches[0].staff[0]?.status).not.toBe('leaving');
     expect(world.branches[0].staff[0]?.counterId).toBe('item-1');
@@ -382,7 +382,7 @@ describe('teller commands, shifts and wages', () => {
       const world = bankWorld(13);
       send(world, { type: 'staff.hire', role: 'teller' });
       ticks(world, 60);
-      send(world, { type: 'asset.sell', x: 3, y: 4 });
+      send(world, { type: 'asset.sell', x: 5, y: 4 });
       step(world);
       const door = world.branches[0].grid.tiles[tileIndex(world.branches[0].grid, 4, 7)];
       if (door !== undefined) {
