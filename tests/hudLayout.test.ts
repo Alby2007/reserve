@@ -34,3 +34,27 @@ describe('HUD narrow-width layout', () => {
     expect(roomPanelRule).toContain('overflow: hidden');
   });
 });
+
+describe('menu flyout geometry stability', () => {
+  it('pins the flyout height so hovering entries never resizes the menu', () => {
+    const css = readFileSync('packages/game/src/styles.css', 'utf8');
+    const flyoutRule = /\.menu-flyout\s*\{(?<body>[^}]*)\}/u.exec(css)?.groups?.['body'] ?? '';
+    // A definite height: the flyout box never depends on which entry's detail
+    // content is shown, so bottom-anchored geometry cannot feed back into hover.
+    expect(flyoutRule).toContain('height: min(24rem, 70vh)');
+    expect(flyoutRule).not.toContain('max-height');
+    expect(flyoutRule).toContain('bottom: 100%');
+  });
+
+  it('fills the pinned height with the body and keeps detail content scrolling', () => {
+    const css = readFileSync('packages/game/src/styles.css', 'utf8');
+    const bodyRule = /\.menu-flyout-body\s*\{(?<body>[^}]*)\}/u.exec(css)?.groups?.['body'] ?? '';
+    const detailRule = /\.menu-detail\s*\{(?<body>[^}]*)\}/u.exec(css)?.groups?.['body'] ?? '';
+    const sectionsRule =
+      /\.menu-flyout-sections\s*\{(?<body>[^}]*)\}/u.exec(css)?.groups?.['body'] ?? '';
+    expect(bodyRule).toContain('flex: 1');
+    expect(bodyRule).toContain('min-height: 0');
+    expect(detailRule).toContain('overflow-y: auto');
+    expect(sectionsRule).toContain('overflow-y: auto');
+  });
+});
