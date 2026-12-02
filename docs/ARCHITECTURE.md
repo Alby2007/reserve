@@ -818,7 +818,10 @@ the usual single warning.
 The other directional families are contiguous forward layouts rather than the wooden door's
 gapped backwards one. RotateType 1 (teller counter/OakDesk) lays south and north contiguously in
 the row with west bottom-aligned at reversed dimensions; RotateType 3 (filing cabinet) lays
-south, north and west contiguously at identical dimensions; RotateType 11 (solitary/vault door)
+south, north and west contiguously at identical dimensions — the office chair and
+office desk follow the same RotateType 1 extraction as the teller counter, the chair with
+square same-size frames and the desk with the reversed-dimension bottom-aligned west frame;
+RotateType 11 (solitary/vault door)
 follows the door pattern with the flat riveted face registered and the thin vertical leaf one
 frame forward. In every family east is produced by mirroring west horizontally, exactly as PA
 does — no orientation is ever produced by rotating a frame. Vault doors share the wooden door's
