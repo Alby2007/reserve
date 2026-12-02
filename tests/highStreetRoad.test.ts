@@ -12,7 +12,6 @@ function fakeArt(): RoadArt & {
   tags: Record<string, Tag>;
   pavementWest: Tag;
   asphalt: Tag[];
-  pavementEast: Tag;
   pavementPlain: Tag;
 } {
   const tag = (name: string): Tag => ({ tag: name });
@@ -23,7 +22,6 @@ function fakeArt(): RoadArt & {
     a1: tag('asphalt1'),
     cl: tag('centreline'),
     ee: tag('edge-east'),
-    pe: tag('pavement-east'),
     pl: tag('plain'),
   };
   return {
@@ -33,13 +31,11 @@ function fakeArt(): RoadArt & {
     asphalt: [tags['a0']!, tags['a1']!],
     centreline: tags['cl']!,
     edgeLineEast: tags['ee']!,
-    pavementEast: tags['pe']!,
     pavementPlain: tags['pl']!,
   } as unknown as RoadArt & {
     tags: Record<string, Tag>;
     pavementWest: Tag;
     asphalt: Tag[];
-    pavementEast: Tag;
     pavementPlain: Tag;
   };
 }
@@ -52,17 +48,18 @@ describe('decorative high street road', () => {
     expect(roadTextureAt(art, 1, 0)).toBe(art.edgeLineWest);
     expect(roadTextureAt(art, 3, 0)).toBe(art.centreline);
     expect(roadTextureAt(art, 5, 0)).toBe(art.edgeLineEast);
-    expect(roadTextureAt(art, 6, 0)).toBe(art.pavementEast);
+    expect(roadTextureAt(art, 6, 0)).toBe(art.pavementPlain);
   });
 
-  it('continues the plot-side pavement with kerb-free plain slabs, never kerbed pieces', () => {
+  it('renders both east pavement columns as one continuous kerb-free slab', () => {
+    // No kerbed piece on the sheet shares the plain slab's vertical shading
+    // geometry, so the east kerb is dropped: columns 6 and 7 are the same
+    // plain slab, never the kerbed west piece — continuity over kerb detail.
     const art = fakeArt();
-    // Column 7 sits mid-pavement against the plot edge: the plain slab only,
-    // disjoint from both kerbed pieces it adjoins.
     for (const row of [0, 1, 9, 17]) {
       expect(roadTextureAt(art, 7, row)).toBe(art.pavementPlain);
-      expect(roadTextureAt(art, 7, row)).not.toBe(art.pavementEast);
-      expect(roadTextureAt(art, 7, row)).not.toBe(art.pavementWest);
+      expect(roadTextureAt(art, 6, row)).toBe(art.pavementPlain);
+      expect(roadTextureAt(art, 6, row)).not.toBe(art.pavementWest);
     }
   });
 
@@ -81,10 +78,10 @@ describe('decorative high street road', () => {
       );
       expect(picks.size).toBe(1);
     }
-    // Uniformity must never collapse distinct columns into one piece: the
-    // kerbed west, mirrored kerbed east and plain continuation stay separate.
+    // The kerbed west pavement stays a distinct piece; the two east columns
+    // are deliberately one continuous slab.
     expect(roadTextureAt(art, 0, 0)).not.toBe(roadTextureAt(art, 6, 0));
-    expect(roadTextureAt(art, 6, 0)).not.toBe(roadTextureAt(art, 7, 0));
+    expect(roadTextureAt(art, 6, 0)).toBe(roadTextureAt(art, 7, 0));
   });
 
   it('keeps the edge-line and centreline columns consistent down every row', () => {
@@ -134,12 +131,10 @@ describe('decorative high street road', () => {
     expect(ROAD_CELLS.plainPavement).not.toEqual(ROAD_CELLS.kerbPavement);
   });
 
-  it('mirrors only the pavement for the east side, never the line pieces', () => {
+  it('mirrors only the west kerb pavement, never the line pieces', () => {
     // The centreline dash and edge lines are orientation-neutral vertically;
-    // mirroring is confined to the kerb pavement. Pin the asymmetry: west and
-    // east pavements are separate texture sets, lines are single textures.
-    const art = fakeArt();
-    expect(art.pavementWest).not.toBe(art.pavementEast);
-    expect(roadTextureAt(art, 1, 3)).not.toBe(roadTextureAt(art, 5, 3));
+    // the east pavement no longer carries a kerbed piece at all. Pin the
+    // asymmetry: east and west edge lines are separate textures.
+    expect(roadTextureAt(fakeArt(), 1, 3)).not.toBe(roadTextureAt(fakeArt(), 5, 3));
   });
 });

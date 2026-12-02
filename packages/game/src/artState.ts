@@ -127,15 +127,15 @@ export interface RoadArt {
   readonly centreline: Texture;
   /** Asphalt carrying the solid white edge line on its east edge. */
   readonly edgeLineEast: Texture;
-  /** Kerb-edged pavement mirrored so the kerb faces west (towards the road). */
-  readonly pavementEast: Texture;
   /**
-   * Plain concrete slab without any kerb channel — cell (10,6), the
-   * kerb-free member of the same pavement family sharing the kerbed piece's
-   * vertical shading geometry (bright bevel rows measured at identical
-   * positions). The plot-side continuation column is mid-pavement, so a
-   * kerb there would read as a spurious road edge. Uniform down the length
-   * for the same reason as the kerbed columns.
+   * Plain concrete slab without any kerb channel — cell (10,6), used for
+   * both east pavement columns. A sheet-wide scan found no kerbed piece
+   * sharing the plain slab's vertical shading geometry (best correlation
+   * 0.69 against the 0.95 bar): the kerbed family's slab interiors carry a
+   * bright bevel at rows 60-61 where every plain slab carries a dark shadow
+   * (~111 vs ~148 brightness), which read as a vertical offset across the
+   * column boundary. The east kerb piece is dropped rather than shipping a
+   * mismatched pair; both east columns are the same continuous slab.
    */
   readonly pavementPlain: Texture;
 }
@@ -521,7 +521,6 @@ export function buildRoadArt(sheet: HTMLImageElement): RoadArt {
     asphalt: ROAD_CELLS.asphalt.map(([cx, cy]) => cellTexture(sheet, cx, cy)),
     centreline: cellTexture(sheet, ROAD_CELLS.centreline[0], ROAD_CELLS.centreline[1]),
     edgeLineEast: cellTexture(sheet, ROAD_CELLS.edgeLineEast[0], ROAD_CELLS.edgeLineEast[1]),
-    pavementEast: mirrored(kerb),
     pavementPlain: cellTexture(sheet, ROAD_CELLS.plainPavement[0], ROAD_CELLS.plainPavement[1]),
   };
 }
@@ -623,7 +622,6 @@ export function roadTextureAt(road: RoadArt, column: number, row: number): Textu
     case 5:
       return road.edgeLineEast;
     case 6:
-      return road.pavementEast;
     case 7:
       return road.pavementPlain;
     default:

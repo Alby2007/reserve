@@ -834,9 +834,11 @@ The High Street plot draws PA's standard road as decorative scenery in the eight
 tile-columns immediately west of the plot boundary (negative x in world space), spanning exactly
 the plot height so the strip ends flush with the plot's north and south edges. The composition
 west-to-east is kerb-edged concrete pavement, asphalt with its solid white edge line west, a
-lane of plain asphalt, the dashed-centreline asphalt, plain asphalt, the east-edged white line,
-mirrored kerb pavement and a final plain kerb-free slab column continuing the pavement to the
-plot — everything west of the strip stays void. The pieces come from the padded tileset: kerb
+lane of plain asphalt, the dashed-centreline asphalt, plain asphalt, the east-edged white line
+and a two-column plain kerb-free slab pavement continuing to the
+plot — everything west of the strip stays void. The east kerb piece is deliberately dropped:
+no kerbed cell on the sheet shares the plain slabs' vertical shading geometry (best measured
+correlation 0.69), so pairing one in read as vertically offset slabs. The pieces come from the padded tileset: kerb
 pavement cell (12,7) — the sheet's only kerb orientation,
 mirrored horizontally for the east pavement — plain kerb-free slab cell (10,6) for the plot-side
 continuation, the solid white edge lines at (17,6) west and (18,6) east, the dashed centreline at
