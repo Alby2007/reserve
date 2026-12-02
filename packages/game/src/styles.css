@@ -187,7 +187,7 @@ button[aria-pressed='true'] {
   display: flex;
   flex-direction: column;
   width: min(34rem, calc(100vw - 1.2rem));
-  max-height: min(24rem, 70vh);
+  height: min(24rem, 70vh);
   box-sizing: border-box;
   background: rgb(22 27 24 / 97%);
   border: 1px solid rgb(255 255 255 / 20%);
@@ -216,6 +216,7 @@ button[aria-pressed='true'] {
 
 .menu-flyout-body {
   display: flex;
+  flex: 1;
   gap: 0.6rem;
   padding: 0.5rem 0.6rem;
   overflow: hidden;
