@@ -19,6 +19,13 @@ import { createPrngState, nextPrng, type PrngState } from './prng.js';
 
 export type FloorKind = 'ground' | 'indoor';
 export type StructureKind = 'none' | 'wall' | 'door' | 'vault-door';
+
+/**
+ * Which wall line a door sits in: 'horizontal' means the wall runs east-west
+ * and the passage crosses it north-south. Optional on tiles — absent means
+ * render-time neighbour derivation, exactly as before rotation existed.
+ */
+export type DoorOrientation = 'horizontal' | 'vertical';
 export type RoomType = 'banking-hall' | 'vault' | 'office';
 export type ItemType = 'teller-counter' | 'chair' | 'desk' | 'filing-cabinet' | 'safe';
 export type ItemFacing = 'north' | 'east' | 'south' | 'west';
@@ -46,6 +53,7 @@ export interface Tile {
   structure: StructureKind;
   bookValue: Money;
   zone: RoomType | null;
+  doorOrientation?: DoorOrientation;
 }
 
 export interface Item {

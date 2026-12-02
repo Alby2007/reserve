@@ -265,13 +265,36 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       fail(`grid tile ${index} has an unknown room zone`);
     }
 
-    return {
+    const orientationValue = tileValue['doorOrientation'];
+    if (
+      orientationValue !== undefined &&
+      orientationValue !== 'horizontal' &&
+      orientationValue !== 'vertical'
+    ) {
+      fail(`grid tile ${index} has an unknown door orientation`);
+    }
+
+    const parsed: Tile = {
       floor: tileValue['floor'] as FloorKind,
       foundation: tileValue['foundation'],
       structure: tileValue['structure'] as StructureKind,
       bookValue: tileValue['bookValue'],
       zone: zone as RoomType | null,
     };
+    if (orientationValue !== undefined) {
+      parsed.doorOrientation = orientationValue;
+    }
+    return parsed;
+  });
+
+  tiles.forEach((tile, index) => {
+    if (
+      tile.doorOrientation !== undefined &&
+      tile.structure !== 'door' &&
+      tile.structure !== 'vault-door'
+    ) {
+      fail(`grid tile ${index} has a door orientation without a door`);
+    }
   });
 
   tiles.forEach((tile, index) => {

@@ -57,7 +57,11 @@ Each branch grid stores a flat row-major tile array. Each tile is plain data:
   demolition;
 - `structure`: `none`, `wall`, `door`, or `vault-door`;
 - integer `bookValue` in pence;
-- `zone`: `null` or one of `banking-hall`, `vault`, `office`.
+- `zone`: `null` or one of `banking-hall`, `vault`, `office`;
+- optional `doorOrientation`: `horizontal` or `vertical`, present only on door and vault-door
+  tiles when the player chose the wall line explicitly at placement. Absent means render-time
+  neighbour derivation, exactly as before rotation existed. Purely presentational: passability,
+  room analysis and movement never read it.
 
 Walls, doors and vault doors occupy whole tiles. The grid dimensions can be overridden in world
 config. Every branch owns its finite plot, item array, staff list, customer list and layout
@@ -119,10 +123,14 @@ as is an unknown or invalid id. Construction commands are:
   outdoor and never sets `foundation`. Existing floor and structural tiles are skipped.
 - `build.wall {from, to}` — an inclusive horizontal or vertical line. Tiles that already hold
   a wall or door are skipped.
-- `build.door {x, y}` — replaces a wall tile only when wall or door neighbours exist on two
-  opposite sides and neither exists on the other two sides.
-- `build.vault-door {x, y}` — like a door, but uses the vault-door structure and premium. Both
-  door kinds count as support and room boundaries.
+- `build.door {x, y, orientation?}` — replaces a wall tile. Without `orientation`, only when
+  wall or door neighbours exist on two opposite sides and neither exists on the other two sides.
+  With an explicit `orientation` the support rule relaxes along the chosen wall line: neighbours
+  must exist on both sides of that line, but perpendicular neighbours no longer disqualify —
+  this is what lets the player embed a door at a corner or T-junction. The orientation persists
+  on the tile; demolition drops it with the structure.
+- `build.vault-door {x, y, orientation?}` — like a door, but uses the vault-door structure and
+  premium. Both door kinds count as support and room boundaries.
 - `build.demolish {x, y, width, height}` — removes walls, doors and vault doors in the
   rectangle while preserving floor, foundation, items and zones. Nothing is refunded: the
   removed structure value is credited from `premises` and debited to `write-offs`. Demolishing a
