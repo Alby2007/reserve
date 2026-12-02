@@ -178,6 +178,24 @@ export function ghostPositionsForPreview(
   return positionsForCommand(command);
 }
 
+/**
+ * Pre-drag hover ghosts: the foundation tool quotes a synthetic minimum-size
+ * 3x3 command so the cost label and validity colouring are meaningful, but the
+ * visual is just positional feedback — a single tile at the hovered anchor.
+ * Keyed off the hover path rather than the command shape, so a real dragged
+ * 3x3 foundation still ghosts all nine tiles. Everything else delegates.
+ */
+export function ghostPositionsForHover(
+  tool: BuildTool | null,
+  command: Command,
+  quote: CommandQuote,
+): readonly TilePosition[] {
+  if (tool === 'foundation' && command.type === 'build.foundation') {
+    return [{ x: command.x, y: command.y }];
+  }
+  return ghostPositionsForPreview(command, quote);
+}
+
 /** Returns the facing arrow shown for an item placement ghost, if any. */
 export function ghostFacingForCommand(command: Command): ItemFacing | null {
   return command.type === 'item.place' ? command.facing : null;
