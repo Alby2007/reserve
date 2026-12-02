@@ -837,10 +837,13 @@ west-to-east is kerb-edged concrete pavement, asphalt with its solid white edge 
 lane of plain asphalt, the dashed-centreline asphalt, plain asphalt, the east-edged white line,
 mirrored kerb pavement and a final plain kerb-free slab column continuing the pavement to the
 plot — everything west of the strip stays void. The pieces come from the padded tileset: kerb
-pavement variants at cells (13,6)/(14,6)/(12,7)/(13,7)/(14,7) — the sheet's only kerb
-orientation, mirrored horizontally for the east pavement — plain kerb-free slab variants at
-(10,6)/(11,6)/(12,6)/(10,7)/(11,7) for the plot-side continuation, the solid white edge lines at
-(17,6) west and (18,6) east, the dashed centreline at (19,6) and plain asphalt variants at
-(15,6)/(16,6)/(15,7)/(16,7), all scattered by row hash so the strip is not one repeated tile. Edge-of-town draws no road. The strip is renderer-only scenery: no sim,
+pavement cell (12,7) — the sheet's only kerb orientation,
+mirrored horizontally for the east pavement — plain kerb-free slab cell (10,6) for the plot-side
+continuation, the solid white edge lines at (17,6) west and (18,6) east, the dashed centreline at
+(19,6) and plain asphalt variants at (15,6)/(16,6)/(15,7)/(16,7). Pavement cells are uniform down
+the whole length: the sheet's variants differ in vertical shading orientation and scattering them
+per row read as vertically misaligned slabs, so each pavement column uses its single
+matching-orientation cell (chosen by brightness-profile correlation); only the lane asphalt
+scatters by row hash. Edge-of-town draws no road. The strip is renderer-only scenery: no sim,
 grid, movement, spawning or camera changes, and the procedural fallback (flat asphalt, lighter
 pavements, painted dashes) renders the same geometry when art is off.

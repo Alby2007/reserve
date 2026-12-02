@@ -111,8 +111,14 @@ export interface ItemArt {
  * vertically down the road's length).
  */
 export interface RoadArt {
-  /** Kerb-edged concrete pavement variants, kerb facing east (towards the road). */
-  readonly pavementWest: readonly Texture[];
+  /**
+   * Kerb-edged concrete pavement, kerb facing east (towards the road). One
+   * uniform slab down the whole length — PA's pavement is uniformly
+   * repetitive, and scattering the sheet's variants flipped the inner
+   * bevel/shading orientation per row, which read as jittery mismatched
+   * slabs across the two-column boundary.
+   */
+  readonly pavementWest: Texture;
   /** Asphalt carrying the solid white edge line on its west edge. */
   readonly edgeLineWest: Texture;
   /** Plain asphalt variants for the lane columns. */
@@ -122,14 +128,16 @@ export interface RoadArt {
   /** Asphalt carrying the solid white edge line on its east edge. */
   readonly edgeLineEast: Texture;
   /** Kerb-edged pavement mirrored so the kerb faces west (towards the road). */
-  readonly pavementEast: readonly Texture[];
+  readonly pavementEast: Texture;
   /**
-   * Plain concrete slab variants without any kerb channel — cells (10,6),
-   * (11,6), (12,6), (10,7) and (11,7), the kerb-free members of the same
-   * pavement family. The plot-side continuation column is mid-pavement, so a
-   * kerb there would read as a spurious road edge.
+   * Plain concrete slab without any kerb channel — cell (10,6), the
+   * kerb-free member of the same pavement family sharing the kerbed piece's
+   * vertical shading geometry (bright bevel rows measured at identical
+   * positions). The plot-side continuation column is mid-pavement, so a
+   * kerb there would read as a spurious road edge. Uniform down the length
+   * for the same reason as the kerbed columns.
    */
-  readonly pavementPlain: readonly Texture[];
+  readonly pavementPlain: Texture;
 }
 
 export interface GameArt {
@@ -482,17 +490,16 @@ function buildItemArt(catalog: ArtCatalog): ItemArt {
 
 /**
  * Padded-tileset cells for the decorative road, in the sheet's own layout —
- * see the RoadArt provenance comment. Variants of one piece scatter across
- * rows so the strip is not a single repeated tile.
+ * see the RoadArt provenance comment. Pavement pieces are single cells used
+ * uniformly down the length: brightness-profile analysis shows the sheet's
+ * pavement variants differ in vertical shading orientation, and scattering
+ * them per row read as vertically misaligned slabs. Kerb cell (12,7) is the
+ * one kerbed variant whose inner bevel rows match the plain family
+ * (cross-correlation 0.77, the best plain/kerbed pair); the other kerbed
+ * variants carry their bright bevel near the bottom instead of the top.
  */
 export const ROAD_CELLS = {
-  kerbPavement: [
-    [13, 6],
-    [14, 6],
-    [12, 7],
-    [13, 7],
-    [14, 7],
-  ],
+  kerbPavement: [12, 7],
   edgeLineWest: [17, 6],
   asphalt: [
     [15, 6],
@@ -502,26 +509,20 @@ export const ROAD_CELLS = {
   ],
   centreline: [19, 6],
   edgeLineEast: [18, 6],
-  plainPavement: [
-    [10, 6],
-    [11, 6],
-    [12, 6],
-    [10, 7],
-    [11, 7],
-  ],
+  plainPavement: [10, 6],
 } as const;
 
 /** Extract the decorative road pieces from the padded tileset sheet. */
 export function buildRoadArt(sheet: HTMLImageElement): RoadArt {
-  const kerb = ROAD_CELLS.kerbPavement.map(([cx, cy]) => cellTexture(sheet, cx, cy));
+  const kerb = cellTexture(sheet, ROAD_CELLS.kerbPavement[0], ROAD_CELLS.kerbPavement[1]);
   return {
     pavementWest: kerb,
     edgeLineWest: cellTexture(sheet, ROAD_CELLS.edgeLineWest[0], ROAD_CELLS.edgeLineWest[1]),
     asphalt: ROAD_CELLS.asphalt.map(([cx, cy]) => cellTexture(sheet, cx, cy)),
     centreline: cellTexture(sheet, ROAD_CELLS.centreline[0], ROAD_CELLS.centreline[1]),
     edgeLineEast: cellTexture(sheet, ROAD_CELLS.edgeLineEast[0], ROAD_CELLS.edgeLineEast[1]),
-    pavementEast: kerb.map((texture) => mirrored(texture)),
-    pavementPlain: ROAD_CELLS.plainPavement.map(([cx, cy]) => cellTexture(sheet, cx, cy)),
+    pavementEast: mirrored(kerb),
+    pavementPlain: cellTexture(sheet, ROAD_CELLS.plainPavement[0], ROAD_CELLS.plainPavement[1]),
   };
 }
 
@@ -602,16 +603,16 @@ export const ROAD_COLUMN_COUNT = 8;
 /**
  * Texture for one road cell: `column` is 0 (west pavement) through 7 (the
  * kerb-free plain slab continuation against the plot edge), `row` the
- * vertical position along the road. Edge-line and centreline columns stay
- * consistent down the length; pavement and lane asphalt scatter their
- * texture variants by row position.
+ * vertical position along the road. Pavement columns are uniform down the
+ * whole length — continuous slabs like PA's reference, not per-row variant
+ * scatter; lane asphalt keeps scattering its variants by row position.
  */
 export function roadTextureAt(road: RoadArt, column: number, row: number): Texture {
   const pick = (variants: readonly Texture[], salt: number): Texture =>
     variants[positionHash(0, row, salt) % variants.length]!;
   switch (column) {
     case 0:
-      return pick(road.pavementWest, 3);
+      return road.pavementWest;
     case 1:
       return road.edgeLineWest;
     case 2:
@@ -622,9 +623,9 @@ export function roadTextureAt(road: RoadArt, column: number, row: number): Textu
     case 5:
       return road.edgeLineEast;
     case 6:
-      return pick(road.pavementEast, 5);
+      return road.pavementEast;
     case 7:
-      return pick(road.pavementPlain, 6);
+      return road.pavementPlain;
     default:
       throw new Error(`road column ${column} out of range`);
   }
