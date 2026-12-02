@@ -829,3 +829,17 @@ does — no orientation is ever produced by rotating a frame. Vault doors share 
 overlay pipeline and wall-neighbour orientation detection; teller counter frames are two tiles
 wide and squeeze into the 1x1 footprint, while filing cabinet frames keep their 96px height with
 bottom-aligned upward overflow.
+
+The High Street plot draws PA's standard seven-tile road as decorative scenery in the seven
+tile-columns immediately west of the plot boundary (negative x in world space), extending a
+dozen rows beyond each end so the camera margin never reveals the strip's ends. The composition
+west-to-east is kerb-edged concrete pavement, asphalt with its solid white edge line west, a
+lane of plain asphalt, the dashed-centreline asphalt, plain asphalt, the east-edged white line
+and mirrored kerb pavement flush against the plot — everything west of the strip stays void.
+The pieces come from the padded tileset: kerb pavement variants at cells (13,6)/(14,6)/(12,7)/
+(13,7)/(14,7) — the sheet's only kerb orientation, mirrored horizontally for the east pavement —
+the solid white edge lines at (17,6) west and (18,6) east, the dashed centreline at (19,6) and
+plain asphalt variants at (15,6)/(16,6)/(15,7)/(16,7) scattered by row hash so the strip is not
+one repeated tile. Edge-of-town draws no road. The strip is renderer-only scenery: no sim,
+grid, movement, spawning or camera changes, and the procedural fallback (flat asphalt, lighter
+pavements, painted dashes) renders the same geometry when art is off.
