@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   FILING_CABINET_FRAMES,
+  OFFICE_CHAIR_FRAMES,
+  OFFICE_DESK_FRAMES,
   SOLITARY_DOOR_FRAMES,
   TELLER_COUNTER_FRAMES,
 } from '../packages/game/src/artState';
@@ -29,5 +31,25 @@ describe('frame family constants match the spritebank provenance', () => {
     expect(FILING_CABINET_FRAMES.north).toEqual({ dx: 64, dy: 0, w: 64, h: 96 });
     expect(FILING_CABINET_FRAMES.west).toEqual({ dx: 128, dy: 0, w: 64, h: 96 });
     expect(FILING_CABINET_FRAMES).not.toHaveProperty('east');
+  });
+});
+
+describe('furniture rotation frame families', () => {
+  it('office chair frames are contiguous same-size squares', () => {
+    // registered south x0 y1280 (64x64); north/west one frame-width forward each
+    expect(OFFICE_CHAIR_FRAMES.south).toEqual({ dx: 0, dy: 0, w: 64, h: 64 });
+    expect(OFFICE_CHAIR_FRAMES.north).toEqual({ dx: 64, dy: 0, w: 64, h: 64 });
+    expect(OFFICE_CHAIR_FRAMES.west).toEqual({ dx: 128, dy: 0, w: 64, h: 64 });
+    // no east frame: east comes from mirroring west, never from rotation
+    expect(OFFICE_CHAIR_FRAMES).not.toHaveProperty('east');
+  });
+
+  it('office desk frames match the RotateType 1 family layout', () => {
+    // registered south x0 y1344 (128x64); north contiguous; west reversed dims,
+    // bottom-aligned one frame-height up
+    expect(OFFICE_DESK_FRAMES.south).toEqual({ dx: 0, dy: 0, w: 128, h: 64 });
+    expect(OFFICE_DESK_FRAMES.north).toEqual({ dx: 128, dy: 0, w: 128, h: 64 });
+    expect(OFFICE_DESK_FRAMES.west).toEqual({ dx: 256, dy: -64, w: 64, h: 128 });
+    expect(OFFICE_DESK_FRAMES).not.toHaveProperty('east');
   });
 });

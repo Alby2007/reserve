@@ -89,7 +89,8 @@ interface DoorArt {
 }
 
 export interface ItemArt {
-  readonly chair: Texture | null;
+  /** Square 64x64 frames fitting the tile exactly. */
+  readonly chair: Readonly<Record<ItemFacing, Texture>> | null;
   /** Two tiles wide across its facing; turned so the front faces the desk's facing. */
   readonly desk: Readonly<Record<ItemFacing, Texture>> | null;
   /** Taller than one tile (64x96 source): drawn bottom-aligned, overlapping northwards. */
@@ -296,38 +297,7 @@ function buildDoorArt(catalog: ArtCatalog): DoorArt | null {
   };
 }
 
-function itemTexture(catalog: ArtCatalog, name: string): Texture | null {
-  const resolution = findObjectSprite(catalog, name);
-  const image = resolution === null ? null : catalog.sheets[resolution.sheet];
-  if (resolution === null || image === null || !resolution.insideSheet) {
-    warnOnce(`${name} sprite not available; item draws flat`);
-    return null;
-  }
-  return objectTexture(image, resolution.rect);
-}
-
 /** Turn a texture by quarter turns clockwise into a new canvas texture. */
-function quarterTurned(texture: Texture, turns: 0 | 1 | 2 | 3): Texture {
-  if (turns === 0) return texture;
-  const swapped = turns % 2 === 1;
-  const canvas = document.createElement('canvas');
-  canvas.width = swapped ? texture.height : texture.width;
-  canvas.height = swapped ? texture.width : texture.height;
-  const context = canvas.getContext('2d');
-  if (context !== null) {
-    context.translate(canvas.width / 2, canvas.height / 2);
-    context.rotate((turns * Math.PI) / 2);
-    context.drawImage(
-      texture.source.resource as CanvasImageSource,
-      -texture.width / 2,
-      -texture.height / 2,
-    );
-  }
-  return new Texture({
-    source: new CanvasSource({ resource: canvas, autoGenerateMipmaps: true }),
-  });
-}
-
 /** Mirror a texture horizontally into a new canvas texture — PA's east frames. */
 function mirrored(texture: Texture): Texture {
   const canvas = document.createElement('canvas');
@@ -339,19 +309,7 @@ function mirrored(texture: Texture): Texture {
     context.scale(-1, 1);
     context.drawImage(texture.source.resource as CanvasImageSource, 0, 0);
   }
-  return new Texture({
-    source: new CanvasSource({ resource: canvas, autoGenerateMipmaps: true }),
-  });
-}
-
-/** The desk sprite faces south as stored; the other facings turn it. */
-function deskByFacing(texture: Texture): Record<ItemFacing, Texture> {
-  return {
-    south: texture,
-    west: quarterTurned(texture, 1),
-    north: quarterTurned(texture, 2),
-    east: quarterTurned(texture, 3),
-  };
+  return Texture.from(canvas);
 }
 
 interface FrameSpec {
@@ -385,6 +343,29 @@ export const FILING_CABINET_FRAMES = {
   south: { dx: 0, dy: 0, w: 64, h: 96 },
   north: { dx: 64, dy: 0, w: 64, h: 96 },
   west: { dx: 128, dy: 0, w: 64, h: 96 },
+} as const;
+
+/**
+ * Office chair (PA OfficeChair sprite, RotateType 1: contiguous south/north/west
+ * frames in the row, east mirrored from west). Registered south frame x0 y1280
+ * (64x64 px); each following frame one frame-width forward. Square frames.
+ */
+export const OFFICE_CHAIR_FRAMES = {
+  south: { dx: 0, dy: 0, w: 64, h: 64 },
+  north: { dx: 64, dy: 0, w: 64, h: 64 },
+  west: { dx: 128, dy: 0, w: 64, h: 64 },
+} as const;
+
+/**
+ * Office desk (PA OfficeDesk sprite, RotateType 1, same family layout as the
+ * OakDesk): registered south frame x0 y1344 (128x64 px); north one frame-width
+ * forward; west two frame-widths forward and one frame-height up with reversed
+ * dimensions, bottom-aligned. East mirrored from west.
+ */
+export const OFFICE_DESK_FRAMES = {
+  south: { dx: 0, dy: 0, w: 128, h: 64 },
+  north: { dx: 128, dy: 0, w: 128, h: 64 },
+  west: { dx: 256, dy: -64, w: 64, h: 128 },
 } as const;
 
 /**
@@ -441,9 +422,16 @@ function buildVaultDoorArt(catalog: ArtCatalog): DoorArt | null {
 }
 
 function buildItemArt(catalog: ArtCatalog): ItemArt {
-  const desk = itemTexture(catalog, 'OfficeDesk');
+  const chair = facingFrames(catalog, 'OfficeChair', OFFICE_CHAIR_FRAMES);
+  const desk = facingFrames(catalog, 'OfficeDesk', OFFICE_DESK_FRAMES);
   const filingCabinet = facingFrames(catalog, 'FilingCabinet', FILING_CABINET_FRAMES);
   const tellerCounter = facingFrames(catalog, 'OakDesk', TELLER_COUNTER_FRAMES);
+  if (chair === null) {
+    warnOnce('OfficeChair frames not available; item draws flat');
+  }
+  if (desk === null) {
+    warnOnce('OfficeDesk frames not available; item draws flat');
+  }
   if (filingCabinet === null) {
     warnOnce('FilingCabinet frames not available; item draws flat');
   }
@@ -451,8 +439,8 @@ function buildItemArt(catalog: ArtCatalog): ItemArt {
     warnOnce('OakDesk frames not available; teller counter draws flat');
   }
   return {
-    chair: itemTexture(catalog, 'OfficeChair'),
-    desk: desk === null ? null : deskByFacing(desk),
+    chair,
+    desk,
     filingCabinet,
     tellerCounter,
   };

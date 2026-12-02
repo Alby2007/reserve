@@ -241,7 +241,7 @@ export class WorldRenderer {
       }
       const artTexture =
         item.type === 'chair'
-          ? itemArt?.chair
+          ? (itemArt?.chair?.[item.facing] ?? null)
           : item.type === 'filing-cabinet'
             ? (itemArt?.filingCabinet?.[item.facing] ?? null)
             : null;
