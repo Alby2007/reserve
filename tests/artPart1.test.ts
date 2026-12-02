@@ -273,9 +273,13 @@ describe('art tile drawing regression', () => {
       ),
       'utf-8',
     );
-    expect(source).toContain('itemArt?.chair');
-    expect(source).toContain('itemArt?.desk');
-    expect(source).toContain('itemArt?.filingCabinet');
+    // The exact art lookups live in the shared itemArtSprite helper — used by
+    // both the in-world redraw and the translucent placement ghost, so the two
+    // can never diverge.
+    expect(source).toContain('itemArt.chair');
+    expect(source).toContain('itemArt.desk');
+    expect(source).toContain('itemArt.filingCabinet');
+    expect(source).toContain('itemArtSprite(itemArt, item.type, item.facing, item.x, item.y)');
     expect(source).toMatch(/setArt[\s\S]*this\.redrawItems\(\)/);
   });
 });
