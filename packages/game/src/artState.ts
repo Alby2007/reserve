@@ -223,65 +223,56 @@ function objectTexture(
 }
 
 /**
- * Rotate a square texture about its centre into a new same-sized canvas
- * texture. Positive angles rotate clockwise on screen (canvas y points down).
+ * Frame offsets within the Door RotateType 6 family, in whole frame widths
+ * measured back from the registered toolbar frame. PA's spritebank registers
+ * the toolbar sprite; the directional family is laid out in a row ahead of it
+ * as south, gap, north, gap, west, gap, east (gaps hold diagonal swing frames),
+ * so east sits one frame width before the toolbar frame and south seven.
  */
-function rotatedLeaf(texture: Texture, radians: number): Texture {
-  const size = texture.width;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const context = canvas.getContext('2d');
-  if (context !== null) {
-    context.imageSmoothingEnabled = true;
-    context.translate(size / 2, size / 2);
-    context.rotate(radians);
-    context.drawImage(texture.source.resource as CanvasImageSource, -size / 2, -size / 2);
-    // The leaf is off-centre in the source cell, so the rotation leaves it
-    // displaced: re-centre its opaque bounding box or it hangs out of the
-    // doorway instead of lying flush in the wall line.
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    const pixels = context.getImageData(0, 0, size, size);
-    let minX = size;
-    let minY = size;
-    let maxX = -1;
-    let maxY = -1;
-    for (let y = 0; y < size; y += 1) {
-      for (let x = 0; x < size; x += 1) {
-        if ((pixels.data[(y * size + x) * 4 + 3] ?? 0) > 40) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-        }
-      }
-    }
-    if (maxX >= 0) {
-      const dx = Math.round((size - (maxX - minX + 1)) / 2 - minX);
-      const dy = Math.round((size - (maxY - minY + 1)) / 2 - minY);
-      if (dx !== 0 || dy !== 0) {
-        const copy = document.createElement('canvas');
-        copy.width = size;
-        copy.height = size;
-        copy.getContext('2d')?.drawImage(canvas, 0, 0);
-        context.clearRect(0, 0, size, size);
-        context.imageSmoothingEnabled = false;
-        context.drawImage(copy, dx, dy);
-      }
-    }
-  }
-  return new Texture({
-    source: new CanvasSource({ resource: canvas, autoGenerateMipmaps: true }),
-  });
+export const DOOR_FRAME_OFFSETS = {
+  /** East frame: flat horizontal leaf, correct for doors in horizontal wall lines. */
+  horizontal: 1,
+  /**
+   * South frame: purpose-drawn thin vertical leaf with mid-height handle plates,
+   * correct for doors in vertical wall lines. Chosen over the west frame (offset 3),
+   * which carries additional face-on lock hardware inconsistent with the edge-on
+   * leaf PA shows in vertical walls.
+   */
+  vertical: 7,
+} as const;
+
+interface SheetRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 /**
- * Door leaf art from the object sheets. The source sprite is a single leaf
- * stored diagonally (bottom-left to top-right) precisely so that a 45 degree
- * turn produces the leaf for either wall line direction: the game draws the
- * leaf lying flat along its wall, sliding sideways into the neighbouring
- * wall tile as it opens. Clockwise 45 degrees lays it horizontal for a
- * horizontal wall line; anticlockwise stands it vertical for a vertical one.
+ * The source rect of a directional door frame, or null when the frame would
+ * fall outside the sheet. `offset` is a count of whole frame widths backwards
+ * from the registered (toolbar) frame.
+ */
+export function doorFrameRect(
+  registered: SheetRect,
+  offset: number,
+): { x: number; y: number; w: number; h: number } | null {
+  const x = registered.x - offset * registered.w;
+  if (x < 0) {
+    return null;
+  }
+  return { x, y: registered.y, w: registered.w, h: registered.h };
+}
+
+/**
+ * Door leaf art from the object sheets. PA ships a RotateType 6 directional
+ * family for the door: purpose-drawn frames per wall orientation with diagonal
+ * swing frames in the gaps, followed by the registered toolbar sprite. The game
+ * draws the leaf lying flat along its wall line, sliding sideways into the
+ * neighbouring wall tile as it opens, so the horizontal and vertical leaves are
+ * extracted as separate frames from that family — no rotation, because the
+ * front-on flat leaf carries no thickness or projection and no rotation of it
+ * reads correctly in a wall line.
  */
 function buildDoorArt(catalog: ArtCatalog): DoorArt | null {
   const resolution = findObjectSprite(catalog, 'Door');
@@ -290,15 +281,16 @@ function buildDoorArt(catalog: ArtCatalog): DoorArt | null {
     warnOnce('door sprite not available; doors draw flat');
     return null;
   }
-  // The sheet stores the flat, face-on leaf in the unregistered cell directly
-  // left of the registered (diagonal) Door frame.
-  const { rect } = resolution;
-  if (rect.x < rect.w) {
-    warnOnce('door flat frame not available; doors draw flat');
+  const horizontalRect = doorFrameRect(resolution.rect, DOOR_FRAME_OFFSETS.horizontal);
+  const verticalRect = doorFrameRect(resolution.rect, DOOR_FRAME_OFFSETS.vertical);
+  if (horizontalRect === null || verticalRect === null) {
+    warnOnce('door orientation frames not available; doors draw flat');
     return null;
   }
-  const flat = objectTexture(image, { ...rect, x: rect.x - rect.w });
-  return { horizontal: flat, vertical: rotatedLeaf(flat, Math.PI / 2) };
+  return {
+    horizontal: objectTexture(image, horizontalRect),
+    vertical: objectTexture(image, verticalRect),
+  };
 }
 
 function itemTexture(catalog: ArtCatalog, name: string): Texture | null {

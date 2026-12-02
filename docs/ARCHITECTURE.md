@@ -801,3 +801,16 @@ positions are read from the list files at runtime — no coordinates are committ
 page at `/?art` shows the candidates and lets the owner choose materials (localStorage inside
 try/catch). Anything unavailable falls back to flat colours with one console warning. The
 simulation is untouched: no `packages/sim` changes, `SAVE_VERSION` unchanged.
+
+Door leaves come from the object sheet's RotateType 6 directional family. PA registers only the
+toolbar sprite in the spritebank; the directional frames are laid out in a row ahead of it as
+south, gap, north, gap, west, gap, east, with diagonal swing frames in the gaps. Doors in
+horizontal wall lines use the flat horizontal leaf one frame width before the registered frame
+(the east frame, whose north counterpart is a mirrored-hardware variant rather than a duplicate),
+and doors in vertical wall lines use the purpose-drawn thin vertical leaf seven frame widths back
+(the south frame), chosen over the west frame because the west leaf carries extra face-on lock
+hardware that does not match the edge-on appearance PA shows in vertical walls. No rotation is
+applied in either orientation: the front-on flat leaf carries no thickness or projection, so no
+rotation of it reads correctly in a wall line. Orientation detection (wall neighbours) is
+independent of which frame is drawn, and missing frames degrade to the flat-colour fallback with
+the usual single warning.
