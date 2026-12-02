@@ -58,6 +58,33 @@ const ROOM_TYPES = new Set<RoomType>(['banking-hall', 'vault', 'office']);
 const ITEM_TYPES = new Set<ItemType>(['teller-counter', 'chair', 'desk', 'filing-cabinet', 'safe']);
 const ITEM_FACINGS = new Set<ItemFacing>(['north', 'east', 'south', 'west']);
 const ITEM_ID_PATTERN = /^item-([1-9]\d*)$/;
+/**
+ * Position validation for people. The (-1,-1) sentinel means absent; on-plot
+ * positions must be in bounds. High Street additionally allows pavement
+ * positions off the west edge: x in {-2,-1} with y in [-1, gridHeight], which
+ * cover the walking lane, the road-end spawn rows and mid-crossing steps.
+ */
+function validatePersonPosition(
+  plotId: string,
+  x: number,
+  y: number,
+  gridWidth: number,
+  gridHeight: number,
+  fail: () => void,
+): void {
+  if (x === -1 && y === -1) return;
+  if (x >= 0 && y >= 0 && x < gridWidth && y < gridHeight) return;
+  if (plotId === 'high-street' && x >= -2 && x <= -1 && y >= -1 && y <= gridHeight) return;
+  fail();
+}
+
+function parsePavementEnd(value: unknown, fallback: 'north' | 'south'): 'north' | 'south' {
+  return value === 'north' || value === 'south' ? value : fallback;
+}
+function parsePavementEndOrNull(value: unknown): 'north' | 'south' | null {
+  return value === 'north' || value === 'south' ? value : null;
+}
+
 const STAFF_ID_PATTERN = /^staff-([1-9]\d*)$/;
 const STAFF_STATUSES = new Set<StaffStatus>([
   'off-shift',
@@ -388,10 +415,12 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       !STAFF_STATUSES.has(staffValue['status'] as StaffStatus)
     )
       fail(`staff ${index} has an unknown status`);
-    const x = requireSafeInteger(staffValue['x'], `staff ${index} x`, -1);
-    const y = requireSafeInteger(staffValue['y'], `staff ${index} y`, -1);
-    if ((x === -1) !== (y === -1)) fail(`staff ${index} position must be wholly on or off plot`);
-    if (x >= gridWidth || y >= gridHeight) fail(`staff ${index} is out of bounds`);
+    const x = requireSafeInteger(staffValue['x'], `staff ${index} x`, -2);
+    const y = requireSafeInteger(staffValue['y'], `staff ${index} y`, -2);
+    validatePersonPosition(plotId, x, y, gridWidth, gridHeight, () =>
+      fail(`staff ${index} position must be wholly on or off plot`),
+    );
+    if (x >= gridWidth || (x >= 0 && y >= gridHeight)) fail(`staff ${index} is out of bounds`);
     if (x >= 0) {
       const staffTile = tiles[y * gridWidth + x];
       if (staffTile?.structure === 'wall') fail(`staff ${index} is standing in a wall`);
@@ -469,6 +498,8 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       ),
       leavingSinceTick: staffValue['leavingSinceTick'] as number | null,
       fired: staffValue['fired'],
+      arrivalEnd: parsePavementEnd(staffValue['arrivalEnd'], 'south'),
+      departureEnd: parsePavementEndOrNull(staffValue['departureEnd']),
     };
   });
   const layoutRevision = requireSafeInteger(branchValue['layoutRevision'], 'layout revision');
@@ -495,10 +526,12 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       !CUSTOMER_STATUSES.has(customerValue['status'] as CustomerStatus)
     )
       fail(`customer ${index} has an unknown status`);
-    const x = requireSafeInteger(customerValue['x'], `customer ${index} x`, -1);
-    const y = requireSafeInteger(customerValue['y'], `customer ${index} y`, -1);
-    if ((x === -1) !== (y === -1)) fail(`customer ${index} position must be wholly on or off plot`);
-    if (x >= gridWidth || y >= gridHeight) fail(`customer ${index} is out of bounds`);
+    const x = requireSafeInteger(customerValue['x'], `customer ${index} x`, -2);
+    const y = requireSafeInteger(customerValue['y'], `customer ${index} y`, -2);
+    validatePersonPosition(plotId, x, y, gridWidth, gridHeight, () =>
+      fail(`customer ${index} position must be wholly on or off plot`),
+    );
+    if (x >= gridWidth || (x >= 0 && y >= gridHeight)) fail(`customer ${index} is out of bounds`);
     if (x >= 0) {
       // Validation mirrors the movement rules: customers who are still trying to
       // queue must be on normally walkable tiles, while leavers may cross room and
@@ -693,6 +726,8 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       leavingSinceTick: customerValue['leavingSinceTick'] as number | null,
       unstaffedSinceTick: customerValue['unstaffedSinceTick'] as number | null,
       queueRouteFailedSinceTick: customerValue['queueRouteFailedSinceTick'] as number | null,
+      arrivalEnd: parsePavementEnd(customerValue['arrivalEnd'], 'south'),
+      departureEnd: parsePavementEndOrNull(customerValue['departureEnd']),
     };
   });
   return {

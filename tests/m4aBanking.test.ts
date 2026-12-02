@@ -131,6 +131,8 @@ function makeApplicant(amount: number): World['branches'][number]['customers'][n
     leavingSinceTick: null,
     unstaffedSinceTick: null,
     queueRouteFailedSinceTick: null,
+    arrivalEnd: 'south',
+    departureEnd: null,
   };
 }
 

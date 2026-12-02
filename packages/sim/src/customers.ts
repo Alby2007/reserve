@@ -39,6 +39,20 @@ import {
 import { decideLoanApplication, loanRateMultiplier } from './loans.js';
 import { drawPerson } from './people.js';
 import { visitDayMultiplier } from './town.js';
+import {
+  chooseArrivalCrossing,
+  chooseDepartureCrossing,
+  endRow,
+  inPavementWalk,
+  isSentinel,
+  rollArrivalEnd,
+  rollDepartureEnd,
+  spawnPosition,
+  stepPavementArrival,
+  stepPavementDeparture,
+  usesPavement,
+  PAVEMENT_INNER_X,
+} from './pavement.js';
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
 import { getUsableCounters, getUsableLoanDesks } from './staff.js';
@@ -238,7 +252,47 @@ function moveToward(
   return arrived;
 }
 
+function moveOutPavement(world: World, branch: Branch, customer: Customer): void {
+  if (isSentinel(customer)) return;
+  if (customer.departureEnd === null) {
+    customer.departureEnd = rollDepartureEnd(world, customer.arrivalEnd);
+  }
+  const exitY = endRow(customer.departureEnd, branch.grid.height);
+  if (inPavementWalk(branch, customer)) {
+    if (stepPavementDeparture(customer, exitY, branch.grid.height)) {
+      customer.x = -1;
+      customer.y = -1;
+      resetPath(customer);
+    }
+    return;
+  }
+  if (!onPlot(customer)) return;
+  if (customer.leavingSinceTick === null) customer.leavingSinceTick = world.tick;
+  const access = customerAccess(customer, true);
+  const options = movementOptionsFor(branch, customer);
+  const choice = chooseDepartureCrossing(branch, customer, access, customer.departureEnd, options);
+  if (choice === null) {
+    if (world.tick - customer.leavingSinceTick >= EXIT_TIMEOUT_TICKS) {
+      customer.x = -1;
+      customer.y = -1;
+      resetPath(customer);
+    }
+    return;
+  }
+  if (customer.x === choice.crossing.x && customer.y === choice.crossing.y) {
+    // Step west off the plot onto the inner pavement column.
+    customer.x = PAVEMENT_INNER_X;
+    resetPath(customer);
+    return;
+  }
+  moveToward(branch, customer, choice.crossing, access, options);
+}
+
 function moveOut(world: World, branch: Branch, customer: Customer): void {
+  if (usesPavement(branch)) {
+    moveOutPavement(world, branch, customer);
+    return;
+  }
   if (!onPlot(customer)) return;
   if (customer.leavingSinceTick === null) customer.leavingSinceTick = world.tick;
   if (customer.y === branch.grid.height - 1) {
@@ -364,6 +418,31 @@ function staffedWorkstations(branch: Branch, kind: 'counter' | 'desk'): CounterI
         staff.role === role &&
         staff.counterId !== null &&
         staff.status === 'at-counter' &&
+        !staff.fired,
+    )
+    .map((staff) => counterInfo(branch, staff.counterId as string))
+    .filter((info): info is CounterInfo => info !== null && info.kind === kind)
+    .sort((a, b) => numberFromId(a.counterId) - numberFromId(b.counterId));
+}
+
+/**
+ * Spawn-time staffed pool on High Street: a workstation also counts when its
+ * assigned staff member is still walking in — including when they are stuck
+ * on the pavement trying to get through a walled west edge. People outside
+ * cannot tell the difference, so they come in and try rather than silently
+ * never spawning; in-queue unstaffed patience handles the wait inside.
+ */
+function spawnStaffedWorkstations(branch: Branch, kind: 'counter' | 'desk'): CounterInfo[] {
+  if (branch.plotId !== 'high-street') return staffedWorkstations(branch, kind);
+  const role = kind === 'desk' ? 'loan-officer' : 'teller';
+  return branch.staff
+    .filter(
+      (staff) =>
+        staff.role === role &&
+        staff.counterId !== null &&
+        staff.status !== 'off-shift' &&
+        staff.status !== 'no-counter' &&
+        staff.status !== 'unpaid' &&
         !staff.fired,
     )
     .map((staff) => counterInfo(branch, staff.counterId as string))
@@ -521,7 +600,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
     recordTurnedAway(world, visit);
     return 'no-usable-workstation';
   }
-  const staffed = staffedWorkstations(branch, kind);
+  const staffed = spawnStaffedWorkstations(branch, kind);
   if (staffed.length === 0) {
     recordTurnedAway(world, visit);
     return 'no-staffed-workstation';
@@ -552,20 +631,37 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
       : undefined;
   // One reverse flood fill from the workstation gives every bottom-tile distance in a
   // single search; undirected movement makes these the entry route lengths.
-  const targetDistances = distancesFromPositions(branch, [target], access, spawnOptions);
-  const starts = bottomGoals(branch);
-  const shortest = Math.min(
-    ...starts.map((start) => targetDistances.get(key(start)) ?? Number.POSITIVE_INFINITY),
-  );
-  const candidates = starts.filter((start) => {
-    const distance = targetDistances.get(key(start));
-    return distance !== undefined && distance <= shortest + CUSTOMER_ENTRY_EXTRA_STEPS;
-  });
-  const start = candidates[Math.floor(nextPrng(world.prng) * Math.max(1, candidates.length))];
-  const path = start === undefined ? null : findPath(branch, start, target, access, spawnOptions);
-  if (start === undefined || path === null) {
-    recordTurnedAway(world, visit);
-    return 'no-route';
+  const pavement = usesPavement(branch);
+  let start: TilePosition | undefined;
+  let path: TilePosition[] | null;
+  let arrivalEnd: 'north' | 'south' = 'south';
+  let pavementRoute = true;
+  if (pavement) {
+    // High Street: spawn beyond a pavement end and walk in through the west
+    // edge. With no open crossing the person still spawns — they gather at
+    // the west edge, wait out their patience and give up rather than being
+    // silently turned away.
+    arrivalEnd = rollArrivalEnd(world);
+    const choice = chooseArrivalCrossing(branch, target, access, arrivalEnd, spawnOptions);
+    pavementRoute = choice !== null;
+    start = spawnPosition(arrivalEnd, branch.grid.height);
+    path = [];
+  } else {
+    const targetDistances = distancesFromPositions(branch, [target], access, spawnOptions);
+    const starts = bottomGoals(branch);
+    const shortest = Math.min(
+      ...starts.map((s) => targetDistances.get(key(s)) ?? Number.POSITIVE_INFINITY),
+    );
+    const candidates = starts.filter((s) => {
+      const distance = targetDistances.get(key(s));
+      return distance !== undefined && distance <= shortest + CUSTOMER_ENTRY_EXTRA_STEPS;
+    });
+    start = candidates[Math.floor(nextPrng(world.prng) * Math.max(1, candidates.length))];
+    path = start === undefined ? null : findPath(branch, start, target, access, spawnOptions);
+    if (start === undefined || path === null) {
+      recordTurnedAway(world, visit);
+      return 'no-route';
+    }
   }
   const customer: Customer = {
     id: `customer-${world.nextCustomerNumber}`,
@@ -587,10 +683,12 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
     person: visit.person,
     transactionType: visit.transactionType,
     transactionAmount: visit.transactionAmount,
-    path,
-    pathTargetX: target.x,
-    pathTargetY: target.y,
+    path: path ?? [],
+    pathTargetX: pavement && !pavementRoute ? null : target.x,
+    pathTargetY: pavement && !pavementRoute ? null : target.y,
     pathLayoutRevision: branch.layoutRevision,
+    arrivalEnd,
+    departureEnd: null,
     routeFailedLayoutRevision: -1,
     routeFailedTargetX: null,
     routeFailedTargetY: null,
@@ -866,6 +964,56 @@ function updateWaitingAndPatience(world: World, branch: Branch): void {
   }
 }
 
+/**
+ * One off-plot pavement step for a walking-in customer on High Street. With a
+ * route the person walks the corridor to their crossing and steps east onto
+ * the plot; without one they gather at the inner pavement column nearest the
+ * target row, wait out their patience and give up — counting down honestly
+ * and re-checking for an opening every tick.
+ */
+function stepPavementArrivalFor(
+  world: World,
+  branch: Branch,
+  customer: Customer,
+  target: TilePosition,
+  access: MovementAccess,
+  options?: MovementOptions,
+): void {
+  const waiting = customer.pathTargetX === null;
+  const choice = chooseArrivalCrossing(branch, target, access, customer.arrivalEnd, options);
+  if (waiting && choice === null) {
+    // No open crossing anywhere: walk to the waiting spot and wait there.
+    const waitRow = Math.min(Math.max(target.y, 0), branch.grid.height - 1);
+    if (customer.x === PAVEMENT_INNER_X && customer.y === waitRow) {
+      customer.patienceRemainingTicks -= 1;
+      if (customer.patienceRemainingTicks <= 0) {
+        recordGaveUp(world, customer);
+        beginLeaving(customer, world);
+      }
+      return;
+    }
+    if (customer.y !== waitRow) {
+      customer.y += Math.sign(waitRow - customer.y);
+    } else if (customer.x < PAVEMENT_INNER_X) {
+      customer.x += 1;
+    }
+    return;
+  }
+  if (choice === null) {
+    // The crossing was walled mid-walk: drop into accumulation mode.
+    customer.pathTargetX = null;
+    customer.pathTargetY = null;
+    resetPath(customer);
+    return;
+  }
+  if (waiting) {
+    // An opening appeared: commit to walking in through it.
+    customer.pathTargetX = target.x;
+    customer.pathTargetY = target.y;
+  }
+  stepPavementArrival(customer, choice.crossing.y);
+}
+
 function updateQueuesAndService(world: World, branch: Branch): void {
   const staffedCountersList = staffedWorkstations(branch, 'counter');
   const staffedDesks = staffedWorkstations(branch, 'desk');
@@ -918,6 +1066,17 @@ function updateQueuesAndService(world: World, branch: Branch): void {
       // share a place, so overflow applicants wait for reassignment instead.
       if (info.kind === 'desk' && index >= info.queueTiles.length) return;
       const target = queuePosition(info, index);
+      if (inPavementWalk(branch, customer)) {
+        stepPavementArrivalFor(
+          world,
+          branch,
+          customer,
+          target,
+          customerAccess(customer),
+          movementOptionsFor(branch, customer),
+        );
+        return;
+      }
       moveToward(
         branch,
         customer,
@@ -1046,9 +1205,13 @@ export function processCustomersTick(world: World, branch: Branch): void {
     updateClosing(world, branch);
     updateQueuesAndService(world, branch);
     for (const customer of [...branch.customers]) {
-      if (customer.status === 'leaving' && onPlot(customer)) moveOut(world, branch, customer);
+      if (customer.status === 'leaving' && (onPlot(customer) || inPavementWalk(branch, customer))) {
+        moveOut(world, branch, customer);
+      }
     }
-    branch.customers = branch.customers.filter((customer) => onPlot(customer));
+    branch.customers = branch.customers.filter(
+      (customer) => onPlot(customer) || inPavementWalk(branch, customer),
+    );
   }
 }
 
