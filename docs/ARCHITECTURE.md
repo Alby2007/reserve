@@ -831,8 +831,8 @@ wide and squeeze into the 1x1 footprint, while filing cabinet frames keep their 
 bottom-aligned upward overflow.
 
 The High Street plot draws PA's standard seven-tile road as decorative scenery in the seven
-tile-columns immediately west of the plot boundary (negative x in world space), extending a
-dozen rows beyond each end so the camera margin never reveals the strip's ends. The composition
+tile-columns immediately west of the plot boundary (negative x in world space), spanning exactly
+the plot height so the strip ends flush with the plot's north and south edges. The composition
 west-to-east is kerb-edged concrete pavement, asphalt with its solid white edge line west, a
 lane of plain asphalt, the dashed-centreline asphalt, plain asphalt, the east-edged white line
 and mirrored kerb pavement flush against the plot — everything west of the strip stays void.

@@ -38,9 +38,6 @@ const COLOURS = {
   invalidGhost: 0xef4444,
 };
 
-/** Rows of road beyond each end of the plot, so the camera margin never shows the ends. */
-const ROAD_MARGIN_TILES = 12;
-
 /** Owns Pixi display objects and treats the simulation world as deeply read-only. */
 export class WorldRenderer {
   private readonly app: Application;
@@ -118,16 +115,13 @@ export class WorldRenderer {
     }
 
     if (this.hasRoad) {
-      // Rows extend a dozen tiles beyond the plot at both ends so panning
-      // inside the camera margin never reveals the strip's ends.
-      const rows = world.branches[0]!.grid.height + ROAD_MARGIN_TILES * 2;
+      // Rows span exactly the plot height: the strip ends flush with the
+      // plot's north and south edges.
+      const rows = world.branches[0]!.grid.height;
       for (let row = 0; row < rows; row += 1) {
         for (let column = 0; column < ROAD_COLUMN_COUNT; column += 1) {
           const sprite = new Sprite();
-          sprite.position.set(
-            (column - ROAD_COLUMN_COUNT) * TILE_SIZE_PX,
-            (row - ROAD_MARGIN_TILES) * TILE_SIZE_PX,
-          );
+          sprite.position.set((column - ROAD_COLUMN_COUNT) * TILE_SIZE_PX, row * TILE_SIZE_PX);
           sprite.width = TILE_SIZE_PX;
           sprite.height = TILE_SIZE_PX;
           sprite.visible = false;
@@ -641,7 +635,7 @@ export class WorldRenderer {
       return;
     }
     const road = this.art?.road ?? null;
-    const rows = this.world.branches[0]!.grid.height + ROAD_MARGIN_TILES * 2;
+    const rows = this.world.branches[0]!.grid.height;
     if (road !== null) {
       for (let index = 0; index < this.roadSprites.length; index += 1) {
         const column = index % ROAD_COLUMN_COUNT;
@@ -660,7 +654,7 @@ export class WorldRenderer {
     this.roadFallback.visible = true;
     this.roadFallback.clear();
     const left = -ROAD_COLUMN_COUNT * TILE_SIZE_PX;
-    const top = -ROAD_MARGIN_TILES * TILE_SIZE_PX;
+    const top = 0;
     const heightPx = rows * TILE_SIZE_PX;
     // Asphalt lanes: columns 1..5.
     this.roadFallback.rect(left + TILE_SIZE_PX, top, TILE_SIZE_PX * 5, heightPx).fill(0x2e2e33);
