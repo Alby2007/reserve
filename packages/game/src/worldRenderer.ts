@@ -10,6 +10,8 @@ import {
 } from '@reserve/sim';
 import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
 
+import type { DimensionLabel } from './dimensionLabels';
+
 import {
   floorTextureAt,
   ROAD_COLUMN_COUNT,
@@ -51,6 +53,7 @@ export class WorldRenderer {
   private readonly gridGraphics = new Graphics();
   private readonly highlightGraphics = new Graphics();
   private readonly ghostGraphics = new Graphics();
+  private readonly dimensionLabels = new Container();
   private readonly tileGraphics: Graphics[] = [];
   private readonly tileSprites: Sprite[] = [];
   private readonly doorContainer = new Container();
@@ -83,6 +86,7 @@ export class WorldRenderer {
     this.worldContainer.addChild(this.gridGraphics);
     this.worldContainer.addChild(this.highlightGraphics);
     this.worldContainer.addChild(this.ghostGraphics);
+    this.worldContainer.addChild(this.dimensionLabels);
     this.app.stage.addChild(this.worldContainer);
 
     for (let y = 0; y < world.branches[0]!.grid.height; y += 1) {
@@ -174,6 +178,9 @@ export class WorldRenderer {
     this.worldContainer.position.set(-camera.x * camera.zoom, -camera.y * camera.zoom);
     this.worldContainer.scale.set(camera.zoom);
     for (const label of this.roomLabels.children) {
+      label.scale.set(roomLabelScaleForZoom(camera.zoom));
+    }
+    for (const label of this.dimensionLabels.children) {
       label.scale.set(roomLabelScaleForZoom(camera.zoom));
     }
     if (camera.zoom !== this.gridZoom) {
@@ -525,8 +532,54 @@ export class WorldRenderer {
     }
   }
 
+  /**
+   * Dimension badges for the active build drag: world-anchored so they pan
+   * and zoom with the rectangle they measure, counter-scaled like room labels
+   * so their screen size stays constant. A dark plate behind each bare tile
+   * count keeps it legible over bright pavement, dark asphalt and void alike,
+   * matching the HUD's dark-chrome styling.
+   */
+  public drawDimensionLabels(labels: readonly DimensionLabel[]): void {
+    for (const child of this.dimensionLabels.removeChildren()) {
+      child.destroy({ children: true });
+    }
+    const zoom = Number.isFinite(this.gridZoom) && this.gridZoom > 0 ? this.gridZoom : 1;
+    const scale = roomLabelScaleForZoom(zoom);
+    for (const label of labels) {
+      const badge = new Container();
+      const text = new Text({
+        text: label.text,
+        style: {
+          fill: 0xffffff,
+          fontSize: 12,
+          fontWeight: 'bold',
+        },
+      });
+      text.anchor.set(0.5);
+      const paddingX = 6;
+      const paddingY = 3;
+      const plate = new Graphics();
+      plate
+        .roundRect(
+          -text.width / 2 - paddingX,
+          -text.height / 2 - paddingY,
+          text.width + paddingX * 2,
+          text.height + paddingY * 2,
+          3,
+        )
+        .fill({ color: 0x111827, alpha: 0.85 })
+        .stroke({ color: 0xffffff, width: 1, alpha: 0.5 });
+      badge.addChild(plate);
+      badge.addChild(text);
+      badge.position.set(label.x * TILE_SIZE_PX, label.y * TILE_SIZE_PX);
+      badge.scale.set(scale);
+      this.dimensionLabels.addChild(badge);
+    }
+  }
+
   public clearGhost(): void {
     this.ghostGraphics.clear();
+    this.drawDimensionLabels([]);
   }
 
   public destroy(): void {
