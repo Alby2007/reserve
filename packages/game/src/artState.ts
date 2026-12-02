@@ -391,11 +391,7 @@ export const FILING_CABINET_FRAMES = {
  * The texture for one directional frame, or null when the registered sprite is
  * unavailable or the frame would fall outside the sheet.
  */
-export function familyFrame(
-  catalog: ArtCatalog,
-  name: string,
-  frame: FrameSpec,
-): Texture | null {
+export function familyFrame(catalog: ArtCatalog, name: string, frame: FrameSpec): Texture | null {
   const resolution = findObjectSprite(catalog, name);
   const image = resolution === null ? null : catalog.sheets[resolution.sheet];
   if (resolution === null || image === null || !resolution.insideSheet) {

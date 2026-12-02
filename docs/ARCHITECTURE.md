@@ -814,3 +814,14 @@ applied in either orientation: the front-on flat leaf carries no thickness or pr
 rotation of it reads correctly in a wall line. Orientation detection (wall neighbours) is
 independent of which frame is drawn, and missing frames degrade to the flat-colour fallback with
 the usual single warning.
+
+The other directional families are contiguous forward layouts rather than the wooden door's
+gapped backwards one. RotateType 1 (teller counter/OakDesk) lays south and north contiguously in
+the row with west bottom-aligned at reversed dimensions; RotateType 3 (filing cabinet) lays
+south, north and west contiguously at identical dimensions; RotateType 11 (solitary/vault door)
+follows the door pattern with the flat riveted face registered and the thin vertical leaf one
+frame forward. In every family east is produced by mirroring west horizontally, exactly as PA
+does — no orientation is ever produced by rotating a frame. Vault doors share the wooden door's
+overlay pipeline and wall-neighbour orientation detection; teller counter frames are two tiles
+wide and squeeze into the 1x1 footprint, while filing cabinet frames keep their 96px height with
+bottom-aligned upward overflow.

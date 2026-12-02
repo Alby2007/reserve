@@ -6,10 +6,10 @@ Branch: `item-sprite-art` from current `main`. Read `AGENTS.md` first and do not
 
 ## Status checklist
 
-- [ ] Brief recorded on `item-sprite-art`.
-- [ ] Vault door renders the solitary door frames in both orientations.
-- [ ] Teller counter renders the fancy desk frames in all four facings.
-- [ ] Filing cabinet renders its frame family in all four facings.
+- [x] Brief recorded on `item-sprite-art`.
+- [x] Vault door renders the solitary door frames in both orientations.
+- [x] Teller counter renders the fancy desk frames in all four facings.
+- [x] Filing cabinet renders its frame family in all four facings.
 - [ ] Browser verification complete; documentation corrected; `pnpm check`/`pnpm build` green; PR opened.
 
 ## Established facts (verified by investigation — do not re-derive)
