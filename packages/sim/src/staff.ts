@@ -10,6 +10,14 @@ import type { TilePosition } from './grid.js';
 import { paymentEntries } from './banking.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import {
+  counterCashCapacity,
+  counterCashFloat,
+  getDeskCashBalance,
+  processCashTrip,
+  reconcileAbortedTrip,
+  startCashTrip,
+} from './tellerCash.js';
+import {
   distancesFromPositions,
   findPath,
   findPathToPositions,
@@ -38,6 +46,7 @@ import {
   type StaffMember,
   type StaffRole,
   type World,
+  getVaultCashBalance,
 } from './world.js';
 
 const NAMES = ['Alice', 'Beatrice', 'Clara', 'Dorothy', 'Edith', 'Florence', 'Grace', 'Hazel'];
@@ -628,6 +637,20 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
   if (minute === SHIFT_END_MINUTE) {
     for (const staff of branch.staff) {
       if (onPlot(staff) || inPavementWalk(branch, staff)) {
+        // End of day emptying: a seated teller with cash in the desk ferries it
+        // all to the vault before leaving for the night — the trip runs first
+        // and the walk home begins when it completes.
+        if (
+          staff.role === 'teller' &&
+          staff.counterId !== null &&
+          staff.cashTrip === undefined &&
+          !staff.fired
+        ) {
+          const deskCash = getDeskCashBalance(world, staff.counterId);
+          if (deskCash > 0) {
+            startCashTrip(world, branch, staff, 'evening-empty', deskCash);
+          }
+        }
         staff.status = 'leaving';
         staff.leavingSinceTick = world.tick;
       } else if (!staff.fired && staff.status !== 'unpaid') {
@@ -646,6 +669,19 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
       staff.role === 'loan-officer'
         ? derived.loanDesks.find((candidate) => candidate.desk.id === staff.counterId)
         : derived.counters.find((candidate) => candidate.counter.id === staff.counterId);
+
+    // Active cash trips consume the teller entirely — the counter is
+    // unstaffed exactly as when they leave for any reason. Trips outrank
+    // leaving: the walk home begins once the trip completes.
+    if (staff.cashTrip !== undefined) {
+      if (staff.fired) {
+        // Firing mid-trip: carried cash posts back to source so the ledger
+        // never strands it — the explicit rule, honestly reported.
+        reconcileAbortedTrip(world, branch, staff);
+      } else if (processCashTrip(world, branch, staff)) {
+        continue;
+      }
+    }
 
     if (staff.status === 'leaving' || staff.fired) {
       const canReturn = canWork && counter !== undefined && !staff.fired;
@@ -725,8 +761,51 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
       }
       continue;
     }
+    const wasWalkingIn = staff.status === 'walking-in';
     const arrived = moveToward(branch, staff, counter.chair);
     staff.status = arrived ? 'at-counter' : 'walking-in';
+
+    // Seated teller triggers, all guarded by having no active trip:
+    // - Fetch (continuous): a customer being served whose withdrawal exceeds
+    //   the desk cash sends the teller for the difference plus the refill to
+    //   minimum — the arithmetic the user signed off.
+    // - Overflow (continuous): deposits pushing the desk to capacity send
+    //   everything above the float to the vault; the float is never ferried.
+    // - Morning refill (transition only): a desk below float when the teller
+    //   first sits down is refilled to the minimum. Mid-day below-float
+    //   operation is normal and never triggers a refill — that is exactly why
+    //   the morning rule exists. Trip returns never retrigger because both
+    //   fetch and overflow arithmetic land the desk precisely on the float.
+    if (arrived && staff.role === 'teller' && staff.cashTrip === undefined) {
+      const counterId = staff.counterId;
+      if (counterId !== null) {
+        const deskCash = getDeskCashBalance(world, counterId);
+        const float = counterCashFloat(branch, counterId);
+        const capacity = counterCashCapacity(branch, counterId);
+        const servedCustomer = branch.customers.find(
+          (customer) => customer.counterId === counterId && customer.status === 'being-served',
+        );
+        if (
+          servedCustomer !== undefined &&
+          (servedCustomer.transactionType === 'withdraw' ||
+            servedCustomer.transactionType === 'close') &&
+          servedCustomer.transactionAmount > deskCash &&
+          getVaultCashBalance(world, branch) > 0
+        ) {
+          // Fetching only makes sense while the vault holds anything at all:
+          // an empty vault means the withdrawal simply cannot be paid, and a
+          // teller walking back and forth for nothing is not emergence, it is
+          // farce — the refusal completes honestly instead. Partial draws
+          // still make progress, so this never softens the real deadlocks.
+          const fetchAmount = servedCustomer.transactionAmount - deskCash + float;
+          startCashTrip(world, branch, staff, 'fetch', fetchAmount);
+        } else if (deskCash >= capacity) {
+          startCashTrip(world, branch, staff, 'overflow', deskCash - float);
+        } else if (wasWalkingIn && deskCash < float) {
+          startCashTrip(world, branch, staff, 'morning-refill', float - deskCash);
+        }
+      }
+    }
   }
   return events;
 }

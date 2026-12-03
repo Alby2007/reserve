@@ -85,14 +85,23 @@ describe('customers and queues', () => {
     expect(hashWorld(restored)).toBe(hashWorld(world));
   });
 
-  it('treats vault doors as staff-only in pathfinding', () => {
+  it('gates vault doors by functional open state in pathfinding', () => {
     const world = createWorld({ seed: 3, width: 5, height: 5 });
     for (let x = 0; x < 5; x += 1) {
       const tile = world.branches[0].grid.tiles[2 * 5 + x];
       if (tile !== undefined) tile.structure = x === 2 ? 'vault-door' : 'wall';
     }
+    const doorTile = world.branches[0].grid.tiles[2 * 5 + 2];
+    // Closed (or never-opened) vault doors block everyone, staff included.
+    expect(findPath(world.branches[0], { x: 2, y: 4 }, { x: 2, y: 0 }, 'staff')).toBeNull();
+    expect(findPath(world.branches[0], { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer')).toBeNull();
+    // Fully open vault doors pass staff but never customers.
+    if (doorTile !== undefined) doorTile.vaultDoor = { phase: 'open', sinceTick: 0 };
     expect(findPath(world.branches[0], { x: 2, y: 4 }, { x: 2, y: 0 }, 'staff')).not.toBeNull();
     expect(findPath(world.branches[0], { x: 2, y: 4 }, { x: 2, y: 0 }, 'customer')).toBeNull();
+    // Opening or closing doors are still blocked for everyone.
+    if (doorTile !== undefined) doorTile.vaultDoor = { phase: 'opening', sinceTick: 0 };
+    expect(findPath(world.branches[0], { x: 2, y: 4 }, { x: 2, y: 0 }, 'staff')).toBeNull();
   });
 
   it('does not count a bank unreachable from the street as usable', () => {

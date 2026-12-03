@@ -30,6 +30,22 @@ export const FILING_CABINET_COST_PENCE = 40_000;
 export const SAFE_COST_PENCE = 800_000;
 export const VAULT_CAPACITY_PER_SAFE_PENCE = 10_000_000;
 
+/** Per-counter desk cash capacity (£2,000) — deposits fill the desk, and at
+ * capacity the teller ferries everything above the float to the vault. */
+export const DESK_CASH_CAPACITY_PENCE = 200_000;
+/** Minimum operating float each teller desk keeps at all times (£500) — never
+ * ferried back during overflow trips. */
+export const DESK_CASH_FLOAT_PENCE = 50_000;
+/** Ticks (minutes) for a vault door to grind open — slow, and it blocks
+ * passage until fully open. */
+export const VAULT_DOOR_OPEN_TICKS = 6;
+/** Ticks for a vault door to close once the vault stands empty — quick. */
+export const VAULT_DOOR_CLOSE_TICKS = 2;
+/** Ticks for a safe to open while the teller stands at it. */
+export const SAFE_OPEN_TICKS = 4;
+/** Ticks for a safe to close after the transfer — very quick. */
+export const SAFE_CLOSE_TICKS = 1;
+
 export const TELLER_DAILY_WAGE_PENCE = 8_000;
 export const LOAN_OFFICER_DAILY_WAGE_PENCE = 12_000;
 export const SHIFT_START_MINUTE = 8 * 60 + 30;

@@ -115,13 +115,22 @@ export function movementPassable(
   blocked: Set<string>,
   access: MovementAccess = 'staff',
   _options?: MovementOptions,
+  vaultDoorsPassable = false,
 ): boolean {
   const world = input;
   if (!isInBounds(world.grid, x, y)) return false;
   const tile = world.grid.tiles[tileIndex(world.grid, x, y)];
   if (tile?.structure === 'wall') return false;
-  if (access !== 'staff') {
-    if (tile?.structure === 'vault-door') return false;
+  // The vault door is the first functional door: it blocks everyone unless
+  // fully open. Ordinary doors stay cosmetic and never gate movement.
+  // Analysis floods opt out: the door is openable on demand, so reachability
+  // measures potential rather than instantaneous access — the same philosophy
+  // as the High Street west-edge rule.
+  if (tile?.structure === 'vault-door' && !vaultDoorsPassable) {
+    // Non-staff never pass a vault door, open or not — it is a security
+    // barrier, not a corridor. Staff pass only once it is fully open.
+    if (access !== 'staff') return false;
+    if (tile.vaultDoor?.phase !== 'open') return false;
   }
   return !blocked.has(key(x, y));
 }
@@ -207,7 +216,7 @@ export function reachableMovementTiles(
     // constrain the flood honestly.
     const seeded = highStreet
       ? seed.x === 0 && isInBounds(world.grid, seed.x, seed.y)
-      : movementPassable(world, seed.x, seed.y, blocked, access);
+      : movementPassable(world, seed.x, seed.y, blocked, access, undefined, access === 'staff');
     if (seeded) {
       visited.add(key(seed.x, seed.y));
       queue.push(seed);
@@ -219,7 +228,10 @@ export function reachableMovementTiles(
     for (const direction of DIRECTIONS) {
       const next = { x: current.x + direction.x, y: current.y + direction.y };
       const nextKey = key(next.x, next.y);
-      if (!visited.has(nextKey) && movementPassable(world, next.x, next.y, blocked, access)) {
+      if (
+        !visited.has(nextKey) &&
+        movementPassable(world, next.x, next.y, blocked, access, undefined, access === 'staff')
+      ) {
         visited.add(nextKey);
         queue.push(next);
       }
@@ -241,7 +253,10 @@ export function distancesFromPositions(
   const queue: TilePosition[] = [];
   for (const start of starts) {
     const startKey = key(start.x, start.y);
-    if (!distances.has(startKey) && movementPassable(world, start.x, start.y, blocked, access)) {
+    if (
+      !distances.has(startKey) &&
+      movementPassable(world, start.x, start.y, blocked, access, undefined, access === 'staff')
+    ) {
       distances.set(startKey, 0);
       queue.push({ ...start });
     }
@@ -253,7 +268,10 @@ export function distancesFromPositions(
     for (const direction of DIRECTIONS) {
       const next = { x: current.x + direction.x, y: current.y + direction.y };
       const nextKey = key(next.x, next.y);
-      if (distances.has(nextKey) || !movementPassable(world, next.x, next.y, blocked, access)) {
+      if (
+        distances.has(nextKey) ||
+        !movementPassable(world, next.x, next.y, blocked, access, undefined, access === 'staff')
+      ) {
         continue;
       }
       distances.set(nextKey, currentDistance + 1);

@@ -129,8 +129,15 @@ function serve(world: World, visiting: World['branches'][number]['customers'][nu
 }
 
 function moveCash(world: World, amount: number): void {
+  // Counter service settles against the serving desk's drawer now: the cash
+  // the customer can be paid out of is desk cash, not the vault directly.
+  const desk = 'cash-desk-item-1';
+  if (world.ledger.accounts[desk] === undefined) {
+    world.ledger.accounts[desk] = { type: 'asset' };
+    world.ledger.balances[desk] = toMoney(0);
+  }
   const result = postTransaction(world.ledger, world.tick, 'Test cash transfer', [
-    { accountId: 'cash-branch-1', amount: toMoney(amount) },
+    { accountId: desk, amount: toMoney(amount) },
     { accountId: ACCOUNT_IDS.reserves, amount: toMoney(-amount) },
   ]);
   expect(result.ok).toBe(true);
@@ -272,9 +279,11 @@ describe('M4a holder transaction choices', () => {
 });
 
 describe('M4a transaction completion visits', () => {
-  it('refuses all of a withdrawal the vault cannot cover', () => {
+  it('refuses all of a withdrawal the desk cannot cover', () => {
     const world = bankWorld(21);
     addAccount(world, 'account-1', 10_000);
+    // Neither the desk nor the vault holds anything: the fetch has nothing to
+    // draw on and the withdrawal is refused honestly.
     const emptyVault = postTransaction(world.ledger, world.tick, 'Test reserve transfer', [
       { accountId: 'cash-branch-1', amount: toMoney(-10_000) },
       { accountId: ACCOUNT_IDS.reserves, amount: toMoney(10_000) },
@@ -298,7 +307,7 @@ describe('M4a transaction completion visits', () => {
 
     expect(visiting.served).toBe(true);
     expect(world.savingsAccounts[0]?.balance).toBe(5_000);
-    expect(world.ledger.balances['cash-branch-1']).toBe(15_000);
+    expect(world.ledger.balances['cash-desk-item-1']).toBe(5_000);
     expect(world.customerFiguresToday.withdrawn).toBe(5_000);
   });
 
@@ -363,7 +372,9 @@ describe('M4a transaction completion visits', () => {
     expect(visiting.served).toBe(false);
     expect(visiting.status).toBe('leaving');
     expect(world.savingsAccounts[0]?.balance).toBe(10_000);
-    expect(world.ledger.balances['cash-branch-1']).toBe(20_000);
+    // Nothing moved: the funding sits split across vault and drawer, untouch ed.
+    expect(world.ledger.balances['cash-branch-1']).toBe(10_000);
+    expect(world.ledger.balances['cash-desk-item-1']).toBe(10_000);
     expect(world.customerFiguresToday.withdrawn).toBe(0);
   });
 });

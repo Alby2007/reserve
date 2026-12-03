@@ -32,9 +32,22 @@ vault cash account, and each reachable safe in a valid vault in that branch hold
 above that branch's capacity moves back to reserves. Ordering cash uses reserves and is delivered
 at the next 08:00 in branch list order, subject to remaining reserves and free space in that
 branch's vault; one order per branch is pending at a time and can be replaced or cancelled.
-Deposits enter the customer's branch vault, and withdrawals and closures are paid only from that
-vault. Wages and construction spend reserves first and the relevant branch's vault cash second;
-debug spending uses reserves then vaults in branch list order, while refunds go to reserves.
+Deposits enter the serving counter's desk cash, not the vault directly: each teller counter
+holds real money in its own ledger account, and withdrawals and closures are paid out of that
+drawer. Tellers physically carry cash between desk and vault — refilling to the desk's minimum
+float on arrival, ferrying overflow above the float when deposits fill the drawer, fetching the
+shortfall plus refill when a withdrawal exceeds the desk, and emptying the drawer into the vault
+before leaving at night. Cash in transit sits in a per-teller carried account so the double-entry
+invariant holds at every step. The vault door is the first functional door: it blocks passage
+while closed, grinds open slowly for a waiting teller, holds open while the vault is occupied or
+a trip is in progress, and quick-closes once empty; safes take their own slow-open/quick-close
+timings. There is no softening of missing vaults, safes, or paths — trips stall and service
+halts until the player fixes the layout. The vault end always accepts carried cash: capacity
+there is enforced by the standing overflow-to-reserves sweep, exactly as before — the physical
+counterpart of inbound armored-car deliveries running in reverse — so a full vault clears
+itself rather than deadlocking. Wages and construction spend reserves first and the relevant
+branch's vault cash second; debug spending uses reserves then vaults in branch list order, while
+refunds go to reserves.
 
 Savings and current accounts share filing capacity: 100 accounts per filing cabinet in a valid
 office, up to the town limit of 2,000 and any player-set limit. Savings applicants are attracted
@@ -42,7 +55,7 @@ by the savings rate and make first deposits of £100 to £2,000; current applica
 weekly fee with Castlegate's and deposit £50 to £800. Existing holders visit occasionally, pay in
 or withdraw product-sized amounts fixed on arrival. Account closures come from Castlegate
 switching rather than random holder decisions. Withdrawals and closures are refused in full when
-the vault lacks cash. These are placeholder systems, not final economic balance: confidence,
+the serving desk lacks cash and no fetch can cover them. These are placeholder systems, not final economic balance: confidence,
 bank runs, winning and losing are still out of scope.
 
 Teller counters are two tiles wide like office desks and face their staff side: a chair one tile into the faced direction of either half staffs the counter, while customers interact at the anchor tile's opposite side. A chair never serves two workstations at once: the counter or desk placed first keeps a shared

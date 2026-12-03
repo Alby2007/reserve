@@ -47,6 +47,21 @@ export interface Person {
 export type StaffStatus =
   'off-shift' | 'walking-in' | 'at-counter' | 'no-counter' | 'leaving' | 'unpaid';
 
+export type VaultDoorPhase = 'closed' | 'opening' | 'open' | 'closing';
+
+export interface VaultDoorState {
+  phase: VaultDoorPhase;
+  /** Tick the current phase began; opening/closing complete by elapsed time. */
+  sinceTick: number;
+}
+
+export type SafePhase = 'closed' | 'opening' | 'open' | 'closing';
+
+export interface SafeState {
+  phase: SafePhase;
+  sinceTick: number;
+}
+
 export interface Tile {
   floor: FloorKind;
   foundation: boolean;
@@ -54,6 +69,9 @@ export interface Tile {
   bookValue: Money;
   zone: RoomType | null;
   doorOrientation?: DoorOrientation;
+  /** Functional vault door state — present only on vault-door tiles once the
+   * door has ever been triggered. Absent means closed, exactly as legacy saves. */
+  vaultDoor?: VaultDoorState;
 }
 
 export interface Item {
@@ -63,6 +81,9 @@ export interface Item {
   y: number;
   facing: ItemFacing;
   bookValue: Money;
+  /** Safe open/close timing state — present only on safes once opened. Absent
+   * means closed, exactly as legacy saves. */
+  safe?: SafeState;
 }
 
 /**
@@ -77,6 +98,22 @@ export function itemTiles(item: Pick<Item, 'type' | 'x' | 'y' | 'facing'>): Tile
     { x: item.x, y: item.y },
     { x: item.x + (alongX ? 1 : 0), y: item.y + (alongX ? 0 : 1) },
   ];
+}
+
+export type CashTripKind = 'overflow' | 'fetch' | 'morning-refill' | 'evening-empty';
+
+export type CashTripPhase =
+  'to-vault-door' | 'awaiting-door' | 'to-safe' | 'awaiting-safe' | 'transferring' | 'returning';
+
+export interface CashTrip {
+  kind: CashTripKind;
+  phase: CashTripPhase;
+  /** Amount in pence the trip transfers: carried to the vault on overflow and
+   * evening-empty trips, carried back to the desk on fetch and refill trips. */
+  amountPence: number;
+  /** The counter whose drawer this trip serves — captured at start so firing
+   * or reassignment mid-trip can never misdirect the cash. */
+  counterId: string;
 }
 
 export interface StaffMember {
@@ -98,6 +135,8 @@ export interface StaffMember {
   arrivalEnd: 'north' | 'south';
   /** Rolled once when leaving begins: 90% the arrival end, 10% the opposite. */
   departureEnd: 'north' | 'south' | null;
+  /** Active cash-carrying trip to or from the vault; absent when seated normally. */
+  cashTrip?: CashTrip | undefined;
 }
 
 export interface SavingsAccount {
@@ -263,10 +302,24 @@ export interface Branch {
   customers: Customer[];
   layoutRevision: number;
   pendingCashOrderPence: Money;
+  /** Per-counter desk cash capacity/float overrides, keyed by counter item id.
+   * Entries missing here use the default constants — the record is explicit
+   * world data so a future GUI slider is a UI-only change. */
+  counterCashSettings?: Record<string, { capacityPence: number; floatPence: number }> | undefined;
 }
 
 export function vaultCashAccountId(branch: Branch): string {
   return `cash-${branch.id}`;
+}
+
+/** Ledger account holding the physical cash sitting in one teller counter. */
+export function deskCashAccountId(counterId: string): string {
+  return `cash-desk-${counterId}`;
+}
+
+/** Ledger account holding cash a staff member is physically carrying mid-trip. */
+export function carriedCashAccountId(staffId: string): string {
+  return `cash-carried-${staffId}`;
 }
 
 export interface WorldConfig {

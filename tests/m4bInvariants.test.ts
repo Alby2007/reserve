@@ -117,6 +117,8 @@ describe('M4b mixed random commands and ticks', () => {
 
   it('leaves nobody stuck on the plot after closing', () => {
     const world = createLoanBankWorld();
+    // Tick 1440 is 08:00 the next day, before the next shift: evening-empty
+    // trips complete well within the evening, so the invariant holds here.
     while (world.tick < 1440) step(world);
     for (const person of world.branches[0].customers) {
       expect(person.x).toBe(-1);

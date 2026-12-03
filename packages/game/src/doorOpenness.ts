@@ -71,3 +71,23 @@ export function doorSlideOffsetPx(
   const clamped = Math.min(1, Math.max(0, progress));
   return { dx: direction.dx * clamped * tileSizePx, dy: direction.dy * clamped * tileSizePx };
 }
+
+/**
+ * Vault door slide progress derived from authoritative sim state — the
+ * functional door is no longer cosmetic: 0 closed, grinding open over the
+ * sim's slow opening ticks, held at 1 while open, quick-closing back to 0.
+ * Progress is tick-quantized, matching the sim exactly.
+ */
+export function vaultDoorSlideProgress(
+  phase: 'closed' | 'opening' | 'open' | 'closing' | undefined,
+  sinceTick: number,
+  worldTick: number,
+  openTicks: number,
+  closeTicks: number,
+): number {
+  if (phase === undefined || phase === 'closed') return 0;
+  if (phase === 'open') return 1;
+  const elapsed = Math.max(0, worldTick - sinceTick);
+  if (phase === 'opening') return Math.min(1, elapsed / openTicks);
+  return Math.max(0, 1 - elapsed / closeTicks);
+}

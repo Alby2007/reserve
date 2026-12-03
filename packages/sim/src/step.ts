@@ -3,6 +3,7 @@ import { enforceVaultCapacity, processBankingTick } from './banking.js';
 import { processLoansMidnight } from './loans.js';
 import { processCustomersTick, rollCustomerDailyFigures, spawnBankArrivals } from './customers.js';
 import { processStaffTick } from './staff.js';
+import { processSafes, processVaultDoors } from './tellerCash.js';
 import { processTownMidnight } from './town.js';
 import { worldTimeAtTick } from './time.js';
 import type { World } from './world.js';
@@ -16,6 +17,8 @@ export function step(world: World): SimEvent[] {
 
   const events: SimEvent[] = [];
   for (const branch of world.branches) {
+    processVaultDoors(world, branch);
+    processSafes(world, branch);
     events.push(...processStaffTick(world, branch));
   }
   processBankingTick(world);

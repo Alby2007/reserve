@@ -23,7 +23,13 @@ import {
   wallTextureAt,
   type GameArt,
 } from './artState';
-import { DOOR_SLIDE_DURATION_MS, doorIsOpen, doorSlideOffsetPx } from './doorOpenness';
+import {
+  DOOR_SLIDE_DURATION_MS,
+  doorIsOpen,
+  doorSlideOffsetPx,
+  vaultDoorSlideProgress,
+} from './doorOpenness';
+import { VAULT_DOOR_CLOSE_TICKS, VAULT_DOOR_OPEN_TICKS } from '@reserve/sim';
 import type { CameraState } from './camera';
 import { TILE_SIZE_PX } from './camera';
 import type { DeepReadonly } from './deepReadonly';
@@ -498,7 +504,27 @@ export class WorldRenderer {
     const grid = this.world.branches[0]!.grid;
     for (let index = 0; index < grid.tiles.length; index += 1) {
       const structure = grid.tiles[index]?.structure;
-      if (structure !== 'door' && structure !== 'vault-door') {
+      if (structure === 'vault-door') {
+        // Functional door: openness is authoritative sim state, not cosmetic
+        // derivation. Redraw only when the tick-quantized slide progress moves.
+        const tile = grid.tiles[index];
+        const x = index % grid.width;
+        const y = Math.floor(index / grid.width);
+        const key = `${x},${y}`;
+        const progress = vaultDoorSlideProgress(
+          tile?.vaultDoor?.phase,
+          tile?.vaultDoor?.sinceTick ?? 0,
+          this.world.tick,
+          VAULT_DOOR_OPEN_TICKS,
+          VAULT_DOOR_CLOSE_TICKS,
+        );
+        if ((this.doorSlideProgress.get(key) ?? 0) !== progress) {
+          this.doorSlideProgress.set(key, progress);
+          this.drawTile(index);
+        }
+        continue;
+      }
+      if (structure !== 'door') {
         continue;
       }
       const x = index % grid.width;

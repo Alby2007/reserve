@@ -324,7 +324,9 @@ describe('M4a savings rate and account limits', () => {
     expect(world.savingsAccounts).toHaveLength(1);
     expect(world.savingsAccounts[0]?.balance).toBe(10_000);
     expect(world.savingsAccounts[0]?.interestRemainder).toBe(0);
-    expect(vaultCash(world)).toBe(10_000);
+    // Opening money lands in the serving desk's drawer, not the vault.
+    expect(vaultCash(world)).toBe(0);
+    expect(world.ledger.balances['cash-desk-item-1']).toBe(10_000);
     expect(world.ledger.balances[ACCOUNT_IDS.deposits]).toBe(-10_000);
     expect(world.customerFiguresToday.accountsOpened).toBe(1);
     expect(world.customerFiguresToday.paidIn).toBe(10_000);
