@@ -86,6 +86,8 @@ interface DoorArt {
   readonly horizontal: Texture;
   /** Leaf for a door in a vertical wall line (wall neighbours north/south). */
   readonly vertical: Texture;
+  /** Swung-open leaf for a horizontal wall line, drawn while someone passes through. */
+  /** Swung-open leaf for a vertical wall line, drawn while someone passes through. */
 }
 
 export interface ItemArt {
@@ -285,6 +287,14 @@ export const DOOR_FRAME_OFFSETS = {
    * leaf PA shows in vertical walls.
    */
   vertical: 7,
+  /**
+   * Diagonal swing frame from the gap between the east and west frames: the leaf
+   * mid-swing, used as the open state for horizontal wall lines.
+   */
+  /**
+   * Diagonal swing frame from the gap between the north and south frames: the
+   * leaf mid-swing the other way, used as the open state for vertical wall lines.
+   */
 } as const;
 
 interface SheetRect {

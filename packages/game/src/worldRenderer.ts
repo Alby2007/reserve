@@ -23,6 +23,7 @@ import {
   wallTextureAt,
   type GameArt,
 } from './artState';
+import { doorIsOpen } from './doorOpenness';
 import type { CameraState } from './camera';
 import { TILE_SIZE_PX } from './camera';
 import type { DeepReadonly } from './deepReadonly';
@@ -146,6 +147,8 @@ export class WorldRenderer {
   private art: GameArt | null = null;
   private gridZoom = Number.NaN;
   private readonly peopleTransitions = new Map<string, PersonMotion>();
+  /** Cosmetic openness per door tile key — derived from people positions, never sim state. */
+  private readonly doorOpenStates = new Map<string, boolean>();
   private readonly peopleGraphics = new Map<string, Graphics>();
 
   private constructor(app: Application, world: DeepReadonly<World>) {
@@ -404,6 +407,9 @@ export class WorldRenderer {
         kind: 'customer' as const,
       })),
     ];
+    // Interpolated positions for door openness: doors start opening as someone
+    // steps toward them rather than snapping on the discrete tile hop.
+    const opennessPositions: { x: number; y: number }[] = [];
 
     for (const person of people) {
       seen.add(person.id);
@@ -433,6 +439,7 @@ export class WorldRenderer {
         this.peopleContainer.addChild(graphics);
       }
       graphics.position.set(drawX * TILE_SIZE_PX, drawY * TILE_SIZE_PX);
+      opennessPositions.push({ x: drawX, y: drawY });
     }
 
     for (const id of [...this.peopleTransitions.keys()]) {
@@ -468,6 +475,33 @@ export class WorldRenderer {
       });
       label.position.set((x ?? 0) * TILE_SIZE_PX + 20, (y ?? 0) * TILE_SIZE_PX + 2);
       this.peopleContainer.addChild(label);
+    }
+
+    this.updateDoorOpenness(opennessPositions);
+  }
+
+  /**
+   * Cosmetic open/closed state for every door tile, derived each frame from
+   * the interpolated positions already computed for the people layer — zero
+   * sim state, exactly as the brief prescribes. Only tiles whose state flipped
+   * redraw, so the cost is a cheap grid scan plus at most a handful of tile
+   * redraws around pass-throughs.
+   */
+  private updateDoorOpenness(people: readonly { x: number; y: number }[]): void {
+    const grid = this.world.branches[0]!.grid;
+    for (let index = 0; index < grid.tiles.length; index += 1) {
+      const structure = grid.tiles[index]?.structure;
+      if (structure !== 'door' && structure !== 'vault-door') {
+        continue;
+      }
+      const x = index % grid.width;
+      const y = Math.floor(index / grid.width);
+      const key = `${x},${y}`;
+      const open = doorIsOpen(people, x, y);
+      if ((this.doorOpenStates.get(key) ?? false) !== open) {
+        this.doorOpenStates.set(key, open);
+        this.drawTile(index);
+      }
     }
   }
 
@@ -724,8 +758,22 @@ export class WorldRenderer {
     }
 
     if (doorArt !== null && doorOverlay !== undefined) {
-      doorOverlay.texture =
-        this.doorOrientation(x, y) === 'horizontal' ? doorArt.horizontal : doorArt.vertical;
+      const horizontal = this.doorOrientation(x, y) === 'horizontal';
+      const open = this.doorOpenStates.get(`${x},${y}`) === true;
+      doorOverlay.texture = horizontal ? doorArt.horizontal : doorArt.vertical;
+      // Pocket-door slide (brief-specified, no new sprites): the closed leaf
+      // sits centred on its own tile; open, it slides a full tile along the
+      // wall line into the hinge-side neighbour — always a wall tile because
+      // placement validation requires in-line support on both sides. Hinge
+      // side is consistent: east for horizontal lines, south for vertical
+      // (positive tile direction), so the neighbour tile — drawn later in
+      // index order — laps over the leaf edge and it reads as pocketed into
+      // the wall rather than floating over the room.
+      const slide = open ? TILE_SIZE_PX : 0;
+      doorOverlay.position.set(
+        x * TILE_SIZE_PX + (horizontal ? slide : 0),
+        y * TILE_SIZE_PX + (horizontal ? 0 : slide),
+      );
       doorOverlay.visible = true;
     }
 
@@ -740,17 +788,21 @@ export class WorldRenderer {
     }
     graphics.visible = true;
 
+    const fallbackOpen =
+      doorArt === null &&
+      (tile.structure === 'door' || tile.structure === 'vault-door') &&
+      this.doorOpenStates.get(`${x},${y}`) === true;
     let colour = tile.floor === 'indoor' ? COLOURS.indoor : COLOURS.ground;
     if (tile.structure === 'wall') {
       colour = COLOURS.wall;
-    } else if (tile.structure === 'door' && doorArt === null) {
+    } else if (tile.structure === 'door' && doorArt === null && !fallbackOpen) {
       colour = COLOURS.door;
-    } else if (tile.structure === 'vault-door') {
+    } else if (tile.structure === 'vault-door' && !fallbackOpen) {
       colour = COLOURS.vaultDoor;
     }
 
     graphics.rect(0, 0, TILE_SIZE_PX, TILE_SIZE_PX).fill(colour);
-    if (tile.structure === 'vault-door') {
+    if (tile.structure === 'vault-door' && !fallbackOpen) {
       graphics.rect(7, 7, 18, 18).fill(0x312e81);
       const horizontal = this.doorOrientation(x, y) === 'horizontal';
       if (horizontal) {
@@ -761,6 +813,17 @@ export class WorldRenderer {
     }
     if ((tile.structure === 'door' || tile.structure === 'vault-door') && doorArt === null) {
       drawOrientationJambs(graphics, this.doorOrientation(x, y));
+    }
+    if (fallbackOpen) {
+      // The flat representation mirrors the sprite slide exactly: passage
+      // cleared, leaf slab shifted a full tile into the hinge-side wall
+      // pocket (east for horizontal lines, south for vertical — consistent
+      // with the art path).
+      const horizontal = this.doorOrientation(x, y) === 'horizontal';
+      const leaf = tile.structure === 'vault-door' ? COLOURS.vaultDoor : COLOURS.door;
+      const slideX = horizontal ? TILE_SIZE_PX : 0;
+      const slideY = horizontal ? 0 : TILE_SIZE_PX;
+      graphics.rect(slideX, slideY, TILE_SIZE_PX, TILE_SIZE_PX).fill(leaf);
     }
   }
 
