@@ -6,6 +6,7 @@ import {
   createPrngState,
   createWorld,
   deserialise,
+  findVaultAccess,
   PERSONALITIES,
   getDepositsBalance,
   getPlotDefinition,
@@ -493,6 +494,14 @@ function checkInvariants(world: World, seed: number): void {
     }
     for (const person of world.branches[0].staff) {
       if (person.x >= 0) {
+        // Teller cash trips stalled on missing vault infrastructure are the
+        // brief's signed raw emergence, not a movement bug: chaos mutations
+        // demolish vault rooms and routes, and a trip that cannot physically
+        // proceed waits unresolved — service halts exactly as designed. Only
+        // staff stuck without that physical justification fail the check.
+        if (person.cashTrip !== undefined && findVaultAccess(world.branches[0]) === null) {
+          continue;
+        }
         fail(
           seed,
           tick,

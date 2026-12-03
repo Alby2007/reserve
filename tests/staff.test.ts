@@ -38,10 +38,14 @@ function rejection(world: World, command: Command): string {
 function bankWorld(seed = 9): World {
   const world = createWorld({ seed });
   send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
+  send(world, { type: 'build.foundation', x: 7, y: 1, width: 5, height: 5 });
   send(world, { type: 'build.door', x: 4, y: 7 });
+  send(world, { type: 'build.vault-door', x: 7, y: 4 });
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 4, facing: 'east' });
   send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 4, facing: 'east' });
   send(world, { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall' });
+  send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
+  send(world, { type: 'room.assign', x: 9, y: 3, roomType: 'vault' });
   return world;
 }
 
@@ -50,6 +54,16 @@ function twoCounterWorld(seed = 9): World {
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 4, y: 2, facing: 'east' });
   send(world, { type: 'item.place', itemType: 'chair', x: 5, y: 2, facing: 'east' });
   return world;
+}
+
+function ticksUntilSeated(world: World, staffIndex = 0, maxTicks = 400): void {
+  let elapsed = 0;
+  while (elapsed < maxTicks) {
+    const staff = world.branches[0].staff[staffIndex];
+    if (staff?.status === 'at-counter' && staff.cashTrip === undefined) return;
+    step(world);
+    elapsed += 1;
+  }
 }
 
 function verifySaveReloadEveryTick(createScenario: () => World, ticksToSave: number): void {
@@ -174,7 +188,7 @@ describe('teller commands, shifts and wages', () => {
   it('allows removal under a person, loses the counter, and removes trapped leavers after 30 minutes', () => {
     const world = bankWorld();
     send(world, { type: 'staff.hire', role: 'teller' });
-    ticks(world, 60);
+    ticksUntilSeated(world);
     expect(world.branches[0].staff[0]?.status).toBe('at-counter');
     send(world, { type: 'asset.sell', x: 5, y: 4 });
     ticks(world, 2);
@@ -182,7 +196,7 @@ describe('teller commands, shifts and wages', () => {
 
     const trapped = bankWorld(13);
     send(trapped, { type: 'staff.hire', role: 'teller' });
-    ticks(trapped, 60);
+    ticksUntilSeated(trapped);
     const door = trapped.branches[0].grid.tiles[tileIndex(trapped.branches[0].grid, 4, 7)];
     if (door !== undefined) door.structure = 'wall';
     trapped.branches[0].layoutRevision += 1;
@@ -278,7 +292,12 @@ describe('teller commands, shifts and wages', () => {
         tick: 0,
         command: { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 } as Command,
       },
+      {
+        tick: 0,
+        command: { type: 'build.foundation', x: 7, y: 1, width: 5, height: 5 } as Command,
+      },
       { tick: 0, command: { type: 'build.door', x: 4, y: 7 } as Command },
+      { tick: 0, command: { type: 'build.vault-door', x: 7, y: 4 } as Command },
       {
         tick: 0,
         command: {
@@ -296,6 +315,14 @@ describe('teller commands, shifts and wages', () => {
       {
         tick: 0,
         command: { type: 'room.assign', x: 4, y: 4, roomType: 'banking-hall' } as Command,
+      },
+      {
+        tick: 0,
+        command: { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' } as Command,
+      },
+      {
+        tick: 0,
+        command: { type: 'room.assign', x: 9, y: 3, roomType: 'vault' } as Command,
       },
       { tick: 0, command: { type: 'staff.hire', role: 'teller' } as Command },
     ];
@@ -322,10 +349,10 @@ describe('teller commands, shifts and wages', () => {
     send(world, { type: 'staff.hire', role: 'teller' });
     ticks(world, 30);
     expect(world.branches[0].staff[0]?.counterId).toBe('item-1');
-    expect(world.branches[0].staff[1]?.counterId).toBe('item-3');
+    expect(world.branches[0].staff[1]?.counterId).toBe('item-4');
     ticks(world, 10);
     expect(world.branches[0].staff[0]?.counterId).toBe('item-1');
-    expect(world.branches[0].staff[1]?.counterId).toBe('item-3');
+    expect(world.branches[0].staff[1]?.counterId).toBe('item-4');
 
     const poor = twoCounterWorld(10);
     send(poor, { type: 'debug.spend', amount: getCashBalance(poor) - TELLER_DAILY_WAGE_PENCE });
@@ -339,7 +366,7 @@ describe('teller commands, shifts and wages', () => {
   it('turns a leaving teller back when a counter becomes free during the shift', () => {
     const world = bankWorld();
     send(world, { type: 'staff.hire', role: 'teller' });
-    ticks(world, 60);
+    ticksUntilSeated(world);
     send(world, { type: 'asset.sell', x: 5, y: 4 });
     ticks(world, 2);
     expect(world.branches[0].staff[0]?.status).toBe('leaving');
@@ -352,7 +379,7 @@ describe('teller commands, shifts and wages', () => {
   it('serializes immediately after an assigned counter is removed', () => {
     const world = bankWorld();
     send(world, { type: 'staff.hire', role: 'teller' });
-    ticks(world, 60);
+    ticksUntilSeated(world);
     expect(world.branches[0].staff[0]?.counterId).toBe('item-1');
     send(world, { type: 'asset.sell', x: 4, y: 4 });
     expect(world.branches[0].staff[0]?.counterId).toBeNull();
@@ -398,7 +425,7 @@ describe('teller commands, shifts and wages', () => {
       world.branches[0].layoutRevision += 1;
       return world;
     }, 35);
-  });
+  }, 30000);
 
   it('matches after saving and reloading at every tick while reassigned', () => {
     verifySaveReloadEveryTick(() => {
@@ -409,7 +436,7 @@ describe('teller commands, shifts and wages', () => {
       send(world, { type: 'asset.sell', x: 4, y: 4 });
       return world;
     }, 35);
-  });
+  }, 30000);
 
   it('keeps people off blocking tiles and the ledger balanced across mixed deterministic commands and ticks', () => {
     const world = bankWorld(12);

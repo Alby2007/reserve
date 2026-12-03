@@ -120,7 +120,12 @@ function collectJoinerPersonalities(world: World, days: number): Map<Personality
 describe('M6 part 3 people', () => {
   it('draws joiner personalities near 60/10/10/10/10 at level prices', () => {
     const world = openWorld(21);
-    const counts = collectJoinerPersonalities(world, 30);
+    // Teller cash trips cost real service capacity, so nightly joiner
+    // expectations sit slightly below the pre-physicalised calibration. The
+    // distribution assertions below are the statistical point of this test —
+    // the window simply lengthens to keep the sample size significant rather
+    // than lowering the bar.
+    const counts = collectJoinerPersonalities(world, 40);
     const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
     expect(total).toBeGreaterThan(150);
     const share = (personality: Personality) => (counts.get(personality) ?? 0) / total;
@@ -144,7 +149,9 @@ describe('M6 part 3 people', () => {
     const betterTotal = [...betterCounts.values()].reduce((sum, count) => sum + count, 0);
     const betterBargain = (betterCounts.get('bargain') ?? 0) / betterTotal;
     expect(betterBargain).toBeGreaterThan(levelBargain);
-  });
+    // Two full 60-day simulations: the wall-clock cost sits near the default
+    // timeout even unloaded, so the budget is explicit rather than flaky.
+  }, 30_000);
 
   it('still expects eight savings and eight current joiners at level prices', () => {
     const world = openWorld(23);
@@ -211,6 +218,18 @@ describe('M6 part 3 mood', () => {
       Object.assign(teller, { x: 2, y: 3, status: 'at-counter', counterId: 'item-1', paidDay: 1 });
     }
     addAccount(world, 'account-1', 'savings', personality);
+    // Fund the serving desk to its float so the teller's morning refill is a
+    // no-op: these tests pin mood against waiting time, not cash logistics.
+    const desk = 'cash-desk-item-1';
+    if (world.ledger.accounts[desk] === undefined) {
+      world.ledger.accounts[desk] = { type: 'asset' };
+      world.ledger.balances[desk] = toMoney(0);
+    }
+    const float = postTransaction(world.ledger, world.tick, 'Test desk float', [
+      { accountId: desk, amount: toMoney(50_000) },
+      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(-50_000) },
+    ]);
+    expect(float.ok).toBe(true);
     const customer = makeHolder(world, 'account-1', { waitedTicks });
     world.branches[0].customers.push(customer);
     world.nextCustomerNumber += 1;

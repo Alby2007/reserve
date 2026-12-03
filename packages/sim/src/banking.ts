@@ -13,6 +13,8 @@ import {
   VAULT_CAPACITY_PER_SAFE_PENCE,
 } from './constants.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
+import { deskCashAccountId } from './world.js';
+import { ensureAssetAccount } from './tellerCash.js';
 import { toMoney, type Money } from './money.js';
 import { reachableMovementTiles } from './movement.js';
 import { nextPrng } from './prng.js';
@@ -298,6 +300,21 @@ export function processBankingTick(world: World): void {
   }
 }
 
+/**
+ * Where a customer transaction physically settles: the serving counter's desk
+ * cash account. Counterless direct settlement — a unit-test-only path, since
+ * production completion always happens at a counter — falls back to the
+ * vault, matching pre-physicalisation semantics.
+ */
+function settlementCashAccount(world: World, branch: Branch, customer: Customer): string {
+  if (customer.counterId != null) {
+    const account = deskCashAccountId(customer.counterId);
+    ensureAssetAccount(world, account);
+    return account;
+  }
+  return vaultCashAccountId(branch);
+}
+
 export function completeCustomerTransaction(
   world: World,
   branch: Branch,
@@ -335,7 +352,7 @@ export function completeCustomerTransaction(
       world.tick,
       `${product === 'savings' ? 'Savings' : 'Current'} account opening deposit`,
       [
-        { accountId: vaultCashAccountId(branch), amount },
+        { accountId: settlementCashAccount(world, branch, customer), amount },
         { accountId: depositLedgerAccount(product), amount: toMoney(0 - amount) },
       ],
     );
@@ -352,14 +369,16 @@ export function completeCustomerTransaction(
     if (amount === 0) return;
     account.balance = toMoney(account.balance + amount);
     postTransaction(world.ledger, world.tick, `${productName} deposit`, [
-      { accountId: vaultCashAccountId(branch), amount },
+      { accountId: settlementCashAccount(world, branch, customer), amount },
       { accountId: depositLedgerAccount(product), amount: toMoney(0 - amount) },
     ]);
     figures.paidIn = toMoney(figures.paidIn + amount);
     return;
   }
 
-  if (getVaultCashBalance(world, branch) < amount) {
+  const cashAccount = settlementCashAccount(world, branch, customer);
+  const deskCash = world.ledger.balances[cashAccount] ?? toMoney(0);
+  if (deskCash < amount) {
     figures.withdrawalsRefused += 1;
     return;
   }
@@ -373,7 +392,7 @@ export function completeCustomerTransaction(
         : `${productName} withdrawal`,
       [
         { accountId: depositLedgerAccount(product), amount },
-        { accountId: vaultCashAccountId(branch), amount: toMoney(0 - amount) },
+        { accountId: cashAccount, amount: toMoney(0 - amount) },
       ],
     );
     figures.withdrawn = toMoney(figures.withdrawn + amount);

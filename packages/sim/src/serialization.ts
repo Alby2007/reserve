@@ -49,6 +49,8 @@ import type {
   PendingTownVisit,
   TownState,
   World,
+  CashTrip,
+  CashTripPhase,
 } from './world.js';
 
 const ACCOUNT_TYPES = new Set<AccountType>(['asset', 'liability', 'equity', 'income', 'expense']);
@@ -94,6 +96,43 @@ const STAFF_STATUSES = new Set<StaffStatus>([
   'leaving',
   'unpaid',
 ]);
+function parseCashTripField(
+  staffValue: Record<string, unknown>,
+  index: number,
+): { cashTrip?: CashTrip } {
+  const value = staffValue['cashTrip'];
+  if (value === undefined) return {};
+  if (!isRecord(value)) fail(`staff ${index} cash trip must be an object`);
+  const kind = value['kind'];
+  if (
+    kind !== 'overflow' &&
+    kind !== 'fetch' &&
+    kind !== 'morning-refill' &&
+    kind !== 'evening-empty'
+  ) {
+    fail(`staff ${index} cash trip has an unknown kind`);
+  }
+  const phase = value['phase'];
+  const phases = [
+    'to-vault-door',
+    'awaiting-door',
+    'to-safe',
+    'awaiting-safe',
+    'transferring',
+    'returning',
+  ];
+  if (typeof phase !== 'string' || !phases.includes(phase)) {
+    fail(`staff ${index} cash trip has an unknown phase`);
+  }
+  const amountPence = value['amountPence'];
+  if (typeof amountPence !== 'number' || !Number.isSafeInteger(amountPence) || amountPence < 0) {
+    fail(`staff ${index} cash trip amount must be a non-negative safe integer`);
+  }
+  const counterId = value['counterId'];
+  if (typeof counterId !== 'string') fail(`staff ${index} cash trip counter id must be a string`);
+  return { cashTrip: { kind, phase: phase as CashTripPhase, amountPence, counterId } };
+}
+
 const CUSTOMER_ID_PATTERN = /^customer-([1-9]\d*)$/;
 const CUSTOMER_STATUSES = new Set<CustomerStatus>([
   'walking-in',
@@ -284,6 +323,19 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     if (orientationValue !== undefined) {
       parsed.doorOrientation = orientationValue;
     }
+    const vaultDoorValue = tileValue['vaultDoor'];
+    if (vaultDoorValue !== undefined) {
+      if (!isRecord(vaultDoorValue)) fail(`grid tile ${index} vault door state must be an object`);
+      const phase = vaultDoorValue['phase'];
+      if (phase !== 'closed' && phase !== 'opening' && phase !== 'open' && phase !== 'closing') {
+        fail(`grid tile ${index} vault door has an unknown phase`);
+      }
+      const sinceTick = vaultDoorValue['sinceTick'];
+      if (typeof sinceTick !== 'number' || !Number.isSafeInteger(sinceTick) || sinceTick < 0) {
+        fail(`grid tile ${index} vault door since-tick must be a non-negative safe integer`);
+      }
+      parsed.vaultDoor = { phase, sinceTick };
+    }
     return parsed;
   });
 
@@ -294,6 +346,9 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       tile.structure !== 'vault-door'
     ) {
       fail(`grid tile ${index} has a door orientation without a door`);
+    }
+    if (tile.vaultDoor !== undefined && tile.structure !== 'vault-door') {
+      fail(`grid tile ${index} has vault door state without a vault door`);
     }
   });
 
@@ -409,7 +464,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       fail(`item ${index} book value must be a non-negative safe integer`);
     }
 
-    return {
+    const parsedItem: Item = {
       id,
       type: itemValue['type'] as ItemType,
       x,
@@ -417,6 +472,21 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       facing: itemValue['facing'] as ItemFacing,
       bookValue: itemValue['bookValue'],
     };
+    const safeValue = itemValue['safe'];
+    if (safeValue !== undefined) {
+      if (parsedItem.type !== 'safe') fail(`item ${index} has safe state without being a safe`);
+      if (!isRecord(safeValue)) fail(`item ${index} safe state must be an object`);
+      const phase = safeValue['phase'];
+      if (phase !== 'closed' && phase !== 'opening' && phase !== 'open' && phase !== 'closing') {
+        fail(`item ${index} safe has an unknown phase`);
+      }
+      const sinceTick = safeValue['sinceTick'];
+      if (typeof sinceTick !== 'number' || !Number.isSafeInteger(sinceTick) || sinceTick < 0) {
+        fail(`item ${index} safe since-tick must be a non-negative safe integer`);
+      }
+      parsedItem.safe = { phase, sinceTick };
+    }
+    return parsedItem;
   });
 
   if (!Array.isArray(branchValue['staff'])) fail('world staff must be an array');
@@ -523,6 +593,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       fired: staffValue['fired'],
       arrivalEnd: parsePavementEnd(staffValue['arrivalEnd'], 'south'),
       departureEnd: parsePavementEndOrNull(staffValue['departureEnd']),
+      ...parseCashTripField(staffValue, index),
     };
   });
   const layoutRevision = requireSafeInteger(branchValue['layoutRevision'], 'layout revision');
@@ -753,6 +824,29 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       departureEnd: parsePavementEndOrNull(customerValue['departureEnd']),
     };
   });
+  const settingsValue = branchValue['counterCashSettings'];
+  let counterCashSettings:
+    Record<string, { capacityPence: number; floatPence: number }> | undefined;
+  if (settingsValue !== undefined) {
+    if (!isRecord(settingsValue)) fail('counter cash settings must be an object');
+    counterCashSettings = {};
+    for (const [counterId, entry] of Object.entries(settingsValue)) {
+      if (!isRecord(entry)) fail(`counter cash settings for ${counterId} must be an object`);
+      const capacityPence = entry['capacityPence'];
+      const floatPence = entry['floatPence'];
+      if (
+        typeof capacityPence !== 'number' ||
+        !Number.isSafeInteger(capacityPence) ||
+        capacityPence < 0 ||
+        typeof floatPence !== 'number' ||
+        !Number.isSafeInteger(floatPence) ||
+        floatPence < 0
+      ) {
+        fail(`counter cash settings for ${counterId} must be non-negative safe integers`);
+      }
+      counterCashSettings[counterId] = { capacityPence, floatPence };
+    }
+  }
   return {
     plotId,
     opened,
@@ -762,6 +856,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     customers,
     layoutRevision,
     pendingCashOrderPence,
+    ...(counterCashSettings !== undefined ? { counterCashSettings } : {}),
     highestItemNumber,
     highestStaffNumber,
     highestCustomerNumber,
@@ -1035,7 +1130,22 @@ function normalizeWorld(value: unknown): World {
       fail(`vault cash for ${branch.id} exceeds that branch's capacity`);
     }
   }
+  const deskAccountPattern = /^cash-desk-item-\d+$/;
+  const carriedAccountPattern = /^cash-carried-staff-\d+$/;
   for (const accountId of accountIds) {
+    const isDynamicCash =
+      deskAccountPattern.test(accountId) || carriedAccountPattern.test(accountId);
+    if (isDynamicCash) {
+      // Desk drawers and cash-in-transit are legitimate cash accounts created
+      // lazily by the teller cash logistics. They must be non-negative assets
+      // like any other cash account.
+      const balance = balanceEntries.find(([candidateId]) => candidateId === accountId)?.[1];
+      const account = accountEntries.find(([candidateId]) => candidateId === accountId)?.[1];
+      if (balance === undefined || account?.type !== 'asset' || balance < 0) {
+        fail(`dynamic cash account ${accountId} must exist as a non-negative asset`);
+      }
+      continue;
+    }
     if (
       accountId === 'cash' ||
       (accountId.startsWith('cash-') && !branchCashAccountIds.has(accountId))

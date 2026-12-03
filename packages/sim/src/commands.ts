@@ -19,6 +19,7 @@ import {
 } from './constants.js';
 import { structureRemovalValue } from './tileComponents.js';
 import { enforceVaultCapacity, paymentEntries, paymentEntriesAcrossBranches } from './banking.js';
+import { getDeskCashBalance } from './tellerCash.js';
 import { reconcileCustomersAfterLayoutChange } from './customers.js';
 import type { CommandRejectedEvent, SimEvent } from './events.js';
 import { getEnclosedAreas, isInBounds, tileIndex, type TilePosition } from './grid.js';
@@ -27,10 +28,12 @@ import { formatMoney, isMoneyValue, toMoney, type Money } from './money.js';
 import { getBranchOpeningChecklist } from './opening.js';
 import { createStaffMember, payHiredStaffIfNeeded, reconcileStaffCounters } from './staff.js';
 import {
+  deskCashAccountId,
   getBranchCashBalance,
   getCashBalance,
   getReservesBalance,
   itemTiles,
+  vaultCashAccountId,
   type DoorOrientation,
   type FloorKind,
   type Item,
@@ -1798,6 +1801,20 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     }
 
     if (removeIds.size > 0) {
+      // Removing a teller counter must not vanish the cash in its drawer:
+      // sweep the desk balance into the vault as part of the removal, with
+      // the usual capacity enforcement applying downstream.
+      for (const item of branch.items) {
+        if (!removeIds.has(item.id) || item.type !== 'teller-counter') continue;
+        const deskId = deskCashAccountId(item.id);
+        const deskBalance = getDeskCashBalance(world, item.id);
+        if (deskBalance > 0) {
+          postTransaction(world.ledger, world.tick, 'Counter removal cash sweep', [
+            { accountId: vaultCashAccountId(branch), amount: toMoney(deskBalance) },
+            { accountId: deskId, amount: toMoney(0 - deskBalance) },
+          ]);
+        }
+      }
       branch.items = branch.items.filter((item) => !removeIds.has(item.id));
     }
     for (const item of plan.itemPlacements) {

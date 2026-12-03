@@ -25,6 +25,12 @@ export {
   SHIFT_START_MINUTE,
   SHIFT_END_MINUTE,
   VAULT_CAPACITY_PER_SAFE_PENCE,
+  VAULT_DOOR_OPEN_TICKS,
+  VAULT_DOOR_CLOSE_TICKS,
+  SAFE_OPEN_TICKS,
+  SAFE_CLOSE_TICKS,
+  DESK_CASH_CAPACITY_PENCE,
+  DESK_CASH_FLOAT_PENCE,
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
   CUSTOMER_ARRIVAL_WEIGHTED_MINUTES,
@@ -140,6 +146,8 @@ export {
   getTotalPendingCashOrders,
   getTotalVaultCashBalance,
   vaultCashAccountId,
+  deskCashAccountId,
+  carriedCashAccountId,
   getVaultCashBalance,
   getYourMoneyBalance,
   itemTiles,
@@ -219,6 +227,20 @@ export {
   holderTransaction,
   completeCustomerTransaction,
 } from './banking.js';
+
+export {
+  counterCashCapacity,
+  counterCashFloat,
+  findVaultAccess,
+  getCarriedCashBalance,
+  getDeskCashBalance,
+  processCashTrip,
+  processSafes,
+  processVaultDoors,
+  reconcileAbortedTrip,
+  startCashTrip,
+  vaultRemainingCapacity,
+} from './tellerCash.js';
 
 export {
   getBankOpenStatus,

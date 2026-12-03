@@ -418,6 +418,7 @@ function staffedWorkstations(branch: Branch, kind: 'counter' | 'desk'): CounterI
         staff.role === role &&
         staff.counterId !== null &&
         staff.status === 'at-counter' &&
+        staff.cashTrip === undefined &&
         !staff.fired,
     )
     .map((staff) => counterInfo(branch, staff.counterId as string))
@@ -433,16 +434,35 @@ function staffedWorkstations(branch: Branch, kind: 'counter' | 'desk'): CounterI
  * never spawning; in-queue unstaffed patience handles the wait inside.
  */
 function spawnStaffedWorkstations(branch: Branch, kind: 'counter' | 'desk'): CounterInfo[] {
-  if (branch.plotId !== 'high-street') return staffedWorkstations(branch, kind);
+  // A teller away on a cash trip is physically in the building and coming back
+  // to their counter, so arrivals come in and queue rather than being turned
+  // away at the door — exactly the walking-in logic below. If the trip never
+  // completes, in-queue unstaffed patience does the turning away instead,
+  // which is the deadlocked bank emerging rather than a spawn-time verdict.
+  if (branch.plotId !== 'high-street') {
+    const role = kind === 'desk' ? 'loan-officer' : 'teller';
+    return branch.staff
+      .filter(
+        (staff) =>
+          staff.role === role &&
+          staff.counterId !== null &&
+          !staff.fired &&
+          (staff.cashTrip !== undefined || staff.status === 'at-counter'),
+      )
+      .map((staff) => counterInfo(branch, staff.counterId as string))
+      .filter((info): info is CounterInfo => info !== null && info.kind === kind)
+      .sort((a, b) => numberFromId(a.counterId) - numberFromId(b.counterId));
+  }
   const role = kind === 'desk' ? 'loan-officer' : 'teller';
   return branch.staff
     .filter(
       (staff) =>
         staff.role === role &&
         staff.counterId !== null &&
-        staff.status !== 'off-shift' &&
-        staff.status !== 'no-counter' &&
-        staff.status !== 'unpaid' &&
+        ((staff.status !== 'off-shift' &&
+          staff.status !== 'no-counter' &&
+          staff.status !== 'unpaid') ||
+          staff.cashTrip !== undefined) &&
         !staff.fired,
     )
     .map((staff) => counterInfo(branch, staff.counterId as string))
@@ -924,6 +944,17 @@ function updateAssignments(world: World, branch: Branch): void {
   const staffedIds = {
     counter: new Set(staffedCountersList.map((counter) => counter.counterId)),
   };
+  // Counters whose teller is away on a cash trip are paused, not abandoned:
+  // the customer watched the teller walk off to the vault and can see they are
+  // coming back, so the hopeless-queue clock does not run. Service still
+  // interrupts — nothing progresses while the counter is physically empty —
+  // and if the trip never completes the ordinary patience clock does the
+  // giving up instead, which is the deadlock emerging honestly.
+  const trippingCounterIds = new Set(
+    branch.staff
+      .filter((staff) => staff.cashTrip !== undefined && staff.counterId !== null && !staff.fired)
+      .map((staff) => staff.counterId as string),
+  );
   const candidates = [...branch.customers].sort((a, b) => {
     const aq = a.queueOrdinal ?? Number.MAX_SAFE_INTEGER;
     const bq = b.queueOrdinal ?? Number.MAX_SAFE_INTEGER;
@@ -933,6 +964,11 @@ function updateAssignments(world: World, branch: Branch): void {
   for (const customer of candidates) {
     if (customer.status === 'leaving' || isLoanApplicant(customer)) continue;
     if (customer.counterId !== null && staffedIds.counter.has(customer.counterId)) {
+      customer.unstaffedSinceTick = null;
+      continue;
+    }
+    if (customer.counterId !== null && trippingCounterIds.has(customer.counterId)) {
+      interruptService(customer);
       customer.unstaffedSinceTick = null;
       continue;
     }

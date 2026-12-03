@@ -259,7 +259,10 @@ accepted for non-foundation areas; opening, vault cash capacity and filing-cabin
 capacity fail naturally through the existing valid-room dependencies. The enclosure and area-fill failures are distinct: a room open to the
 edge reports that a wall or door is missing, while `fills-enclosed-area` is reserved for an
 enclosed area that is only partly zoned. Reachability is a deterministic breadth-first walk
-from the plot edge through plain doors, vault doors and non-blocking tiles. Chairs can be
+from the plot edge through plain doors and non-blocking tiles. Vault doors are treated as
+openable on demand for staff access only — reachability measures potential access, and the
+slow functional door is a time cost rather than a barrier; customers never pass vault doors
+under any circumstances, so their floods exclude them entirely. Chairs can be
 entered; for blocking items it is enough to arrive orthogonally next to them. When several
 instances of a required item type exist, only one instance of that type needs to be reachable.
 If a present required type is completely unreachable, the requirement text names that item type;
@@ -315,8 +318,10 @@ the remaining path is deliberate so saving mid-walk and reloading continues exac
 uninterrupted run. Staff fields are validated as part of the current save format; no migration exists.
 
 Movement is deterministic 4-direction breadth-first search, one tile per tick. Walls and
-non-chair items block; doors, vault doors, floor, ground and chairs are passable, and people may
-share tiles. Paths are not recomputed every tick while they remain usable: a staff member follows its stored path and only
+non-chair items block; doors, floor, ground and chairs are passable, and people may
+share tiles. Vault doors are functional: they are passable only while fully open, and only
+staff may pass them even then — customers can never enter the vault, which is why the vault
+is safe storage rather than a room anyone wanders through. Paths are not recomputed every tick while they remain usable: a staff member follows its stored path and only
 repaths when the target or layout revision changes. Failed lookups are retried deterministically rather than stored in process-only caches, so save/reload behaviour depends only on `World`. Room/counter derivation for staffing is kept
 in a `WeakMap` cache outside the world, keyed by the layout revision, so ticks without layout
 changes do not rederive rooms or reachability. Derived data remains outside `World`.
@@ -331,6 +336,25 @@ leaving, and a teller leaving for that reason turns back as soon as a counter is
 the shift pays immediately when possible; firing starts immediate departure without refund.
 Construction or item placement on a person is rejected with `someone is standing there`, while
 demolition and item removal remain allowed.
+
+Counter cash is physical. Every teller counter has its own ledger asset account (its drawer),
+holding at most £2,000 with a £500 minimum float, both per-branch tunable in data. Deposits and
+opening money land in the serving counter's drawer; withdrawals and closures are paid out of it.
+When a drawer exceeds capacity the teller carries the excess above the float to the vault; when a
+withdrawal exceeds the drawer the teller fetches the shortfall plus a refill to float; on first
+arriving each morning the teller refills to float, and before leaving they empty the drawer into
+the vault. A trip consumes the teller: service pauses while they walk, though queuing customers
+see them coming back and do not give up early. Carried cash is a real per-teller in-transit
+account, so firing a teller mid-trip or demolishing their counter mid-trip returns the money
+(outbound to its source drawer, inbound to the vault), and selling or demolishing a counter
+sweeps any cash left in its drawer to the vault. Vault doors grind open over six ticks and close
+in two, held open while anyone — or any active trip — is inside or in the doorway; safes open
+over four ticks and shut in one. Missing vaults, missing safes or routes are not smoothed
+over: trips stall and service halts, emerging exactly as the physical situation deserves.
+A full vault cannot stall a trip — the vault end always accepts carried cash because capacity
+there is the standing overflow-to-reserves sweep, the physical counterpart of inbound
+armored-car deliveries running in reverse. An empty vault is different — the teller draws what little there is and comes back,
+because walking repeatedly to an empty vault would be farce rather than emergence.
 
 The browser draws tellers as distinct circles, interpolating visually between tile positions
 without changing simulation state. The staff panel is closed by default and lists wage, names,
