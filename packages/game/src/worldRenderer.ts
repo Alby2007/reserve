@@ -23,7 +23,7 @@ import {
   wallTextureAt,
   type GameArt,
 } from './artState';
-import { doorIsOpen } from './doorOpenness';
+import { DOOR_SLIDE_DURATION_MS, doorIsOpen, doorSlideOffsetPx } from './doorOpenness';
 import type { CameraState } from './camera';
 import { TILE_SIZE_PX } from './camera';
 import type { DeepReadonly } from './deepReadonly';
@@ -149,6 +149,10 @@ export class WorldRenderer {
   private readonly peopleTransitions = new Map<string, PersonMotion>();
   /** Cosmetic openness per door tile key — derived from people positions, never sim state. */
   private readonly doorOpenStates = new Map<string, boolean>();
+  /** Slide progress per door tile key, 0 closed to 1 fully pocketed — tweens toward the openness target. */
+  private readonly doorSlideProgress = new Map<string, number>();
+  /** Wall-clock timestamp of the last people-frame, for slide tweening. */
+  private doorFrameTime: number | null = null;
   private readonly peopleGraphics = new Map<string, Graphics>();
 
   private constructor(app: Application, world: DeepReadonly<World>) {
@@ -488,6 +492,9 @@ export class WorldRenderer {
    * redraws around pass-throughs.
    */
   private updateDoorOpenness(people: readonly { x: number; y: number }[]): void {
+    const now = performance.now();
+    const elapsedMs = this.doorFrameTime === null ? 0 : Math.min(100, now - this.doorFrameTime);
+    this.doorFrameTime = now;
     const grid = this.world.branches[0]!.grid;
     for (let index = 0; index < grid.tiles.length; index += 1) {
       const structure = grid.tiles[index]?.structure;
@@ -500,6 +507,16 @@ export class WorldRenderer {
       const open = doorIsOpen(people, x, y);
       if ((this.doorOpenStates.get(key) ?? false) !== open) {
         this.doorOpenStates.set(key, open);
+      }
+      const target = open ? 1 : 0;
+      const progress = this.doorSlideProgress.get(key) ?? 0;
+      if (progress !== target) {
+        const step = elapsedMs / DOOR_SLIDE_DURATION_MS;
+        const next =
+          target > progress ? Math.min(target, progress + step) : Math.max(target, progress - step);
+        this.doorSlideProgress.set(key, next);
+        // Animating doors redraw every frame; settled doors fall out of this
+        // branch and cost nothing — the discipline the brief calls out.
         this.drawTile(index);
       }
     }
@@ -759,21 +776,19 @@ export class WorldRenderer {
 
     if (doorArt !== null && doorOverlay !== undefined) {
       const horizontal = this.doorOrientation(x, y) === 'horizontal';
-      const open = this.doorOpenStates.get(`${x},${y}`) === true;
       doorOverlay.texture = horizontal ? doorArt.horizontal : doorArt.vertical;
-      // Pocket-door slide (brief-specified, no new sprites): the closed leaf
-      // sits centred on its own tile; open, it slides a full tile along the
-      // wall line into the hinge-side neighbour — always a wall tile because
-      // placement validation requires in-line support on both sides. Hinge
-      // side is consistent: east for horizontal lines, south for vertical
-      // (positive tile direction), so the neighbour tile — drawn later in
-      // index order — laps over the leaf edge and it reads as pocketed into
-      // the wall rather than floating over the room.
-      const slide = open ? TILE_SIZE_PX : 0;
-      doorOverlay.position.set(
-        x * TILE_SIZE_PX + (horizontal ? slide : 0),
-        y * TILE_SIZE_PX + (horizontal ? 0 : slide),
+      // Pocket-door slide (brief-specified, no new sprites): the leaf travels
+      // a full tile along the wall line into the hinge-side neighbour — always
+      // a wall tile because placement validation requires in-line support on
+      // both sides. Hinge side: east for horizontal lines, north for vertical —
+      // one rotational handedness, verified visually in the polish PR.
+      const progress = this.doorSlideProgress.get(`${x},${y}`) ?? 0;
+      const slide = doorSlideOffsetPx(
+        horizontal ? 'horizontal' : 'vertical',
+        progress,
+        TILE_SIZE_PX,
       );
+      doorOverlay.position.set(x * TILE_SIZE_PX + slide.dx, y * TILE_SIZE_PX + slide.dy);
       doorOverlay.visible = true;
     }
 
@@ -792,17 +807,18 @@ export class WorldRenderer {
       doorArt === null &&
       (tile.structure === 'door' || tile.structure === 'vault-door') &&
       this.doorOpenStates.get(`${x},${y}`) === true;
+    const fallbackProgress = doorArt === null ? (this.doorSlideProgress.get(`${x},${y}`) ?? 0) : 0;
     let colour = tile.floor === 'indoor' ? COLOURS.indoor : COLOURS.ground;
     if (tile.structure === 'wall') {
       colour = COLOURS.wall;
-    } else if (tile.structure === 'door' && doorArt === null && !fallbackOpen) {
+    } else if (tile.structure === 'door' && doorArt === null && fallbackProgress === 0) {
       colour = COLOURS.door;
-    } else if (tile.structure === 'vault-door' && !fallbackOpen) {
+    } else if (tile.structure === 'vault-door' && fallbackProgress === 0) {
       colour = COLOURS.vaultDoor;
     }
 
     graphics.rect(0, 0, TILE_SIZE_PX, TILE_SIZE_PX).fill(colour);
-    if (tile.structure === 'vault-door' && !fallbackOpen) {
+    if (tile.structure === 'vault-door' && fallbackProgress === 0) {
       graphics.rect(7, 7, 18, 18).fill(0x312e81);
       const horizontal = this.doorOrientation(x, y) === 'horizontal';
       if (horizontal) {
@@ -814,16 +830,18 @@ export class WorldRenderer {
     if ((tile.structure === 'door' || tile.structure === 'vault-door') && doorArt === null) {
       drawOrientationJambs(graphics, this.doorOrientation(x, y));
     }
-    if (fallbackOpen) {
-      // The flat representation mirrors the sprite slide exactly: passage
-      // cleared, leaf slab shifted a full tile into the hinge-side wall
-      // pocket (east for horizontal lines, south for vertical — consistent
-      // with the art path).
+    if (fallbackOpen || fallbackProgress > 0) {
+      // The flat representation mirrors the sprite slide exactly, frame for
+      // frame: passage clearing as the leaf slab travels into the hinge-side
+      // wall pocket (east horizontal, north vertical — consistent with art).
       const horizontal = this.doorOrientation(x, y) === 'horizontal';
       const leaf = tile.structure === 'vault-door' ? COLOURS.vaultDoor : COLOURS.door;
-      const slideX = horizontal ? TILE_SIZE_PX : 0;
-      const slideY = horizontal ? 0 : TILE_SIZE_PX;
-      graphics.rect(slideX, slideY, TILE_SIZE_PX, TILE_SIZE_PX).fill(leaf);
+      const slide = doorSlideOffsetPx(
+        horizontal ? 'horizontal' : 'vertical',
+        fallbackProgress,
+        TILE_SIZE_PX,
+      );
+      graphics.rect(slide.dx, slide.dy, TILE_SIZE_PX, TILE_SIZE_PX).fill(leaf);
     }
   }
 

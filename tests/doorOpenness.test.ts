@@ -31,3 +31,23 @@ describe('door openness derivation', () => {
     expect(doorIsOpen([{ x: 5, y: 4.6 }], door.x, door.y)).toBe(true);
   });
 });
+
+import { doorSlideDirection, doorSlideOffsetPx } from '../packages/game/src/doorOpenness';
+
+describe('door slide geometry', () => {
+  it('horizontal doors slide east into the pocket', () => {
+    expect(doorSlideDirection('horizontal')).toEqual({ dx: 1, dy: 0 });
+    expect(doorSlideOffsetPx('horizontal', 1, 32)).toEqual({ dx: 32, dy: 0 });
+  });
+
+  it('vertical doors slide north into the pocket', () => {
+    expect(doorSlideDirection('vertical')).toEqual({ dx: 0, dy: -1 });
+    expect(doorSlideOffsetPx('vertical', 1, 32)).toEqual({ dx: 0, dy: -32 });
+  });
+
+  it('partial progress slides proportionally and clamps out-of-range input', () => {
+    expect(doorSlideOffsetPx('vertical', 0.5, 32)).toEqual({ dx: 0, dy: -16 });
+    expect(doorSlideOffsetPx('horizontal', 0, 32)).toEqual({ dx: 0, dy: 0 });
+    expect(doorSlideOffsetPx('horizontal', 1.5, 32)).toEqual({ dx: 32, dy: 0 });
+  });
+});
