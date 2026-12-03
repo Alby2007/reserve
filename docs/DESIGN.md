@@ -42,7 +42,7 @@ invariant holds at every step. The vault door is the first functional door: it b
 while closed, grinds open slowly for a waiting teller, holds open while the vault is occupied or
 a trip is in progress, and quick-closes once empty; safes take their own slow-open/quick-close
 timings. There is no softening of missing vaults, safes, or paths — trips stall and service
-halts until the player fixes the layout. The vault end always accepts carried cash: capacity
+halts until the player fixes the layout. Customer behaviour never freezes for an absence: walking-in customers keep walking to their queue places whether the counter is staffed or not (they cannot see the empty counter from outside), queued customers wait on their ordinary patience, and a customer mid-service when the teller steps away has that service interrupted and restarted on return — the same rule shift-end already used. The vault end always accepts carried cash: capacity
 there is enforced by the standing overflow-to-reserves sweep, exactly as before — the physical
 counterpart of inbound armored-car deliveries running in reverse — so a full vault clears
 itself rather than deadlocking. Wages and construction spend reserves first and the relevant
