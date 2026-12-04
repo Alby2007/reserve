@@ -388,6 +388,21 @@ button[aria-pressed='true'] {
   display: none;
 }
 
+.counter-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.3rem 0;
+}
+
+.counter-stepper span {
+  flex: 1;
+}
+
+.counter-stepper button {
+  min-width: 1.8rem;
+}
+
 .room-panel ul {
   margin: 0.35rem 0 0;
   padding-left: 0;

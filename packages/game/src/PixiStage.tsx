@@ -47,7 +47,14 @@ import {
   readArtEnabled,
 } from './artState';
 import {
+  COUNTER_CASH_CAPACITY_STEP_PENCE,
+  COUNTER_CASH_FLOAT_STEP_PENCE,
+  MAX_COUNTER_CASH_CAPACITY_PENCE,
+  MIN_COUNTER_CASH_CAPACITY_PENCE,
   counterCashCapacity,
+  counterCashFloat,
+  counterCashMidBand,
+  formatMoney,
   getDeskCashBalance,
   loanDeskPlaceCount,
   loanDeskStatus,
@@ -136,6 +143,9 @@ export function PixiStage({ controller }: PixiStageProps) {
         const roomPanel = document.createElement('div');
         roomPanel.className = 'room-panel hidden';
         stageHost.appendChild(roomPanel);
+        const counterPanel = document.createElement('div');
+        counterPanel.className = 'room-panel hidden';
+        stageHost.appendChild(counterPanel);
 
         function applyCamera(): void {
           camera = clampCamera(
@@ -300,6 +310,13 @@ export function PixiStage({ controller }: PixiStageProps) {
           roomPanel.replaceChildren();
           let hoveredRoom: RoomEvaluation | null = null;
 
+          // A pinned counter panel is the inspect surface while open; the
+          // transient room hover feedback would overlap it illegibly.
+          if (inspectedCounterId !== null) {
+            roomPanel.className = 'room-panel hidden';
+            return;
+          }
+
           if (
             lastPointer !== null &&
             isInBounds(getActiveBranch(world).grid, lastPointer.tile.x, lastPointer.tile.y)
@@ -357,6 +374,127 @@ export function PixiStage({ controller }: PixiStageProps) {
           } else {
             roomPanel.style.top = '';
           }
+        }
+
+        /**
+         * The pinned counter-inspect panel: opened by clicking a teller counter with
+         * no build tool armed, closed by clicking elsewhere, Escape, or its own ×.
+         * Re-renders only when its content actually changes so stepper clicks are
+         * never detached mid-click by the frame loop.
+         */
+        let inspectedCounterId: string | null = null;
+        let counterPanelRenderedKey = '';
+
+        function closeCounterPanel(): void {
+          inspectedCounterId = null;
+          counterPanelRenderedKey = '';
+          counterPanel.className = 'room-panel hidden';
+          counterPanel.replaceChildren();
+        }
+
+        function updateCounterPanel(): void {
+          if (inspectedCounterId === null) {
+            if (counterPanelRenderedKey !== '') closeCounterPanel();
+            return;
+          }
+          const simWorld = world as unknown as SimWorld;
+          const counter = getActiveBranch(simWorld).items.find(
+            (item) => item.id === inspectedCounterId && item.type === 'teller-counter',
+          );
+          if (counter === undefined) {
+            closeCounterPanel();
+            return;
+          }
+          const branch = getActiveBranch(simWorld);
+          const capacity = counterCashCapacity(branch, counter.id);
+          const float = counterCashFloat(branch, counter.id);
+          const cash = getDeskCashBalance(simWorld, counter.id);
+          const midBand = counterCashMidBand(branch, counter.id);
+          const key = [counter.id, capacity, float, cash, midBand].join('|');
+          if (key === counterPanelRenderedKey) return;
+          counterPanelRenderedKey = key;
+
+          counterPanel.replaceChildren();
+          const head = document.createElement('div');
+          head.className = 'menu-flyout-head';
+          const title = document.createElement('strong');
+          title.textContent = 'Teller counter';
+          const closeButton = document.createElement('button');
+          closeButton.type = 'button';
+          closeButton.className = 'menu-close';
+          closeButton.setAttribute('aria-label', 'Close counter panel');
+          closeButton.textContent = '×';
+          closeButton.addEventListener('click', () => closeCounterPanel());
+          head.appendChild(title);
+          head.appendChild(closeButton);
+          counterPanel.appendChild(head);
+
+          const cashRow = document.createElement('p');
+          cashRow.textContent = `Cash ${formatMoney(toMoney(cash))} / ${formatMoney(toMoney(capacity))} — trips restore to ${formatMoney(toMoney(midBand))}`;
+          counterPanel.appendChild(cashRow);
+
+          const stepperRow = (
+            label: string,
+            value: number,
+            step: number,
+            minimum: number,
+            maximum: number,
+            send: (next: number) => void,
+          ): void => {
+            const row = document.createElement('div');
+            row.className = 'counter-stepper';
+            const name = document.createElement('span');
+            name.textContent = `${label}: ${formatMoney(toMoney(value))}`;
+            const down = document.createElement('button');
+            down.type = 'button';
+            down.textContent = '−';
+            down.disabled = value - step < minimum;
+            down.addEventListener('click', () => send(value - step));
+            const up = document.createElement('button');
+            up.type = 'button';
+            up.textContent = '+';
+            up.disabled = value + step > maximum;
+            up.addEventListener('click', () => send(value + step));
+            row.appendChild(name);
+            row.appendChild(down);
+            row.appendChild(up);
+            counterPanel.appendChild(row);
+          };
+
+          stepperRow(
+            'Capacity',
+            capacity,
+            COUNTER_CASH_CAPACITY_STEP_PENCE,
+            MIN_COUNTER_CASH_CAPACITY_PENCE,
+            MAX_COUNTER_CASH_CAPACITY_PENCE,
+            (next) => {
+              controller.sendCommand({
+                type: 'counter.set-cash-band',
+                counterId: counter.id,
+                capacityPence: next,
+                floatPence: float,
+                branchId: branch.id,
+              });
+            },
+          );
+          stepperRow(
+            'Float',
+            float,
+            COUNTER_CASH_FLOAT_STEP_PENCE,
+            0,
+            capacity - COUNTER_CASH_FLOAT_STEP_PENCE,
+            (next) => {
+              controller.sendCommand({
+                type: 'counter.set-cash-band',
+                counterId: counter.id,
+                capacityPence: capacity,
+                floatPence: next,
+                branchId: branch.id,
+              });
+            },
+          );
+
+          counterPanel.className = 'room-panel right';
         }
 
         /** Orientation a door placed on this tile would get right now: the R override when set, else neighbour derivation. */
@@ -537,6 +675,31 @@ export function PixiStage({ controller }: PixiStageProps) {
           buildInputState = result.state;
           applyBuildAction(result.action);
 
+          // Counter inspect: a single-tile left click with no build tool armed
+          // is not a build commit at all — it pins the counter panel open (or
+          // closes it when the click lands anywhere else).
+          if (event.button === 0 && result.action.type === 'commit') {
+            const drag = result.action.drag;
+            const singleTileClick =
+              drag.start.x === drag.current.x && drag.start.y === drag.current.y;
+            if (singleTileClick && controller.getSnapshot().tool === null) {
+              const simWorld = world as unknown as SimWorld;
+              const hit = getActiveBranch(simWorld).items.find(
+                (item) =>
+                  item.type === 'teller-counter' &&
+                  item.x === drag.start.x &&
+                  item.y === drag.start.y,
+              );
+              if (hit !== undefined) {
+                inspectedCounterId = hit.id;
+                counterPanelRenderedKey = '';
+              } else {
+                closeCounterPanel();
+              }
+              updateCounterPanel();
+            }
+          }
+
           if (
             event.button === 2 &&
             rightClickTracker !== null &&
@@ -605,6 +768,7 @@ export function PixiStage({ controller }: PixiStageProps) {
           const key = event.key.toLowerCase();
           if (key === 'escape') {
             cancelActiveBuild();
+            closeCounterPanel();
             return;
           }
 
@@ -687,6 +851,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             renderer.redrawRooms(controller.getRoomEvaluations());
             updateRoomPanel();
           }
+          updateCounterPanel();
         });
 
         const unsubscribeState = controller.subscribe(() => {

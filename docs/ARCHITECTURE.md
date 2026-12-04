@@ -339,7 +339,9 @@ Construction or item placement on a person is rejected with `someone is standing
 demolition and item removal remain allowed.
 
 Counter cash is physical. Every teller counter has its own ledger asset account (its drawer),
-holding at most £10,000 with a £1,000 minimum float, both per-branch tunable in data. The band
+holding at most £10,000 with a £1,000 minimum float by default, both tunable per counter —
+in data in `counterCashSettings` and by the player through the counter inspect panel
+(`counter.set-cash-band`, validated in steps with the float kept below capacity). The band
 width is deliberately several times the maximum single transaction (£2,000) so trips are driven
 by net drift rather than single-transaction volatility. Deposits and
 opening money land in the serving counter's drawer; withdrawals and closures are paid out of it.

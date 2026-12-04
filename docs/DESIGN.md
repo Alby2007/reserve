@@ -34,7 +34,11 @@ at the next 08:00 in branch list order, subject to remaining reserves and free s
 branch's vault; one order per branch is pending at a time and can be replaced or cancelled.
 Deposits enter the serving counter's desk cash, not the vault directly: each teller counter
 holds real money in its own ledger account, and withdrawals and closures are paid out of that
-drawer. Tellers physically carry cash between desk and vault — every trip restoring the drawer
+drawer. The drawer's band — capacity and float — is player-tunable per counter in stepped
+values through the counter's inspect panel, with validation that the float stays below the
+capacity; shrinking capacity below the cash already in the drawer never destroys money, the
+desk simply sits over-capacity until ordinary overflow trips drain it. Tellers physically
+carry cash between desk and vault — every trip restoring the drawer
 toward the middle of its band rather than either bound, so a completed trip never primes the
 opposite one: refilling to mid-band on arrival, ferrying the excess above mid-band when deposits
 fill the drawer, fetching the shortfall plus restoration to mid-band when a withdrawal exceeds
@@ -112,7 +116,10 @@ as before. The Town panel shows the plot name and joiner effect.
 The game is always in exactly one of two states: neutral inspect mode (no tool armed) or an
 active build tool. Neutral is the default when a new game starts — no stray click can build
 anything — and is the absence of a tool rather than a menu entry. In neutral the map ignores
-clicks and drags, R does nothing, no category is highlighted, the rail reads `Inspect`, and
+clicks and drags for building — but a click on a teller counter pins open its inspect panel,
+where the counter's cash band (capacity and float) can be read and adjusted in steps; the panel
+closes on its ×, on Escape, or on a click anywhere else. R does nothing, no category is
+highlighted, the rail reads `Inspect`, and
 hover inspection (room requirement popups, person hover text) keeps working. Neutral is entered
 three ways: clicking the active tool's entry in its flyout toggles it off; Escape is layered,
 closing an open flyout first and otherwise deselecting the active tool, one layer per press; and
