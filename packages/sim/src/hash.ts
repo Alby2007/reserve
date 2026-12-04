@@ -45,17 +45,26 @@ export function canonicalJson(value: unknown): string {
   throw new Error('Cannot hash a value that is not plain JSON-safe data');
 }
 
+// 64-bit FNV-1a in exact number arithmetic, bit-identical to the BigInt form.
+// The prime is 2^40 + 435, so x·prime mod 2^64 splits into exact pieces:
+// x·2^40 contributes (lo mod 2^24)·2^8 to the high word only, and x·435 is
+// exact in doubles for both words (41 bits at most, within the 53-bit
+// mantissa). Math.imul supplies the low 32 bits of the high-word product.
+const INVERSE_TWO_POW_32 = 1 / 4294967296;
+
 function fnv1a64(text: string): string {
-  let hash = 0xcbf29ce484222325n;
-  const prime = 0x100000001b3n;
-  const mask = 0xffffffffffffffffn;
+  let hi = 0xcbf29ce4;
+  let lo = 0x84222325;
 
   for (let index = 0; index < text.length; index += 1) {
-    hash ^= BigInt(text.charCodeAt(index));
-    hash = (hash * prime) & mask;
+    lo = (lo ^ text.charCodeAt(index)) >>> 0;
+    const product = lo * 435;
+    const carry = Math.floor(product * INVERSE_TWO_POW_32);
+    hi = (Math.imul(hi, 435) + Math.imul(lo & 0xffffff, 256) + carry) >>> 0;
+    lo = product - carry * 4294967296;
   }
 
-  return hash.toString(16).padStart(16, '0');
+  return hi.toString(16).padStart(8, '0') + (lo >>> 0).toString(16).padStart(8, '0');
 }
 
 /** Returns a stable non-cryptographic hash, independent of object key insertion order. */

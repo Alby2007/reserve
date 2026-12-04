@@ -208,8 +208,9 @@ Construction is capitalised. The ledger debits the `premises` asset and credits 
 book-value increase exactly matches the capitalised cost, even when an existing floor remains
 beneath a new wall.
 
-Demolition removes the whole tile book value from premises. Half of that value, rounded down,
-is refunded to cash; the remainder is debited to the `write-offs` expense. The invariant is:
+Demolition removes the whole tile book value from premises. Nothing is refunded: the full
+removed value is debited to the `write-offs` expense. Selling instead recovers half the
+removed book value, rounded down, with the remainder written off. The invariant is:
 
 ```text
 premises balance == sum of every tile bookValue
@@ -379,6 +380,9 @@ under the same rules as other branch commands, rejects an already-open branch, a
 requires the checklist exported from `packages/sim/src/opening.ts`: a valid banking hall with a
 usable teller counter, a usable vault, a valid records office containing a filing cabinet, and a
 hired non-fired teller. The rejection lists every missing item and leaves the world unchanged.
+The checklist also carries one non-required suggested row — ordering cash for the vault — which
+never gates opening: an empty vault simply means early withdrawals cannot be honoured until
+deposits bootstrap the drawer.
 There is no close command; later removals do not reopen the checklist.
 
 A branch is trading when it has opened and currently has a usable vault, usable counter and
@@ -583,7 +587,13 @@ Current accounts are:
 - `miscellaneous-expense` (`expense`);
 - `write-offs` (`expense`);
 - `wages` (`expense`);
+- `loans` (`asset`);
+- `loan-interest-income` (`income`);
+- `loan-losses` (`expense`);
 - `interest-expense` (`expense`).
+
+Teller cash adds dynamic asset accounts at runtime: one `cash-desk-…` drawer per teller counter
+and one `cash-carried-…` in-transit account per teller mid-trip, created lazily on first use.
 
 Opening capital is posted through the same ledger path as every other transaction. The default
 is £150,000 (15,000,000 pence), initially in central-bank reserves. When a plot is chosen, a
@@ -641,7 +651,7 @@ exactly the sums credited to accounts, and a closing account loses its fraction 
 `serialise(world)` writes a versioned JSON envelope:
 
 ```json
-{ "version": 15, "world": { "...": "..." } }
+{ "version": 20, "world": { "...": "..." } }
 ```
 
 `deserialise(text)` validates the version and reconstructs a normalized plain-data world. It
@@ -663,8 +673,8 @@ Loan applicants walking in or leaving may transiently stand on any chair (for ex
 chair of a desk that was just removed or whose officer was fired), but a queuing or interviewed
 applicant may only ever be on the front chair of the desk their `counterId` references; any other
 chair position is rejected as outside the allowed customer floor. Unsupported versions and
-malformed saves throw errors. Save version 17 has no migration path because earlier versions were
-milestone saves only.
+malformed saves throw errors. No migration path exists: each version increase — most recently
+version 20's exact tile book-value validation — leaves older saves unsupported.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object
 keys, then hashes it with 64-bit FNV-1a. The hash is stable across object key insertion order
@@ -794,8 +804,8 @@ capacity use the simulation's own per-world, per-layout `getVaultCashCapacity` d
 Ordinary ticks, camera movement, pointer movement, speed changes and toolbar changes therefore
 reuse previous analysis. Derived data is never stored in `World`.
 
-The camera transforms world pixels into screen pixels. WASD/arrow keys pan, middle or right
-drag pans, and wheel zooms around the cursor. `screenToTile` and zoom-at-cursor arithmetic are
+The camera transforms world pixels into screen pixels. WASD/arrow keys pan — no mouse
+button pans, per the input model above — and wheel zooms around the cursor. `screenToTile` and zoom-at-cursor arithmetic are
 pure, exported, and unit-tested. Held-key state is isolated in `cameraInput.ts` and cleared on
 window blur or page concealment so a key released while unfocused cannot keep panning. The
 camera starts fitted between the HUD bars and uses zoom-dependent pan margins, allowing every
