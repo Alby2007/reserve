@@ -8,6 +8,14 @@ Entries are removed only when their exit condition is met and pinned.
 The dependency-direction ratchet in `tests/simArchitecture.test.ts` enforces that the
 module-cycle entries can only shrink: fixing one without updating the baseline fails CI.
 
+**Closed**: D1 (cash-module value cycle) and D3 (active-branch assumption) met their
+exit conditions and are pinned — D1 by the dependency-direction ratchet, D3 by the
+active-branch ratchet in `tests/fixtures/activeBranchBaseline.json`: `getActiveBranch`
+in `world.ts` is the single owner of "which branch is active", and the three surviving
+direct uses are genuinely positional (the seam body, the test-template copy, sole-branch
+command disambiguation). The deferred design work — events, replay, switching UI — was
+never part of the entry; it arrives with multi-branch play itself.
+
 ## D2. Tile-type ownership cycle (type-only) — grid ↔ world
 
 **Verified**: `grid.ts` imports `type Tile` from `world.ts`; `world.ts` imports
@@ -20,22 +28,6 @@ the cycle.
 
 **Exit**: tile types live in exactly one module (or a shared types module); the
 baseline ratchets to removal.
-
-## D3. Active-branch assumption — `branches[0]` everywhere
-
-**Verified**: 68 direct `branches[0]` uses across sim, game, and scripts — including
-`gameController.ts` deriving all HUD state from the first branch. The world model
-supports multiple branches (m5 multi-branch exists), but the UI and large parts of
-the simulation treat branch zero as _the_ branch.
-
-**Trigger**: any real multi-branch play — a second plot, a second operating branch —
-cannot be represented in the UI, and sim logic that silently scopes to branch zero
-produces wrong economics rather than visible errors.
-
-**Exit**: an explicit active-branch seam exists (one owner of "which branch is
-active") and direct indexing is confined to genuinely branch-zero semantics. The
-seam's design — events, replay, switching UI — is deliberately deferred until
-multi-branch play is real; this entry tracks the assumption, not a premature solution.
 
 ## D4. Timeout-boundary tests — m4bInvariants busy-scenario reload, m3aFixes replacement scan
 

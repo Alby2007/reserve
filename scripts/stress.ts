@@ -24,6 +24,7 @@ import {
   type PlotId,
   type World,
   type WorldConfig,
+  getActiveBranch,
 } from '@reserve/sim';
 
 /** 28-day year: annual rate in basis points over outstanding / (10000 x 28). */
@@ -178,7 +179,7 @@ function randomSettingsMutation(random: MutationRandom): Command {
  * capped so wages cannot spiral in long runs.
  */
 function randomStaffMutation(random: MutationRandom, world: World): Command {
-  const active = world.branches[0].staff.filter((member) => !member.fired);
+  const active = getActiveBranch(world).staff.filter((member) => !member.fired);
   const victim = active[Math.floor(nextPrng(random) * Math.max(1, active.length))];
   if (
     victim !== undefined &&
@@ -451,11 +452,11 @@ function checkInvariants(world: World, seed: number): void {
 
   const chairOccupants = new Map<string, string>();
   const people = [
-    ...world.branches[0].staff.filter((member) => member.x >= 0),
-    ...world.branches[0].customers.filter((customer) => customer.x >= 0),
+    ...getActiveBranch(world).staff.filter((member) => member.x >= 0),
+    ...getActiveBranch(world).customers.filter((customer) => customer.x >= 0),
   ];
   for (const person of people) {
-    const chair = world.branches[0].items.find(
+    const chair = getActiveBranch(world).items.find(
       (item) => item.type === 'chair' && item.x === person.x && item.y === person.y,
     );
     if (chair === undefined) continue;
@@ -469,7 +470,7 @@ function checkInvariants(world: World, seed: number): void {
   // Teller queue overflow is a known deferred problem and deliberately
   // excluded: only loan applicants are checked for tile sharing.
   const loanTiles = new Map<string, string>();
-  for (const customer of world.branches[0].customers) {
+  for (const customer of getActiveBranch(world).customers) {
     if (customer.x < 0) continue;
     if (customer.visitType !== 'loan') continue;
     if (customer.status !== 'queuing' && customer.status !== 'being-served') continue;
@@ -482,7 +483,7 @@ function checkInvariants(world: World, seed: number): void {
   }
 
   if (tick % 1440 === 0) {
-    for (const person of world.branches[0].customers) {
+    for (const person of getActiveBranch(world).customers) {
       if (person.x >= 0) {
         fail(
           seed,
@@ -492,14 +493,14 @@ function checkInvariants(world: World, seed: number): void {
         );
       }
     }
-    for (const person of world.branches[0].staff) {
+    for (const person of getActiveBranch(world).staff) {
       if (person.x >= 0) {
         // Teller cash trips stalled on missing vault infrastructure are the
         // brief's signed raw emergence, not a movement bug: chaos mutations
         // demolish vault rooms and routes, and a trip that cannot physically
         // proceed waits unresolved — service halts exactly as designed. Only
         // staff stuck without that physical justification fail the check.
-        if (person.cashTrip !== undefined && findVaultAccess(world.branches[0]) === null) {
+        if (person.cashTrip !== undefined && findVaultAccess(getActiveBranch(world)) === null) {
           continue;
         }
         fail(
@@ -724,7 +725,7 @@ function runWorld(
 
   for (let tick = 0; tick < ticksTotal; tick += 1) {
     let commandIssued = false;
-    if (!world.branches[0].opened && world.tick >= openingTick) {
+    if (!getActiveBranch(world).opened && world.tick >= openingTick) {
       const command = openCommand();
       const events = applyCommand(world, command);
       if (events.some((event) => event.type === 'command.rejected')) {
@@ -880,7 +881,7 @@ function timedRun(seed: number): {
   while (worldTimeAtTick(world.tick).minuteOfDay !== 720) {
     step(world);
   }
-  const active = world.branches[0].staff.filter((member) => !member.fired);
+  const active = getActiveBranch(world).staff.filter((member) => !member.fired);
   const seated = active.filter((member) => member.status === 'at-counter').length;
 
   const approved = world.loanApplications.filter(

@@ -221,6 +221,57 @@ describe('sim architecture guardrails', () => {
     expect(problems, problems.join('\n')).toEqual([]);
   });
 
+  it('active-branch seam: direct branches[0] indexing only where genuinely positional', () => {
+    const baselinePath = join(repoRoot, 'tests/fixtures/activeBranchBaseline.json');
+    const baseline = JSON.parse(readFileSync(baselinePath, 'utf-8')) as {
+      allowed: Record<string, number>;
+    };
+    const roots = ['packages/sim/src', 'packages/game/src', 'scripts'];
+    const actual = new Map<string, number>();
+    for (const root of roots) {
+      const walk = (): void => {
+        for (const entry of readdirSync(join(repoRoot, root), { withFileTypes: true })) {
+          if (entry.name === 'dist' || entry.name === 'node_modules') continue;
+          const rel = `${root}/${entry.name}`;
+          if (entry.isDirectory()) {
+            for (const sub of readdirSync(join(repoRoot, rel))) {
+              if (/\.(ts|tsx)$/.test(sub)) {
+                const subRel = `${rel}/${sub}`;
+                const count = (
+                  readFileSync(join(repoRoot, subRel), 'utf-8').match(/branches\[0\]/g) ?? []
+                ).length;
+                if (count > 0) actual.set(subRel, (actual.get(subRel) ?? 0) + count);
+              }
+            }
+          } else if (/\.(ts|tsx)$/.test(entry.name)) {
+            const count = (readFileSync(join(repoRoot, rel), 'utf-8').match(/branches\[0\]/g) ?? [])
+              .length;
+            if (count > 0) actual.set(rel, (actual.get(rel) ?? 0) + count);
+          }
+        }
+      };
+      walk();
+    }
+    const problems: string[] = [];
+    for (const [file, count] of actual) {
+      const allowed = baseline.allowed[file] ?? 0;
+      if (count > allowed) {
+        problems.push(
+          `${file}: ${count} direct branches[0] uses (baseline allows ${allowed}) — use getActiveBranch; direct indexing is for genuinely positional semantics only`,
+        );
+      }
+    }
+    for (const [file, count] of Object.entries(baseline.allowed)) {
+      const current = actual.get(file) ?? 0;
+      if (current < count) {
+        problems.push(
+          `${file}: direct uses dropped to ${current} (baseline ${count}) — tighten tests/fixtures/activeBranchBaseline.json to ratchet the win`,
+        );
+      }
+    }
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
+
   it('nothing outside sim reaches into sim internals', () => {
     const violations = gameDeepImports();
     expect(

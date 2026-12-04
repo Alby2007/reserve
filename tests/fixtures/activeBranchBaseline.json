@@ -1,0 +1,11 @@
+{
+  "comment": "Direct branches[0] indexing outside tests means exactly one thing: the literal first branch, never the active-branch assumption — that assumption is owned by getActiveBranch in world.ts. This ratchet counts surviving genuine uses per file; new uses anywhere fail, and reductions demand the baseline tighten. Tests are excluded: they construct and inspect branch-zero fixtures, which is fixture semantics, not the assumption.",
+  "allowed": {
+    "packages/sim/src/world.ts": 2,
+    "packages/sim/src/commands.ts": 1
+  },
+  "notes": {
+    "packages/sim/src/world.ts": "the getActiveBranch seam body itself, plus addTestBranch copying the first branch's grid as a test template",
+    "packages/sim/src/commands.ts": "resolveCommandBranch: sole-branch disambiguation when branches.length === 1 — genuinely positional, and deliberately NOT converted: routing unmarked commands to an active branch in multi-branch play is a design decision for when multi-branch is real"
+  }
+}
