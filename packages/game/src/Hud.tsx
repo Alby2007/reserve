@@ -610,8 +610,13 @@ export function Hud({ controller }: HudProps) {
             <>
               <ul>
                 {snapshot.openingChecklist.items.map((item) => (
-                  <li className={item.met ? 'met' : 'unmet'} key={item.id}>
-                    {item.met ? '✓' : '×'} {capitaliseFirst(item.text)}
+                  <li
+                    className={`${item.met ? 'met' : 'unmet'}${item.required ? '' : ' suggested'}`}
+                    key={item.id}
+                  >
+                    {item.required ? (item.met ? '✓' : '×') : item.met ? '✓' : '○'}{' '}
+                    {capitaliseFirst(item.text)}
+                    {item.required ? '' : ' (suggested)'}
                   </li>
                 ))}
               </ul>

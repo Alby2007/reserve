@@ -1,15 +1,26 @@
 import { getAccountCapacity, hasUsableVault } from './banking.js';
 import { getRooms } from './rooms.js';
 import { getUsableCounters } from './staff.js';
-import type { Branch, World } from './world.js';
+import {
+  carriedCashAccountId,
+  deskCashAccountId,
+  getVaultCashBalance,
+  type Branch,
+  type World,
+} from './world.js';
 
 export type BranchOpeningChecklistItemId =
-  'banking-hall' | 'vault' | 'records-office' | 'hired-teller';
+  'banking-hall' | 'vault' | 'records-office' | 'hired-teller' | 'order-cash';
 
 export interface BranchOpeningChecklistItem {
   id: BranchOpeningChecklistItemId;
   text: string;
   met: boolean;
+  /**
+   * Required items gate opening; suggested items never do — they exist so the
+   * player learns the cash economy before the first empty-vault morning does.
+   */
+  required: boolean;
 }
 
 export interface BranchOpeningChecklist {
@@ -55,12 +66,25 @@ function checklistItem(
   id: BranchOpeningChecklistItemId,
   text: string,
   met: boolean,
+  required = true,
 ): BranchOpeningChecklistItem {
-  return { id, text, met };
+  return { id, text, met, required };
+}
+
+/** Cash physically anywhere in the branch — vault, desks, or tellers' hands. */
+function branchCashHeld(world: World, branch: Branch): boolean {
+  if (getVaultCashBalance(world, branch) > 0) return true;
+  const balances = world.ledger.balances;
+  for (const item of branch.items) {
+    if (item.type === 'teller-counter' && (balances[deskCashAccountId(item.id)] ?? 0) > 0) {
+      return true;
+    }
+  }
+  return branch.staff.some((staff) => (balances[carriedCashAccountId(staff.id)] ?? 0) > 0);
 }
 
 /** The per-branch requirements that must all be met before the branch can open. */
-export function getBranchOpeningChecklist(branch: Branch): BranchOpeningChecklist {
+export function getBranchOpeningChecklist(world: World, branch: Branch): BranchOpeningChecklist {
   const items = [
     checklistItem(
       'banking-hall',
@@ -70,8 +94,14 @@ export function getBranchOpeningChecklist(branch: Branch): BranchOpeningChecklis
     checklistItem('vault', 'usable vault', hasUsableVault(branch)),
     checklistItem('records-office', 'records office', hasRecordsOffice(branch)),
     checklistItem('hired-teller', 'hired teller', hasHiredTeller(branch)),
+    checklistItem(
+      'order-cash',
+      'order cash for the vault',
+      branchCashHeld(world, branch) || branch.pendingCashOrderPence > 0,
+      false,
+    ),
   ];
-  const missing = items.filter((item) => !item.met).map((item) => item.text);
+  const missing = items.filter((item) => item.required && !item.met).map((item) => item.text);
   return { items, complete: missing.length === 0, missing };
 }
 

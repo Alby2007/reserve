@@ -643,6 +643,19 @@ button[aria-pressed='true'] {
   color: #fca5a5;
 }
 
+/* Suggested rows are advisory, never blocking: quieter colour, italic, and a
+   hollow marker so they read differently from hard requirements at a glance. */
+.opening-card li.suggested {
+  color: #d1d5db;
+  font-style: italic;
+  opacity: 0.75;
+}
+
+.opening-card li.suggested.met {
+  color: #86efac;
+  opacity: 0.6;
+}
+
 .opening-card button[type='button'] {
   font-size: 0.76rem;
 }
