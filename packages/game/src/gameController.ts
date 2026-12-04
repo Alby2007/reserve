@@ -148,6 +148,7 @@ export interface HudSnapshot {
   highlightEnclosed: boolean;
   itemFacing: ItemFacing;
   openPanel: HudPanelId | null;
+  openBuildCategory: string | null;
   lastMessage: string | null;
   staff: Array<Pick<StaffMember, 'id' | 'name' | 'status' | 'fired' | 'role'>>;
   staffedCounters: number;
@@ -248,6 +249,7 @@ export class GameController {
   private highlightEnclosed = false;
   private itemFacing: ItemFacing = 'north';
   private openPanel: HudPanelId | null = null;
+  private openBuildCategory: string | null = null;
   private lastMessage: string | null = null;
   private roomEvaluations: readonly RoomEvaluation[] | null = null;
   private snapshot: HudSnapshot;
@@ -346,6 +348,15 @@ export class GameController {
     }
 
     this.openPanel = panel;
+    this.notify();
+  }
+
+  public setOpenBuildCategory(category: string | null): void {
+    if (this.openBuildCategory === category) {
+      return;
+    }
+
+    this.openBuildCategory = category;
     this.notify();
   }
 
@@ -603,6 +614,7 @@ export class GameController {
       highlightEnclosed: this.highlightEnclosed,
       itemFacing: this.itemFacing,
       openPanel: this.openPanel,
+      openBuildCategory: this.openBuildCategory,
       lastMessage: this.lastMessage,
       loanFiguresToday: { ...this.world.loanFiguresToday },
       loanRateBps: this.world.loanRateBps,

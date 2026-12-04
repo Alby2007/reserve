@@ -254,8 +254,8 @@ export function Hud({ controller }: HudProps) {
   const [openingCardMinimised, setOpeningCardMinimised] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
   const footerRef = useRef<HTMLElement | null>(null);
-  const [openCategory, setOpenCategory] = useState<string | null>(null);
   const [detailTool, setDetailTool] = useState<BuildTool | null>(null);
+  const openCategory = snapshot.openBuildCategory;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -267,7 +267,7 @@ export function Hud({ controller }: HudProps) {
         controller.getSnapshot().tool !== null,
       );
       if (action === 'close-flyout') {
-        setOpenCategory(null);
+        controller.setOpenBuildCategory(null);
         setDetailTool(null);
       } else if (action === 'deselect-tool') {
         controller.setTool(null);
@@ -1166,7 +1166,7 @@ export function Hud({ controller }: HudProps) {
                   <button
                     aria-label={`Close ${category.label} menu`}
                     className="menu-close"
-                    onClick={() => setOpenCategory(null)}
+                    onClick={() => controller.setOpenBuildCategory(null)}
                     type="button"
                   >
                     ×
@@ -1234,7 +1234,7 @@ export function Hud({ controller }: HudProps) {
                   className={`menu-category${isActive ? ' active' : ''}${isOpen ? ' open' : ''}`}
                   key={category.id}
                   onClick={() => {
-                    setOpenCategory((current) => nextOpenCategory(current, category.id));
+                    controller.setOpenBuildCategory(nextOpenCategory(openCategory, category.id));
                     setDetailTool(null);
                   }}
                   type="button"

@@ -550,6 +550,17 @@ export class WorldRenderer {
     }
   }
 
+  /**
+   * The permanent room overlays (tile tinting plus the name/validity labels) render only
+   * in Rooms mode; a finished bank stays clean in every other mode. Toggling container
+   * visibility is instant and keeps the drawn geometry warm, so re-entering the Rooms
+   * menu never pays a redraw.
+   */
+  public setRoomOverlayVisible(visible: boolean): void {
+    this.roomGraphics.visible = visible;
+    this.roomLabels.visible = visible;
+  }
+
   public redrawRooms(rooms: readonly RoomEvaluation[] = getRooms(this.world.branches[0]!)): void {
     this.roomGraphics.clear();
     for (const child of this.roomLabels.removeChildren()) {
