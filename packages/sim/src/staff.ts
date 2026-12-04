@@ -801,7 +801,17 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
           startCashTrip(world, branch, staff, 'fetch', fetchAmount);
         } else if (deskCash >= capacity) {
           startCashTrip(world, branch, staff, 'overflow', deskCash - float);
-        } else if (wasWalkingIn && deskCash < float) {
+        } else if (
+          wasWalkingIn &&
+          deskCash < float &&
+          // An empty vault makes the refill pointless: the teller would walk
+          // there and back carrying nothing, reseat below the float, and the
+          // walking-in transition would dispatch the same empty-handed trip
+          // again — the all-day ping-pong of the empty-vault deadlock. The
+          // honest start to the day is simply sitting at the counter; organic
+          // deposits bootstrap the vault through overflow trips instead.
+          getVaultCashBalance(world, branch) > 0
+        ) {
           startCashTrip(world, branch, staff, 'morning-refill', float - deskCash);
         }
       }

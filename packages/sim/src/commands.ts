@@ -1465,11 +1465,11 @@ function planCashOrder(world: World, branch: Branch, command: CashOrderCommand):
   };
 }
 
-function planBranchOpen(branch: Branch, command: BranchOpenCommand): CommandPlan {
+function planBranchOpen(world: World, branch: Branch, command: BranchOpenCommand): CommandPlan {
   if (branch.opened) {
     return { ok: false, commandType: command.type, reason: 'branch is already open' };
   }
-  const checklist = getBranchOpeningChecklist(branch);
+  const checklist = getBranchOpeningChecklist(world, branch);
   if (!checklist.complete) {
     return {
       ok: false,
@@ -1650,7 +1650,7 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
         return planned.ok ? { ...planned, branch: branch! } : planned;
       }
     case 'branch.open': {
-      const planned = planBranchOpen(branch!, command as unknown as BranchOpenCommand);
+      const planned = planBranchOpen(world, branch!, command as unknown as BranchOpenCommand);
       return planned.ok ? { ...planned, branch: branch! } : planned;
     }
     case 'savings.set-rate':

@@ -533,7 +533,7 @@ export class GameController {
       yourMoneyPence: getYourMoneyBalance(this.world),
       pendingCashOrderPence: this.world.branches[0].pendingCashOrderPence,
       totalPendingCashOrderPence: getTotalPendingCashOrders(this.world),
-      openingChecklist: getBranchOpeningChecklist(this.world.branches[0]),
+      openingChecklist: getBranchOpeningChecklist(this.world, this.world.branches[0]),
       services: { ...this.world.services },
       currentAccountFeePence: this.world.currentAccountFeePence,
       town: (() => {

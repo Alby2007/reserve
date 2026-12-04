@@ -97,7 +97,7 @@ describe('M6 branch opening checklist', () => {
   ])('rejects when missing $label and changes nothing', ({ label, breakBranch }) => {
     const world = unopenedChecklistWorld(2);
     breakBranch(world);
-    const checklist = getBranchOpeningChecklist(world.branches[0]);
+    const checklist = getBranchOpeningChecklist(world, world.branches[0]);
     expect(checklist.complete).toBe(false);
     expect(checklist.missing).toEqual([label]);
 
@@ -116,7 +116,7 @@ describe('M6 branch opening checklist', () => {
     'rejects an otherwise complete bank with an undersized %s',
     (roomType, label) => {
       const world = minimumAreaBankWorld(roomType);
-      const checklist = getBranchOpeningChecklist(world.branches[0]);
+      const checklist = getBranchOpeningChecklist(world, world.branches[0]);
       expect(checklist.complete).toBe(false);
       expect(checklist.missing).toEqual([label]);
 
@@ -127,7 +127,7 @@ describe('M6 branch opening checklist', () => {
       expect(hashWorld(world)).toBe(before);
 
       buildReplacementMinimumAreaRooms(world);
-      expect(getBranchOpeningChecklist(world.branches[0]).complete).toBe(true);
+      expect(getBranchOpeningChecklist(world, world.branches[0]).complete).toBe(true);
       const events = applyCommand(world, { type: 'branch.open' });
       expect(events.map((event) => event.type)).toEqual(['command.accepted']);
       expect(world.branches[0].opened).toBe(true);
@@ -136,7 +136,7 @@ describe('M6 branch opening checklist', () => {
 
   it('opens once through branch.open and rejects a second opening without mutation', () => {
     const world = unopenedChecklistWorld(3);
-    expect(getBranchOpeningChecklist(world.branches[0]).complete).toBe(true);
+    expect(getBranchOpeningChecklist(world, world.branches[0]).complete).toBe(true);
 
     const events = applyCommand(world, { type: 'branch.open' });
     expect(events.map((event) => event.type)).toEqual(['command.accepted']);
