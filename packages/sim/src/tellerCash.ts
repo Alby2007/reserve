@@ -43,6 +43,41 @@ export function counterCashFloat(branch: Branch, counterId: string): number {
   return branch.counterCashSettings?.[counterId]?.floatPence ?? DESK_CASH_FLOAT_PENCE;
 }
 
+/** Restoration target for every cash trip: the middle of the counter's band.
+ * Trips restoring to a bound prime the next trip in the opposite direction —
+ * overflow-to-float leaves the desk one deposit away from overflow and one
+ * withdrawal away from a fetch, which is exactly the ping-pong the wide band
+ * exists to prevent. */
+export function counterCashMidBand(branch: Branch, counterId: string): number {
+  return Math.floor(
+    (counterCashFloat(branch, counterId) + counterCashCapacity(branch, counterId)) / 2,
+  );
+}
+
+/** Fetch sizing: enough to pay the pending withdrawal AND leave the desk at
+ * mid-band once it completes. The withdrawal has not happened yet when the
+ * trip starts, so the desk still holds deskCashPence — the arithmetic lands
+ * the desk at transactionAmount + midBand before the payout. */
+export function fetchTripAmount(
+  transactionAmountPence: number,
+  deskCashPence: number,
+  midBandPence: number,
+): number {
+  return transactionAmountPence - deskCashPence + midBandPence;
+}
+
+/** Overflow sizing: carry everything above mid-band to the vault, leaving the
+ * desk at mid-band — never at the float, which would prime the very next
+ * fetch. */
+export function overflowTripAmount(deskCashPence: number, midBandPence: number): number {
+  return deskCashPence - midBandPence;
+}
+
+/** Morning refill sizing: top the desk up to mid-band. */
+export function morningRefillAmount(deskCashPence: number, midBandPence: number): number {
+  return midBandPence - deskCashPence;
+}
+
 function key(position: TilePosition): string {
   return `${position.x},${position.y}`;
 }

@@ -339,11 +339,14 @@ Construction or item placement on a person is rejected with `someone is standing
 demolition and item removal remain allowed.
 
 Counter cash is physical. Every teller counter has its own ledger asset account (its drawer),
-holding at most £2,000 with a £500 minimum float, both per-branch tunable in data. Deposits and
+holding at most £10,000 with a £1,000 minimum float, both per-branch tunable in data. The band
+width is deliberately several times the maximum single transaction (£2,000) so trips are driven
+by net drift rather than single-transaction volatility. Deposits and
 opening money land in the serving counter's drawer; withdrawals and closures are paid out of it.
-When a drawer exceeds capacity the teller carries the excess above the float to the vault; when a
-withdrawal exceeds the drawer the teller fetches the shortfall plus a refill to float; on first
-arriving each morning the teller refills to float, and before leaving they empty the drawer into
+Every trip restores the drawer toward mid-band, never to a bound: when a drawer exceeds capacity
+the teller carries the excess above mid-band to the vault; when a withdrawal exceeds the drawer
+the teller fetches the shortfall plus restoration to mid-band; on first
+arriving each morning the teller refills to mid-band, and before leaving they empty the drawer into
 the vault. A trip consumes the teller: service pauses while they walk, though queuing customers
 see them coming back and do not give up early. Carried cash is a real per-teller in-transit
 account, so firing a teller mid-trip or demolishing their counter mid-trip returns the money
