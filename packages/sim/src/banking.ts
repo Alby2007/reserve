@@ -13,8 +13,7 @@ import {
   VAULT_CAPACITY_PER_SAFE_PENCE,
 } from './constants.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
-import { deskCashAccountId } from './world.js';
-import { ensureAssetAccount } from './tellerCash.js';
+import { deskCashAccountId, ensureAssetAccount } from './world.js';
 import { toMoney, type Money } from './money.js';
 import { reachableMovementTiles } from './movement.js';
 import { nextPrng } from './prng.js';

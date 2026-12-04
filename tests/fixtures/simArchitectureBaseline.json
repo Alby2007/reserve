@@ -1,11 +1,6 @@
 {
-  "comment": "Dependency cycles inside packages/sim, baselined 2026 — the ratchet in tests/simArchitecture.test.ts fails on any NEW cycle and demands this file shrink when one is fixed. 'kind' is verified against the import statements: value cycles are runtime-initialisation hazards; type-only cycles are erased at compile time but still couple the modules.",
+  "comment": "Dependency cycles inside packages/sim — the ratchet in tests/simArchitecture.test.ts fails on any NEW cycle and demands this file shrink when one is fixed. 'kind' is verified against the import statements: value cycles are runtime-initialisation hazards; type-only cycles are erased at compile time but still couple the modules. History: the banking <-> staff <-> tellerCash value cycle was broken in the break-cash-module-cycle milestone (primitives reunited in world.ts, workstation derivation extracted to workstations.ts) and ratcheted out of this file.",
   "cycles": [
-    {
-      "modules": "banking <-> staff <-> tellerCash",
-      "kind": "value",
-      "note": "banking imports ensureAssetAccount from tellerCash; tellerCash imports getBranchVaultCashCapacity from banking and getUsableCounters from staff; staff imports cash-trip machinery from tellerCash and paymentEntries from banking. The cash-module cycle the extraction briefs exist to break."
-    },
     {
       "modules": "grid <-> world",
       "kind": "type-only",

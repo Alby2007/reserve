@@ -151,6 +151,8 @@ export {
   getVaultCashBalance,
   getYourMoneyBalance,
   itemTiles,
+  getCarriedCashBalance,
+  getDeskCashBalance,
 } from './world.js';
 export { getQueuingCustomerCount } from './customers.js';
 export { getRooms, getVaultCapacity } from './rooms.js';
@@ -207,6 +209,7 @@ export {
   reachableMovementTiles,
 } from './movement.js';
 export type { MovementAccess } from './movement.js';
+export { staffDailyWage } from './staff.js';
 export {
   getStaffedCounterCount,
   getUsableCounters,
@@ -214,9 +217,8 @@ export {
   loanDeskPlaceCount,
   loanDeskStatus,
   tellerCounterStatus,
-  staffDailyWage,
-} from './staff.js';
-export type { UsableCounter, UsableLoanDesk } from './staff.js';
+} from './workstations.js';
+export type { UsableCounter, UsableLoanDesk } from './workstations.js';
 export {
   getAccountCapacity,
   getBranchVaultCashCapacity,
@@ -232,8 +234,6 @@ export {
   counterCashCapacity,
   counterCashFloat,
   findVaultAccess,
-  getCarriedCashBalance,
-  getDeskCashBalance,
   processCashTrip,
   processSafes,
   processVaultDoors,

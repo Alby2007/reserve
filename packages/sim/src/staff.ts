@@ -12,17 +12,11 @@ import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import {
   counterCashCapacity,
   counterCashFloat,
-  getDeskCashBalance,
   processCashTrip,
   reconcileAbortedTrip,
   startCashTrip,
 } from './tellerCash.js';
-import {
-  distancesFromPositions,
-  findPath,
-  findPathToPositions,
-  reachableMovementTiles,
-} from './movement.js';
+import { distancesFromPositions, findPath, findPathToPositions } from './movement.js';
 import {
   chooseArrivalCrossing,
   chooseDepartureCrossing,
@@ -37,45 +31,20 @@ import {
   PAVEMENT_INNER_X,
 } from './pavement.js';
 import { nextPrng } from './prng.js';
-import { getRooms } from './rooms.js';
 import { worldTimeAtTick } from './time.js';
+import { derive } from './workstations.js';
 import {
   itemTiles,
   type Branch,
-  type Item,
   type StaffMember,
   type StaffRole,
   type World,
   getVaultCashBalance,
+  getDeskCashBalance,
 } from './world.js';
 
 const NAMES = ['Alice', 'Beatrice', 'Clara', 'Dorothy', 'Edith', 'Florence', 'Grace', 'Hazel'];
 const OFF_PLOT = { x: -1, y: -1 };
-
-export interface UsableCounter {
-  counter: Item;
-  chair: Item;
-}
-
-export interface UsableLoanDesk {
-  desk: Item;
-  chair: Item;
-  frontChair: Item;
-  /**
-   * Waiting places in order: the front chair, then free office floor tiles in a
-   * straight line beyond it. The line stops at a wall, the room edge or any item.
-   */
-  places: TilePosition[];
-}
-
-interface StaffDerived {
-  revision: number;
-  counters: UsableCounter[];
-  loanDesks: UsableLoanDesk[];
-  /** Chair tile keys claimed by usable workstations, mapped to the owning item id. */
-  chairClaims: Map<string, string>;
-}
-const derivedCache = new WeakMap<Branch, StaffDerived>();
 
 function key(position: TilePosition): string {
   return `${position.x},${position.y}`;
@@ -83,19 +52,7 @@ function key(position: TilePosition): string {
 function numberFromId(id: string): number {
   return Number(id.split('-')[1] ?? 0);
 }
-function facingOffset(facing: Item['facing']): TilePosition {
-  if (facing === 'north') return { x: 0, y: -1 };
-  if (facing === 'south') return { x: 0, y: 1 };
-  if (facing === 'east') return { x: 1, y: 0 };
-  return { x: -1, y: 0 };
-}
-// A teller counter faces its staff side: customers interact from the side
-// opposite the facing direction, and the staffing chair sits one tile into
-// the faced side of either footprint tile.
-function counterCustomerOffset(facing: Item['facing']): TilePosition {
-  const offset = facingOffset(facing);
-  return { x: -offset.x, y: -offset.y };
-}
+
 function onPlot(staff: StaffMember): boolean {
   return staff.x >= 0 && staff.y >= 0;
 }
@@ -108,294 +65,6 @@ function minuteOfDay(world: World): number {
 function inShift(world: World): boolean {
   const minute = minuteOfDay(world);
   return minute >= SHIFT_START_MINUTE && minute < SHIFT_END_MINUTE;
-}
-
-function derive(branch: Branch): StaffDerived {
-  const cached = derivedCache.get(branch);
-  if (cached?.revision === branch.layoutRevision) return cached;
-  const reachable = reachableMovementTiles(branch);
-  const customerReachable = reachableMovementTiles(branch, 'customer');
-  const counterCandidates: UsableCounter[] = [];
-  const counters: UsableCounter[] = [];
-  const loanDesks: UsableLoanDesk[] = [];
-  for (const room of getRooms(branch)) {
-    if (room.roomType !== 'banking-hall' || !room.valid) continue;
-    const roomKeys = new Set(room.tiles.map(key));
-    const roomCounters = branch.items
-      .filter((item) => item.type === 'teller-counter' && roomKeys.has(key(item)))
-      .sort((a, b) => numberFromId(a.id) - numberFromId(b.id));
-    for (const counter of roomCounters) {
-      const customerOffset = counterCustomerOffset(counter.facing);
-      const customer = { x: counter.x + customerOffset.x, y: counter.y + customerOffset.y };
-      // A chair behind either footprint tile satisfies the workstation; the
-      // teller stands at the chair wherever it is.
-      const chair = branch.items.find(
-        (item) =>
-          item.type === 'chair' &&
-          itemTiles(counter).some(
-            (tile) => item.x === tile.x - customerOffset.x && item.y === tile.y - customerOffset.y,
-          ),
-      );
-      // High Street drops the entry-reachability gates: people outside cannot
-      // know the way in is blocked, so unusable-through-walling must surface as
-      // visible pavement accumulation, not silent turn-aways. Interior and
-      // structural requirements still apply everywhere.
-      if (
-        chair !== undefined &&
-        roomKeys.has(key(customer)) &&
-        roomKeys.has(key(chair)) &&
-        (branch.plotId === 'high-street' ||
-          (customerReachable.has(key(customer)) && reachable.has(key(chair))))
-      ) {
-        counterCandidates.push({ counter, chair });
-      }
-    }
-  }
-  // Structurally valid desks determine which offices applicants may enter while
-  // reachability is measured; full usability then requires the front chair to be
-  // reachable under the applicant chair rules.
-  const offices = getRooms(branch).filter((room) => room.roomType === 'office' && room.valid);
-  const itemKeys = new Set(
-    branch.items.flatMap((item) => itemTiles(item).map((tile) => key(tile))),
-  );
-  const structural: Array<{
-    desk: Item;
-    chair: Item;
-    frontChair: Item;
-    front: TilePosition;
-    rear: TilePosition;
-    roomKeys: Set<string>;
-    direction: TilePosition;
-  }> = [];
-  const enterableOfficeKeys = new Set<string>();
-  for (const room of offices) {
-    const roomKeys = new Set(room.tiles.map(key));
-    const roomDesks = branch.items
-      .filter(
-        (item) => item.type === 'desk' && itemTiles(item).every((tile) => roomKeys.has(key(tile))),
-      )
-      .sort((a, b) => numberFromId(a.id) - numberFromId(b.id));
-    for (const desk of roomDesks) {
-      const direction = facingOffset(desk.facing);
-      const front = { x: desk.x + direction.x, y: desk.y + direction.y };
-      const rear = { x: desk.x - direction.x, y: desk.y - direction.y };
-      const frontChair = branch.items.find(
-        (item) => item.type === 'chair' && item.x === front.x && item.y === front.y,
-      );
-      const rearChair = branch.items.find(
-        (item) => item.type === 'chair' && item.x === rear.x && item.y === rear.y,
-      );
-      if (frontChair === undefined || rearChair === undefined) continue;
-      structural.push({ desk, chair: rearChair, frontChair, front, rear, roomKeys, direction });
-      for (const tile of room.tiles) enterableOfficeKeys.add(key(tile));
-    }
-  }
-  // Desks passing every structural and reachability check, with the raw floor
-  // tiles of their waiting line before line-claim truncation.
-  const deskCandidates: Array<{
-    desk: Item;
-    chair: Item;
-    frontChair: Item;
-    lineTiles: TilePosition[];
-  }> = [];
-  for (const candidate of structural) {
-    // The raw waiting line beyond the front chair: free office floor tiles
-    // straight ahead, stopping at a wall, the room edge or any item
-    // (including chairs). Line-claim truncation happens below.
-    const lineTiles: TilePosition[] = [];
-    for (
-      let stepIndex = 1;
-      stepIndex < Math.max(branch.grid.width, branch.grid.height);
-      stepIndex += 1
-    ) {
-      const position = {
-        x: candidate.front.x + candidate.direction.x * stepIndex,
-        y: candidate.front.y + candidate.direction.y * stepIndex,
-      };
-      if (!candidate.roomKeys.has(key(position))) break;
-      const tile = branch.grid.tiles[position.y * branch.grid.width + position.x];
-      if (tile?.structure !== 'none' || tile.floor !== 'indoor') break;
-      if (itemKeys.has(key(position))) break;
-      lineTiles.push(position);
-    }
-    const applicantOptions = {
-      extraPassable: new Set([key(candidate.front)]),
-      enterableOfficeKeys,
-    };
-    const frontReachable = reachableMovementTiles(branch, 'loan-applicant', applicantOptions).has(
-      key(candidate.front),
-    );
-    if (branch.plotId === 'high-street' || (reachable.has(key(candidate.rear)) && frontReachable)) {
-      deskCandidates.push({
-        desk: candidate.desk,
-        chair: candidate.chair,
-        frontChair: candidate.frontChair,
-        lineTiles,
-      });
-    }
-  }
-
-  // One seat, one workstation: a chair serves at most one counter or desk in
-  // any capacity. Among candidates that would otherwise work, the one placed
-  // first keeps the chair; the other is not usable.
-  const chairClaims = new Map<string, string>();
-  const orderedCandidates = [
-    ...counterCandidates.map((candidate) => ({
-      kind: 'counter' as const,
-      item: candidate.counter,
-      chairs: [candidate.chair],
-      candidate,
-    })),
-    ...deskCandidates.map((candidate) => ({
-      kind: 'desk' as const,
-      item: candidate.desk,
-      chairs: [candidate.chair, candidate.frontChair],
-      candidate,
-    })),
-  ].sort((a, b) => numberFromId(a.item.id) - numberFromId(b.item.id));
-  const usableDeskCandidates: typeof deskCandidates = [];
-  for (const candidate of orderedCandidates) {
-    const chairTiles = candidate.chairs.map((chair) => key(chair));
-    if (chairTiles.some((tile) => chairClaims.has(tile))) continue;
-    for (const chair of candidate.chairs) chairClaims.set(key(chair), candidate.item.id);
-    if (candidate.kind === 'counter') counters.push(candidate.candidate);
-    else usableDeskCandidates.push(candidate.candidate);
-  }
-
-  // A floor tile belongs to at most one desk's waiting line. Lines are claimed
-  // in placement order and stop before a tile an earlier line claimed.
-  const claimedLineTiles = new Set<string>();
-  for (const candidate of [...usableDeskCandidates].sort(
-    (a, b) => numberFromId(a.desk.id) - numberFromId(b.desk.id),
-  )) {
-    const places: TilePosition[] = [{ x: candidate.frontChair.x, y: candidate.frontChair.y }];
-    for (const position of candidate.lineTiles) {
-      if (claimedLineTiles.has(key(position))) break;
-      places.push(position);
-      claimedLineTiles.add(key(position));
-    }
-    loanDesks.push({
-      desk: candidate.desk,
-      chair: candidate.chair,
-      frontChair: candidate.frontChair,
-      places,
-    });
-  }
-
-  const derived = { revision: branch.layoutRevision, counters, loanDesks, chairClaims };
-  derivedCache.set(branch, derived);
-  return derived;
-}
-
-export function getUsableCounters(branch: Branch): readonly UsableCounter[] {
-  return derive(branch).counters;
-}
-
-export function getUsableLoanDesks(branch: Branch): readonly UsableLoanDesk[] {
-  return derive(branch).loanDesks;
-}
-
-/** Explains why an office desk does or does not work as a loan desk, for hover text. */
-export function loanDeskStatus(branch: Branch, desk: Item): { usable: boolean; reasons: string[] } {
-  const reasons: string[] = [];
-  const deskKey = key(desk);
-  const office = getRooms(branch).find(
-    (room) => room.roomType === 'office' && room.tiles.some((tile) => key(tile) === deskKey),
-  );
-  if (office === undefined) {
-    reasons.push('not in an office');
-  } else if (!office.valid) {
-    reasons.push('office is not valid');
-  }
-  const frontOffset = facingOffset(desk.facing);
-  const front = { x: desk.x + frontOffset.x, y: desk.y + frontOffset.y };
-  const rear = { x: desk.x - frontOffset.x, y: desk.y - frontOffset.y };
-  const frontChair = branch.items.find(
-    (item) => item.type === 'chair' && item.x === front.x && item.y === front.y,
-  );
-  const rearChair = branch.items.find(
-    (item) => item.type === 'chair' && item.x === rear.x && item.y === rear.y,
-  );
-  if (rearChair === undefined) reasons.push('no chair behind the desk');
-  if (frontChair === undefined) reasons.push('no chair in front of the desk');
-  if (reasons.length > 0) return { usable: false, reasons };
-  const derived = derive(branch);
-  const usableDesk = derived.loanDesks.find((candidate) => candidate.desk.id === desk.id);
-  if (usableDesk === undefined) {
-    const chairInUse = [rearChair as Item, frontChair as Item].some((chair) => {
-      const owner = derived.chairClaims.get(key(chair));
-      return owner !== undefined && owner !== desk.id;
-    });
-    if (chairInUse) reasons.push('its chair is already in use');
-    if (!reachableMovementTiles(branch).has(key(rear))) {
-      reasons.push('chair behind the desk is not reachable by staff');
-    }
-    if (reasons.length === 0) reasons.push('chair in front is not reachable by customers');
-    return { usable: false, reasons };
-  }
-  return { usable: true, reasons };
-}
-
-/** Explains why a banking-hall counter does or does not work, for hover text. */
-export function tellerCounterStatus(
-  branch: Branch,
-  counter: Item,
-): { usable: boolean; reasons: string[] } {
-  const reasons: string[] = [];
-  const counterKey = key(counter);
-  const hall = getRooms(branch).find(
-    (room) =>
-      room.roomType === 'banking-hall' && room.tiles.some((tile) => key(tile) === counterKey),
-  );
-  if (hall === undefined) {
-    reasons.push('not in a banking hall');
-  } else if (!hall.valid) {
-    reasons.push('banking hall is not valid');
-  }
-  const customerOffset = counterCustomerOffset(counter.facing);
-  const customer = { x: counter.x + customerOffset.x, y: counter.y + customerOffset.y };
-  const chair = branch.items.find(
-    (item) =>
-      item.type === 'chair' &&
-      itemTiles(counter).some(
-        (tile) => item.x === tile.x - customerOffset.x && item.y === tile.y - customerOffset.y,
-      ),
-  );
-  if (chair === undefined) {
-    reasons.push('no chair behind the counter');
-    return { usable: false, reasons };
-  }
-  const staffSide = { x: chair.x, y: chair.y };
-  const derived = derive(branch);
-  if (!derived.counters.some((candidate) => candidate.counter.id === counter.id)) {
-    const owner = derived.chairClaims.get(key(chair));
-    if (owner !== undefined && owner !== counter.id) reasons.push('its chair is already in use');
-    if (hall !== undefined && !hall.tiles.some((tile) => key(tile) === key(customer))) {
-      reasons.push('customer side is outside the banking hall');
-    }
-    if (!reachableMovementTiles(branch).has(key(staffSide))) {
-      reasons.push('chair behind the counter is not reachable by staff');
-    }
-    if (!reachableMovementTiles(branch, 'customer').has(key(customer))) {
-      reasons.push('customer side is not reachable by customers');
-    }
-    if (reasons.length === 0) reasons.push('not reachable');
-    return { usable: false, reasons };
-  }
-  return { usable: true, reasons };
-}
-
-/** Number of waiting places at a usable loan desk, for hover text. */
-export function loanDeskPlaceCount(branch: Branch, desk: Item): number {
-  return (
-    derive(branch).loanDesks.find((candidate) => candidate.desk.id === desk.id)?.places.length ?? 0
-  );
-}
-
-export function getStaffedCounterCount(branch: Branch): number {
-  return branch.staff.filter(
-    (staff) => staff.role === 'teller' && staff.counterId !== null && staff.status === 'at-counter',
-  ).length;
 }
 
 function reconcileRoleWorkstations(

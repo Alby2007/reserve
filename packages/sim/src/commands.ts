@@ -19,7 +19,6 @@ import {
 } from './constants.js';
 import { structureRemovalValue } from './tileComponents.js';
 import { enforceVaultCapacity, paymentEntries, paymentEntriesAcrossBranches } from './banking.js';
-import { getDeskCashBalance } from './tellerCash.js';
 import { reconcileCustomersAfterLayoutChange } from './customers.js';
 import type { CommandRejectedEvent, SimEvent } from './events.js';
 import { getEnclosedAreas, isInBounds, tileIndex, type TilePosition } from './grid.js';
@@ -44,6 +43,7 @@ import {
   type StructureKind,
   type World,
   type Branch,
+  getDeskCashBalance,
 } from './world.js';
 
 export interface DebugSpendCommand {

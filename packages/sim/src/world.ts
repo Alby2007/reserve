@@ -322,6 +322,24 @@ export function carriedCashAccountId(staffId: string): string {
   return `cash-carried-${staffId}`;
 }
 
+/** Ensure a cash ledger account exists before posting; accounts are created lazily. */
+export function ensureAssetAccount(world: World, accountId: string): void {
+  if (world.ledger.accounts[accountId] === undefined) {
+    world.ledger.accounts[accountId] = { type: 'asset' };
+    world.ledger.balances[accountId] = toMoney(0);
+  }
+}
+
+/** Physical cash sitting in one teller counter's drawer. */
+export function getDeskCashBalance(world: World, counterId: string): Money {
+  return world.ledger.balances[deskCashAccountId(counterId)] ?? toMoney(0);
+}
+
+/** Physical cash a staff member is carrying mid-trip. */
+export function getCarriedCashBalance(world: World, staffId: string): Money {
+  return world.ledger.balances[carriedCashAccountId(staffId)] ?? toMoney(0);
+}
+
 export interface WorldConfig {
   seed: number;
   startingCash?: number;
