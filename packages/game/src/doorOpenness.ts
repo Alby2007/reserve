@@ -76,7 +76,16 @@ export function doorSlideOffsetPx(
  * Vault door slide progress derived from authoritative sim state — the
  * functional door is no longer cosmetic: 0 closed, grinding open over the
  * sim's slow opening ticks, held at 1 while open, quick-closing back to 0.
- * Progress is tick-quantized, matching the sim exactly.
+ *
+ * `tickAlpha` is the renderer's fractional position between the current sim
+ * tick and the next (the same interpolation alpha people movement uses), 0 by
+ * default so the raw sim-quantized value stays available. Because the slide
+ * is linear within a phase, adding alpha to the elapsed ticks IS the exact
+ * interpolation between this tick's quantized position and the next — and it
+ * meets the phase boundary seamlessly: at alpha approaching 1 on the final
+ * opening tick the value approaches exactly 1, which is where the flipped
+ * 'open' phase rests. Continuity across the whole motion with zero new sim
+ * state, exactly as the smoothness brief prescribes.
  */
 export function vaultDoorSlideProgress(
   phase: 'closed' | 'opening' | 'open' | 'closing' | undefined,
@@ -84,10 +93,11 @@ export function vaultDoorSlideProgress(
   worldTick: number,
   openTicks: number,
   closeTicks: number,
+  tickAlpha = 0,
 ): number {
   if (phase === undefined || phase === 'closed') return 0;
   if (phase === 'open') return 1;
-  const elapsed = Math.max(0, worldTick - sinceTick);
+  const elapsed = Math.max(0, worldTick - sinceTick) + tickAlpha;
   if (phase === 'opening') return Math.min(1, elapsed / openTicks);
   return Math.max(0, 1 - elapsed / closeTicks);
 }

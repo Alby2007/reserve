@@ -489,7 +489,7 @@ export class WorldRenderer {
       this.peopleContainer.addChild(label);
     }
 
-    this.updateDoorOpenness(opennessPositions);
+    this.updateDoorOpenness(opennessPositions, amount);
   }
 
   /**
@@ -499,7 +499,7 @@ export class WorldRenderer {
    * redraw, so the cost is a cheap grid scan plus at most a handful of tile
    * redraws around pass-throughs.
    */
-  private updateDoorOpenness(people: readonly { x: number; y: number }[]): void {
+  private updateDoorOpenness(people: readonly { x: number; y: number }[], tickAlpha = 0): void {
     const now = performance.now();
     const elapsedMs = this.doorFrameTime === null ? 0 : Math.min(100, now - this.doorFrameTime);
     this.doorFrameTime = now;
@@ -507,8 +507,11 @@ export class WorldRenderer {
     for (let index = 0; index < grid.tiles.length; index += 1) {
       const structure = grid.tiles[index]?.structure;
       if (structure === 'vault-door') {
-        // Functional door: openness is authoritative sim state, not cosmetic
-        // derivation. Redraw only when the tick-quantized slide progress moves.
+        // Functional door: openness is authoritative sim state, but the leaf's
+        // drawn position interpolates between ticks with the frame alpha —
+        // the same renderer-side smoothing people movement uses, never new
+        // sim state. Moving phases change value every frame and redraw every
+        // frame; settled phases hold a constant value and cost nothing.
         const tile = grid.tiles[index];
         const x = index % grid.width;
         const y = Math.floor(index / grid.width);
@@ -519,6 +522,7 @@ export class WorldRenderer {
           this.world.tick,
           VAULT_DOOR_OPEN_TICKS,
           VAULT_DOOR_CLOSE_TICKS,
+          tickAlpha,
         );
         if ((this.doorSlideProgress.get(key) ?? 0) !== progress) {
           this.doorSlideProgress.set(key, progress);
