@@ -24,6 +24,8 @@ export const DOOR_COST_PREMIUM_PENCE = 150_000;
 
 export const VAULT_DOOR_COST_PREMIUM_PENCE = 1_000_000;
 export const TELLER_COUNTER_COST_PENCE = 200_000;
+/** Flat fee per armored-truck shipment, charged at execution in both directions. */
+export const TRANSIT_FEE_PENCE = 3_000;
 export const CHAIR_COST_PENCE = 15_000;
 export const DESK_COST_PENCE = 60_000;
 export const FILING_CABINET_COST_PENCE = 40_000;

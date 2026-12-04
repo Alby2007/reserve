@@ -11,6 +11,7 @@ import {
   CURRENT_HOLDER_TRANSACTION_SPAN_PENCE,
   RESERVE_ANNUAL_RATE_BPS,
   VAULT_CAPACITY_PER_SAFE_PENCE,
+  TRANSIT_FEE_PENCE,
 } from './constants.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
 import { deskCashAccountId, ensureAssetAccount } from './world.js';
@@ -20,6 +21,7 @@ import { nextPrng } from './prng.js';
 import { getRooms, itemReachable } from './rooms.js';
 import { worldTimeAtTick } from './time.js';
 import {
+  collectionTransitAccountId,
   getReservesBalance,
   getVaultCashBalance,
   vaultCashAccountId,
@@ -280,22 +282,69 @@ export function processBankingTick(world: World): void {
   if (minute === 0) {
     postCurrentAccountFees(world);
     postInterest(world);
+    // Collection vans complete their run exactly at midnight: cash in transit
+    // since the 8am pickup becomes central-bank reserves. The credit lands
+    // after the day's interest accrual - money that spent the day on the road
+    // earns nothing for the day it travelled.
+    for (const branch of world.branches) {
+      const transitId = collectionTransitAccountId(branch);
+      const inTransit = world.ledger.balances[transitId] ?? toMoney(0);
+      if (inTransit > 0) {
+        postTransaction(world.ledger, world.tick, 'Cash collection credited', [
+          { accountId: ACCOUNT_IDS.reserves, amount: inTransit },
+          { accountId: transitId, amount: toMoney(0 - inTransit) },
+        ]);
+      }
+    }
   }
   if (minute !== 8 * 60) return;
   for (const branch of world.branches) {
-    if (branch.pendingCashOrderPence <= 0) continue;
-    const amount = Math.min(
-      branch.pendingCashOrderPence,
-      getReservesBalance(world),
-      Math.max(0, getBranchVaultCashCapacity(branch) - getVaultCashBalance(world, branch)),
-    );
-    if (amount > 0) {
-      postTransaction(world.ledger, world.tick, 'Cash order delivery', [
-        { accountId: vaultCashAccountId(branch), amount: toMoney(amount) },
-        { accountId: ACCOUNT_IDS.reserves, amount: toMoney(0 - amount) },
-      ]);
+    if (branch.pendingCashOrderPence > 0) {
+      const amount = Math.min(
+        branch.pendingCashOrderPence,
+        getReservesBalance(world),
+        Math.max(0, getBranchVaultCashCapacity(branch) - getVaultCashBalance(world, branch)),
+      );
+      // The fee is charged when the truck actually ships cash. A delivery that
+      // moves nothing - empty reserves or a full vault - is no shipment and
+      // charges nothing, exactly mirroring the empty-pickup collection case.
+      if (amount > 0) {
+        postTransaction(world.ledger, world.tick, 'Cash order delivery', [
+          { accountId: vaultCashAccountId(branch), amount: toMoney(amount) },
+          { accountId: ACCOUNT_IDS.reserves, amount: toMoney(0 - amount) },
+        ]);
+        postTransaction(
+          world.ledger,
+          world.tick,
+          'Transit fee',
+          paymentEntries(world, branch, ACCOUNT_IDS.transitFees, TRANSIT_FEE_PENCE),
+        );
+      }
+      branch.pendingCashOrderPence = toMoney(0);
     }
-    branch.pendingCashOrderPence = toMoney(0);
+    const scheduledCollection = branch.pendingCashCollectionPence ?? toMoney(0);
+    if (scheduledCollection > 0) {
+      // The truck takes what exists, up to the scheduled amount: overnight
+      // withdrawals honestly shrink the shipment. An empty vault means no
+      // shipment at all - nothing moves and no fee is charged, since the
+      // service purchased is cash transit and no cash transited.
+      const taken = toMoney(Math.min(scheduledCollection, getVaultCashBalance(world, branch)));
+      if (taken > 0) {
+        const transitId = collectionTransitAccountId(branch);
+        ensureAssetAccount(world, transitId);
+        postTransaction(world.ledger, world.tick, 'Cash collection pickup', [
+          { accountId: transitId, amount: taken },
+          { accountId: vaultCashAccountId(branch), amount: toMoney(0 - taken) },
+        ]);
+        postTransaction(
+          world.ledger,
+          world.tick,
+          'Transit fee',
+          paymentEntries(world, branch, ACCOUNT_IDS.transitFees, TRANSIT_FEE_PENCE),
+        );
+      }
+      branch.pendingCashCollectionPence = toMoney(0);
+    }
   }
 }
 

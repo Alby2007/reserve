@@ -8,14 +8,19 @@ import { createWorld, hashWorld, step } from '@reserve/sim';
 // algorithm's output is frozen here, not merely checked for internal consistency.
 // If either pin fails, either world semantics or the hash function changed;
 // neither may change silently.
+// Pin history (why values legitimately change):
+// - cash-collection milestone: the chart of accounts gained `transit-fees` at
+//   creation (zero balance), so even a fresh world's serialization differs.
+//   No behavior changed for worlds that never ship cash; the pins below are
+//   the post-account-addition values, verified deterministic across runs.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('1cf62b9ed7e5fa8a');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('c25f4212313ac98c');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('5bb59618a95d4791');
+    expect(hashWorld(world)).toBe('c66966b8da482b67');
   });
 });

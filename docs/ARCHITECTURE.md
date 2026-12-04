@@ -541,7 +541,7 @@ single decision point, so a later milestone can let the player override some out
 amount (£1,000–£15,000 in whole hundreds), term (28, 56 or 84 days) and risk (low 45%, medium
 30%, high 25%) from the seeded generator. Strictness is checked first (strict approves low only,
 normal low and medium, loose everything), then the reserve rule: central bank reserves minus any
-pending cash orders minus the loan amount must not fall below the minimum reserve. Approved loans
+pending cash orders and committed shipment fees minus the loan amount must not fall below the minimum reserve. Approved loans
 post a double-entry transfer from `central-bank-reserves` to the `loans` asset account at the
 current rate, fixed for that loan; the application is recorded (day, amount, term, risk, rate,
 result, reason) in a log capped at the latest 200.
@@ -590,10 +590,16 @@ Current accounts are:
 - `loans` (`asset`);
 - `loan-interest-income` (`income`);
 - `loan-losses` (`expense`);
-- `interest-expense` (`expense`).
+- `interest-expense` (`expense`);
+- `transit-fees` (`expense`).
 
 Teller cash adds dynamic asset accounts at runtime: one `cash-desk-…` drawer per teller counter
 and one `cash-carried-…` in-transit account per teller mid-trip, created lazily on first use.
+Cash collections add one `collection-transit-…` account per branch, holding picked-up cash
+from the 8am van departure until the midnight credit to reserves. Shipments in both directions
+charge a flat £30 transit fee at execution — never at scheduling, never on cancellation —
+posted to the `transit-fees` expense account with money leaving the bank on the wages rail
+(reserves first, then vault cash). A shipment that moves no cash charges no fee.
 
 Opening capital is posted through the same ledger path as every other transaction. The default
 is £150,000 (15,000,000 pence), initially in central-bank reserves. When a plot is chosen, a
@@ -609,7 +615,8 @@ exactly; total deposits and the player's money include both products.
 The world stores service switches, the savings rate, current-account fee, optional player account
 limit, deposit accounts with product, opening day, integer balance and per-account interest
 remainder, the next account number, and the reserve interest remainder. Each branch stores its
-pending cash order and exactly one `cash-<branch-id>` vault asset account in the bank-wide ledger.
+pending cash order, optionally a pending cash collection, and exactly one `cash-<branch-id>`
+vault asset account in the bank-wide ledger.
 Savings, current accounts and personal loans can each be enabled or disabled with `service.set`;
 disabling a service prevents only new customers or applicants, while existing accounts, loans and
 already scheduled joiners continue. The savings rate starts at 2%, can be commanded from 0% to 10%
