@@ -235,6 +235,8 @@ function commandLabel(command: Command): string {
       return command.role === 'loan-officer' ? 'Hire loan officer' : 'Hire teller';
     case 'staff.fire':
       return 'Fire teller';
+    case 'counter.set-cash-band':
+      return 'Counter cash band';
   }
 }
 

@@ -3,6 +3,8 @@ import {
   MAX_LOAN_RATE_BPS,
   MIN_LOAN_RATE_BPS,
   CHAIR_COST_PENCE,
+  COUNTER_CASH_CAPACITY_STEP_PENCE,
+  COUNTER_CASH_FLOAT_STEP_PENCE,
   CURRENT_ACCOUNT_FEE_STEP_PENCE,
   DESK_COST_PENCE,
   DOOR_COST_PREMIUM_PENCE,
@@ -10,7 +12,9 @@ import {
   FLOOR_COST_PENCE,
   FOUNDATION_COST_PREMIUM_PENCE,
   SAFE_COST_PENCE,
+  MAX_COUNTER_CASH_CAPACITY_PENCE,
   MAX_CURRENT_ACCOUNT_FEE_PENCE,
+  MIN_COUNTER_CASH_CAPACITY_PENCE,
   MAX_SAVINGS_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
   TELLER_COUNTER_COST_PENCE,
@@ -208,6 +212,14 @@ export interface StaffFireCommand {
   branchId?: string;
 }
 
+export interface CounterSetCashBandCommand {
+  type: 'counter.set-cash-band';
+  counterId: string;
+  capacityPence: number;
+  floatPence: number;
+  branchId?: string;
+}
+
 export type Command =
   | DebugSpendCommand
   | BuildFoundationCommand
@@ -232,7 +244,8 @@ export type Command =
   | LoansSetStrictnessCommand
   | LoansSetMinimumReserveCommand
   | StaffHireCommand
-  | StaffFireCommand;
+  | StaffFireCommand
+  | CounterSetCashBandCommand;
 
 export type CommandQuote =
   | {
@@ -281,6 +294,7 @@ type CommandPlan =
       loanStrictness?: 'strict' | 'normal' | 'loose';
       loanMinimumReservePence?: Money;
       branchOpen?: boolean;
+      counterCashBand?: { counterId: string; capacityPence: number; floatPence: number };
       branch?: Branch;
     }
   | { ok: false; commandType: string; reason: string };
@@ -315,6 +329,7 @@ const BRANCH_COMMAND_TYPES = new Set([
   'cash.order',
   'cash.collect',
   'branch.open',
+  'counter.set-cash-band',
 ]);
 
 function resolveCommandBranch(
@@ -1332,6 +1347,66 @@ function freeBankingPlan(
   };
 }
 
+function planCounterSetCashBand(branch: Branch, command: CounterSetCashBandCommand): CommandPlan {
+  const commandType = command.type;
+  if (
+    !Number.isSafeInteger(command.capacityPence) ||
+    command.capacityPence < MIN_COUNTER_CASH_CAPACITY_PENCE ||
+    command.capacityPence > MAX_COUNTER_CASH_CAPACITY_PENCE ||
+    command.capacityPence % COUNTER_CASH_CAPACITY_STEP_PENCE !== 0
+  ) {
+    return {
+      ok: false,
+      commandType,
+      reason: `counter cash capacity must be a multiple of ${COUNTER_CASH_CAPACITY_STEP_PENCE} pence between ${MIN_COUNTER_CASH_CAPACITY_PENCE} and ${MAX_COUNTER_CASH_CAPACITY_PENCE}`,
+    };
+  }
+  if (
+    !Number.isSafeInteger(command.floatPence) ||
+    command.floatPence < 0 ||
+    command.floatPence % COUNTER_CASH_FLOAT_STEP_PENCE !== 0
+  ) {
+    return {
+      ok: false,
+      commandType,
+      reason: `counter cash float must be a non-negative multiple of ${COUNTER_CASH_FLOAT_STEP_PENCE} pence`,
+    };
+  }
+  if (command.floatPence >= command.capacityPence) {
+    return {
+      ok: false,
+      commandType,
+      reason: 'counter cash float must be below capacity — the band must have positive width',
+    };
+  }
+  if (typeof command.counterId !== 'string') {
+    return { ok: false, commandType, reason: 'counterId must be a string' };
+  }
+  const counter = branch.items.find(
+    (item) => item.id === command.counterId && item.type === 'teller-counter',
+  );
+  if (counter === undefined) {
+    return { ok: false, commandType, reason: 'no teller counter with that id in this branch' };
+  }
+  return {
+    ok: true,
+    commandType,
+    description: commandType,
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: [],
+    mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [],
+    entries: [],
+    counterCashBand: {
+      counterId: command.counterId,
+      capacityPence: command.capacityPence,
+      floatPence: command.floatPence,
+    },
+  };
+}
+
 function planSavingsSetRate(command: SavingsSetRateCommand): CommandPlan {
   if (
     !Number.isSafeInteger(command.rateBps) ||
@@ -1740,6 +1815,16 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
         const planned = planStaffFire(branch!, command as unknown as StaffFireCommand);
         return planned.ok ? { ...planned, branch: branch! } : planned;
       }
+    case 'counter.set-cash-band':
+      if (!('counterId' in command) || !('capacityPence' in command) || !('floatPence' in command))
+        return malformed(commandType);
+      {
+        const planned = planCounterSetCashBand(
+          branch!,
+          command as unknown as CounterSetCashBandCommand,
+        );
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     default:
       return { ok: false, commandType, reason: `unknown command: ${commandType}` };
   }
@@ -1902,6 +1987,15 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   if (plan.loanStrictness !== undefined) world.loanStrictness = plan.loanStrictness;
   if (plan.loanMinimumReservePence !== undefined) {
     world.loanMinimumReservePence = plan.loanMinimumReservePence;
+  }
+  if (plan.counterCashBand !== undefined && branch !== undefined) {
+    branch.counterCashSettings = {
+      ...branch.counterCashSettings,
+      [plan.counterCashBand.counterId]: {
+        capacityPence: plan.counterCashBand.capacityPence,
+        floatPence: plan.counterCashBand.floatPence,
+      },
+    };
   }
   enforceVaultCapacity(world);
 
