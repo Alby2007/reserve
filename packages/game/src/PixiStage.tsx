@@ -5,6 +5,7 @@ import {
   type Command,
   type RoomEvaluation,
   type TilePosition,
+  getActiveBranch,
 } from '@reserve/sim';
 import { useEffect, useRef } from 'react';
 
@@ -233,8 +234,8 @@ export function PixiStage({ controller }: PixiStageProps) {
           const result = retargetBuildInput(
             buildInputState,
             lastPointer.tile,
-            world.branches[0]!.grid.width,
-            world.branches[0]!.grid.height,
+            getActiveBranch(world).grid.width,
+            getActiveBranch(world).grid.height,
           );
           buildInputState = result.state;
           applyBuildAction(result.action);
@@ -245,13 +246,13 @@ export function PixiStage({ controller }: PixiStageProps) {
 
         function personPreviewText(): string | undefined {
           if (lastPointer === null) return undefined;
-          const staff = world.branches[0]!.staff.find(
+          const staff = getActiveBranch(world).staff.find(
             (person) => person.x === lastPointer?.tile.x && person.y === lastPointer.tile.y,
           );
           if (staff !== undefined) {
             return `${staff.name} — ${formatStaffRole(staff.role)} — ${formatStaffStatus(staff.status, staff.role)}`;
           }
-          const customer = world.branches[0]!.customers.find(
+          const customer = getActiveBranch(world).customers.find(
             (person) => person.x === lastPointer?.tile.x && person.y === lastPointer.tile.y,
           );
           if (customer !== undefined) {
@@ -265,7 +266,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             );
           }
           const simWorld = world as unknown as SimWorld;
-          const desk = world.branches[0]!.items.find(
+          const desk = getActiveBranch(world).items.find(
             (item) =>
               item.type === 'desk' &&
               itemTiles(item).some(
@@ -273,23 +274,23 @@ export function PixiStage({ controller }: PixiStageProps) {
               ),
           );
           if (desk !== undefined) {
-            const status = loanDeskStatus(simWorld.branches[0], desk);
+            const status = loanDeskStatus(getActiveBranch(simWorld), desk);
             if (!status.usable) return `Desk — not a loan desk: ${status.reasons.join('; ')}`;
-            const places = loanDeskPlaceCount(simWorld.branches[0], desk);
+            const places = loanDeskPlaceCount(getActiveBranch(simWorld), desk);
             return `Desk — works as a loan desk (${places} ${places === 1 ? 'place' : 'places'})`;
           }
-          const counter = world.branches[0]!.items.find(
+          const counter = getActiveBranch(world).items.find(
             (item) =>
               item.type === 'teller-counter' &&
               item.x === lastPointer?.tile.x &&
               item.y === lastPointer.tile.y,
           );
           if (counter === undefined) return undefined;
-          const counterStatus = tellerCounterStatus(simWorld.branches[0], counter);
+          const counterStatus = tellerCounterStatus(getActiveBranch(simWorld), counter);
           return counterHoverText(
             counterStatus,
             getDeskCashBalance(simWorld, counter.id),
-            toMoney(counterCashCapacity(simWorld.branches[0], counter.id)),
+            toMoney(counterCashCapacity(getActiveBranch(simWorld), counter.id)),
           );
         }
 
@@ -300,12 +301,12 @@ export function PixiStage({ controller }: PixiStageProps) {
 
           if (
             lastPointer !== null &&
-            isInBounds(world.branches[0]!.grid, lastPointer.tile.x, lastPointer.tile.y)
+            isInBounds(getActiveBranch(world).grid, lastPointer.tile.x, lastPointer.tile.y)
           ) {
             const pointerTile = lastPointer.tile;
             const tile =
-              world.branches[0]!.grid.tiles[
-                pointerTile.y * world.branches[0]!.grid.width + pointerTile.x
+              getActiveBranch(world).grid.tiles[
+                pointerTile.y * getActiveBranch(world).grid.width + pointerTile.x
               ];
             if (tile?.zone !== null && tile?.zone !== undefined) {
               hoveredRoom =
@@ -361,7 +362,7 @@ export function PixiStage({ controller }: PixiStageProps) {
         function effectiveDoorOrientation(tile: TilePosition): 'horizontal' | 'vertical' {
           return (
             doorOrientationOverride ??
-            deriveDoorOrientation(world.branches[0]!.grid, tile.x, tile.y)
+            deriveDoorOrientation(getActiveBranch(world).grid, tile.x, tile.y)
           );
         }
 
@@ -375,7 +376,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             return;
           }
 
-          if (!isInBounds(world.branches[0]!.grid, lastPointer.tile.x, lastPointer.tile.y)) {
+          if (!isInBounds(getActiveBranch(world).grid, lastPointer.tile.x, lastPointer.tile.y)) {
             clearPreview();
             return;
           }
@@ -475,8 +476,8 @@ export function PixiStage({ controller }: PixiStageProps) {
           const result = handleBuildPointerDown(
             buildInputState,
             { button: event.button, buttons: event.buttons, tile: snapshot.tile },
-            world.branches[0]!.grid.width,
-            world.branches[0]!.grid.height,
+            getActiveBranch(world).grid.width,
+            getActiveBranch(world).grid.height,
           );
           buildInputState = result.state;
           applyBuildAction(result.action);
@@ -504,8 +505,8 @@ export function PixiStage({ controller }: PixiStageProps) {
           const result = handleBuildPointerMove(
             buildInputState,
             { button: event.button, buttons: event.buttons, tile: snapshot.tile },
-            world.branches[0]!.grid.width,
-            world.branches[0]!.grid.height,
+            getActiveBranch(world).grid.width,
+            getActiveBranch(world).grid.height,
           );
           buildInputState = result.state;
           applyBuildAction(result.action);

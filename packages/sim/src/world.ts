@@ -317,6 +317,27 @@ export function deskCashAccountId(counterId: string): string {
   return `cash-desk-${counterId}`;
 }
 
+/**
+ * The active-branch seam: the single owner of the assumption that the player's
+ * attention and every unqualified branch reference mean one branch. Today the
+ * answer is positional — the first branch — because single-branch play is the
+ * only play that exists. When multi-branch becomes real this function is where
+ * "active" gains meaning (a chosen branch, a viewed branch); every caller goes
+ * through here so that day touches one definition, not sixty index expressions.
+ *
+ * Direct index-zero branch indexing outside this file means the literal first
+ * branch (sole-branch command disambiguation, test templating) — never the
+ * active-branch assumption. The architecture suite enforces the difference.
+ */
+export function getActiveBranch<T extends { readonly branches: readonly unknown[] }>(
+  world: T,
+): T['branches'][number] {
+  // World.branches is a non-empty tuple by construction; the generic receiver
+  // exists so immutable snapshots in the renderer (DeepReadonly<World>) ask
+  // the same question through the same seam and keep their own exact types.
+  return world.branches[0];
+}
+
 /** Ledger account holding cash a staff member is physically carrying mid-trip. */
 export function carriedCashAccountId(staffId: string): string {
   return `cash-carried-${staffId}`;

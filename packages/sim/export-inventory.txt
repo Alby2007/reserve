@@ -98,6 +98,7 @@ findVaultAccess
 formatMoney
 formatWorldTime
 getAccountCapacity
+getActiveBranch
 getActiveLoans
 getBankOpenStatus
 getBankTradingStatus
