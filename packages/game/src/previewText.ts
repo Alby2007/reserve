@@ -1,4 +1,4 @@
-import { formatMoney, type Customer, type MoodBand } from '@reserve/sim';
+import { formatMoney, type Customer, type Money, type MoodBand } from '@reserve/sim';
 
 type CustomerHoverDetails = Pick<
   Customer,
@@ -44,4 +44,22 @@ export function combinePersonAndCommandPreview(
   commandText: string,
 ): string {
   return personText === undefined ? commandText : `${personText}\n${commandText}`;
+}
+
+/**
+ * Teller counter hover text: the usability verdict, then the desk's cash
+ * position against its capacity — information, not a validity signal, so the
+ * cash line appends regardless of whether the counter currently works. A
+ * counter whose ledger account was never posted reads zero, which is the
+ * honest answer for fresh counters and pre-logistics saves alike.
+ */
+export function counterHoverText(
+  status: { usable: boolean; reasons: readonly string[] },
+  cashPence: Money,
+  capacityPence: Money,
+): string {
+  const verdict = status.usable
+    ? 'Counter — works as a teller counter'
+    : `Counter — not a teller counter: ${status.reasons.join('; ')}`;
+  return `${verdict}\nCash ${formatMoney(cashPence)} / ${formatMoney(capacityPence)}`;
 }
