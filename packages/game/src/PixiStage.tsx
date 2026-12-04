@@ -263,6 +263,7 @@ export function PixiStage({ controller }: PixiStageProps) {
             return customerHoverText(
               customer,
               account === undefined ? undefined : moodBand(account.mood),
+              customer.routeFailedLayoutRevision === getActiveBranch(world).layoutRevision,
             );
           }
           const simWorld = world as unknown as SimWorld;

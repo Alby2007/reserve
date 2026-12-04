@@ -23,8 +23,17 @@ export function customerPurposeText(customer: CustomerHoverDetails): string {
   return `Closing a ${product} and withdrawing ${amount}`;
 }
 
-/** Customer hover text: name and personality, mood for account holders, then state and purpose. */
-export function customerHoverText(customer: CustomerHoverDetails, mood?: MoodBand): string {
+/**
+ * Customer hover text: name and personality, mood for account holders, then
+ * state and purpose. `routeFailed` is the live-layout verdict — the customer
+ * has recorded a routing failure at the branch's current layout revision —
+ * surfacing a stranded person honestly rather than leaving them unexplained.
+ */
+export function customerHoverText(
+  customer: CustomerHoverDetails,
+  mood?: MoodBand,
+  routeFailed = false,
+): string {
   const identity =
     customer.visitType === 'joiner'
       ? `${customer.person.name} — ${customer.person.personality} — New customer`
@@ -35,6 +44,7 @@ export function customerHoverText(customer: CustomerHoverDetails, mood?: MoodBan
   else if (customer.status === 'being-served') status = 'being served';
   else if (customer.status === 'leaving') status = 'leaving';
   else status = `queuing ${customer.waitedTicks} min`;
+  if (routeFailed && customer.status !== 'leaving') status += ' — cannot find a route';
   return `${identity}${moodText}\n${status}\n${customerPurposeText(customer)}`;
 }
 
