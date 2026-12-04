@@ -279,6 +279,7 @@ describe('art tile drawing regression', () => {
     expect(source).toContain('itemArt.chair');
     expect(source).toContain('itemArt.desk');
     expect(source).toContain('itemArt.filingCabinet');
+    expect(source).toContain('itemArt.safe');
     expect(source).toContain('itemArtSprite(itemArt, item.type, item.facing, item.x, item.y)');
     expect(source).toMatch(/setArt[\s\S]*this\.redrawItems\(\)/);
   });

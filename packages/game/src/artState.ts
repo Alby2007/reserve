@@ -97,6 +97,8 @@ export interface ItemArt {
   readonly desk: Readonly<Record<ItemFacing, Texture>> | null;
   /** Taller than one tile (64x96 source): drawn bottom-aligned, overlapping northwards. */
   readonly filingCabinet: Readonly<Record<ItemFacing, Texture>> | null;
+  /** Same portrait 64x96 aspect as the filing cabinet: bottom-aligned, overlapping northwards. */
+  readonly safe: Readonly<Record<ItemFacing, Texture>> | null;
   /** Squashed into the 1x1 footprint; carved front edge faces the customer side. */
   readonly tellerCounter: Readonly<Record<ItemFacing, Texture>> | null;
 }
@@ -398,6 +400,22 @@ export const FILING_CABINET_FRAMES = {
 } as const;
 
 /**
+ * Vault safe (PA GuardLocker sprite, objects.spritebank units 42,17 sized
+ * 2x3, RotateType 3: contiguous south/north/west frames with the same 64x96
+ * dimensions, east mirrored from west). Registered south frame x1344 y544 —
+ * the vented locker front with the handle at its edge — with the plain back
+ * one frame-width forward and the thin edge-on side profile two forward; the
+ * side content sits at the frame's east edge, so mirroring puts it against
+ * the west edge for the east facing, matching the filing cabinet's family
+ * exactly. Verified against the sheet: the frame after west is empty.
+ */
+export const SAFE_FRAMES = {
+  south: { dx: 0, dy: 0, w: 64, h: 96 },
+  north: { dx: 64, dy: 0, w: 64, h: 96 },
+  west: { dx: 128, dy: 0, w: 64, h: 96 },
+} as const;
+
+/**
  * Office chair (PA OfficeChair sprite, RotateType 1: contiguous south/north/west
  * frames in the row, east mirrored from west). Registered south frame x0 y1280
  * (64x64 px); each following frame one frame-width forward. Square frames.
@@ -477,6 +495,7 @@ function buildItemArt(catalog: ArtCatalog): ItemArt {
   const chair = facingFrames(catalog, 'OfficeChair', OFFICE_CHAIR_FRAMES);
   const desk = facingFrames(catalog, 'OfficeDesk', OFFICE_DESK_FRAMES);
   const filingCabinet = facingFrames(catalog, 'FilingCabinet', FILING_CABINET_FRAMES);
+  const safe = facingFrames(catalog, 'GuardLocker', SAFE_FRAMES);
   const tellerCounter = facingFrames(catalog, 'OakDesk', TELLER_COUNTER_FRAMES);
   if (chair === null) {
     warnOnce('OfficeChair frames not available; item draws flat');
@@ -487,6 +506,9 @@ function buildItemArt(catalog: ArtCatalog): ItemArt {
   if (filingCabinet === null) {
     warnOnce('FilingCabinet frames not available; item draws flat');
   }
+  if (safe === null) {
+    warnOnce('GuardLocker frames not available; safe draws flat');
+  }
   if (tellerCounter === null) {
     warnOnce('OakDesk frames not available; teller counter draws flat');
   }
@@ -494,6 +516,7 @@ function buildItemArt(catalog: ArtCatalog): ItemArt {
     chair,
     desk,
     filingCabinet,
+    safe,
     tellerCounter,
   };
 }

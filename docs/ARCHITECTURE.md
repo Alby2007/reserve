@@ -850,8 +850,8 @@ the usual single warning.
 
 The other directional families are contiguous forward layouts rather than the wooden door's
 gapped backwards one. RotateType 1 (teller counter/OakDesk) lays south and north contiguously in
-the row with west bottom-aligned at reversed dimensions; RotateType 3 (filing cabinet) lays
-south, north and west contiguously at identical dimensions — the office chair and
+the row with west bottom-aligned at reversed dimensions; RotateType 3 (filing cabinet,
+safe/GuardLocker) lays south, north and west contiguously at identical dimensions — the office chair and
 office desk follow the same RotateType 1 extraction as the teller counter, the chair with
 square same-size frames and the desk with the reversed-dimension bottom-aligned west frame;
 RotateType 11 (solitary/vault door)
@@ -859,8 +859,8 @@ follows the door pattern with the flat riveted face registered and the thin vert
 frame forward. In every family east is produced by mirroring west horizontally, exactly as PA
 does — no orientation is ever produced by rotating a frame. Vault doors share the wooden door's
 overlay pipeline and wall-neighbour orientation detection; teller counter frames are two tiles
-wide and squeeze into the 1x1 footprint, while filing cabinet frames keep their 96px height with
-bottom-aligned upward overflow.
+wide and squeeze into the 1x1 footprint, while filing cabinet and safe frames keep their 96px height
+with bottom-aligned upward overflow.
 
 The High Street plot draws PA's standard road as decorative scenery in the eight
 tile-columns immediately west of the plot boundary (negative x in world space), spanning exactly
