@@ -41,6 +41,14 @@ export const DESK_CASH_CAPACITY_PENCE = 1_000_000;
 /** Minimum operating float each teller desk keeps at all times (£1,000) — a
  * desk below float at the start of the shift is refilled toward mid-band. */
 export const DESK_CASH_FLOAT_PENCE = 100_000;
+/** Player-tunable per-counter band bounds: capacity steps in £500 between
+ * £2,000 (one maximum transaction — the floor of sane) and £40,000; float
+ * steps in £100 with only coherence enforced (zero or more, strictly below
+ * capacity — a thin band is the player's own tradeoff, not invalid input). */
+export const MIN_COUNTER_CASH_CAPACITY_PENCE = 200_000;
+export const MAX_COUNTER_CASH_CAPACITY_PENCE = 4_000_000;
+export const COUNTER_CASH_CAPACITY_STEP_PENCE = 50_000;
+export const COUNTER_CASH_FLOAT_STEP_PENCE = 10_000;
 /** Ticks (minutes) for a vault door to grind open — slow, and it blocks
  * passage until fully open. */
 export const VAULT_DOOR_OPEN_TICKS = 6;
