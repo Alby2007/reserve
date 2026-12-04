@@ -32,12 +32,15 @@ export const FILING_CABINET_COST_PENCE = 40_000;
 export const SAFE_COST_PENCE = 800_000;
 export const VAULT_CAPACITY_PER_SAFE_PENCE = 10_000_000;
 
-/** Per-counter desk cash capacity (£2,000) — deposits fill the desk, and at
- * capacity the teller ferries everything above the float to the vault. */
-export const DESK_CASH_CAPACITY_PENCE = 200_000;
-/** Minimum operating float each teller desk keeps at all times (£500) — never
- * ferried back during overflow trips. */
-export const DESK_CASH_FLOAT_PENCE = 50_000;
+/** Per-counter desk cash capacity (£10,000) — deposits fill the desk, and at
+ * capacity the teller ferries the excess above mid-band to the vault. The band
+ * width (capacity minus float) must be several times the maximum single
+ * transaction (£2,000) so trips are driven by net drift rather than
+ * single-transaction volatility. */
+export const DESK_CASH_CAPACITY_PENCE = 1_000_000;
+/** Minimum operating float each teller desk keeps at all times (£1,000) — a
+ * desk below float at the start of the shift is refilled toward mid-band. */
+export const DESK_CASH_FLOAT_PENCE = 100_000;
 /** Ticks (minutes) for a vault door to grind open — slow, and it blocks
  * passage until fully open. */
 export const VAULT_DOOR_OPEN_TICKS = 6;

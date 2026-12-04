@@ -3,6 +3,7 @@ import { testPerson } from './helpers/people.js';
 
 import {
   ACCOUNT_IDS,
+  DESK_CASH_FLOAT_PENCE,
   createWorld,
   dayKind,
   deserialise,
@@ -226,8 +227,8 @@ describe('M6 part 3 mood', () => {
       world.ledger.balances[desk] = toMoney(0);
     }
     const float = postTransaction(world.ledger, world.tick, 'Test desk float', [
-      { accountId: desk, amount: toMoney(50_000) },
-      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(-50_000) },
+      { accountId: desk, amount: toMoney(DESK_CASH_FLOAT_PENCE) },
+      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(-DESK_CASH_FLOAT_PENCE) },
     ]);
     expect(float.ok).toBe(true);
     const customer = makeHolder(world, 'account-1', { waitedTicks });

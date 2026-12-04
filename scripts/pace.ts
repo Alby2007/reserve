@@ -138,17 +138,30 @@ function runSeed(seed: number, plotId: PlotId, withCurrent: boolean): PaceEviden
   const day56Tick = endOfDayTick(56);
   let day28 = '';
   // Queue/patience evidence accumulated per day at the midnight rollover.
+  let arrived = 0;
   let served = 0;
   let gaveUp = 0;
   let unserved = 0;
   let refused = 0;
   let waitMinutes = 0;
+  // Teller time-in-trip instrumentation: sampled every tick — a teller counts
+  // as on-shift whenever their status is not off-shift, and as in-trip whenever
+  // a cash trip is active. The share is the service-collapse signature.
+  let tellerShiftTicks = 0;
+  let tellerTripTicks = 0;
   let lastDay = worldTimeAtTick(world.tick).day;
   while (world.tick < day56Tick) {
     step(world);
+    const paceBranch = getActiveBranch(world);
+    for (const staff of paceBranch.staff) {
+      if (staff.role !== 'teller' || staff.status === 'off-shift') continue;
+      tellerShiftTicks += 1;
+      if (staff.cashTrip !== undefined) tellerTripTicks += 1;
+    }
     const day = worldTimeAtTick(world.tick).day;
     if (day !== lastDay) {
       const figures = world.customerFiguresYesterday;
+      arrived += figures.arrived;
       served += figures.served;
       gaveUp += figures.gaveUp;
       unserved += figures.unservedAtClosing;
@@ -160,9 +173,14 @@ function runSeed(seed: number, plotId: PlotId, withCurrent: boolean): PaceEviden
     if (world.tick === day28Tick) day28 = accountSummary(world, products);
   }
   const averageWait = served > 0 ? (waitMinutes / served).toFixed(1) : 'n/a';
+  const pct = (part: number, whole: number): string =>
+    whole > 0 ? ((part / whole) * 100).toFixed(0) + '%' : 'n/a';
+  const tripShare = tellerShiftTicks > 0 ? (tellerTripTicks / tellerShiftTicks) * 100 : 0;
   const service =
-    `served ${served}, gave up ${gaveUp}, unserved ${unserved}, ` +
-    `refused ${refused}, avg wait ${averageWait} min`;
+    `arrived ${arrived}, served ${served} (${pct(served, arrived)}), ` +
+    `gave up ${gaveUp} (${pct(gaveUp, arrived)}), unserved ${unserved}, ` +
+    `refused ${refused}, avg wait ${averageWait} min, ` +
+    `teller trip-time ${tripShare.toFixed(0)}%`;
   return {
     seed,
     day28,
