@@ -12,6 +12,10 @@ import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import {
   counterCashCapacity,
   counterCashFloat,
+  counterCashMidBand,
+  fetchTripAmount,
+  morningRefillAmount,
+  overflowTripAmount,
   processCashTrip,
   reconcileAbortedTrip,
   startCashTrip,
@@ -436,21 +440,24 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
 
     // Seated teller triggers, all guarded by having no active trip:
     // - Fetch (continuous): a customer being served whose withdrawal exceeds
-    //   the desk cash sends the teller for the difference plus the refill to
-    //   minimum — the arithmetic the user signed off.
+    //   the desk cash sends the teller for the difference plus restoration to
+    //   mid-band — the payout completes and the desk settles mid-band.
     // - Overflow (continuous): deposits pushing the desk to capacity send
-    //   everything above the float to the vault; the float is never ferried.
+    //   everything above mid-band to the vault; restoring only to the float
+    //   would prime the very next fetch (the ping-pong defect).
     // - Morning refill (transition only): a desk below float when the teller
-    //   first sits down is refilled to the minimum. Mid-day below-float
+    //   first sits down is refilled to mid-band. Mid-day below-float
     //   operation is normal and never triggers a refill — that is exactly why
     //   the morning rule exists. Trip returns never retrigger because both
-    //   fetch and overflow arithmetic land the desk precisely on the float.
+    //   fetch and overflow arithmetic land the desk precisely on mid-band,
+    //   strictly above the float trigger.
     if (arrived && staff.role === 'teller' && staff.cashTrip === undefined) {
       const counterId = staff.counterId;
       if (counterId !== null) {
         const deskCash = getDeskCashBalance(world, counterId);
         const float = counterCashFloat(branch, counterId);
         const capacity = counterCashCapacity(branch, counterId);
+        const midBand = counterCashMidBand(branch, counterId);
         const servedCustomer = branch.customers.find(
           (customer) => customer.counterId === counterId && customer.status === 'being-served',
         );
@@ -466,10 +473,10 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
           // teller walking back and forth for nothing is not emergence, it is
           // farce — the refusal completes honestly instead. Partial draws
           // still make progress, so this never softens the real deadlocks.
-          const fetchAmount = servedCustomer.transactionAmount - deskCash + float;
+          const fetchAmount = fetchTripAmount(servedCustomer.transactionAmount, deskCash, midBand);
           startCashTrip(world, branch, staff, 'fetch', fetchAmount);
         } else if (deskCash >= capacity) {
-          startCashTrip(world, branch, staff, 'overflow', deskCash - float);
+          startCashTrip(world, branch, staff, 'overflow', overflowTripAmount(deskCash, midBand));
         } else if (
           wasWalkingIn &&
           deskCash < float &&
@@ -481,7 +488,13 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
           // deposits bootstrap the vault through overflow trips instead.
           getVaultCashBalance(world, branch) > 0
         ) {
-          startCashTrip(world, branch, staff, 'morning-refill', float - deskCash);
+          startCashTrip(
+            world,
+            branch,
+            staff,
+            'morning-refill',
+            morningRefillAmount(deskCash, midBand),
+          );
         }
       }
     }

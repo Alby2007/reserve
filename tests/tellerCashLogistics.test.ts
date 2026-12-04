@@ -30,6 +30,10 @@ import {
 } from '@reserve/sim';
 import { testPerson } from './helpers/people.js';
 
+/** Restoration target under mid-band semantics: fetch, overflow and morning
+ * refill all settle the desk here rather than at either bound. */
+const MID_BAND_PENCE = Math.floor((DESK_CASH_FLOAT_PENCE + DESK_CASH_CAPACITY_PENCE) / 2);
+
 function send(world: World, command: Parameters<typeof applyCommand>[1]): void {
   applyCommand(world, command);
 }
@@ -200,7 +204,7 @@ describe('teller cash logistics', () => {
     expect(world.customerFiguresToday.withdrawalsRefused).toBe(0);
   });
 
-  it('overflow ferries everything above the float, leaving the float in place', () => {
+  it('overflow ferries everything above mid-band, leaving the desk at mid-band', () => {
     const world = bankWorld();
     seatTeller(world);
     const counter = counterId(world);
@@ -213,8 +217,8 @@ describe('teller cash logistics', () => {
     }
     expect(started).toBe(true);
     expect(staff?.cashTrip?.kind).toBe('overflow');
-    expect(staff?.cashTrip?.amountPence).toBe(DESK_CASH_CAPACITY_PENCE - DESK_CASH_FLOAT_PENCE);
-    expect(getDeskCashBalance(world, counter)).toBe(DESK_CASH_FLOAT_PENCE);
+    expect(staff?.cashTrip?.amountPence).toBe(DESK_CASH_CAPACITY_PENCE - MID_BAND_PENCE);
+    expect(getDeskCashBalance(world, counter)).toBe(MID_BAND_PENCE);
   });
 
   it('vault door opens slowly for a waiting teller', () => {
@@ -261,7 +265,7 @@ describe('teller cash logistics', () => {
     expect(openSeen).toBe(true);
   });
 
-  it('completes a full overflow trip: cash lands in the vault, desk keeps the float', () => {
+  it('completes a full overflow trip: cash lands in the vault, desk settles at mid-band', () => {
     const world = bankWorld();
     seatTeller(world);
     const counter = counterId(world);
@@ -274,10 +278,8 @@ describe('teller cash logistics', () => {
       step(world);
     }
     expect(staff?.cashTrip).toBeUndefined();
-    expect(getVaultCashBalance(world, branch)).toBe(
-      DESK_CASH_CAPACITY_PENCE - DESK_CASH_FLOAT_PENCE,
-    );
-    expect(getDeskCashBalance(world, counter)).toBe(DESK_CASH_FLOAT_PENCE);
+    expect(getVaultCashBalance(world, branch)).toBe(DESK_CASH_CAPACITY_PENCE - MID_BAND_PENCE);
+    expect(getDeskCashBalance(world, counter)).toBe(MID_BAND_PENCE);
   });
 
   it('holds the vault door open while the vault is occupied', () => {
@@ -357,7 +359,7 @@ describe('teller cash logistics', () => {
     expect(getVaultCashBalance(world, world.branches[0])).toBe(vaultBefore);
     const staff = world.branches[0].staff[0];
     const carriedAmount =
-      staff?.cashTrip !== undefined ? DESK_CASH_CAPACITY_PENCE - DESK_CASH_FLOAT_PENCE : 0;
+      staff?.cashTrip !== undefined ? DESK_CASH_CAPACITY_PENCE - MID_BAND_PENCE : 0;
     expect(getDeskCashBalance(world, counter) + carriedAmount).toBe(DESK_CASH_CAPACITY_PENCE);
   });
 

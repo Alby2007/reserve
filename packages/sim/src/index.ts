@@ -238,6 +238,10 @@ export {
 export {
   counterCashCapacity,
   counterCashFloat,
+  counterCashMidBand,
+  fetchTripAmount,
+  morningRefillAmount,
+  overflowTripAmount,
   findVaultAccess,
   processCashTrip,
   processSafes,

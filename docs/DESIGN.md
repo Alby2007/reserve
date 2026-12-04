@@ -34,10 +34,11 @@ at the next 08:00 in branch list order, subject to remaining reserves and free s
 branch's vault; one order per branch is pending at a time and can be replaced or cancelled.
 Deposits enter the serving counter's desk cash, not the vault directly: each teller counter
 holds real money in its own ledger account, and withdrawals and closures are paid out of that
-drawer. Tellers physically carry cash between desk and vault — refilling to the desk's minimum
-float on arrival, ferrying overflow above the float when deposits fill the drawer, fetching the
-shortfall plus refill when a withdrawal exceeds the desk, and emptying the drawer into the vault
-before leaving at night. Cash in transit sits in a per-teller carried account so the double-entry
+drawer. Tellers physically carry cash between desk and vault — every trip restoring the drawer
+toward the middle of its band rather than either bound, so a completed trip never primes the
+opposite one: refilling to mid-band on arrival, ferrying the excess above mid-band when deposits
+fill the drawer, fetching the shortfall plus restoration to mid-band when a withdrawal exceeds
+the desk, and emptying the drawer into the vault before leaving at night. Cash in transit sits in a per-teller carried account so the double-entry
 invariant holds at every step. The vault door is the first functional door: it blocks passage
 while closed, grinds open slowly for a waiting teller, holds open while the vault is occupied or
 a trip is in progress, and quick-closes once empty; safes take their own slow-open/quick-close

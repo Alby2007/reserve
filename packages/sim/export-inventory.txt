@@ -82,6 +82,7 @@ compareTilePositions
 completeCustomerTransaction
 counterCashCapacity
 counterCashFloat
+counterCashMidBand
 createInitialLedger
 createPrngState
 createWorld
@@ -94,6 +95,7 @@ deskCashAccountId
 distancesFromPositions
 expectedJoiners
 expectedLeavers
+fetchTripAmount
 findPath
 findPathToPositions
 findVaultAccess
@@ -148,7 +150,9 @@ loanDeskPlaceCount
 loanDeskStatus
 loanRateMultiplier
 moodBand
+morningRefillAmount
 nextPrng
+overflowTripAmount
 personPricePart
 postTransaction
 processCashTrip
