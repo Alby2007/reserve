@@ -46,10 +46,13 @@ import {
   readArtEnabled,
 } from './artState';
 import {
+  counterCashCapacity,
+  getDeskCashBalance,
   loanDeskPlaceCount,
   loanDeskStatus,
   moodBand,
   tellerCounterStatus,
+  toMoney,
   type World as SimWorld,
 } from '@reserve/sim';
 
@@ -60,7 +63,7 @@ import { pointerReleaseTargetsCanvas } from './pointerTarget';
 import { beginRightClick, isCleanRightClick, trackRightClickMove } from './cleanRightClick';
 import type { RightClickTracker } from './cleanRightClick';
 import { formatQuotePreviewText } from './quotePreviewText';
-import { combinePersonAndCommandPreview, customerHoverText } from './previewText';
+import { combinePersonAndCommandPreview, counterHoverText, customerHoverText } from './previewText';
 import { roomPanelLeftTop, roomPanelModel, roomPanelSide } from './roomPanelModel';
 import { formatStaffRole, formatStaffStatus } from './staffText';
 import { watchStageResize } from './stageResize';
@@ -282,9 +285,11 @@ export function PixiStage({ controller }: PixiStageProps) {
           );
           if (counter === undefined) return undefined;
           const counterStatus = tellerCounterStatus(simWorld.branches[0], counter);
-          return counterStatus.usable
-            ? 'Counter — works as a teller counter'
-            : `Counter — not a teller counter: ${counterStatus.reasons.join('; ')}`;
+          return counterHoverText(
+            counterStatus,
+            getDeskCashBalance(simWorld, counter.id),
+            toMoney(counterCashCapacity(simWorld.branches[0], counter.id)),
+          );
         }
 
         function updateRoomPanel(): void {

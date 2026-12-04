@@ -9,7 +9,7 @@ import {
   wholePoundsToPence,
 } from '../packages/game/src/bankingPanel';
 import { panelAfterToggle } from '../packages/game/src/panelLayout';
-import { customerHoverText } from '../packages/game/src/previewText';
+import { counterHoverText, customerHoverText } from '../packages/game/src/previewText';
 
 describe('M4a banking screen helpers', () => {
   it('keeps only one panel open and toggles it closed', () => {
@@ -117,5 +117,17 @@ describe('M4a banking screen helpers', () => {
     ).toBe(
       'Bob Carter — bargain — New customer\nwalking in\nJoining from Castlegate for a savings account',
     );
+  });
+
+  it('counter hover appends desk cash against capacity', () => {
+    expect(counterHoverText({ usable: true, reasons: [] }, toMoney(85_000), toMoney(200_000))).toBe(
+      'Counter — works as a teller counter\nCash £850.00 / £2,000.00',
+    );
+  });
+
+  it('counter hover shows cash regardless of usability', () => {
+    expect(
+      counterHoverText({ usable: false, reasons: ['no chair'] }, toMoney(0), toMoney(200_000)),
+    ).toBe('Counter — not a teller counter: no chair\nCash £0.00 / £2,000.00');
   });
 });
