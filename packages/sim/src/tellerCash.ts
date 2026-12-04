@@ -14,11 +14,11 @@ import {
   VAULT_DOOR_OPEN_TICKS,
 } from './constants.js';
 import { postTransaction } from './ledger.js';
-import { toMoney } from './money.js';
+import { toMoney, type Money } from './money.js';
 import { findPath } from './movement.js';
 import type { TilePosition } from './grid.js';
 import { getRooms, type RoomEvaluation } from './rooms.js';
-import { getUsableCounters } from './workstations.js';
+import { getUsableCounters } from './staff.js';
 import { getBranchVaultCashCapacity } from './banking.js';
 import {
   carriedCashAccountId,
@@ -31,8 +31,6 @@ import {
   type StaffMember,
   type World,
   type CashTripPhase,
-  ensureAssetAccount,
-  getCarriedCashBalance,
 } from './world.js';
 
 export function counterCashCapacity(branch: Branch, counterId: string): number {
@@ -41,6 +39,21 @@ export function counterCashCapacity(branch: Branch, counterId: string): number {
 
 export function counterCashFloat(branch: Branch, counterId: string): number {
   return branch.counterCashSettings?.[counterId]?.floatPence ?? DESK_CASH_FLOAT_PENCE;
+}
+
+export function ensureAssetAccount(world: World, accountId: string): void {
+  if (world.ledger.accounts[accountId] === undefined) {
+    world.ledger.accounts[accountId] = { type: 'asset' };
+    world.ledger.balances[accountId] = toMoney(0);
+  }
+}
+
+export function getDeskCashBalance(world: World, counterId: string): Money {
+  return world.ledger.balances[deskCashAccountId(counterId)] ?? toMoney(0);
+}
+
+export function getCarriedCashBalance(world: World, staffId: string): Money {
+  return world.ledger.balances[carriedCashAccountId(staffId)] ?? toMoney(0);
 }
 
 function key(position: TilePosition): string {

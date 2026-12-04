@@ -18,7 +18,6 @@ import {
   vaultCashAccountId,
   type Command,
   type World,
-  TRANSIT_FEE_PENCE,
 } from '@reserve/sim';
 import { buildOperatingBranch, send, twoBranchWorld } from './helpers/m5Branches.js';
 import { testPerson } from './helpers/people.js';
@@ -352,11 +351,8 @@ describe('M5 part 2 multi-branch cash', () => {
     reduceReservesTo(world, 800_000);
     world.tick = 1439;
     step(world);
-    // Branch-1 fills in full (600k principal); its fee leaves reserves at
-    // 197k. Branch-2's delivery is what remains — and its own fee is then
-    // taken from the cash just delivered, since reserves are empty.
     expect(getVaultCashBalance(world, world.branches[0])).toBe(600_000);
-    expect(getVaultCashBalance(world, world.branches[1]!)).toBe(200_000 - 2 * TRANSIT_FEE_PENCE);
+    expect(getVaultCashBalance(world, world.branches[1]!)).toBe(200_000);
     expect(world.ledger.balances[ACCOUNT_IDS.reserves]).toBe(0);
   });
 

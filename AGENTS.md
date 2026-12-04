@@ -48,32 +48,6 @@ Use the pnpm version pinned in `package.json`; pnpm can provision it automatical
 - Do not commit secrets, local machine paths, or unrelated generated files. Lockfiles are
   committed.
 
-### Standing rule: extraction per feature cycle
-
-Architecture improves continuously or not at all. Every feature or bug-fix cycle
-leaves module structure at least slightly better than it found it: when the work
-touches tangled modules, extract one cohesive piece — a pure helper, a query, a small
-module — rather than adding new coupling. Extractions are small, behaviour-identical
-code motion inside the same PR or a companion one, never a big-bang rewrite. If a
-cycle honestly could not improve structure, say so in the PR description rather than
-extracting for the sake of it.
-
-### Standing rule: docs-regression PR checklist
-
-Every PR description answers, in one line each:
-
-1. **Docs impact** — does this change anything `docs/DESIGN.md` or
-   `docs/ARCHITECTURE.md` claims? If yes, the doc update is in this PR; if no, say
-   "verified — no doc claims affected" (and mean it: check, don't assume).
-2. **Debt impact** — does this create new architecture debt, or affect an entry in
-   `docs/DEBT.md`? New debt is registered with trigger and exit in the same PR;
-   progress on existing entries is noted so the register stays honest.
-
-Sim interface changes additionally remain subject to the export inventory in
-`packages/sim/export-inventory.txt`; module dependency changes remain subject to the
-ratchet in `tests/simArchitecture.test.ts`. Both are CI-enforced, but the checklist
-is where the reasoning is recorded.
-
 ## Interfaces and ownership
 
 Do not change another package's public interface without saying so in the PR. For `sim`, the

@@ -1,6 +1,6 @@
 import { getAccountCapacity, hasUsableVault } from './banking.js';
 import { getRooms } from './rooms.js';
-import { getUsableCounters } from './workstations.js';
+import { getUsableCounters } from './staff.js';
 import {
   carriedCashAccountId,
   deskCashAccountId,

@@ -18,7 +18,6 @@ import { getBranchVaultCashCapacity } from './banking.js';
 import { tileCapitalComponentSum } from './tileComponents.js';
 import {
   ACCOUNT_IDS,
-  createInitialLedger,
   type AccountType,
   type LedgerEntry,
   type LedgerTransaction,
@@ -602,13 +601,6 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
   if (!isMoneyValue(pendingCashOrderPence) || pendingCashOrderPence < 0) {
     fail('branch pending cash order must be a non-negative safe integer');
   }
-  const pendingCashCollectionValue = branchValue['pendingCashCollectionPence'];
-  if (
-    pendingCashCollectionValue !== undefined &&
-    (!isMoneyValue(pendingCashCollectionValue) || pendingCashCollectionValue < 0)
-  ) {
-    fail('branch pending cash collection must be a non-negative safe integer');
-  }
 
   if (!Array.isArray(branchValue['customers'])) fail('world customers must be an array');
   const customerIds = new Set<string>();
@@ -864,9 +856,6 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     customers,
     layoutRevision,
     pendingCashOrderPence,
-    ...(pendingCashCollectionValue !== undefined
-      ? { pendingCashCollectionPence: pendingCashCollectionValue }
-      : {}),
     ...(counterCashSettings !== undefined ? { counterCashSettings } : {}),
     highestItemNumber,
     highestStaffNumber,
@@ -1070,18 +1059,6 @@ function normalizeWorld(value: unknown): World {
   const balanceIds = new Set(balanceEntries.map(([accountId]) => accountId));
   if (accountIds.size !== balanceIds.size || ![...accountIds].every((id) => balanceIds.has(id))) {
     fail('ledger accounts and balances must have the same account ids');
-  }
-
-  // Accounts introduced after a save was written materialize as zero-balance
-  // accounts at load - the absent-means-default migration for ledger accounts,
-  // which is what lets SAVE_VERSION stay unchanged when the chart of accounts
-  // grows. Dynamic per-branch/per-item accounts are created lazily on posting.
-  const initialLedger = createInitialLedger();
-  for (const [accountId, account] of Object.entries(initialLedger.accounts)) {
-    if (!accountIds.has(accountId)) {
-      accountEntries.push([accountId, account]);
-      balanceEntries.push([accountId, 0 as Money]);
-    }
   }
 
   const balanceSum = balanceEntries.reduce((total, [, balance]) => total + BigInt(balance), 0n);

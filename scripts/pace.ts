@@ -14,7 +14,6 @@ import {
   type DepositProduct,
   type PlotId,
   type World,
-  getActiveBranch,
 } from '@reserve/sim';
 
 function send(world: World, command: Command): void {
@@ -88,7 +87,7 @@ function buildPaceBank(world: World, withCurrent: boolean): void {
 }
 
 function orderCashIfLow(world: World): void {
-  const branch = getActiveBranch(world);
+  const branch = world.branches[0];
   if (branch.pendingCashOrderPence > 0) return;
   if (getVaultCashBalance(world, branch) >= 500_000) return;
   const amount = Math.min(2_000_000, Math.max(0, getReservesBalance(world) - 1_000_000));

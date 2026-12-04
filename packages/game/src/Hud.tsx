@@ -1,7 +1,6 @@
 import {
   CURRENT_ACCOUNT_FEE_STEP_PENCE,
   formatMoney,
-  TRANSIT_FEE_PENCE,
   GAME_SPEEDS,
   LOAN_OFFICER_DAILY_WAGE_PENCE,
   LOAN_RATE_STEP_BPS,
@@ -247,9 +246,7 @@ export function Hud({ controller }: HudProps) {
     return () => window.removeEventListener(ART_CHANGED_EVENT, refresh);
   }, []);
   const [cashOrderPounds, setCashOrderPounds] = useState('');
-  const [cashCollectPounds, setCashCollectPounds] = useState('');
   const [cashOrderError, setCashOrderError] = useState<string | null>(null);
-  const [cashCollectError, setCashCollectError] = useState<string | null>(null);
   const [accountLimitInput, setAccountLimitInput] = useState('');
   const [minimumReserveInput, setMinimumReserveInput] = useState('');
   const [minimumReserveError, setMinimumReserveError] = useState<string | null>(null);
@@ -315,17 +312,6 @@ export function Hud({ controller }: HudProps) {
     }
     setCashOrderError(null);
     controller.orderCash(amount);
-  };
-
-  const submitCashCollection = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-    const amount = wholePoundsToPence(cashCollectPounds);
-    if (amount === null || amount <= 0) {
-      setCashCollectError('Enter a positive whole number of pounds.');
-      return;
-    }
-    setCashCollectError(null);
-    controller.collectCash(amount);
   };
 
   const submitAccountLimit = (event: FormEvent<HTMLFormElement>): void => {
@@ -744,39 +730,6 @@ export function Hud({ controller }: HudProps) {
                 {accountLimitError !== null && <p className="input-error">{accountLimitError}</p>}
               </form>
 
-              <form className="panel-form" onSubmit={submitCashCollection}>
-                <label>
-                  Cash collection (£)
-                  <input
-                    inputMode="numeric"
-                    min="1"
-                    step="1"
-                    type="number"
-                    value={cashCollectPounds}
-                    onChange={(event) => setCashCollectPounds(event.target.value)}
-                  />
-                </label>
-                <div className="form-buttons">
-                  <button type="submit">Collect cash</button>
-                  <button
-                    disabled={snapshot.pendingCashCollectionPence <= 0}
-                    type="button"
-                    onClick={() => controller.cancelCashCollection()}
-                  >
-                    Cancel collection
-                  </button>
-                </div>
-                {cashCollectError !== null && <p className="input-error">{cashCollectError}</p>}
-              </form>
-              <p className="pending-order">
-                {snapshot.pendingCashCollectionPence > 0
-                  ? `Pending ${formatMoney(snapshot.pendingCashCollectionPence)} — collected 08:00, in transit until midnight`
-                  : 'No cash collection pending'}
-              </p>
-              <p className="fee-disclosure">
-                A {formatMoney(toMoney(TRANSIT_FEE_PENCE))} transit fee applies per shipment.
-              </p>
-
               <form className="panel-form" onSubmit={submitCashOrder}>
                 <label>
                   Cash order (£)
@@ -805,9 +758,6 @@ export function Hud({ controller }: HudProps) {
                 {snapshot.pendingCashOrderPence > 0
                   ? `Pending ${formatMoney(snapshot.pendingCashOrderPence)} — arrives 08:00`
                   : 'No cash order pending'}
-              </p>
-              <p className="fee-disclosure">
-                A {formatMoney(toMoney(TRANSIT_FEE_PENCE))} transit fee applies per shipment.
               </p>
             </aside>
           )}

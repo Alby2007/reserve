@@ -55,7 +55,7 @@ import {
 } from './pavement.js';
 import { nextPrng } from './prng.js';
 import { getRooms } from './rooms.js';
-import { getUsableCounters, getUsableLoanDesks } from './workstations.js';
+import { getUsableCounters, getUsableLoanDesks } from './staff.js';
 import { worldTimeAtTick } from './time.js';
 import type { World } from './world.js';
 import {

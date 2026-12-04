@@ -57,7 +57,6 @@ describe('source encoding', () => {
     const files: string[] = [];
     const walk = (directory: string): void => {
       for (const entry of readdirSync(directory)) {
-        if (entry === 'node_modules' || entry === 'dist') continue;
         const path = join(directory, entry);
         if (statSync(path).isDirectory()) walk(path);
         else if (/\.(ts|tsx|css|json|md)$/.test(path)) files.push(path);

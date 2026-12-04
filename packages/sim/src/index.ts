@@ -20,7 +20,6 @@ export {
   START_OF_DAY_MINUTES,
   TELLER_COUNTER_COST_PENCE,
   TICKS_PER_SECOND_AT_1X,
-  TRANSIT_FEE_PENCE,
   TELLER_DAILY_WAGE_PENCE,
   LOAN_OFFICER_DAILY_WAGE_PENCE,
   SHIFT_START_MINUTE,
@@ -149,15 +148,9 @@ export {
   vaultCashAccountId,
   deskCashAccountId,
   carriedCashAccountId,
-  collectionTransitAccountId,
-  getTotalPendingShipmentFees,
-  getTotalCollectionInTransit,
   getVaultCashBalance,
   getYourMoneyBalance,
   itemTiles,
-  getCarriedCashBalance,
-  getDeskCashBalance,
-  getActiveBranch,
 } from './world.js';
 export { getQueuingCustomerCount } from './customers.js';
 export { getRooms, getVaultCapacity } from './rooms.js';
@@ -214,7 +207,6 @@ export {
   reachableMovementTiles,
 } from './movement.js';
 export type { MovementAccess } from './movement.js';
-export { staffDailyWage } from './staff.js';
 export {
   getStaffedCounterCount,
   getUsableCounters,
@@ -222,8 +214,9 @@ export {
   loanDeskPlaceCount,
   loanDeskStatus,
   tellerCounterStatus,
-} from './workstations.js';
-export type { UsableCounter, UsableLoanDesk } from './workstations.js';
+  staffDailyWage,
+} from './staff.js';
+export type { UsableCounter, UsableLoanDesk } from './staff.js';
 export {
   getAccountCapacity,
   getBranchVaultCashCapacity,
@@ -239,6 +232,8 @@ export {
   counterCashCapacity,
   counterCashFloat,
   findVaultAccess,
+  getCarriedCashBalance,
+  getDeskCashBalance,
   processCashTrip,
   processSafes,
   processVaultDoors,

@@ -23,7 +23,6 @@ import { worldTimeAtTick } from './time.js';
 import {
   getReservesBalance,
   getTotalPendingCashOrders,
-  getTotalPendingShipmentFees,
   type ActiveLoan,
   type LoanApplication,
   type LoanRisk,
@@ -82,10 +81,7 @@ export function decideLoanApplication(world: World): LoanApplication {
     result = 'declined';
     reason = 'risk';
   } else if (
-    getReservesBalance(world) -
-      getTotalPendingCashOrders(world) -
-      getTotalPendingShipmentFees(world) -
-      amount <
+    getReservesBalance(world) - getTotalPendingCashOrders(world) - amount <
     world.loanMinimumReservePence
   ) {
     result = 'declined';
