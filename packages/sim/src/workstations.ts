@@ -23,6 +23,13 @@ export interface UsableLoanDesk {
    * straight line beyond it. The line stops at a wall, the room edge or any item.
    */
   places: TilePosition[];
+  /**
+   * Whether loan applicants can physically reach this desk through public
+   * circulation. Derivation lists every desk staff can work at — officers seat
+   * wherever their own chair is reachable — while `getUsableLoanDesks` filters
+   * to the desks customers can actually use.
+   */
+  applicantReachable: boolean;
 }
 
 interface StaffDerived {
@@ -79,16 +86,17 @@ export function derive(branch: Branch): StaffDerived {
             (tile) => item.x === tile.x - customerOffset.x && item.y === tile.y - customerOffset.y,
           ),
       );
-      // High Street drops the entry-reachability gates: people outside cannot
-      // know the way in is blocked, so unusable-through-walling must surface as
-      // visible pavement accumulation, not silent turn-aways. Interior and
-      // structural requirements still apply everywhere.
+      // Entry potential is modeled inside the reachability flood itself: High
+      // Street seeds assume the west edge can be crossed, so walling the bank
+      // in does not silently turn workstations unusable — but interior
+      // circulation requirements apply on every plot. A counter reachable only
+      // through staff-only circulation does not work for customers.
       if (
         chair !== undefined &&
         roomKeys.has(key(customer)) &&
         roomKeys.has(key(chair)) &&
-        (branch.plotId === 'high-street' ||
-          (customerReachable.has(key(customer)) && reachable.has(key(chair))))
+        customerReachable.has(key(customer)) &&
+        reachable.has(key(chair))
       ) {
         counterCandidates.push({ counter, chair });
       }
@@ -140,6 +148,7 @@ export function derive(branch: Branch): StaffDerived {
     chair: Item;
     frontChair: Item;
     lineTiles: TilePosition[];
+    applicantReachable: boolean;
   }> = [];
   for (const candidate of structural) {
     // The raw waiting line beyond the front chair: free office floor tiles
@@ -168,12 +177,17 @@ export function derive(branch: Branch): StaffDerived {
     const frontReachable = reachableMovementTiles(branch, 'loan-applicant', applicantOptions).has(
       key(candidate.front),
     );
-    if (branch.plotId === 'high-street' || (reachable.has(key(candidate.rear)) && frontReachable)) {
+    // Staffability depends only on the officer's own access: staff circulation
+    // is not zoning-restricted, so an officer can work a desk applicants cannot
+    // reach. Applicant reachability is annotated rather than gated, and
+    // `getUsableLoanDesks` filters on it — the customer-facing truth.
+    if (reachable.has(key(candidate.rear))) {
       deskCandidates.push({
         desk: candidate.desk,
         chair: candidate.chair,
         frontChair: candidate.frontChair,
         lineTiles,
+        applicantReachable: frontReachable,
       });
     }
   }
@@ -222,6 +236,7 @@ export function derive(branch: Branch): StaffDerived {
       chair: candidate.chair,
       frontChair: candidate.frontChair,
       places,
+      applicantReachable: candidate.applicantReachable,
     });
   }
 
@@ -235,7 +250,7 @@ export function getUsableCounters(branch: Branch): readonly UsableCounter[] {
 }
 
 export function getUsableLoanDesks(branch: Branch): readonly UsableLoanDesk[] {
-  return derive(branch).loanDesks;
+  return derive(branch).loanDesks.filter((candidate) => candidate.applicantReachable);
 }
 
 /** Explains why an office desk does or does not work as a loan desk, for hover text. */
@@ -263,20 +278,32 @@ export function loanDeskStatus(branch: Branch, desk: Item): { usable: boolean; r
   if (frontChair === undefined) reasons.push('no chair in front of the desk');
   if (reasons.length > 0) return { usable: false, reasons };
   const derived = derive(branch);
-  const usableDesk = derived.loanDesks.find((candidate) => candidate.desk.id === desk.id);
-  if (usableDesk === undefined) {
-    const chairInUse = [rearChair as Item, frontChair as Item].some((chair) => {
-      const owner = derived.chairClaims.get(key(chair));
-      return owner !== undefined && owner !== desk.id;
-    });
-    if (chairInUse) reasons.push('its chair is already in use');
-    if (!reachableMovementTiles(branch).has(key(rear))) {
-      reasons.push('chair behind the desk is not reachable by staff');
+  const derivedDesk = derived.loanDesks.find((candidate) => candidate.desk.id === desk.id);
+  if (derivedDesk !== undefined) {
+    if (derivedDesk.applicantReachable) return { usable: true, reasons };
+    // Staff can work the desk but applicants cannot arrive. Distinguish a
+    // physically walled-in front chair from the circulation case: staff access
+    // passes through unzoned enclosed floor, so a front chair staff can reach
+    // but applicants cannot is a public-circulation failure — zoning is the fix.
+    if (reachableMovementTiles(branch).has(key(front))) {
+      reasons.push(
+        'customers cannot reach it through public circulation — zone a public route to the office',
+      );
+    } else {
+      reasons.push('chair in front is not reachable at all');
     }
-    if (reasons.length === 0) reasons.push('chair in front is not reachable by customers');
     return { usable: false, reasons };
   }
-  return { usable: true, reasons };
+  const chairInUse = [rearChair as Item, frontChair as Item].some((chair) => {
+    const owner = derived.chairClaims.get(key(chair));
+    return owner !== undefined && owner !== desk.id;
+  });
+  if (chairInUse) reasons.push('its chair is already in use');
+  if (!reachableMovementTiles(branch).has(key(rear))) {
+    reasons.push('chair behind the desk is not reachable by staff');
+  }
+  if (reasons.length === 0) reasons.push('chair in front is not reachable by customers');
+  return { usable: false, reasons };
 }
 
 /** Explains why a banking-hall counter does or does not work, for hover text. */
