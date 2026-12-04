@@ -16,6 +16,20 @@ direct uses are genuinely positional (the seam body, the test-template copy, sol
 command disambiguation). The deferred design work — events, replay, switching UI — was
 never part of the entry; it arrives with multi-branch play itself.
 
+**Closed**: D4 (timeout-boundary tests) met its exit condition: the tests are understood,
+and the answer was structural waste rather than inherent cost. The busy-scenario reload test
+solo-costs 4.2s, not the ~9.5s the entry recorded — the 10s breaches were parallel-contention
+inflation, not budget pressure. Within that cost, 58% was hashing, and 77% of the hashing was
+the BigInt-per-character FNV loop: replaced with exact number arithmetic producing bit-identical
+hashes (verified against the recorded determinism evidence: seed 1 `1fb143eb732ff9a4` et al.),
+cutting the solo cost to ~2.3s. The replacement-character scan walked all of `node_modules`
+— 956 of 1,191 files, 76% of bytes — none of them project source; skipping it and `dist` cut
+the scan from ~1.3s to ~50ms while scanning every real source file. No timeout budgets were
+raised: no budget change was needed once the waste was gone. The stepped-restored-world cost
+anomaly seen in profiling was a measurement artifact of fresh cold object graphs — production
+save-loading is unaffected (verified: round-tripped worlds step at the same cost as originals
+once warm).
+
 ## D2. Tile-type ownership cycle (type-only) — grid ↔ world
 
 **Verified**: `grid.ts` imports `type Tile` from `world.ts`; `world.ts` imports
@@ -28,24 +42,6 @@ the cycle.
 
 **Exit**: tile types live in exactly one module (or a shared types module); the
 baseline ratchets to removal.
-
-## D4. Timeout-boundary tests — m4bInvariants busy-scenario reload, m3aFixes replacement scan
-
-**Verified**: `tests/m4bInvariants.test.ts` "save and reload at every tick of a busy
-scenario matches an uninterrupted run" inherently costs ~9.5s of its 10s budget;
-`tests/m3aFixes.test.ts` "contains no replacement characters in source files" scans
-the entire source tree. Both flake red under parallel CI load (observed across the
-teller-cash-logistics, room-label-visibility, and empty-vault milestones) and pass
-solo. They have never failed for a real regression.
-
-**Trigger**: every full-suite run is a coin flip on machine load; engineers learn to
-dismiss red suites, which is exactly how real regressions will one day be ignored.
-The cost is attention integrity, not seconds.
-
-**Exit**: the tests are _understood_ — why the busy-scenario reload costs what it
-costs, whether the scan can be incremental — before any timeout change, per the
-standing rule: never weaken invariants for speed. If the cost is inherent, explicit
-timeout budgets are set with the reasoning recorded here.
 
 ## Closed entries
 
