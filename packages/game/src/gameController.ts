@@ -60,6 +60,7 @@ import {
   type Personality,
   type MoodBand,
   type DayKind,
+  getActiveBranch,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
@@ -109,6 +110,7 @@ export interface HudSnapshot {
   feeIncomePence: Money;
   yourMoneyPence: Money;
   pendingCashOrderPence: Money;
+  pendingCashCollectionPence: Money;
   totalPendingCashOrderPence: Money;
   openingChecklist: BranchOpeningChecklist;
   services: Record<ServiceId, boolean>;
@@ -211,6 +213,8 @@ function commandLabel(command: Command): string {
       return 'Debug spend';
     case 'cash.order':
       return 'Cash order';
+    case 'cash.collect':
+      return 'Cash collection';
     case 'branch.open':
       return 'Open for business';
     case 'loans.set-rate':
@@ -290,7 +294,7 @@ export class GameController {
 
   /** Derived room data cached outside the mutable simulation world. */
   public getRoomEvaluations(): readonly RoomEvaluation[] {
-    this.roomEvaluations ??= getRooms(this.world.branches[0]);
+    this.roomEvaluations ??= getRooms(getActiveBranch(this.world));
     return this.roomEvaluations;
   }
 
@@ -390,6 +394,14 @@ export class GameController {
     return this.orderCash(0);
   }
 
+  public collectCash(amountPence: number): SimEvent[] {
+    return this.sendCommand({ type: 'cash.collect', amount: amountPence });
+  }
+
+  public cancelCashCollection(): SimEvent[] {
+    return this.collectCash(0);
+  }
+
   public setSavingsRate(rateBps: number): SimEvent[] {
     return this.sendCommand({ type: 'savings.set-rate', rateBps });
   }
@@ -475,8 +487,8 @@ export class GameController {
 
     const time = worldTimeAtTick(this.world.tick);
     const anyoneOnPlot =
-      this.world.branches[0].staff.some((staff) => staff.x >= 0 && staff.y >= 0) ||
-      this.world.branches[0].customers.some((customer) => customer.x >= 0 && customer.y >= 0);
+      getActiveBranch(this.world).staff.some((staff) => staff.x >= 0 && staff.y >= 0) ||
+      getActiveBranch(this.world).customers.some((customer) => customer.x >= 0 && customer.y >= 0);
     const effectiveSpeed = effectiveGameSpeed(time.day, time.minuteOfDay, this.speed, anyoneOnPlot);
     const advance = calculateTimestepAdvance(elapsedMs, effectiveSpeed, this.accumulatorMs);
     this.accumulatorMs = advance.accumulatorMs;
@@ -516,8 +528,8 @@ export class GameController {
       weatherTomorrow: this.world.weather.tomorrow,
       timeText: formatClock(time),
       reservesPence: getReservesBalance(this.world),
-      vaultCashPence: getVaultCashBalance(this.world, this.world.branches[0]),
-      vaultCapacityPence: getBranchVaultCashCapacity(this.world.branches[0]),
+      vaultCashPence: getVaultCashBalance(this.world, getActiveBranch(this.world)),
+      vaultCapacityPence: getBranchVaultCashCapacity(getActiveBranch(this.world)),
       savingsRateBps: this.world.savingsRateBps,
       rivalSavingsRateBps: this.world.town.rivalSavingsRateBps,
       savingsAccountsOpen: this.world.savingsAccounts.length,
@@ -531,16 +543,19 @@ export class GameController {
         0 - (this.world.ledger.balances[ACCOUNT_IDS.feeIncome] ?? toMoney(0)),
       ),
       yourMoneyPence: getYourMoneyBalance(this.world),
-      pendingCashOrderPence: this.world.branches[0].pendingCashOrderPence,
+      pendingCashOrderPence: getActiveBranch(this.world).pendingCashOrderPence,
+      pendingCashCollectionPence: toMoney(
+        getActiveBranch(this.world).pendingCashCollectionPence ?? 0,
+      ),
       totalPendingCashOrderPence: getTotalPendingCashOrders(this.world),
-      openingChecklist: getBranchOpeningChecklist(this.world, this.world.branches[0]),
+      openingChecklist: getBranchOpeningChecklist(this.world, getActiveBranch(this.world)),
       services: { ...this.world.services },
       currentAccountFeePence: this.world.currentAccountFeePence,
       town: (() => {
         const savingsAppeal = getTownAppeal(this.world, 'savings');
         const currentAppeal = getTownAppeal(this.world, 'current');
         const trading = getBankTradingStatus(this.world);
-        const plot = getPlotDefinition(this.world.branches[0].plotId);
+        const plot = getPlotDefinition(getActiveBranch(this.world).plotId);
         return {
           name: this.world.town.name,
           population: this.world.town.population,
@@ -607,7 +622,7 @@ export class GameController {
           },
         };
       })(),
-      hasUsableVault: hasUsableVault(this.world.branches[0]),
+      hasUsableVault: hasUsableVault(getActiveBranch(this.world)),
       seed: this.world.seed,
       speed: this.speed,
       tool: this.tool,
@@ -630,23 +645,23 @@ export class GameController {
       loanApplications: getRecentLoanApplications(this.world),
       lendingFiguresToday: { ...this.world.lendingFiguresToday },
       lendingFiguresYesterday: { ...this.world.lendingFiguresYesterday },
-      hasLoanOfficer: this.world.branches[0].staff.some(
+      hasLoanOfficer: getActiveBranch(this.world).staff.some(
         (staff) => staff.role === 'loan-officer' && !staff.fired,
       ),
-      hasUsableLoanDesk: getUsableLoanDesks(this.world.branches[0]).length > 0,
+      hasUsableLoanDesk: getUsableLoanDesks(getActiveBranch(this.world)).length > 0,
       loanFiguresYesterday: { ...this.world.loanFiguresYesterday },
-      staff: this.world.branches[0].staff.map((staff) => ({
+      staff: getActiveBranch(this.world).staff.map((staff) => ({
         id: staff.id,
         name: staff.name,
         role: staff.role,
         status: staff.status,
         fired: staff.fired,
       })),
-      staffedCounters: getStaffedCounterCount(this.world.branches[0]),
-      usableCounters: getUsableCounters(this.world.branches[0]).length,
+      staffedCounters: getStaffedCounterCount(getActiveBranch(this.world)),
+      usableCounters: getUsableCounters(getActiveBranch(this.world)).length,
       servedToday: this.world.customerFiguresToday.served,
       gaveUpToday: this.world.customerFiguresToday.gaveUp,
-      queuingCustomers: getQueuingCustomerCount(this.world.branches[0]),
+      queuingCustomers: getQueuingCustomerCount(getActiveBranch(this.world)),
       customerFiguresToday: { ...this.world.customerFiguresToday },
       customerFiguresYesterday: { ...this.world.customerFiguresYesterday },
     };

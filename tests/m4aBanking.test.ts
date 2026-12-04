@@ -16,6 +16,7 @@ import {
   toMoney,
   type Command,
   type World,
+  TRANSIT_FEE_PENCE,
 } from '@reserve/sim';
 
 function send(world: World, command: Command) {
@@ -423,7 +424,9 @@ describe('M4a cash reserves and orders', () => {
     const reservesBefore = reserves(world);
     step(world);
     expect(vaultCash(world)).toBe(10_000_000);
-    expect(reserves(world)).toBe(reservesBefore - 500_000);
+    // The delivery costs the shipped principal plus the transit fee, charged
+    // at execution like any shipment.
+    expect(reserves(world)).toBe(reservesBefore - 500_000 - TRANSIT_FEE_PENCE);
     expect(world.branches[0].pendingCashOrderPence).toBe(0);
   });
 
@@ -436,7 +439,9 @@ describe('M4a cash reserves and orders', () => {
     const reservesBefore = reserves(world);
     expect(reservesBefore).toBeLessThan(2_000_000);
     step(world);
-    expect(vaultCash(world)).toBe(reservesBefore);
+    // Reserves empty out as principal; the fee then falls to vault cash on the
+    // wages rail — the trucker is paid out of the cash just delivered.
+    expect(vaultCash(world)).toBe(reservesBefore - TRANSIT_FEE_PENCE);
     expect(reserves(world)).toBe(0);
     expect(world.branches[0].pendingCashOrderPence).toBe(0);
   });

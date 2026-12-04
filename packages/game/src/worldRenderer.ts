@@ -10,6 +10,7 @@ import {
   type ItemFacing,
   type Command,
   type ItemType,
+  getActiveBranch,
 } from '@reserve/sim';
 import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
 
@@ -168,7 +169,7 @@ export class WorldRenderer {
     this.world = world;
     // The decorative road sits west of the High Street plot at negative x,
     // underneath everything else. It never overlaps the plot itself.
-    this.hasRoad = world.branches[0]!.plotId === 'high-street';
+    this.hasRoad = getActiveBranch(world).plotId === 'high-street';
     if (this.hasRoad) {
       this.worldContainer.addChild(this.roadContainer);
     }
@@ -185,8 +186,8 @@ export class WorldRenderer {
     this.worldContainer.addChild(this.dimensionLabels);
     this.app.stage.addChild(this.worldContainer);
 
-    for (let y = 0; y < world.branches[0]!.grid.height; y += 1) {
-      for (let x = 0; x < world.branches[0]!.grid.width; x += 1) {
+    for (let y = 0; y < getActiveBranch(world).grid.height; y += 1) {
+      for (let x = 0; x < getActiveBranch(world).grid.width; x += 1) {
         const graphics = new Graphics();
         graphics.position.set(x * TILE_SIZE_PX, y * TILE_SIZE_PX);
         this.tileContainer.addChild(graphics);
@@ -217,7 +218,7 @@ export class WorldRenderer {
     if (this.hasRoad) {
       // Rows span exactly the plot height: the strip ends flush with the
       // plot's north and south edges.
-      const rows = world.branches[0]!.grid.height;
+      const rows = getActiveBranch(world).grid.height;
       for (let row = 0; row < rows; row += 1) {
         for (let column = 0; column < ROAD_COLUMN_COUNT; column += 1) {
           const sprite = new Sprite();
@@ -263,11 +264,11 @@ export class WorldRenderer {
   }
 
   public get plotWidthPx(): number {
-    return this.world.branches[0]!.grid.width * TILE_SIZE_PX;
+    return getActiveBranch(this.world).grid.width * TILE_SIZE_PX;
   }
 
   public get plotHeightPx(): number {
-    return this.world.branches[0]!.grid.height * TILE_SIZE_PX;
+    return getActiveBranch(this.world).grid.height * TILE_SIZE_PX;
   }
 
   public setCamera(camera: CameraState): void {
@@ -286,7 +287,7 @@ export class WorldRenderer {
   }
 
   public redrawTiles(positions: readonly TilePosition[]): void {
-    const grid = this.world.branches[0]!.grid;
+    const grid = getActiveBranch(this.world).grid;
     const seen = new Set<number>();
     for (const position of positions) {
       // Walls autotile from their neighbours, so any change also redraws the
@@ -335,7 +336,7 @@ export class WorldRenderer {
       return;
     }
 
-    for (const area of getEnclosedAreas(this.world.branches[0]!)) {
+    for (const area of getEnclosedAreas(getActiveBranch(this.world))) {
       for (const position of area.tiles) {
         this.highlightGraphics
           .rect(
@@ -354,7 +355,7 @@ export class WorldRenderer {
       child.destroy();
     }
 
-    for (const item of this.world.branches[0]!.items) {
+    for (const item of getActiveBranch(this.world).items) {
       const itemArt = this.art?.items;
       if (itemArt !== undefined) {
         const sprite = itemArtSprite(itemArt, item.type, item.facing, item.x, item.y);
@@ -410,14 +411,18 @@ export class WorldRenderer {
     const present = (person: { x: number; y: number }): boolean =>
       !(person.x === -1 && person.y === -1);
     const people = [
-      ...this.world.branches[0]!.staff.filter(present).map((person) => ({
-        ...person,
-        kind: 'staff' as const,
-      })),
-      ...this.world.branches[0]!.customers.filter(present).map((person) => ({
-        ...person,
-        kind: 'customer' as const,
-      })),
+      ...getActiveBranch(this.world)
+        .staff.filter(present)
+        .map((person) => ({
+          ...person,
+          kind: 'staff' as const,
+        })),
+      ...getActiveBranch(this.world)
+        .customers.filter(present)
+        .map((person) => ({
+          ...person,
+          kind: 'customer' as const,
+        })),
     ];
     // Interpolated positions for door openness: doors start opening as someone
     // steps toward them rather than snapping on the discrete tile hop.
@@ -468,7 +473,7 @@ export class WorldRenderer {
       child.destroy();
     }
     const stacks = new Map<string, number>();
-    for (const customer of this.world.branches[0]!.customers) {
+    for (const customer of getActiveBranch(this.world).customers) {
       if (customer.x === -1 && customer.y === -1) continue;
       const tileKey = `${customer.x},${customer.y}`;
       stacks.set(tileKey, (stacks.get(tileKey) ?? 0) + 1);
@@ -503,7 +508,7 @@ export class WorldRenderer {
     const now = performance.now();
     const elapsedMs = this.doorFrameTime === null ? 0 : Math.min(100, now - this.doorFrameTime);
     this.doorFrameTime = now;
-    const grid = this.world.branches[0]!.grid;
+    const grid = getActiveBranch(this.world).grid;
     for (let index = 0; index < grid.tiles.length; index += 1) {
       const structure = grid.tiles[index]?.structure;
       if (structure === 'vault-door') {
@@ -565,7 +570,9 @@ export class WorldRenderer {
     this.roomLabels.visible = visible;
   }
 
-  public redrawRooms(rooms: readonly RoomEvaluation[] = getRooms(this.world.branches[0]!)): void {
+  public redrawRooms(
+    rooms: readonly RoomEvaluation[] = getRooms(getActiveBranch(this.world)),
+  ): void {
     this.roomGraphics.clear();
     for (const child of this.roomLabels.removeChildren()) {
       child.destroy();
@@ -643,7 +650,7 @@ export class WorldRenderer {
     for (const child of this.ghostSpriteContainer.removeChildren()) {
       child.destroy();
     }
-    const grid = this.world.branches[0]!.grid;
+    const grid = getActiveBranch(this.world).grid;
     const facing = command?.type === 'item.place' ? command.facing : null;
     const doorish = command?.type === 'build.door' || command?.type === 'build.vault-door';
 
@@ -782,7 +789,7 @@ export class WorldRenderer {
   }
 
   private drawTile(index: number): void {
-    const grid = this.world.branches[0]!.grid;
+    const grid = getActiveBranch(this.world).grid;
     const tile = grid.tiles[index];
     const graphics = this.tileGraphics[index];
     if (tile === undefined || graphics === undefined) {
@@ -890,7 +897,7 @@ export class WorldRenderer {
 
   /** Neighbour bitmask for wall autotiling; doors and vault doors count as wall. */
   private wallMask(x: number, y: number): number {
-    const grid = this.world.branches[0]!.grid;
+    const grid = getActiveBranch(this.world).grid;
     const connects = (nx: number, ny: number): boolean => {
       if (!isInBounds(grid, nx, ny)) return false;
       const structure = grid.tiles[tileIndex(grid, nx, ny)]?.structure;
@@ -909,7 +916,7 @@ export class WorldRenderer {
    * wall runs horizontally, so the passage crosses it north-south.
    */
   private doorOrientation(x: number, y: number): 'horizontal' | 'vertical' {
-    const grid = this.world.branches[0]!.grid;
+    const grid = getActiveBranch(this.world).grid;
     const explicit = grid.tiles[tileIndex(grid, x, y)]?.doorOrientation;
     return explicit ?? deriveDoorOrientation(grid, x, y);
   }
@@ -924,7 +931,7 @@ export class WorldRenderer {
       return;
     }
     const road = this.art?.road ?? null;
-    const rows = this.world.branches[0]!.grid.height;
+    const rows = getActiveBranch(this.world).grid.height;
     if (road !== null) {
       for (let index = 0; index < this.roadSprites.length; index += 1) {
         const column = index % ROAD_COLUMN_COUNT;
@@ -969,10 +976,10 @@ export class WorldRenderer {
     const widthPx = this.plotWidthPx;
     const heightPx = this.plotHeightPx;
     this.gridGraphics.clear();
-    for (let x = 0; x <= this.world.branches[0]!.grid.width; x += 1) {
+    for (let x = 0; x <= getActiveBranch(this.world).grid.width; x += 1) {
       this.gridGraphics.moveTo(x * TILE_SIZE_PX, 0).lineTo(x * TILE_SIZE_PX, heightPx);
     }
-    for (let y = 0; y <= this.world.branches[0]!.grid.height; y += 1) {
+    for (let y = 0; y <= getActiveBranch(this.world).grid.height; y += 1) {
       this.gridGraphics.moveTo(0, y * TILE_SIZE_PX).lineTo(widthPx, y * TILE_SIZE_PX);
     }
 
