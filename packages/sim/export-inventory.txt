@@ -1,0 +1,265 @@
+# The public interface of @reserve/sim — every export of packages/sim/src/index.ts.
+# Guarded by tests/simArchitecture.test.ts: additions and removals must be
+# deliberate and reflected here in the same commit.
+ACCOUNT_IDS
+CHAIR_COST_PENCE
+CURRENT_ACCOUNT_FEE_STEP_PENCE
+CUSTOMER_ARRIVAL_END_MINUTE
+CUSTOMER_ARRIVAL_START_MINUTE
+CUSTOMER_ARRIVAL_WEIGHTED_MINUTES
+CUSTOMER_ENTRY_EXTRA_STEPS
+CUSTOMER_MIN_PATIENCE_TICKS
+CUSTOMER_MIN_SERVICE_TICKS
+CUSTOMER_PATIENCE_SPAN_TICKS
+CUSTOMER_PEAK_END_MINUTE
+CUSTOMER_PEAK_START_MINUTE
+CUSTOMER_SERVICE_SPAN_TICKS
+CUSTOMER_UNSTAFFED_WAIT_TICKS
+DEFAULT_LOAN_MINIMUM_RESERVE_PENCE
+DEFAULT_LOAN_RATE_BPS
+DEFAULT_PLOT_HEIGHT
+DEFAULT_PLOT_WIDTH
+DEFAULT_STARTING_CASH_PENCE
+DESK_CASH_CAPACITY_PENCE
+DESK_CASH_FLOAT_PENCE
+DESK_COST_PENCE
+DOOR_COST_PREMIUM_PENCE
+FILING_CABINET_COST_PENCE
+FIXED_TIMESTEP_MS
+FLOOR_COST_PENCE
+GAME_SPEEDS
+HOLDER_DAILY_VISIT_CHANCE
+HOURS_PER_DAY
+LEDGER_TRANSACTION_HISTORY_LIMIT
+LOAN_APPLICANT_BASE_DAILY_VISITS
+LOAN_APPLICATION_HISTORY_LIMIT
+LOAN_INTERVIEW_SPAN_TICKS
+LOAN_MAX_RATE_MULTIPLIER
+LOAN_MIN_AMOUNT_PENCE
+LOAN_MIN_INTERVIEW_TICKS
+LOAN_MIN_PATIENCE_TICKS
+LOAN_MIN_RATE_MULTIPLIER
+LOAN_OFFICER_DAILY_WAGE_PENCE
+LOAN_PATIENCE_SPAN_TICKS
+LOAN_RATE_STEP_BPS
+MAX_CATCH_UP_TICKS
+MAX_CURRENT_ACCOUNT_FEE_PENCE
+MAX_LOAN_RATE_BPS
+MAX_SAVINGS_RATE_BPS
+MINUTES_PER_DAY
+MINUTES_PER_HOUR
+MINUTES_PER_TICK
+MIN_LOAN_RATE_BPS
+PERSONALITIES
+PLOT_DEFINITIONS
+PLOT_IDS
+RIVAL_CURRENT_ACCOUNT_FEE_PENCE
+RIVAL_LOAN_RATE_BPS
+ROOM_REQUIREMENT_DEFINITIONS
+SAFE_CLOSE_TICKS
+SAFE_COST_PENCE
+SAFE_OPEN_TICKS
+SAVE_VERSION
+SAVINGS_RATE_STEP_BPS
+SHIFT_END_MINUTE
+SHIFT_START_MINUTE
+START_OF_DAY_MINUTES
+TELLER_COUNTER_COST_PENCE
+TELLER_DAILY_WAGE_PENCE
+TICKS_PER_SECOND_AT_1X
+VAULT_CAPACITY_PER_SAFE_PENCE
+VAULT_DOOR_CLOSE_TICKS
+VAULT_DOOR_COST_PREMIUM_PENCE
+VAULT_DOOR_OPEN_TICKS
+WALL_COST_PENCE
+addTestBranch
+applyCommand
+canonicalJson
+carriedCashAccountId
+compareTilePositions
+completeCustomerTransaction
+counterCashCapacity
+counterCashFloat
+createInitialLedger
+createPrngState
+createWorld
+currentFeeAppeal
+dayKind
+decideLoanApplication
+deriveDoorOrientation
+deserialise
+deskCashAccountId
+distancesFromPositions
+expectedJoiners
+expectedLeavers
+findPath
+findPathToPositions
+findVaultAccess
+formatMoney
+formatWorldTime
+getAccountCapacity
+getActiveLoans
+getBankOpenStatus
+getBankTradingStatus
+getBranchCashBalance
+getBranchOpeningChecklist
+getBranchTradingStatus
+getBranchVaultCashCapacity
+getCarriedCashBalance
+getCashBalance
+getDepositsBalance
+getDeskCashBalance
+getEnclosedAreas
+getPlotDefinition
+getProductDepositsBalance
+getQueuingCustomerCount
+getRecentLoanApplications
+getReservesBalance
+getRooms
+getSavingsAccountMaximum
+getStaffedCounterCount
+getTotalOutstandingLoans
+getTotalPendingCashOrders
+getTotalVaultCashBalance
+getTotalVaultCashCapacity
+getTownAppeal
+getUsableCounters
+getUsableLoanDesks
+getVaultCapacity
+getVaultCashBalance
+getVaultCashCapacity
+getYourMoneyBalance
+hasUsableVault
+hashWorld
+holderTransaction
+isBankTrading
+isBranchTrading
+isInBounds
+isMoneyValue
+isPlotId
+itemTiles
+leaverChances
+loanDeskPlaceCount
+loanDeskStatus
+loanRateMultiplier
+moodBand
+nextPrng
+personPricePart
+postTransaction
+processCashTrip
+processLoansMidnight
+processSafes
+processVaultDoors
+productPricePart
+quoteCommand
+reachableMovementTiles
+reconcileAbortedTrip
+replay
+requirementDefinitionsFor
+savingsRateAppeal
+serialise
+staffDailyWage
+startCashTrip
+step
+tellerCounterStatus
+tileIndex
+toMoney
+townServiceSummary
+trustAppealFactor
+type AccountType
+type ActiveLoan
+type AssetSellCommand
+type BankOpenStatus
+type BankTradingStatus
+type Branch
+type BranchOpenCommand
+type BranchOpeningChecklist
+type BranchOpeningChecklistItem
+type BranchOpeningChecklistItemId
+type BranchTradingStatus
+type BuildBulldozeCommand
+type BuildDemolishCommand
+type BuildDoorCommand
+type BuildFloorCommand
+type BuildFoundationCommand
+type BuildVaultDoorCommand
+type BuildWallCommand
+type CashOrderCommand
+type Command
+type CommandAcceptedEvent
+type CommandLogEntry
+type CommandQuote
+type CommandRejectedEvent
+type CurrentSetFeeCommand
+type Customer
+type CustomerDailyFigures
+type CustomerStatus
+type DayKind
+type DebugSpendCommand
+type DepositProduct
+type DoorOrientation
+type EnclosedArea
+type FloorKind
+type GameSpeed
+type GridState
+type Item
+type ItemFacing
+type ItemPlaceCommand
+type ItemType
+type LedgerAccount
+type LedgerEntry
+type LedgerState
+type LedgerTransaction
+type LedgerTransactionPostedEvent
+type LendingDailyFigures
+type LoanApplication
+type LoanDailyFigures
+type LoanRisk
+type LoanStrictness
+type Money
+type MoodBand
+type MovementAccess
+type PendingTownVisit
+type Person
+type Personality
+type PlotDefinition
+type PlotId
+type PostTransactionResult
+type PrngState
+type ReadableGridState
+type ReplayResult
+type RoomAssignCommand
+type RoomClearCommand
+type RoomEvaluation
+type RoomRequirementDefinition
+type RoomRequirementStatus
+type RoomType
+type SavingsSetAccountLimitCommand
+type SavingsSetRateCommand
+type ServiceId
+type ServiceSetCommand
+type SimEvent
+type StaffFireCommand
+type StaffHireCommand
+type StaffMember
+type StaffRole
+type StaffStatus
+type StaffUnpaidEvent
+type StructureKind
+type Tile
+type TilePosition
+type TownAppealSummary
+type TownServiceSummary
+type UsableCounter
+type UsableLoanDesk
+type Weather
+type WeatherState
+type World
+type WorldConfig
+type WorldItemsChangedEvent
+type WorldTilesChangedEvent
+type WorldTime
+vaultCashAccountId
+vaultRemainingCapacity
+visitDayMultiplier
+worldTimeAtTick
