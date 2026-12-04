@@ -1057,7 +1057,6 @@ function updateQueuesAndService(world: World, branch: Branch): void {
   const staffedIds = new Set(staffed.map((counter) => counter.counterId));
   // Loan applicants keep their places while a desk is unstaffed, so desk lines
   // move at every usable desk with applicants; only staffed ones serve.
-  const staffedDeskIds = new Set(staffedDesks.map((desk) => desk.counterId));
   const activeDesks = getUsableLoanDesks(branch)
     .map(({ desk }) => counterInfo(branch, desk.id))
     .filter(
@@ -1067,7 +1066,26 @@ function updateQueuesAndService(world: World, branch: Branch): void {
           (customer) => customer.counterId === info.counterId && customer.status !== 'leaving',
         ),
     );
+  // Counter queues move at every usable counter with customers, not just
+  // staffed ones: a walking-in customer cannot see that the counter is empty,
+  // so people keep walking to their queue place whether the teller is seated,
+  // away on a cash trip, or simply absent — exactly like loan desks below.
+  // Only staffed workstations serve, further down.
+  const activeCounters = getUsableCounters(branch)
+    .map(({ counter }) => counterInfo(branch, counter.id))
+    .filter(
+      (info): info is CounterInfo =>
+        info !== null &&
+        branch.customers.some(
+          (customer) => customer.counterId === info.counterId && customer.status !== 'leaving',
+        ),
+    );
   const movementWorkstations = [...staffedCountersList];
+  for (const counter of activeCounters) {
+    if (!movementWorkstations.some((info) => info.counterId === counter.counterId)) {
+      movementWorkstations.push(counter);
+    }
+  }
   for (const desk of activeDesks) {
     if (!movementWorkstations.some((info) => info.counterId === desk.counterId)) {
       movementWorkstations.push(desk);
@@ -1141,7 +1159,7 @@ function updateQueuesAndService(world: World, branch: Branch): void {
     });
 
     // Only staffed workstations serve.
-    if (info.kind === 'desk' && !staffedDeskIds.has(info.counterId)) continue;
+    if (!staffedIds.has(info.counterId)) continue;
     const orderedAfterMovement = orderedQueueCustomers(branch, info.counterId);
     const first = orderedAfterMovement[0];
     if (first === undefined || first.status === 'leaving') continue;
