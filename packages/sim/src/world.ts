@@ -10,6 +10,7 @@ import {
   RIVAL_NAME,
   RIVAL_SAVINGS_RATE_BPS_FIXED,
   STARTING_TRUST,
+  TRANSIT_FEE_PENCE,
 } from './constants.js';
 import { ACCOUNT_IDS, createInitialLedger, postTransaction, type LedgerState } from './ledger.js';
 import type { TilePosition } from './grid.js';
@@ -302,6 +303,8 @@ export interface Branch {
   customers: Customer[];
   layoutRevision: number;
   pendingCashOrderPence: Money;
+  /** Scheduled cash collection amount; absent/undefined means none pending. */
+  pendingCashCollectionPence?: Money;
   /** Per-counter desk cash capacity/float overrides, keyed by counter item id.
    * Entries missing here use the default constants — the record is explicit
    * world data so a future GUI slider is a UI-only change. */
@@ -341,6 +344,15 @@ export function getActiveBranch<T extends { readonly branches: readonly unknown[
 /** Ledger account holding cash a staff member is physically carrying mid-trip. */
 export function carriedCashAccountId(staffId: string): string {
   return `cash-carried-${staffId}`;
+}
+
+/**
+ * Ledger account holding collected cash while the van drives: debited at the
+ * 8am pickup, swept to central-bank reserves at midnight. In transit the money
+ * is neither vault cash nor reserves - genuinely nowhere usable.
+ */
+export function collectionTransitAccountId(branch: Branch): string {
+  return `collection-transit-${branch.id}`;
 }
 
 /** Ensure a cash ledger account exists before posting; accounts are created lazily. */
@@ -629,6 +641,36 @@ export function getBranchCashBalance(world: World, branch: Branch): Money {
 
 export function getTotalPendingCashOrders(world: World): Money {
   return toMoney(world.branches.reduce((total, branch) => total + branch.pendingCashOrderPence, 0));
+}
+
+/**
+ * Transit fees committed by pending shipments in both directions: each pending
+ * order or collection will charge one flat fee at execution, so loan reserve
+ * checks treat those fees as already spent alongside order principal.
+ */
+export function getTotalPendingShipmentFees(world: World): Money {
+  return toMoney(
+    world.branches.reduce(
+      (total, branch) =>
+        total +
+        (branch.pendingCashOrderPence > 0 ? TRANSIT_FEE_PENCE : 0) +
+        ((branch.pendingCashCollectionPence ?? 0) > 0 ? TRANSIT_FEE_PENCE : 0),
+      0,
+    ),
+  );
+}
+
+/**
+ * Cash riding in collection vans right now, summed over branches. Owned by the
+ * bank but physically in neither vault nor reserves until the midnight credit.
+ */
+export function getTotalCollectionInTransit(world: World): Money {
+  return toMoney(
+    world.branches.reduce(
+      (total, branch) => total + (world.ledger.balances[collectionTransitAccountId(branch)] ?? 0),
+      0,
+    ),
+  );
 }
 
 export function getCashBalance(world: World): Money {

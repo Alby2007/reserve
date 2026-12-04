@@ -67,6 +67,7 @@ START_OF_DAY_MINUTES
 TELLER_COUNTER_COST_PENCE
 TELLER_DAILY_WAGE_PENCE
 TICKS_PER_SECOND_AT_1X
+TRANSIT_FEE_PENCE
 VAULT_CAPACITY_PER_SAFE_PENCE
 VAULT_DOOR_CLOSE_TICKS
 VAULT_DOOR_COST_PREMIUM_PENCE
@@ -76,6 +77,7 @@ addTestBranch
 applyCommand
 canonicalJson
 carriedCashAccountId
+collectionTransitAccountId
 compareTilePositions
 completeCustomerTransaction
 counterCashCapacity
@@ -119,8 +121,10 @@ getReservesBalance
 getRooms
 getSavingsAccountMaximum
 getStaffedCounterCount
+getTotalCollectionInTransit
 getTotalOutstandingLoans
 getTotalPendingCashOrders
+getTotalPendingShipmentFees
 getTotalVaultCashBalance
 getTotalVaultCashCapacity
 getTownAppeal

@@ -110,6 +110,7 @@ export interface HudSnapshot {
   feeIncomePence: Money;
   yourMoneyPence: Money;
   pendingCashOrderPence: Money;
+  pendingCashCollectionPence: Money;
   totalPendingCashOrderPence: Money;
   openingChecklist: BranchOpeningChecklist;
   services: Record<ServiceId, boolean>;
@@ -212,6 +213,8 @@ function commandLabel(command: Command): string {
       return 'Debug spend';
     case 'cash.order':
       return 'Cash order';
+    case 'cash.collect':
+      return 'Cash collection';
     case 'branch.open':
       return 'Open for business';
     case 'loans.set-rate':
@@ -391,6 +394,14 @@ export class GameController {
     return this.orderCash(0);
   }
 
+  public collectCash(amountPence: number): SimEvent[] {
+    return this.sendCommand({ type: 'cash.collect', amount: amountPence });
+  }
+
+  public cancelCashCollection(): SimEvent[] {
+    return this.collectCash(0);
+  }
+
   public setSavingsRate(rateBps: number): SimEvent[] {
     return this.sendCommand({ type: 'savings.set-rate', rateBps });
   }
@@ -533,6 +544,9 @@ export class GameController {
       ),
       yourMoneyPence: getYourMoneyBalance(this.world),
       pendingCashOrderPence: getActiveBranch(this.world).pendingCashOrderPence,
+      pendingCashCollectionPence: toMoney(
+        getActiveBranch(this.world).pendingCashCollectionPence ?? 0,
+      ),
       totalPendingCashOrderPence: getTotalPendingCashOrders(this.world),
       openingChecklist: getBranchOpeningChecklist(this.world, getActiveBranch(this.world)),
       services: { ...this.world.services },

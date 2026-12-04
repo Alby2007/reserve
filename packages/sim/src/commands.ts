@@ -14,6 +14,7 @@ import {
   MAX_SAVINGS_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
   TELLER_COUNTER_COST_PENCE,
+  TRANSIT_FEE_PENCE,
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
 } from './constants.js';
@@ -31,6 +32,7 @@ import {
   getBranchCashBalance,
   getCashBalance,
   getReservesBalance,
+  getVaultCashBalance,
   itemTiles,
   vaultCashAccountId,
   type DoorOrientation,
@@ -147,6 +149,12 @@ export interface CashOrderCommand {
   branchId?: string;
 }
 
+export interface CashCollectCommand {
+  type: 'cash.collect';
+  amount: number;
+  branchId?: string;
+}
+
 export interface BranchOpenCommand {
   type: 'branch.open';
   branchId?: string;
@@ -214,6 +222,7 @@ export type Command =
   | RoomAssignCommand
   | RoomClearCommand
   | CashOrderCommand
+  | CashCollectCommand
   | BranchOpenCommand
   | SavingsSetRateCommand
   | SavingsSetAccountLimitCommand
@@ -262,6 +271,7 @@ type CommandPlan =
       staffHire?: boolean;
       staffFireId?: string;
       cashOrderPence?: Money;
+      cashCollectionPence?: Money;
       savingsRateBps?: number;
       savingsAccountLimit?: number | null;
       serviceId?: ServiceId;
@@ -303,6 +313,7 @@ const BRANCH_COMMAND_TYPES = new Set([
   'staff.hire',
   'staff.fire',
   'cash.order',
+  'cash.collect',
   'branch.open',
 ]);
 
@@ -1443,11 +1454,14 @@ function planCashOrder(world: World, branch: Branch, command: CashOrderCommand):
       reason: 'cash order amount must be a non-negative integer number of pence',
     };
   }
-  if (command.amount > getReservesBalance(world)) {
+  // The fee rides the same rail as the principal: scheduling commits both, so
+  // affordability is measured against amount + fee - a shipment the bank
+  // cannot afford to execute cannot be scheduled.
+  if (command.amount > 0 && command.amount + TRANSIT_FEE_PENCE > getReservesBalance(world)) {
     return {
       ok: false,
       commandType: command.type,
-      reason: `cash order exceeds reserves: ${formatMoney(toMoney(command.amount))} requested but only ${formatMoney(getReservesBalance(world))} is available`,
+      reason: `cash order exceeds reserves: ${formatMoney(toMoney(command.amount))} plus the ${formatMoney(toMoney(TRANSIT_FEE_PENCE))} transit fee requested but only ${formatMoney(getReservesBalance(world))} is available`,
     };
   }
   return {
@@ -1462,6 +1476,40 @@ function planCashOrder(world: World, branch: Branch, command: CashOrderCommand):
     itemRemovalIds: [],
     entries: [],
     cashOrderPence: toMoney(command.amount),
+  };
+}
+
+function planCashCollect(world: World, branch: Branch, command: CashCollectCommand): CommandPlan {
+  if (!isMoneyValue(command.amount) || command.amount < 0) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: 'cash collection amount must be a non-negative integer number of pence',
+    };
+  }
+  // Mirror of the order validation against its own source: the vault is the
+  // collection's source, and the fee rides the same rail. Vault cash moves
+  // before pickup and the pickup honestly takes what exists - the scheduling
+  // check is a sanity rail, not a guarantee.
+  if (command.amount > 0 && command.amount > getVaultCashBalance(world, branch)) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: `cash collection exceeds vault cash: ${formatMoney(toMoney(command.amount))} requested but only ${formatMoney(getVaultCashBalance(world, branch))} is in the vault`,
+    };
+  }
+  return {
+    ok: true,
+    commandType: command.type,
+    description: 'Collect cash',
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: [],
+    mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [],
+    entries: [],
+    cashCollectionPence: toMoney(command.amount),
   };
 }
 
@@ -1649,6 +1697,12 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
         const planned = planCashOrder(world, branch!, command as unknown as CashOrderCommand);
         return planned.ok ? { ...planned, branch: branch! } : planned;
       }
+    case 'cash.collect':
+      if (!('amount' in command)) return malformed(commandType);
+      {
+        const planned = planCashCollect(world, branch!, command as unknown as CashCollectCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'branch.open': {
       const planned = planBranchOpen(world, branch!, command as unknown as BranchOpenCommand);
       return planned.ok ? { ...planned, branch: branch! } : planned;
@@ -1832,6 +1886,9 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   }
   if (plan.cashOrderPence !== undefined && branch !== undefined) {
     branch.pendingCashOrderPence = plan.cashOrderPence;
+  }
+  if (plan.cashCollectionPence !== undefined && branch !== undefined) {
+    branch.pendingCashCollectionPence = plan.cashCollectionPence;
   }
   if (plan.savingsRateBps !== undefined) world.savingsRateBps = plan.savingsRateBps;
   if (plan.savingsAccountLimit !== undefined) world.savingsAccountLimit = plan.savingsAccountLimit;
