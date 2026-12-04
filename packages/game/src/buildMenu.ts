@@ -263,6 +263,17 @@ export function nextOpenCategory(open: string | null, clicked: string): string |
   return open === clicked ? null : clicked;
 }
 
+/**
+ * Whether the permanent room-area overlays (labels, validity ticks, tile tinting) render.
+ * They appear exactly while the player is in the Rooms build menu or holds a Rooms tool —
+ * the menu alone covers browsing, the tool check alone covers zoning after the flyout was
+ * Escape-closed, and either one being true is "Rooms mode" for the player. Derived from the
+ * menu data so future room entries count automatically; every other mode keeps a clean bank.
+ */
+export function roomOverlayVisible(openCategory: string | null, tool: BuildTool | null): boolean {
+  return openCategory === 'rooms' || categoryForTool(tool)?.id === 'rooms';
+}
+
 /** Active-tool summary for the rail; item placement tools include facing and the rotate hint. */
 export function activeToolSummary(tool: BuildTool | null, facing: ItemFacing): string {
   if (tool === null) {

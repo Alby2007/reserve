@@ -64,6 +64,7 @@ import { beginRightClick, isCleanRightClick, trackRightClickMove } from './clean
 import type { RightClickTracker } from './cleanRightClick';
 import { formatQuotePreviewText } from './quotePreviewText';
 import { combinePersonAndCommandPreview, counterHoverText, customerHoverText } from './previewText';
+import { roomOverlayVisible } from './buildMenu';
 import { roomPanelLeftTop, roomPanelModel, roomPanelSide } from './roomPanelModel';
 import { formatStaffRole, formatStaffStatus } from './staffText';
 import { watchStageResize } from './stageResize';
@@ -661,6 +662,12 @@ export function PixiStage({ controller }: PixiStageProps) {
         renderer.redrawPeople(1);
         renderer.setHighlightEnclosed(controller.getSnapshot().highlightEnclosed);
         renderer.redrawHighlight();
+        renderer.setRoomOverlayVisible(
+          roomOverlayVisible(
+            controller.getSnapshot().openBuildCategory,
+            controller.getSnapshot().tool,
+          ),
+        );
 
         const unsubscribeEvents = controller.subscribeEvents((events) => {
           let tilesChanged = false;
@@ -681,7 +688,11 @@ export function PixiStage({ controller }: PixiStageProps) {
         });
 
         const unsubscribeState = controller.subscribe(() => {
-          renderer.setHighlightEnclosed(controller.getSnapshot().highlightEnclosed);
+          const snapshot = controller.getSnapshot();
+          renderer.setHighlightEnclosed(snapshot.highlightEnclosed);
+          renderer.setRoomOverlayVisible(
+            roomOverlayVisible(snapshot.openBuildCategory, snapshot.tool),
+          );
           if (activeDrag !== null) {
             showDragPreview(activeDrag);
           } else {

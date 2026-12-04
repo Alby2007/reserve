@@ -8,6 +8,7 @@ import {
   detailEntry,
   detailModelForEntry,
   nextOpenCategory,
+  roomOverlayVisible,
 } from '../packages/game/src/buildMenu';
 
 describe('construction menu categories', () => {
@@ -129,6 +130,32 @@ describe('menu open/close state transitions', () => {
     expect(nextOpenCategory('flooring', 'flooring')).toBeNull();
     expect(nextOpenCategory('flooring', 'objects')).toBe('objects');
     expect(nextOpenCategory(null, 'remove')).toBe('remove');
+  });
+});
+
+describe('room overlay visibility', () => {
+  it('is hidden in normal play: no open menu and no tool', () => {
+    expect(roomOverlayVisible(null, null)).toBe(false);
+  });
+
+  it('is hidden for any other build menu or tool', () => {
+    expect(roomOverlayVisible('flooring', null)).toBe(false);
+    expect(roomOverlayVisible('objects', null)).toBe(false);
+    expect(roomOverlayVisible(null, 'wall')).toBe(false);
+    expect(roomOverlayVisible(null, 'item-desk')).toBe(false);
+    expect(roomOverlayVisible(null, 'sell')).toBe(false);
+  });
+
+  it('shows while the Rooms menu flyout is open, even before a tool is picked', () => {
+    expect(roomOverlayVisible('rooms', null)).toBe(true);
+  });
+
+  it('shows while any Rooms tool is active, even after the flyout was closed', () => {
+    expect(roomOverlayVisible(null, 'room-banking-hall')).toBe(true);
+    expect(roomOverlayVisible(null, 'room-vault')).toBe(true);
+    expect(roomOverlayVisible(null, 'room-office')).toBe(true);
+    expect(roomOverlayVisible(null, 'room-clear')).toBe(true);
+    expect(roomOverlayVisible('rooms', 'room-vault')).toBe(true);
   });
 });
 
