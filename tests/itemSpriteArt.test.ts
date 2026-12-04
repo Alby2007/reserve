@@ -4,6 +4,7 @@ import {
   FILING_CABINET_FRAMES,
   OFFICE_CHAIR_FRAMES,
   OFFICE_DESK_FRAMES,
+  SAFE_FRAMES,
   SOLITARY_DOOR_FRAMES,
   TELLER_COUNTER_FRAMES,
 } from '../packages/game/src/artState';
@@ -31,6 +32,15 @@ describe('frame family constants match the spritebank provenance', () => {
     expect(FILING_CABINET_FRAMES.north).toEqual({ dx: 64, dy: 0, w: 64, h: 96 });
     expect(FILING_CABINET_FRAMES.west).toEqual({ dx: 128, dy: 0, w: 64, h: 96 });
     expect(FILING_CABINET_FRAMES).not.toHaveProperty('east');
+  });
+
+  it('safe frames match the GuardLocker RotateType 3 same-dimensions layout', () => {
+    // registered south x1344 y544 (64x96); north/west one frame-width forward each
+    expect(SAFE_FRAMES.south).toEqual({ dx: 0, dy: 0, w: 64, h: 96 });
+    expect(SAFE_FRAMES.north).toEqual({ dx: 64, dy: 0, w: 64, h: 96 });
+    expect(SAFE_FRAMES.west).toEqual({ dx: 128, dy: 0, w: 64, h: 96 });
+    // no east frame: east comes from mirroring west, never from rotation
+    expect(SAFE_FRAMES).not.toHaveProperty('east');
   });
 });
 

@@ -89,7 +89,9 @@ function itemArtSprite(
       ? (itemArt.chair?.[facing] ?? null)
       : type === 'filing-cabinet'
         ? (itemArt.filingCabinet?.[facing] ?? null)
-        : null;
+        : type === 'safe'
+          ? (itemArt.safe?.[facing] ?? null)
+          : null;
   if (artTexture != null) {
     const sprite = new Sprite(artTexture);
     const height = (artTexture.height / artTexture.width) * TILE_SIZE_PX;
