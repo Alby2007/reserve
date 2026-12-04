@@ -28,7 +28,7 @@ function stepToTick(world: World, tick: number) {
   while (world.tick < tick) step(world);
 }
 
-/** Hall, vault and office; the office desk at 13,3 faces north with chairs front and rear. */
+/** Hall, vault and office; the office desk at 13,3 faces north with chairs front and rear. The officer takes the front chair at 13,2, applicants the rear chair at 13,4. */
 function createLoanBankWorld(startingCash = 30_000_000): World {
   const world = createWorld({ seed: 7, startingCash });
   send(world, { type: 'build.foundation', x: 1, y: 1, width: 7, height: 7 });
@@ -56,8 +56,8 @@ describe('M4b loan desks', () => {
     const desks = getUsableLoanDesks(world.branches[0]);
     expect(desks).toHaveLength(1);
     expect(desks[0]?.desk.x).toBe(13);
-    expect(desks[0]?.frontChair.y).toBe(2);
-    expect(desks[0]?.chair.y).toBe(4);
+    expect(desks[0]?.applicantChair.y).toBe(4);
+    expect(desks[0]?.chair.y).toBe(2);
   });
 
   it('is not usable without a chair in front or behind', () => {
@@ -100,7 +100,7 @@ describe('M4b loan officers', () => {
     stepToTick(world, 120);
     expect(world.branches[0].staff[0]?.status).toBe('at-counter');
     expect(world.branches[0].staff[0]?.x).toBe(13);
-    expect(world.branches[0].staff[0]?.y).toBe(4);
+    expect(world.branches[0].staff[0]?.y).toBe(2);
   });
 
   it('rejects unknown staff roles', () => {
@@ -122,7 +122,7 @@ describe('M4b loan applicants', () => {
     return world;
   }
 
-  it('arrives, is interviewed in the front chair and leaves without money moving', () => {
+  it('arrives, is interviewed in the rear chair and leaves without money moving', () => {
     // Savings accounts are disabled so no savings service can happen: any money
     // movement would have to come from interviews. Deposits and cash stay untouched.
     const world = createOpenLoanWorld();
@@ -137,7 +137,7 @@ describe('M4b loan applicants', () => {
           customer.visitType === 'loan' &&
           customer.status === 'being-served' &&
           customer.x === 13 &&
-          customer.y === 2,
+          customer.y === 4,
       );
     }
     expect(interviewed).toBeGreaterThan(0);
