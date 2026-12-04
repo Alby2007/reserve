@@ -4,3 +4,4 @@ coverage/
 pnpm-lock.yaml
 *.tsbuildinfo
 .artifacts/
+packages/sim/export-inventory.txt
