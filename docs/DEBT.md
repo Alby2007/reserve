@@ -8,28 +8,6 @@ Entries are removed only when their exit condition is met and pinned.
 The dependency-direction ratchet in `tests/simArchitecture.test.ts` enforces that the
 module-cycle entries can only shrink: fixing one without updating the baseline fails CI.
 
-## D1. Cash-module dependency cycle (value) — banking ↔ staff ↔ tellerCash
-
-**Verified**: `banking.ts` imports `ensureAssetAccount` from `tellerCash.ts`;
-`tellerCash.ts` imports `getBranchVaultCashCapacity` from `banking.ts` and
-`getUsableCounters` from `staff.ts`; `staff.ts` imports the cash-trip machinery from
-`tellerCash.ts` and `paymentEntries` from `banking.ts`. Baselined in
-`tests/fixtures/simArchitectureBaseline.json`.
-
-**Trigger**: the cycle is a runtime initialisation hazard — during the empty-vault
-milestone, importing a cash-balance helper into `opening.ts` produced
-`getVaultCashBalance is not a function` at runtime because module evaluation order is
-undefined inside the cycle. Worse, the cycle is one edge away from consuming the
-package: injecting a single `ledger → staff` import in a guardrail experiment pulled
-**ten modules** into one strongly-connected component
-(`banking ↔ events ↔ grid ↔ ledger ↔ movement ↔ pavement ↔ roomRequirements ↔ rooms ↔ staff ↔ tellerCash ↔ world`).
-Every new cross-import risks that collapse.
-
-**Exit**: no value cycle remains among the three modules — the ratchet baseline
-ratchets to removal. Expected shape per the extraction briefs: cash-account primitives
-live below both banking and cash-trip orchestration; counter/chair derivation is
-queried through a single owner.
-
 ## D2. Tile-type ownership cycle (type-only) — grid ↔ world
 
 **Verified**: `grid.ts` imports `type Tile` from `world.ts`; `world.ts` imports
@@ -76,6 +54,13 @@ The cost is attention integrity, not seconds.
 costs, whether the scan can be incremental — before any timeout change, per the
 standing rule: never weaken invariants for speed. If the cost is inherent, explicit
 timeout budgets are set with the reasoning recorded here.
+
+## Closed entries
+
+- **D1 (cash-module value cycle banking ↔ staff ↔ tellerCash)** — closed in the
+  break-cash-module-cycle milestone: cash-account primitives reunited in `world.ts`
+  beside their existing family, and the workstation derivation extracted to
+  `workstations.ts`. The ratchet baseline ratcheted the win; the pin is permanent.
 
 ## Seeding provenance
 
