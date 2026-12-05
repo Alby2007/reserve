@@ -2,6 +2,13 @@
 # Guarded by tests/simArchitecture.test.ts: additions and removals must be
 # deliberate and reflected here in the same commit.
 ACCOUNT_IDS
+BORROWER_DAILY_REFRESH_CHANCE
+BORROWER_DAILY_VISIT_PROBABILITY
+BORROWER_PERSON_WEIGHTS
+BORROWER_POOL_SIZE
+BORROWER_RATE_THRESHOLD_MIN_BPS
+BORROWER_RATE_THRESHOLD_SPAN_BPS
+BORROWER_REPAYMENT_COOLING_OFF_DAYS
 CHAIR_COST_PENCE
 COUNTER_CASH_CAPACITY_STEP_PENCE
 COUNTER_CASH_FLOAT_STEP_PENCE
@@ -33,14 +40,11 @@ GAME_SPEEDS
 HOLDER_DAILY_VISIT_CHANCE
 HOURS_PER_DAY
 LEDGER_TRANSACTION_HISTORY_LIMIT
-LOAN_APPLICANT_BASE_DAILY_VISITS
 LOAN_APPLICATION_HISTORY_LIMIT
 LOAN_INTERVIEW_SPAN_TICKS
-LOAN_MAX_RATE_MULTIPLIER
 LOAN_MIN_AMOUNT_PENCE
 LOAN_MIN_INTERVIEW_TICKS
 LOAN_MIN_PATIENCE_TICKS
-LOAN_MIN_RATE_MULTIPLIER
 LOAN_OFFICER_DAILY_WAGE_PENCE
 LOAN_PATIENCE_SPAN_TICKS
 LOAN_RATE_STEP_BPS
@@ -84,6 +88,7 @@ carriedCashAccountId
 collectionTransitAccountId
 compareTilePositions
 completeCustomerTransaction
+countInMarketBorrowers
 counterCashCapacity
 counterCashFloat
 counterCashMidBand
@@ -97,6 +102,7 @@ deriveDoorOrientation
 deserialise
 deskCashAccountId
 distancesFromPositions
+drawRateThresholdBps
 expectedJoiners
 expectedLeavers
 fetchTripAmount
@@ -105,6 +111,7 @@ findPathToPositions
 findVaultAccess
 formatMoney
 formatWorldTime
+generateInitialBorrowers
 getAccountCapacity
 getActiveBranch
 getActiveLoans
@@ -119,6 +126,7 @@ getCashBalance
 getDepositsBalance
 getDeskCashBalance
 getEnclosedAreas
+getInMarketBorrowers
 getPlotDefinition
 getProductDepositsBalance
 getQueuingCustomerCount
@@ -144,6 +152,7 @@ hasUsableVault
 hashWorld
 holderTransaction
 isBankTrading
+isBorrowerInMarket
 isBranchTrading
 isInBounds
 isMoneyValue
@@ -152,13 +161,15 @@ itemTiles
 leaverChances
 loanDeskPlaceCount
 loanDeskStatus
-loanRateMultiplier
 moodBand
 morningRefillAmount
 nextPrng
+noteLoanDefaulted
+noteLoanRepaid
 overflowTripAmount
 personPricePart
 postTransaction
+processBorrowerPopulationMidnight
 processCashTrip
 processLoansMidnight
 processSafes
@@ -184,6 +195,7 @@ type ActiveLoan
 type AssetSellCommand
 type BankOpenStatus
 type BankTradingStatus
+type Borrower
 type Branch
 type BranchOpenCommand
 type BranchOpeningChecklist

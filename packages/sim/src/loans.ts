@@ -1,3 +1,4 @@
+import { noteLoanDefaulted, noteLoanRepaid } from './borrowers.js';
 import {
   INTEREST_DENOMINATOR,
   LOAN_AMOUNT_STEP_PENCE,
@@ -7,14 +8,9 @@ import {
   LOAN_DEFAULT_CHANCE_LOW,
   LOAN_DEFAULT_CHANCE_MEDIUM,
   LOAN_LOW_RISK_WEIGHT,
-  LOAN_MAX_RATE_MULTIPLIER,
   LOAN_MEDIUM_RISK_WEIGHT,
   LOAN_MIN_AMOUNT_PENCE,
-  LOAN_MIN_RATE_MULTIPLIER,
-  LOAN_RATE_ABOVE_RIVAL_MULTIPLIER_STEP,
-  LOAN_RATE_BELOW_RIVAL_MULTIPLIER_STEP,
   LOAN_TERM_CHOICES_DAYS,
-  RIVAL_LOAN_RATE_BPS,
 } from './constants.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import { toMoney, type Money } from './money.js';
@@ -29,17 +25,6 @@ import {
   type LoanRisk,
   type World,
 } from './world.js';
-
-/** Expected-applicants multiplier from the player rate against the rival rate. */
-export function loanRateMultiplier(world: World): number {
-  const differenceBps = world.loanRateBps - RIVAL_LOAN_RATE_BPS;
-  const points = differenceBps / 100;
-  const unclamped =
-    points >= 0
-      ? 1 - points * LOAN_RATE_ABOVE_RIVAL_MULTIPLIER_STEP
-      : 1 - points * LOAN_RATE_BELOW_RIVAL_MULTIPLIER_STEP;
-  return Math.min(LOAN_MAX_RATE_MULTIPLIER, Math.max(LOAN_MIN_RATE_MULTIPLIER, unclamped));
-}
 
 function defaultChance(risk: LoanRisk): number {
   if (risk === 'low') return LOAN_DEFAULT_CHANCE_LOW;
@@ -59,7 +44,10 @@ function riskApprovedByStrictness(world: World, risk: LoanRisk): boolean {
  * rule, and — when approved — creates the loan, moves reserves into the loans
  * asset account and draws default behaviour. Every application is recorded.
  */
-export function decideLoanApplication(world: World): LoanApplication {
+export function decideLoanApplication(
+  world: World,
+  borrowerId: string | null = null,
+): LoanApplication {
   const amount = toMoney(
     LOAN_MIN_AMOUNT_PENCE +
       LOAN_AMOUNT_STEP_PENCE * Math.floor(nextPrng(world.prng) * LOAN_AMOUNT_STEPS),
@@ -131,6 +119,7 @@ export function decideLoanApplication(world: World): LoanApplication {
     defaultDayOfTerm,
     daysElapsed: 0,
     principalRepaid: toMoney(0),
+    borrowerId,
   };
   world.loans.push(loan);
   postTransaction(world.ledger, world.tick, `Loan approved ${application.id}`, [
@@ -171,6 +160,7 @@ export function processLoansMidnight(world: World): void {
       ]);
       figures.defaults += 1;
       figures.amountWrittenOff = toMoney(figures.amountWrittenOff + loan.outstanding);
+      noteLoanDefaulted(world, loan.borrowerId);
       world.loans = world.loans.filter((candidate) => candidate.id !== loan.id);
       continue;
     }
@@ -192,7 +182,10 @@ export function processLoansMidnight(world: World): void {
     loan.principalRepaid = toMoney(loan.principalRepaid + principal);
     figures.principalRepaid = toMoney(figures.principalRepaid + principal);
     figures.interestReceived = toMoney(figures.interestReceived + interest);
-    if (finalDay) world.loans = world.loans.filter((candidate) => candidate.id !== loan.id);
+    if (finalDay) {
+      noteLoanRepaid(world, loan.borrowerId);
+      world.loans = world.loans.filter((candidate) => candidate.id !== loan.id);
+    }
   }
 }
 

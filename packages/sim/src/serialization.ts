@@ -1,3 +1,4 @@
+import { generateInitialBorrowers } from './borrowers.js';
 import {
   CURRENT_ACCOUNT_FEE_STEP_PENCE,
   CUSTOMER_ARRIVAL_END_MINUTE,
@@ -29,6 +30,7 @@ import { isPlotId } from './plots.js';
 import { worldTimeAtTick } from './time.js';
 import { itemTiles, vaultCashAccountId } from './world.js';
 import type {
+  Borrower,
   FloorKind,
   Item,
   ItemFacing,
@@ -807,6 +809,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       visitType,
       product,
       accountId,
+      borrowerId: (customerValue['borrowerId'] ?? null) as string | null,
       person,
       transactionType,
       transactionAmount,
@@ -1517,6 +1520,8 @@ function normalizeWorld(value: unknown): World {
       (daysElapsed as number) > (termDays as number)
     )
       invalid();
+    const loanBorrowerId = record['borrowerId'] ?? null;
+    if (loanBorrowerId !== null && typeof loanBorrowerId !== 'string') invalid();
     return {
       id: record['id'] as string,
       amount: amount as World['loans'][number]['amount'],
@@ -1530,6 +1535,9 @@ function normalizeWorld(value: unknown): World {
       defaultDayOfTerm: defaultDayOfTerm as number | null,
       daysElapsed: daysElapsed as number,
       principalRepaid: principalRepaid as World['loans'][number]['principalRepaid'],
+      // Legacy loans predate the borrower population: absent migrates to null
+      // and such loans repay without returning anyone to the market.
+      borrowerId: (record['borrowerId'] ?? null) as string | null,
     };
   });
 
@@ -1645,10 +1653,60 @@ function normalizeWorld(value: unknown): World {
     accountIdsWithCustomers.add(customer.accountId);
   }
 
+  // Absent-means-default migration: pre-population saves have no borrower
+  // pool. The pool is drawn at load from the world's own seeded PRNG — a
+  // documented one-time migration draw — so identical saves migrate
+  // identically. Loans already in flight carry null borrower ids and repay
+  // without returning anyone to the market.
+  const prng = { state: prngState };
+  let borrowers: Borrower[];
+  let nextBorrowerNumber: number;
+  if (value['borrowers'] === undefined) {
+    const migration = generateInitialBorrowers(prng);
+    borrowers = migration.borrowers;
+    nextBorrowerNumber = migration.nextBorrowerNumber;
+  } else {
+    if (!Array.isArray(value['borrowers'])) fail('world borrowers must be an array');
+    const borrowerIds = new Set<string>();
+    borrowers = (value['borrowers'] as unknown[]).map((borrowerValue, borrowerIndex) => {
+      if (!isRecord(borrowerValue) || typeof borrowerValue['id'] !== 'string') {
+        fail(`borrower ${borrowerIndex} must be an object with an id`);
+      }
+      if (borrowerIds.has(borrowerValue['id'])) fail(`borrower ${borrowerIndex} id is duplicated`);
+      borrowerIds.add(borrowerValue['id']);
+      const rateThresholdBps = borrowerValue['rateThresholdBps'];
+      if (!Number.isSafeInteger(rateThresholdBps)) {
+        fail(`borrower ${borrowerIndex} rate threshold must be a safe integer`);
+      }
+      const coolingUntilDay = borrowerValue['coolingUntilDay'];
+      if (
+        coolingUntilDay !== null &&
+        (!Number.isSafeInteger(coolingUntilDay) || (coolingUntilDay as number) < 1)
+      ) {
+        fail(`borrower ${borrowerIndex} cooling-off day must be null or a positive integer`);
+      }
+      if (typeof borrowerValue['defaulted'] !== 'boolean') {
+        fail(`borrower ${borrowerIndex} defaulted flag must be boolean`);
+      }
+      return {
+        id: borrowerValue['id'],
+        person: requirePerson(borrowerValue['person'], `borrower ${borrowerIndex} person`),
+        rateThresholdBps: rateThresholdBps as number,
+        coolingUntilDay: coolingUntilDay as number | null,
+        defaulted: borrowerValue['defaulted'],
+      };
+    });
+    const rawNext = value['nextBorrowerNumber'];
+    if (!Number.isSafeInteger(rawNext) || (rawNext as number) < 1) {
+      fail('world nextBorrowerNumber must be a positive safe integer');
+    }
+    nextBorrowerNumber = rawNext as number;
+  }
+
   const normalized: World = {
     seed,
     tick,
-    prng: { state: prngState },
+    prng,
     town,
     branches: normalizedBranches.map(
       ({
@@ -1672,6 +1730,8 @@ function normalizeWorld(value: unknown): World {
     loanStrictness: loanStrictness as World['loanStrictness'],
     loanMinimumReservePence: loanMinimumReservePence as World['loanMinimumReservePence'],
     loans,
+    borrowers,
+    nextBorrowerNumber,
     loanApplications,
     nextLoanNumber,
     lendingFiguresToday,

@@ -29,7 +29,7 @@ Replace the aggregate demand function with a persistent borrower population:
 2. **Heterogeneous rate sensitivity**: each borrower carries a hidden rate threshold
    drawn from a distribution. When your loan rate is attractive to them (at or below
    their personal threshold — exact semantics implementer proposes), they become
-   *in the market* and may visit; otherwise they never consider you. The rate slider
+   _in the market_ and may visit; otherwise they never consider you. The rate slider
    thus activates population segments rather than scaling a volume knob: deep cuts
    reach the insensitive majority, but the pool is finite and diminishing returns
    are physical.
@@ -39,7 +39,7 @@ Replace the aggregate demand function with a persistent borrower population:
    owner signs at review. Slow population refresh (new entrants) keeps the very long
    game alive — rate to be derived, not invented.
 4. **Activation-to-visit**: in-market borrowers visit at some per-day probability —
-   timing randomness stays, but now the *rate itself* is uncertain because the pool
+   timing randomness stays, but now the _rate itself_ is uncertain because the pool
    composition is hidden and depleting.
 
 ## Hard requirements

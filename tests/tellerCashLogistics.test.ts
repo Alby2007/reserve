@@ -123,6 +123,7 @@ function withdrawalCustomer(world: World, amount: number, counter: string): Cust
     patienceRemainingTicks: 20,
     joinerLossCounted: false,
     visitType: 'holder',
+    borrowerId: null,
     serviceStartedTick: 0,
     serviceDurationTicks: 5,
     leavingSinceTick: null,

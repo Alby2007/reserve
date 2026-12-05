@@ -216,6 +216,7 @@ function makeCustomer(
     visitType: 'joiner',
     product: 'savings',
     accountId: null,
+    borrowerId: null,
     person: testPerson(),
     transactionType: 'open',
     transactionAmount: 0 as World['branches'][number]['customers'][number]['transactionAmount'],

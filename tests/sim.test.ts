@@ -448,6 +448,7 @@ describe('save format', () => {
       served: false,
       joinerLossCounted: false,
       visitType: 'holder',
+      borrowerId: null,
       product: 'savings',
       accountId,
       person: testPerson(),
@@ -502,6 +503,7 @@ describe('save format', () => {
           visitType: 'joiner',
           product: 'savings',
           accountId: null,
+          borrowerId: null,
           transactionType: 'open',
         }),
       ),
@@ -577,6 +579,7 @@ describe('save format', () => {
         visitType: 'joiner',
         product: 'savings',
         accountId: null,
+        borrowerId: null,
         transactionType: 'open',
         ...overrides,
       });
