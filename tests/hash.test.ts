@@ -13,14 +13,18 @@ import { createWorld, hashWorld, step } from '@reserve/sim';
 //   creation (zero balance), so even a fresh world's serialization differs.
 //   No behavior changed for worlds that never ship cash; the pins below are
 //   the post-account-addition values, verified deterministic across runs.
+// - borrower-population milestone: world creation now draws the latent borrower
+//   pool (300 borrowers) from the seeded PRNG and serializes it, so both the byte
+//   stream and every downstream draw differ. Verified deterministic across runs;
+//   the pins below are the post-population values.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('c25f4212313ac98c');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('3e775ddc211bce2d');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('c66966b8da482b67');
+    expect(hashWorld(world)).toBe('2adf406e4d35ad84');
   });
 });

@@ -408,8 +408,8 @@ the normal price part only.
 Joiner visits draw a person (name plus personality) at midnight from the weights
 `ordinary 60 x normal part`, `loyal 10 x normal part`, `impatient 10 x normal part`,
 `worrier 10 x normal part` and `bargain 10 x bargain part`; at level prices the shares are
-60/10/10/10/10 and joiner numbers are unchanged. Loan applicants draw a person on arrival with
-flat 60/10/10/10/10 weights. The person travels with the pending visit, the visitor and then the
+60/10/10/10/10 and joiner numbers are unchanged. Borrower personalities are drawn with flat
+60/10/10/10/10 weights when the pool member is generated, not on arrival. The person travels with the pending visit, the visitor and then the
 account. Impatient people get `ceil(0.6 x base)` patience at counters and loan desks.
 
 Each account stores its own integer mood from 0 to 100, starting at 70. Serving a holder within
@@ -433,6 +433,18 @@ market day (x1.15), all other days x0.9. `world.weather` stores today's and tomo
 fine (85%, x1.05) or bad (15%, x0.75); at midnight tomorrow becomes today and a new tomorrow is
 drawn, and a new game draws both. Day kind and weather multiply routine account visits and new
 loan applicants only, never joiner or leaver numbers.
+
+Loan demand is population-driven rather than an aggregate rate: `world.borrowers` holds a latent
+pool seeded at creation (300 members, or drawn once at load for pre-population saves). Each member
+carries a hidden rate threshold — triangular over 550-850bps, centred on the rival rate — and is in
+the market while the player rate is at or below it, they hold no active loan, any post-repayment
+cooling-off (90 days) has elapsed, and they have not defaulted out permanently. Each in-market
+borrower rolls a small per-visit probability every tick of the arrival window, so demand is uncertain
+at fixed rates and finite under sustained lending. Active loans link back to their borrower
+(`loan.borrowerId`, null on migrated legacy loans); midnight repayment starts the cooling-off and
+midnight write-off exits the borrower permanently. A slow midnight refresh (0.3 entrants/day in
+expectation) keeps the long game alive well below sustainable lending throughput. `borrowers.ts` is a
+leaf module: it owns the pool mechanics over structural world slices and never imports `world.js`.
 
 Joiner and leaver visits are saved as product-tagged pending visits. Spawning is bank-wide rather
 than per branch: loan applicants appear only while personal loans are enabled, routine visits are

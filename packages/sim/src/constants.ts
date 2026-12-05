@@ -78,7 +78,6 @@ export const CUSTOMER_MIN_PATIENCE_TICKS = 15;
 export const CUSTOMER_PATIENCE_SPAN_TICKS = 16;
 export const CUSTOMER_UNSTAFFED_WAIT_TICKS = 10;
 export const CUSTOMER_ENTRY_EXTRA_STEPS = 10;
-export const LOAN_APPLICANT_BASE_DAILY_VISITS = 4;
 export const LOAN_MIN_INTERVIEW_TICKS = 20;
 export const LOAN_INTERVIEW_SPAN_TICKS = 21;
 export const LOAN_MIN_PATIENCE_TICKS = 30;
@@ -89,10 +88,25 @@ export const RIVAL_LOAN_RATE_BPS = 700;
 export const MIN_LOAN_RATE_BPS = 100;
 export const MAX_LOAN_RATE_BPS = 2000;
 export const LOAN_RATE_STEP_BPS = 25;
-export const LOAN_RATE_ABOVE_RIVAL_MULTIPLIER_STEP = 0.1;
-export const LOAN_RATE_BELOW_RIVAL_MULTIPLIER_STEP = 0.2;
-export const LOAN_MIN_RATE_MULTIPLIER = 0.1;
-export const LOAN_MAX_RATE_MULTIPLIER = 2;
+/**
+ * Borrower population derivation. Ashcombe has 2,000 people; the pool of 300
+ * latent borrowers is roughly one in seven townsfolk — the share who would
+ * ever consider a bank loan. Activation is calibrated for early-game parity
+ * with the retired aggregate model's 4 visits/day at rate parity: at 700bps
+ * half the triangular threshold pool (~150 borrowers) is in-market, so a
+ * per-borrower daily visit probability of 4/150 ~ 0.027 reproduces the old
+ * pacing while composition stays hidden and depleting. Cooling-off of 90 days
+ * after repayment caps sustainable throughput near pool/(term+cooling) ~ 2
+ * loans/day — finite demand by construction. Refresh of 0.3 entrants/day in
+ * expectation keeps the long game alive well below that throughput, so the
+ * pool never refills fast enough to re-create infinite demand.
+ */
+export const BORROWER_POOL_SIZE = 300;
+export const BORROWER_RATE_THRESHOLD_MIN_BPS = 550;
+export const BORROWER_RATE_THRESHOLD_SPAN_BPS = 300;
+export const BORROWER_DAILY_VISIT_PROBABILITY = 0.027;
+export const BORROWER_REPAYMENT_COOLING_OFF_DAYS = 90;
+export const BORROWER_DAILY_REFRESH_CHANCE = 0.3;
 export const DEFAULT_LOAN_MINIMUM_RESERVE_PENCE = 1_000_000;
 export const LOAN_MIN_AMOUNT_PENCE = 100_000;
 export const LOAN_AMOUNT_STEP_PENCE = 10_000;

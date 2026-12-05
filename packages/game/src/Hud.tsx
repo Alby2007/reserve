@@ -33,7 +33,7 @@ import {
 } from './bankingPanel';
 import type { GameController } from './gameController';
 import {
-  applicantMultiplierText,
+  inMarketBorrowersText,
   applicationResultLabel,
   countLoansByRisk,
   freeToLendPence,
@@ -1108,9 +1108,7 @@ export function Hud({ controller }: HudProps) {
                 >
                   +
                 </button>
-                <small>
-                  0.25% steps, {applicantMultiplierText(snapshot.loanApplicantMultiplier)}
-                </small>
+                <small>0.25% steps, {inMarketBorrowersText(snapshot.inMarketBorrowers)}</small>
               </div>
 
               <div className="strictness-controls" aria-label="Lending strictness">

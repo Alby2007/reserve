@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LOAN_MIN_AMOUNT_PENCE } from '@reserve/sim';
 import {
-  applicantMultiplierText,
+  inMarketBorrowersText,
   applicationResultLabel,
   countLoansByRisk,
   freeToLendPence,
@@ -99,11 +99,10 @@ describe('applicationResultLabel', () => {
   });
 });
 
-describe('applicantMultiplierText', () => {
-  it('formats the multiplier to two decimals', () => {
-    expect(applicantMultiplierText(1.2)).toBe('applicants x1.20');
-    expect(applicantMultiplierText(1)).toBe('applicants x1.00');
-    expect(applicantMultiplierText(0.1)).toBe('applicants x0.10');
+describe('inMarketBorrowersText', () => {
+  it('formats the in-market borrower count', () => {
+    expect(inMarketBorrowersText(142)).toBe('142 borrowers in market');
+    expect(inMarketBorrowersText(0)).toBe('0 borrowers in market');
   });
 });
 

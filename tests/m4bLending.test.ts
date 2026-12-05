@@ -12,7 +12,7 @@ import {
   getYourMoneyBalance,
   getTotalOutstandingLoans,
   hashWorld,
-  loanRateMultiplier,
+  countInMarketBorrowers,
   processLoansMidnight,
   serialise,
   toMoney,
@@ -62,6 +62,7 @@ function makeLoan(overrides: Partial<ActiveLoan>): ActiveLoan {
     defaultDayOfTerm: null,
     daysElapsed: 0,
     principalRepaid: toMoney(0),
+    borrowerId: null,
     ...overrides,
   };
 }
@@ -103,17 +104,20 @@ describe('M4b part 2: loan settings commands', () => {
     expect(rejections(world, { type: 'loans.set-minimum-reserve', amount: 0 })).toBeNull();
   });
 
-  it('computes the applicant rate multiplier with clamping', () => {
+  it('rate moves the in-market borrower count monotonically — the population replacement for the retired multiplier', () => {
+    // The noiseless clamped-linear multiplier is gone. Rate now gates which
+    // hidden thresholds clear, so demand response is monotonic but lumpy with
+    // the seeded population rather than a deterministic linear curve.
     const world = createWorld({ seed: 7 });
-    expect(loanRateMultiplier(world)).toBeCloseTo(1);
-    send(world, { type: 'loans.set-rate', rateBps: 800 });
-    expect(loanRateMultiplier(world)).toBeCloseTo(0.9);
-    send(world, { type: 'loans.set-rate', rateBps: 600 });
-    expect(loanRateMultiplier(world)).toBeCloseTo(1.2);
+    send(world, { type: 'loans.set-rate', rateBps: 550 });
+    const floor = countInMarketBorrowers(world);
+    send(world, { type: 'loans.set-rate', rateBps: 700 });
+    const parity = countInMarketBorrowers(world);
     send(world, { type: 'loans.set-rate', rateBps: 2000 });
-    expect(loanRateMultiplier(world)).toBeCloseTo(0.1);
-    send(world, { type: 'loans.set-rate', rateBps: 100 });
-    expect(loanRateMultiplier(world)).toBeCloseTo(2);
+    const ceiling = countInMarketBorrowers(world);
+    expect(parity).toBeLessThan(floor);
+    expect(ceiling).toBeLessThan(parity);
+    expect(ceiling).toBe(0);
   });
 });
 

@@ -276,6 +276,7 @@ describe('empty-vault deadlock', () => {
       visitType: 'holder' as const,
       product: 'savings' as const,
       accountId: 'account-1',
+      borrowerId: null,
       person: testPerson(),
       transactionType: 'withdraw' as const,
       transactionAmount: toMoney(5_000),

@@ -83,6 +83,7 @@ function makeHolder(
     served: false,
     joinerLossCounted: false,
     visitType: 'holder',
+    borrowerId: null,
     product: 'savings',
     accountId,
     person: account?.person ?? testPerson(),
@@ -441,7 +442,9 @@ describe('M6 part 3 save and replay', () => {
     stepToTick(world, 960);
     const restored = deserialise(serialise(world));
     expect(restored.savingsAccounts[0]?.person).toEqual(world.savingsAccounts[0]?.person);
-    expect(restored.savingsAccounts[0]?.mood).toBe(43);
+    // Pin drifted 43 -> 48 in the borrower-population milestone: creation-time pool
+    // generation consumes PRNG draws, shifting every downstream stream deterministically.
+    expect(restored.savingsAccounts[0]?.mood).toBe(48);
     expect(restored.weather).toEqual(world.weather);
     expect(hashWorld(restored)).toBe(hashWorld(world));
   });

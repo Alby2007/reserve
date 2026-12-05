@@ -87,6 +87,7 @@ function customer(
     visitType: 'holder',
     product: 'savings',
     accountId: 'account-1',
+    borrowerId: null,
     person: testPerson(),
     transactionType: 'withdraw',
     transactionAmount: toMoney(5_000),
@@ -198,6 +199,7 @@ describe('M4a rate-driven visits', () => {
         visitType: 'joiner',
         product: 'savings',
         accountId: null,
+        borrowerId: null,
         transactionType: 'open',
         transactionAmount: toMoney(10_000),
       }),
@@ -317,6 +319,7 @@ describe('M4a transaction completion visits', () => {
     moveCash(world, 10_000);
     const visiting = customer({
       visitType: 'leaver',
+      borrowerId: null,
       product: 'savings',
       transactionType: 'close',
       transactionAmount: toMoney(10_000),
@@ -336,6 +339,7 @@ describe('M4a transaction completion visits', () => {
     moveCash(world, 10_000);
     const visiting = customer({
       visitType: 'leaver',
+      borrowerId: null,
       product: 'savings',
       transactionType: 'close',
       transactionAmount: toMoney(10_000),

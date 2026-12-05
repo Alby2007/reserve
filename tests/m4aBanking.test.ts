@@ -119,6 +119,7 @@ function makeApplicant(amount: number): World['branches'][number]['customers'][n
     visitType: 'joiner',
     product: 'savings',
     accountId: null,
+    borrowerId: null,
     person: testPerson(),
     transactionType: 'open',
     transactionAmount: toMoney(amount),
