@@ -1,4 +1,5 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
+import type { ServerResponse } from 'node:http';
 import { join } from 'node:path';
 
 import type { Plugin } from 'vite';
@@ -40,6 +41,7 @@ const PLAIN_FILES = [
   'objects_d11.spritebank',
   'objects_d11_2.png',
   'objects_d11_2.spritebank',
+  'people.png',
 ] as const;
 
 const ALLOWED: ReadonlyMap<string, string> = new Map(
@@ -55,7 +57,17 @@ const ALLOWED: ReadonlyMap<string, string> = new Map(
   ].map(([key, file]) => [key, file]),
 );
 
+/**
+ * Keys served from the .artifacts folder itself rather than the data folder.
+ * The picks file is owner-local and gitignored; it is still served read-only
+ * by exact key with no path building.
+ */
+const ARTIFACTS_FILES: ReadonlyMap<string, string> = new Map([
+  ['people-picks.json', 'people-picks.json'],
+]);
+
 const CONTENT_TYPES: Record<string, string> = {
+  '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.txt': 'text/plain; charset=utf-8',
   '.spritebank': 'text/plain; charset=utf-8',
@@ -81,8 +93,26 @@ function findDataDir(): string | null {
   return null;
 }
 
+function findArtifactsDir(): string | null {
+  let dir = process.cwd();
+  for (let depth = 0; depth < 6; depth += 1) {
+    const candidate = join(dir, '.artifacts');
+    if (existsSync(candidate)) return candidate;
+    const parent = join(dir, '..');
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}
+
+function notFound(response: ServerResponse, message: string): void {
+  response.statusCode = 404;
+  response.end(message);
+}
+
 export function localArtPlugin(): Plugin {
   const dataDir = findDataDir();
+  const artifactsDir = findArtifactsDir();
   return {
     name: 'reserve-local-art',
     apply: 'serve',
@@ -93,25 +123,33 @@ export function localArtPlugin(): Plugin {
           next();
           return;
         }
-        const key = decodeURIComponent(url.slice('/local-art/'.length));
+        let key: string;
+        try {
+          key = decodeURIComponent(url.slice('/local-art/'.length));
+        } catch {
+          // A malformed percent sequence is a bad request path, not a server
+          // error: answer 404 like any other non-allow-listed key.
+          notFound(response, 'malformed local art url');
+          return;
+        }
         const file = ALLOWED.get(key);
-        if (file === undefined) {
-          response.statusCode = 404;
-          response.end('not in the local art allow-list');
+        const artifactsFile = ARTIFACTS_FILES.get(key);
+        if (file === undefined && artifactsFile === undefined) {
+          notFound(response, 'not in the local art allow-list');
           return;
         }
-        if (dataDir === null) {
-          response.statusCode = 404;
-          response.end('local art folder not present');
+        const baseDir = file !== undefined ? dataDir : artifactsDir;
+        const leaf = file ?? artifactsFile ?? '';
+        if (baseDir === null) {
+          notFound(response, 'local art folder not present');
           return;
         }
-        const fullPath = join(dataDir, file);
+        const fullPath = join(baseDir, leaf);
         if (!existsSync(fullPath) || !statSync(fullPath).isFile()) {
-          response.statusCode = 404;
-          response.end('local art file not present');
+          notFound(response, 'local art file not present');
           return;
         }
-        response.setHeader('content-type', contentTypeFor(file));
+        response.setHeader('content-type', contentTypeFor(leaf));
         response.setHeader('cache-control', 'no-cache');
         createReadStream(fullPath).pipe(response);
       });

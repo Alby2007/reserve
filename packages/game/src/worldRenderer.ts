@@ -785,7 +785,10 @@ export class WorldRenderer {
   }
 
   public destroy(): void {
-    this.app.destroy(true, true);
+    // Never destroy textures or their sources: the art textures are
+    // module-cached and shared across renderer instances, so tearing them
+    // down here would poison every later renderer in this page's lifetime.
+    this.app.destroy(true, { children: true, texture: false, textureSource: false });
   }
 
   private drawTile(index: number): void {
