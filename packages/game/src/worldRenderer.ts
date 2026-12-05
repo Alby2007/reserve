@@ -35,6 +35,15 @@ import type { CameraState } from './camera';
 import { TILE_SIZE_PX } from './camera';
 import type { DeepReadonly } from './deepReadonly';
 import { advancePersonMotion, type PersonMotion } from './peopleMotion';
+import type { PeopleRole } from './peopleArt';
+import {
+  facingFromMotion,
+  oppositePersonFacing,
+  peopleFrameForFacing,
+  personBadgeColour,
+  stablePeopleLookIndex,
+  type PersonFacing,
+} from './peopleVisuals';
 import { ROOM_LABEL_FONT_SIZE_PX, roomLabelScaleForZoom } from './roomLabels';
 
 const COLOURS = {
@@ -129,6 +138,14 @@ export function drawOrientationJambs(
 /** Dimension-label font size in screen pixels: the original 12px scaled up 35% per user review. */
 export const DIMENSION_LABEL_FONT_SIZE_PX = 12 * 1.35;
 
+interface PersonVisual {
+  readonly root: Container;
+  readonly sprite: Sprite;
+  readonly fallback: Graphics;
+  readonly badge: Graphics;
+  facing: PersonFacing;
+}
+
 /** Owns Pixi display objects and treats the simulation world as deeply read-only. */
 export class WorldRenderer {
   private readonly app: Application;
@@ -162,7 +179,7 @@ export class WorldRenderer {
   private readonly doorSlideProgress = new Map<string, number>();
   /** Wall-clock timestamp of the last people-frame, for slide tweening. */
   private doorFrameTime: number | null = null;
-  private readonly peopleGraphics = new Map<string, Graphics>();
+  private readonly peopleVisuals = new Map<string, PersonVisual>();
 
   private constructor(app: Application, world: DeepReadonly<World>) {
     this.app = app;
@@ -177,6 +194,7 @@ export class WorldRenderer {
     this.worldContainer.addChild(this.doorContainer);
     this.worldContainer.addChild(this.roomGraphics);
     this.worldContainer.addChild(this.itemContainer);
+    this.peopleContainer.sortableChildren = true;
     this.worldContainer.addChild(this.peopleContainer);
     this.worldContainer.addChild(this.roomLabels);
     this.worldContainer.addChild(this.gridGraphics);
@@ -428,6 +446,7 @@ export class WorldRenderer {
     // steps toward them rather than snapping on the discrete tile hop.
     const opennessPositions: { x: number; y: number }[] = [];
 
+    const branch = getActiveBranch(this.world);
     for (const person of people) {
       seen.add(person.id);
       const transition = advancePersonMotion(
@@ -439,33 +458,81 @@ export class WorldRenderer {
       this.peopleTransitions.set(person.id, transition);
       const drawX = transition.fromX + (transition.toX - transition.fromX) * amount;
       const drawY = transition.fromY + (transition.toY - transition.fromY) * amount;
-      let graphics = this.peopleGraphics.get(person.id);
-      if (graphics === undefined) {
-        graphics = new Graphics();
-        const colour =
-          person.kind === 'staff'
-            ? person.role === 'loan-officer'
-              ? 0x7c3aed
-              : 0x2563eb
-            : person.visitType === 'loan'
-              ? 0x10b981
-              : 0xf97316;
-        graphics.circle(16, 16, 9).fill(colour).stroke({ color: 0xffffff, width: 2 });
-        graphics.circle(13, 14, 2).fill(0xffffff);
-        this.peopleGraphics.set(person.id, graphics);
-        this.peopleContainer.addChild(graphics);
+
+      let visual = this.peopleVisuals.get(person.id);
+      if (visual === undefined) {
+        const colour = personBadgeColour(
+          person.kind,
+          person.kind === 'staff' ? person.role : null,
+          person.kind === 'customer' ? person.visitType : null,
+        );
+        const root = new Container();
+        const sprite = new Sprite();
+        sprite.visible = false;
+        const fallback = new Graphics();
+        fallback.circle(16, 16, 9).fill(colour).stroke({ color: 0xffffff, width: 2 });
+        fallback.circle(13, 14, 2).fill(0xffffff);
+        const badge = new Graphics();
+        badge.circle(16, 28, 3.5).fill(colour).stroke({ color: 0xffffff, width: 1 });
+        badge.visible = false;
+        root.addChild(sprite, fallback, badge);
+        visual = { root, sprite, fallback, badge, facing: 'south' };
+        this.peopleVisuals.set(person.id, visual);
+        this.peopleContainer.addChild(root);
       }
-      graphics.position.set(drawX * TILE_SIZE_PX, drawY * TILE_SIZE_PX);
+
+      let facing = facingFromMotion(
+        visual.facing,
+        transition.fromX,
+        transition.fromY,
+        transition.toX,
+        transition.toY,
+      );
+      const stationary = transition.fromX === transition.toX && transition.fromY === transition.toY;
+      if (stationary && person.kind === 'staff' && person.status === 'at-counter') {
+        const workstation = branch.items.find((item) => item.id === person.counterId);
+        if (workstation !== undefined) facing = oppositePersonFacing(workstation.facing);
+      }
+      visual.facing = facing;
+
+      const lookRole: PeopleRole = person.kind === 'staff' ? person.role : 'customer';
+      const looks = this.art?.people?.roles[lookRole] ?? [];
+      const lookIndex = stablePeopleLookIndex(person.id, looks.length);
+      const frames = lookIndex === null ? null : (looks[lookIndex] ?? null);
+      if (frames !== null) {
+        const choice = peopleFrameForFacing(visual.facing);
+        const texture = frames[choice.frameIndex];
+        if (texture !== undefined) {
+          const scale = TILE_SIZE_PX / texture.width;
+          visual.sprite.texture = texture;
+          visual.sprite.scale.set(choice.mirrored ? -scale : scale, scale);
+          visual.sprite.position.set(choice.mirrored ? TILE_SIZE_PX : 0, 0);
+          visual.sprite.visible = true;
+          visual.fallback.visible = false;
+          visual.badge.visible = true;
+        } else {
+          visual.sprite.visible = false;
+          visual.fallback.visible = true;
+          visual.badge.visible = false;
+        }
+      } else {
+        visual.sprite.visible = false;
+        visual.fallback.visible = true;
+        visual.badge.visible = false;
+      }
+
+      visual.root.position.set(drawX * TILE_SIZE_PX, drawY * TILE_SIZE_PX);
+      visual.root.zIndex = drawY;
       opennessPositions.push({ x: drawX, y: drawY });
     }
 
     for (const id of [...this.peopleTransitions.keys()]) {
       if (!seen.has(id)) this.peopleTransitions.delete(id);
     }
-    for (const [id, graphics] of [...this.peopleGraphics.entries()]) {
+    for (const [id, visual] of [...this.peopleVisuals.entries()]) {
       if (!seen.has(id)) {
-        this.peopleGraphics.delete(id);
-        graphics.destroy();
+        this.peopleVisuals.delete(id);
+        visual.root.destroy({ children: true });
       }
     }
 
@@ -491,6 +558,7 @@ export class WorldRenderer {
         },
       });
       label.position.set((x ?? 0) * TILE_SIZE_PX + 20, (y ?? 0) * TILE_SIZE_PX + 2);
+      label.zIndex = 100000;
       this.peopleContainer.addChild(label);
     }
 
@@ -785,7 +853,10 @@ export class WorldRenderer {
   }
 
   public destroy(): void {
-    this.app.destroy(true, true);
+    // Never destroy textures or their sources: the art textures are
+    // module-cached and shared across renderer instances, so tearing them
+    // down here would poison every later renderer in this page's lifetime.
+    this.app.destroy(true, { children: true, texture: false, textureSource: false });
   }
 
   private drawTile(index: number): void {

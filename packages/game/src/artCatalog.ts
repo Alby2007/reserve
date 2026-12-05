@@ -7,6 +7,7 @@ import {
   type MaterialEntry,
   type SpritebankEntry,
 } from './artFormat';
+import { parsePeoplePicks, type PeoplePicks } from './peopleArt';
 
 /**
  * Browser-side loader for the owner's local art, served by the dev-only vite
@@ -34,6 +35,8 @@ export interface ArtCatalog {
   readonly spritebanks: Readonly<Record<SheetId, readonly SpritebankEntry[]>>;
   readonly missingFiles: readonly string[];
   readonly people: Readonly<Record<string, HTMLImageElement | null>>;
+  readonly peopleSheet: HTMLImageElement | null;
+  readonly peoplePicks: PeoplePicks | null;
 }
 
 export const PEOPLE_ROLES = [
@@ -94,6 +97,11 @@ export async function loadArtCatalog(): Promise<ArtCatalog> {
       ),
     ]);
 
+  const [peopleSheet, peoplePicksText] = await Promise.all([
+    loadImage('/local-art/people.png'),
+    fetchText('/local-art/people-picks.json'),
+  ]);
+
   const bankTexts = await Promise.all([
     fetchText('/local-art/objects.spritebank'),
     fetchText('/local-art/objects_d11.spritebank'),
@@ -143,6 +151,8 @@ export async function loadArtCatalog(): Promise<ArtCatalog> {
     },
     missingFiles,
     people,
+    peopleSheet,
+    peoplePicks: parsePeoplePicks(peoplePicksText),
   };
 }
 

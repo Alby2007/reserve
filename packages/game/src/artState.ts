@@ -8,6 +8,7 @@ import {
   type MaterialEntry,
 } from './artFormat';
 import { findObjectSprite, floorBlockFor, loadArtCatalog, type ArtCatalog } from './artCatalog';
+import { PEOPLE_PICK_ROLES, peoplePickFrames, type PeopleArt, type PeopleRole } from './peopleArt';
 
 /**
  * Shared art state for the game: the loaded catalog, the owner's material
@@ -152,6 +153,7 @@ export interface GameArt {
   readonly door: DoorArt | null;
   readonly vaultDoor: DoorArt | null;
   readonly road: RoadArt | null;
+  readonly people: PeopleArt | null;
   readonly warnings: readonly string[];
 }
 
@@ -522,6 +524,33 @@ function buildItemArt(catalog: ArtCatalog): ItemArt {
 }
 
 /**
+ * Whole-person texture sets keyed by gameplay role. Missing art is not an
+ * error: the renderer keeps the legacy flat circles, with one warning rather
+ * than a warning per person or frame.
+ */
+function buildPeopleArt(catalog: ArtCatalog): PeopleArt | null {
+  const sheet = catalog.peopleSheet;
+  const picks = catalog.peoplePicks;
+  if (sheet === null || picks === null) {
+    warnOnce('people sheet or picks not available; people draw as flat circles');
+    return null;
+  }
+  const roles: Record<PeopleRole, readonly (readonly Texture[])[]> = {
+    teller: [],
+    'loan-officer': [],
+    customer: [],
+  };
+  for (const role of PEOPLE_PICK_ROLES) {
+    roles[role] = picks.roles[role].map((pick) => peoplePickFrames(sheet, picks, pick));
+  }
+  if (PEOPLE_PICK_ROLES.every((role) => roles[role].length === 0)) {
+    warnOnce('no valid people picks available; people draw as flat circles');
+    return null;
+  }
+  return { roles };
+}
+
+/**
  * Padded-tileset cells for the decorative road, in the sheet's own layout —
  * see the RoadArt provenance comment. Pavement pieces are single cells used
  * uniformly down the length: brightness-profile analysis shows the sheet's
@@ -564,9 +593,20 @@ export function loadGameArt(catalog: ArtCatalog, choices: ArtChoices): GameArt {
   const door = buildDoorArt(catalog);
   const vaultDoor = buildVaultDoorArt(catalog);
   const items = buildItemArt(catalog);
+  const people = buildPeopleArt(catalog);
   if (catalog.tileset === null) {
     warnOnce('tilesetpadded.png not loaded; drawing flat colours');
-    return { items, ground: null, indoor: null, wall: null, door, vaultDoor, road: null, warnings };
+    return {
+      items,
+      ground: null,
+      indoor: null,
+      wall: null,
+      door,
+      vaultDoor,
+      road: null,
+      people,
+      warnings,
+    };
   }
   const sheet = catalog.tileset;
   return {
@@ -577,6 +617,7 @@ export function loadGameArt(catalog: ArtCatalog, choices: ArtChoices): GameArt {
     door,
     vaultDoor,
     road: buildRoadArt(sheet),
+    people,
     warnings,
   };
 }

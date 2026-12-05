@@ -11,6 +11,7 @@ import {
   SHEET_LABELS,
   type ArtCatalog,
 } from './artCatalog';
+import { PEOPLE_PICK_ROLES } from './peopleArt';
 
 const CHECKER = 'repeating-conic-gradient(#b8b8b8 0% 25%, #e8e8e8 0% 50%) 0 0 / 16px 16px';
 
@@ -394,6 +395,55 @@ function ChoiceSelect(props: {
   );
 }
 
+const FRAME_LABELS = ['front', 'back', 'side', 'front (alt expression)'];
+
+/** One pick's four frames in a row, labelled, for the facing check. */
+function PeoplePickFrames(props: {
+  catalog: ArtCatalog;
+  role: string;
+  pickIndex: number;
+  pick: readonly [number, number];
+}): React.JSX.Element {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const image = props.catalog.peopleSheet;
+  const picks = props.catalog.peoplePicks;
+  useEffect(() => {
+    const canvas = ref.current;
+    if (canvas === null || image === null || picks === null) return;
+    const scale = 2;
+    const frame = picks.cellPx;
+    canvas.width = frame * scale * picks.frames;
+    canvas.height = frame * scale + 16;
+    const context = canvas.getContext('2d');
+    if (context === null) return;
+    context.imageSmoothingEnabled = false;
+    for (let index = 0; index < picks.frames; index += 1) {
+      context.drawImage(
+        image,
+        (props.pick[0] + index) * frame,
+        props.pick[1] * frame,
+        frame,
+        frame,
+        index * frame * scale,
+        16,
+        frame * scale,
+        frame * scale,
+      );
+      context.fillStyle = '#ff0';
+      context.font = '11px monospace';
+      context.fillText(FRAME_LABELS[index] ?? `frame ${index}`, index * frame * scale + 2, 12);
+    }
+  }, [image, picks, props.pick]);
+  return (
+    <figure className="art-figure">
+      <canvas ref={ref} style={{ background: CHECKER }} />
+      <figcaption>
+        {props.role} pick {props.pickIndex}
+      </figcaption>
+    </figure>
+  );
+}
+
 export function ArtPreview(): React.JSX.Element {
   const [catalog, setCatalog] = useState<ArtCatalog | null>(null);
   const [choices, setChoices] = useState<ArtChoices>(readArtChoices());
@@ -421,6 +471,8 @@ export function ArtPreview(): React.JSX.Element {
       </div>
     );
   }
+
+  const peoplePicks = catalog.peoplePicks;
 
   const updateChoice = (key: keyof ArtChoices, value: string): void => {
     const next = { ...choices, [key]: value };
@@ -496,6 +548,30 @@ export function ArtPreview(): React.JSX.Element {
           <PersonSheet key={role} catalog={catalog} role={role} />
         ))}
       </div>
+
+      <h2>5. People picks (facing check)</h2>
+      {catalog.peopleSheet === null || peoplePicks === null ? (
+        <p className="art-warning">
+          people.png or the picks file is not available; the game uses flat circles for people.
+        </p>
+      ) : (
+        PEOPLE_PICK_ROLES.map((role) => (
+          <div key={role}>
+            <h3>{role}</h3>
+            <div className="art-row art-row-wrap">
+              {peoplePicks.roles[role].map((pick, index) => (
+                <PeoplePickFrames
+                  key={index}
+                  catalog={catalog}
+                  role={role}
+                  pickIndex={index}
+                  pick={pick}
+                />
+              ))}
+            </div>
+          </div>
+        ))
+      )}
     </div>
   );
 }
