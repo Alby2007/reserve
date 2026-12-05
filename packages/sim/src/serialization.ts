@@ -647,7 +647,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       let positionValid = customerTileWalkable(probe, x, y, leaving, isLoan);
       if (!positionValid && isLoan) {
         // Chairs block loan applicants, with one exception: a waiting or
-        // interviewed applicant may sit in the front chair of the desk they are
+        // interviewed applicant may sit in the rear chair of the desk they are
         // heading to. Applicants who are walking or leaving may transiently be
         // on any chair — reassignment and closing pull them off — so only
         // settled applicants are checked.
@@ -666,7 +666,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
             if (desk !== undefined) {
               const dx = desk.facing === 'east' ? 1 : desk.facing === 'west' ? -1 : 0;
               const dy = desk.facing === 'south' ? 1 : desk.facing === 'north' ? -1 : 0;
-              positionValid = desk.x + dx === x && desk.y + dy === y;
+              positionValid = desk.x - dx === x && desk.y - dy === y;
             }
           }
         }

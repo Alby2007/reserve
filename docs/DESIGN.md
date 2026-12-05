@@ -67,12 +67,12 @@ Teller counters are two tiles wide like office desks and face their staff side: 
 chair, and the other one does not work — the same goes for queue floor tiles, which each belong to
 one desk line at most.
 
-Loan officers work at loan desks in valid offices: a desk with a chair behind for the officer
-and a chair in front for the applicant. The waiting line runs from the front chair straight back
-through free floor tiles, one applicant per place, so offices with short lines turn applicants
-away once full. Applicants never walk through or wait on chairs other than the front chair of the
-desk they are heading for, and they enter offices only while those offices have a working loan
-desk. They visit during opening hours, queue separately from savings customers, and sit through a
+Loan officers work at loan desks in valid offices: a desk with a chair in front — the side it
+faces toward — for the officer, and a chair behind for the applicant. The waiting line runs from
+the rear chair straight back through free floor tiles, one applicant per place, so offices with
+short lines turn applicants away once full. Applicants never walk through or wait on chairs
+other than the rear chair of the desk they are heading for, and they enter offices only while
+those offices have a working loan desk. They visit during opening hours, queue separately from savings customers, and sit through a
 20–40 minute interview.
 
 At the end of each interview the bank decides the application. The amount (£1,000–£15,000 in

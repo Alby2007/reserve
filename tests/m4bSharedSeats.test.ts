@@ -97,14 +97,18 @@ describe('M4b fix2: one seat, one workstation', () => {
   });
 
   it('claims waiting-line floor tiles in placement order', () => {
+    // Inverted-geometry collision: west-facing desk A's line runs east along row 3
+    // from its rear chair at 14,3; south-facing desk B's line runs north from its
+    // rear chair at 15,4 — straight into the same tile 15,3. A was placed first and
+    // keeps it; B's line truncates before the claimed tile.
     const world = createWorld({ seed: 7, startingCash: 30_000_000 });
     buildWideOffice(world);
-    send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'east' });
-    send(world, { type: 'item.place', itemType: 'chair', x: 14, y: 3, facing: 'east' });
-    send(world, { type: 'item.place', itemType: 'chair', x: 12, y: 3, facing: 'east' });
-    send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 5, facing: 'north' });
-    send(world, { type: 'item.place', itemType: 'chair', x: 15, y: 4, facing: 'north' });
-    send(world, { type: 'item.place', itemType: 'chair', x: 15, y: 6, facing: 'north' });
+    send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'west' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 12, y: 3, facing: 'west' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 14, y: 3, facing: 'west' });
+    send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 5, facing: 'south' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 15, y: 6, facing: 'south' });
+    send(world, { type: 'item.place', itemType: 'chair', x: 15, y: 4, facing: 'south' });
     const desks = getUsableLoanDesks(world.branches[0]);
     expect(desks).toHaveLength(2);
     const deskA = desks.find(({ desk }) => desk.x === 13);
@@ -185,9 +189,15 @@ describe('M4b fix2: saving after any command', () => {
     );
     expect(saved).toBeDefined();
     if (saved === undefined) return;
+    // The foreign chair is the officer's front chair of the applicant's own
+    // desk — never a valid applicant position, whichever desk they belong to.
+    // (The fixture desks face south, so the officer chair is one row below.)
+    const ownDesk = world.branches[0].items.find((item) => item.id === interviewing.counterId);
+    expect(ownDesk).toBeDefined();
+    if (ownDesk === undefined) return;
     saved['status'] = 'queuing';
-    saved['x'] = 15;
-    saved['y'] = 2;
+    saved['x'] = ownDesk.x;
+    saved['y'] = ownDesk.y + 1;
     expect(() => deserialise(JSON.stringify(parsed))).toThrow(/outside allowed customer floor/);
     saved['status'] = 'walking-in';
     expect(() => deserialise(JSON.stringify(parsed))).not.toThrow();
