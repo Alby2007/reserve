@@ -38,6 +38,7 @@ import { advancePersonMotion, type PersonMotion } from './peopleMotion';
 import type { PeopleRole } from './peopleArt';
 import {
   facingFromMotion,
+  oppositePersonFacing,
   peopleFrameForFacing,
   personBadgeColour,
   stablePeopleLookIndex,
@@ -490,7 +491,7 @@ export class WorldRenderer {
       const stationary = transition.fromX === transition.toX && transition.fromY === transition.toY;
       if (stationary && person.kind === 'staff' && person.status === 'at-counter') {
         const workstation = branch.items.find((item) => item.id === person.counterId);
-        if (workstation !== undefined) facing = workstation.facing;
+        if (workstation !== undefined) facing = oppositePersonFacing(workstation.facing);
       }
       visual.facing = facing;
 

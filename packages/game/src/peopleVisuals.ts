@@ -46,6 +46,14 @@ export function facingFromMotion(
   return previous;
 }
 
+/** Direction a seated worker looks across a workstation whose front faces `facing`. */
+export function oppositePersonFacing(facing: PersonFacing): PersonFacing {
+  if (facing === 'north') return 'south';
+  if (facing === 'south') return 'north';
+  if (facing === 'east') return 'west';
+  return 'east';
+}
+
 export interface PeopleFrameChoice {
   /** 0 front, 1 back, 2 side. The alternate-expression front is preview-only. */
   readonly frameIndex: 0 | 1 | 2;

@@ -5,6 +5,7 @@ import type { ArtCatalog } from '../packages/game/src/artCatalog';
 import { parsePeoplePicks } from '../packages/game/src/peopleArt';
 import {
   facingFromMotion,
+  oppositePersonFacing,
   peopleFrameForFacing,
   personBadgeColour,
   stablePeopleLookIndex,
@@ -116,6 +117,13 @@ describe('people facing from motion', () => {
   it('keeps the previous facing when stationary', () => {
     expect(facingFromMotion('west', 4, 4, 4, 4)).toBe('west');
     expect(facingFromMotion('north', 4, 4, 4, 4)).toBe('north');
+  });
+
+  it('faces seated staff across the workstation rather than towards its staff side', () => {
+    expect(oppositePersonFacing('east')).toBe('west');
+    expect(oppositePersonFacing('west')).toBe('east');
+    expect(oppositePersonFacing('north')).toBe('south');
+    expect(oppositePersonFacing('south')).toBe('north');
   });
 
   it('uses the left-facing side frame unflipped west and mirrored east', () => {
