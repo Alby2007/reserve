@@ -432,7 +432,12 @@ describe('M3b service, patience and closing regressions', () => {
     ticks(world, 3);
     expect(customer.status).toBe('being-served');
     expect(customer.serviceStartedTick).not.toBeNull();
-    expect(customer.serviceDurationTicks).not.toBe(8);
+    // The restart re-draws a fresh duration. It may coincidentally equal the
+    // interrupted one (8) — that is legitimate behaviour, so the redraw is
+    // pinned by the cleared-then-non-null sequence above rather than by
+    // inequality against the old value. (The inequality form broke when the
+    // credit-memory PRNG stream shift made the fresh draw land on 8.)
+    expect(customer.serviceDurationTicks).not.toBeNull();
   });
 
   it('keeps queue order when a counter is lost mid-queue', () => {

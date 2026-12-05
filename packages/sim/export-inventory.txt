@@ -4,6 +4,7 @@
 ACCOUNT_IDS
 BORROWER_DAILY_REFRESH_CHANCE
 BORROWER_DAILY_VISIT_PROBABILITY
+BORROWER_DEFAULTER_COOLING_OFF_DAYS
 BORROWER_PERSON_WEIGHTS
 BORROWER_POOL_SIZE
 BORROWER_RATE_THRESHOLD_MIN_BPS
@@ -102,6 +103,8 @@ deriveDoorOrientation
 deserialise
 deskCashAccountId
 distancesFromPositions
+drawAssessment
+drawCreditworthiness
 drawRateThresholdBps
 expectedJoiners
 expectedLeavers
@@ -164,6 +167,7 @@ loanDeskStatus
 moodBand
 morningRefillAmount
 nextPrng
+noteAssessed
 noteLoanDefaulted
 noteLoanRepaid
 overflowTripAmount
@@ -216,6 +220,8 @@ type CommandLogEntry
 type CommandQuote
 type CommandRejectedEvent
 type CounterSetCashBandCommand
+type CreditAssessment
+type CreditOutcome
 type CurrentSetFeeCommand
 type Customer
 type CustomerDailyFigures

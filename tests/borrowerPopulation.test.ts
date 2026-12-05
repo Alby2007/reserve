@@ -88,8 +88,10 @@ describe('borrower population', () => {
     expect(isBorrowerInMarket(world, borrower, ids)).toBe(false);
     world.loanRateBps = borrower.rateThresholdBps;
 
+    // Credit-memory amendment: the defaulted flag itself no longer excludes —
+    // market re-entry is governed purely by the (long) cooling-off.
     borrower.defaulted = true;
-    expect(isBorrowerInMarket(world, borrower, ids)).toBe(false);
+    expect(isBorrowerInMarket(world, borrower, ids)).toBe(true);
     borrower.defaulted = false;
 
     borrower.coolingUntilDay = 10;
@@ -116,15 +118,20 @@ describe('borrower population', () => {
     expect(isBorrowerInMarket(world, borrower, ids)).toBe(true);
   });
 
-  it('default is a permanent exit from the market', () => {
+  it('default is a long absence, not an exit: cooling-off governs re-entry', () => {
     const world = createWorld({ seed: 5 });
     const borrower = world.borrowers[0];
     if (borrower === undefined) throw new Error('pool empty');
+    while (world.tick <= 960) step(world);
     noteLoanDefaulted(world, borrower.id);
     world.loanRateBps = 100;
+    // Inside the long cooling-off: out of the market, memory flag set.
     expect(isBorrowerInMarket(world, borrower, loanedIds(world))).toBe(false);
-    // No path back: clearing the flag is the only way, and nothing in the sim does that.
     expect(borrower.defaulted).toBe(true);
+    expect(borrower.creditOutcomes.some((entry) => entry.outcome === 'defaulted')).toBe(true);
+    // Once the cooling-off elapses the defaulter returns — the flag is memory, not exile.
+    borrower.coolingUntilDay = null;
+    expect(isBorrowerInMarket(world, borrower, loanedIds(world))).toBe(true);
   });
 
   it('serialization round-trips the population mid-flight', () => {
@@ -177,7 +184,7 @@ describe('borrower population', () => {
       outstanding: 100_000 as World['loans'][number]['amount'],
       rateBps: 700,
       termDays: 28,
-      risk: 'low',
+      assessment: 'low',
       approvedDay: 1,
       interestRemainder: 0,
       defaults: false,

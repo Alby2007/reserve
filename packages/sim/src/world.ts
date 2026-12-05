@@ -229,7 +229,8 @@ export interface LoanDailyFigures {
 }
 
 export type LoanStrictness = 'strict' | 'normal' | 'loose';
-export type LoanRisk = 'low' | 'medium' | 'high';
+export type { CreditAssessment, CreditOutcome, LoanRisk } from './borrowers.js';
+import type { LoanRisk } from './borrowers.js';
 
 export interface ActiveLoan {
   id: string;
@@ -237,7 +238,9 @@ export interface ActiveLoan {
   outstanding: Money;
   rateBps: number;
   termDays: number;
-  risk: LoanRisk;
+  /** The assessment made at approval — displayed evidence. Default behaviour
+   *  was drawn from the hidden truth at creation and never relearned. */
+  assessment: LoanRisk;
   approvedDay: number;
   interestRemainder: number;
   defaults: boolean;
@@ -256,10 +259,12 @@ export interface LoanApplication {
   day: number;
   amount: Money;
   termDays: number;
-  risk: LoanRisk;
+  /** The noisy interview assessment — displayed evidence, never the hidden truth. */
+  assessment: LoanRisk;
   rateBps: number;
   result: 'approved' | 'declined';
   reason: 'risk' | 'reserves' | null;
+  borrowerId: string | null;
 }
 
 export interface LendingDailyFigures {

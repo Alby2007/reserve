@@ -109,10 +109,10 @@ describe('inMarketBorrowersText', () => {
 describe('countLoansByRisk', () => {
   it('counts loans per risk band', () => {
     const counts = countLoansByRisk([
-      { risk: 'low' },
-      { risk: 'low' },
-      { risk: 'high' },
-      { risk: 'medium' },
+      { assessment: 'low' },
+      { assessment: 'low' },
+      { assessment: 'high' },
+      { assessment: 'medium' },
     ]);
     expect(counts).toEqual({ low: 2, medium: 1, high: 1 });
   });

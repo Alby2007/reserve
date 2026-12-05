@@ -1,4 +1,4 @@
-import { generateInitialBorrowers } from './borrowers.js';
+import { drawCreditworthiness, generateInitialBorrowers } from './borrowers.js';
 import {
   CURRENT_ACCOUNT_FEE_STEP_PENCE,
   CUSTOMER_ARRIVAL_END_MINUTE,
@@ -1493,8 +1493,8 @@ function normalizeWorld(value: unknown): World {
     const termDays = record['termDays'];
     if (!LOAN_TERM_CHOICES_DAYS.includes(termDays as (typeof LOAN_TERM_CHOICES_DAYS)[number]))
       invalid();
-    const risk = record['risk'];
-    if (risk !== 'low' && risk !== 'medium' && risk !== 'high') invalid();
+    const assessment = record['assessment'] ?? record['risk'];
+    if (assessment !== 'low' && assessment !== 'medium' && assessment !== 'high') invalid();
     requireSafeInteger(record['approvedDay'], `loan ${loanIndex} approved day`, 1);
     const interestRemainder = record['interestRemainder'];
     if (
@@ -1528,7 +1528,7 @@ function normalizeWorld(value: unknown): World {
       outstanding: outstanding as World['loans'][number]['outstanding'],
       rateBps: rateBpsValue as number,
       termDays: termDays as number,
-      risk: risk as World['loans'][number]['risk'],
+      assessment: assessment as World['loans'][number]['assessment'],
       approvedDay: record['approvedDay'] as number,
       interestRemainder: interestRemainder as number,
       defaults: record['defaults'] as boolean,
@@ -1559,8 +1559,8 @@ function normalizeWorld(value: unknown): World {
       )
     )
       invalid();
-    const risk = record['risk'];
-    if (risk !== 'low' && risk !== 'medium' && risk !== 'high') invalid();
+    const assessment = record['assessment'] ?? record['risk'];
+    if (assessment !== 'low' && assessment !== 'medium' && assessment !== 'high') invalid();
     const rateBpsValue = record['rateBps'];
     if (
       !Number.isSafeInteger(rateBpsValue) ||
@@ -1579,10 +1579,11 @@ function normalizeWorld(value: unknown): World {
       day: record['day'] as number,
       amount: record['amount'] as World['loanApplications'][number]['amount'],
       termDays: record['termDays'] as number,
-      risk: risk as World['loanApplications'][number]['risk'],
+      assessment: assessment as World['loanApplications'][number]['assessment'],
       rateBps: rateBpsValue as number,
       result: result as World['loanApplications'][number]['result'],
       reason: reason as World['loanApplications'][number]['reason'],
+      borrowerId: (record['borrowerId'] ?? null) as string | null,
     };
   });
 
@@ -1688,10 +1689,68 @@ function normalizeWorld(value: unknown): World {
       if (typeof borrowerValue['defaulted'] !== 'boolean') {
         fail(`borrower ${borrowerIndex} defaulted flag must be boolean`);
       }
+      // Credit-memory migration: pre-credit saves carry no creditworthiness
+      // or memory. Truth is drawn at load from the world's own PRNG in pool
+      // order — deterministic per save. Memory is honestly reconstructed
+      // where cheap: active loans linked to this borrower contribute their
+      // approval-day assessment. Outcomes of loans that completed before the
+      // credit-memory milestone left no per-borrower trace — empty, disclosed.
+      let creditworthiness = borrowerValue['creditworthiness'];
+      if (creditworthiness === undefined) {
+        creditworthiness = drawCreditworthiness(prng);
+      }
+      if (
+        creditworthiness !== 'low' &&
+        creditworthiness !== 'medium' &&
+        creditworthiness !== 'high'
+      ) {
+        fail(`borrower ${borrowerIndex} creditworthiness must be low, medium or high`);
+      }
+      const rawAssessments = borrowerValue['assessments'];
+      const rawOutcomes = borrowerValue['creditOutcomes'];
+      const assessments: { day: number; risk: 'low' | 'medium' | 'high' }[] = [];
+      const creditOutcomes: { day: number; outcome: 'repaid' | 'defaulted' }[] = [];
+      if (rawAssessments === undefined) {
+        for (const loan of loans) {
+          if (loan.borrowerId === borrowerValue['id']) {
+            assessments.push({ day: loan.approvedDay, risk: loan.assessment });
+          }
+        }
+      } else {
+        if (!Array.isArray(rawAssessments))
+          fail(`borrower ${borrowerIndex} assessments must be an array`);
+        for (const entry of rawAssessments) {
+          if (!isRecord(entry) || !Number.isSafeInteger(entry['day'])) {
+            fail(`borrower ${borrowerIndex} assessment entries must be dated`);
+          }
+          const risk = entry['risk'];
+          if (risk !== 'low' && risk !== 'medium' && risk !== 'high') {
+            fail(`borrower ${borrowerIndex} assessment risk must be low, medium or high`);
+          }
+          assessments.push({ day: entry['day'] as number, risk });
+        }
+      }
+      if (rawOutcomes !== undefined) {
+        if (!Array.isArray(rawOutcomes))
+          fail(`borrower ${borrowerIndex} outcomes must be an array`);
+        for (const entry of rawOutcomes) {
+          if (!isRecord(entry) || !Number.isSafeInteger(entry['day'])) {
+            fail(`borrower ${borrowerIndex} outcome entries must be dated`);
+          }
+          const outcome = entry['outcome'];
+          if (outcome !== 'repaid' && outcome !== 'defaulted') {
+            fail(`borrower ${borrowerIndex} outcome must be repaid or defaulted`);
+          }
+          creditOutcomes.push({ day: entry['day'] as number, outcome });
+        }
+      }
       return {
         id: borrowerValue['id'],
         person: requirePerson(borrowerValue['person'], `borrower ${borrowerIndex} person`),
         rateThresholdBps: rateThresholdBps as number,
+        creditworthiness,
+        assessments,
+        creditOutcomes,
         coolingUntilDay: coolingUntilDay as number | null,
         defaulted: borrowerValue['defaulted'],
       };

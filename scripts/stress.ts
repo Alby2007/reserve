@@ -297,18 +297,18 @@ function checkApprovalRules(
   world: World,
   seed: number,
   preStep: PreStepState,
-  newApplications: ReadonlyArray<{ id: string; risk: string; result: string }>,
+  newApplications: ReadonlyArray<{ id: string; assessment: string; result: string }>,
 ): void {
   const tick = world.tick;
   const accepted = RISK_ACCEPTED[preStep.strictness];
   for (const application of newApplications) {
     if (application.result !== 'approved') continue;
-    if (accepted !== undefined && !accepted.has(application.risk)) {
+    if (accepted !== undefined && !accepted.has(application.assessment)) {
       fail(
         seed,
         tick,
         'approval-respects-strictness',
-        `${application.id}: ${application.risk} approved under ${preStep.strictness}`,
+        `${application.id}: ${application.assessment} approved under ${preStep.strictness}`,
       );
     }
   }
@@ -712,11 +712,15 @@ function runWorld(
   let shadow: World | null = null;
 
   const collectNewApplications = () => {
-    const fresh: Array<{ id: string; risk: string; result: string }> = [];
+    const fresh: Array<{ id: string; assessment: string; result: string }> = [];
     for (const application of world.loanApplications) {
       if (seenApplications.has(application.id)) continue;
       seenApplications.add(application.id);
-      fresh.push({ id: application.id, risk: application.risk, result: application.result });
+      fresh.push({
+        id: application.id,
+        assessment: application.assessment,
+        result: application.result,
+      });
       if (application.result === 'approved') loansApproved += 1;
       else loansDeclined += 1;
     }
