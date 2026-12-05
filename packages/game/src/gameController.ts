@@ -57,6 +57,7 @@ import {
   type BranchOpeningChecklist,
   type DepositProduct,
   type ServiceId,
+  type Borrower,
   type Personality,
   type MoodBand,
   type DayKind,
@@ -170,11 +171,36 @@ export interface HudSnapshot {
   totalOutstandingLoansPence: Money;
   loanInterestReceivedPence: Money;
   loanWriteOffsPence: Money;
-  loanApplications: readonly LoanApplication[];
+  loanApplications: readonly (LoanApplication & { memoryText: string | null })[];
   lendingFiguresToday: LendingDailyFigures;
   lendingFiguresYesterday: LendingDailyFigures;
   hasLoanOfficer: boolean;
   hasUsableLoanDesk: boolean;
+}
+
+/**
+ * Inline credit memory for the application log: outcomes the bank remembers
+ * for this borrower, plus the most recent prior assessment when one exists.
+ * Only memory and assessments are ever shown — never the hidden truth.
+ */
+function creditMemoryText(
+  world: { borrowers: readonly Borrower[] },
+  application: { borrowerId: string | null; day: number },
+): string | null {
+  if (application.borrowerId === null) return null;
+  const borrower = world.borrowers.find((candidate) => candidate.id === application.borrowerId);
+  if (borrower === undefined) return null;
+  const parts: string[] = [];
+  const repaid = borrower.creditOutcomes.filter((outcome) => outcome.outcome === 'repaid').length;
+  const defaulted = borrower.creditOutcomes.filter(
+    (outcome) => outcome.outcome === 'defaulted',
+  ).length;
+  if (repaid > 0) parts.push(`${repaid} repaid`);
+  if (defaulted > 0) parts.push(`${defaulted} defaulted`);
+  const priorAssessments = borrower.assessments.filter((entry) => entry.day < application.day);
+  const latest = priorAssessments[priorAssessments.length - 1];
+  if (latest !== undefined) parts.push(`assessed ${latest.risk} risk Day ${latest.day}`);
+  return parts.length === 0 ? null : parts.join(', ');
 }
 
 function formatClock(time: { hour: number; minute: number }): string {
@@ -644,7 +670,10 @@ export class GameController {
         0 - (this.world.ledger.balances[ACCOUNT_IDS.loanInterestIncome] ?? toMoney(0)),
       ),
       loanWriteOffsPence: this.world.ledger.balances[ACCOUNT_IDS.loanLosses] ?? toMoney(0),
-      loanApplications: getRecentLoanApplications(this.world),
+      loanApplications: getRecentLoanApplications(this.world).map((application) => ({
+        ...application,
+        memoryText: creditMemoryText(this.world, application),
+      })),
       lendingFiguresToday: { ...this.world.lendingFiguresToday },
       lendingFiguresYesterday: { ...this.world.lendingFiguresYesterday },
       hasLoanOfficer: getActiveBranch(this.world).staff.some(

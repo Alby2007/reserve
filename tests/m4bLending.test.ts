@@ -55,7 +55,7 @@ function makeLoan(overrides: Partial<ActiveLoan>): ActiveLoan {
     outstanding: toMoney(280_000),
     rateBps: 700,
     termDays: 28,
-    risk: 'low',
+    assessment: 'low',
     approvedDay: 1,
     interestRemainder: 0,
     defaults: false,
@@ -129,12 +129,12 @@ describe('M4b part 2: loan decisions', () => {
       const seen = { low: false, medium: false, high: false };
       for (let index = 0; index < 300; index += 1) {
         const application = decideLoanApplication(world);
-        seen[application.risk] = true;
+        seen[application.assessment] = true;
         if (strictness === 'strict' && application.result === 'approved') {
-          expect(application.risk).toBe('low');
+          expect(application.assessment).toBe('low');
         }
         if (strictness === 'normal' && application.result === 'approved') {
-          expect(application.risk).not.toBe('high');
+          expect(application.assessment).not.toBe('high');
         }
         if (application.result === 'declined') expect(application.reason).toBe('risk');
       }

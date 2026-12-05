@@ -1157,9 +1157,10 @@ export function Hud({ controller }: HudProps) {
                     {recentApplications.map((application) => (
                       <li key={application.id}>
                         Day {application.day}: {formatMoney(application.amount)} over{' '}
-                        {application.termDays} days, {application.risk} risk,{' '}
+                        {application.termDays} days, assessed {application.assessment} risk,{' '}
                         {formatRateBps(application.rateBps)} —{' '}
                         {applicationResultLabel(application.result, application.reason)}
+                        {application.memoryText !== null ? ` — ${application.memoryText}` : ''}
                       </li>
                     ))}
                   </ul>

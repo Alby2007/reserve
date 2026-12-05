@@ -99,6 +99,15 @@ without ever refilling the pool fast enough to make demand infinite. The practic
 cutting the rate activates diminishing segments of the pool, and sustained aggressive lending
 visibly saturates the market.
 
+Every borrower also carries a hidden creditworthiness — low, medium or high, drawn once for
+life — which alone drives whether their loans default. The interview never reveals it: the
+officer's assessment is noisy evidence, right only about six times in ten and wrong in both
+directions, no matter how often the same person applies. What the bank shows everywhere is the
+assessment, never the truth. And the bank never forgets: every past assessment and every loan
+outcome is remembered per borrower and shown inline in the application log. Defaulters return
+to the market after two years — but the bank remembers, and a prior defaulter is treated as
+high risk whatever the latest assessment says, so only loose lending will touch them.
+
 ## Region map and plots as built
 
 A new game opens on a plain-shape county map. No world exists and no game time passes there;

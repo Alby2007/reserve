@@ -1,4 +1,10 @@
-import { noteLoanDefaulted, noteLoanRepaid } from './borrowers.js';
+import {
+  drawAssessment,
+  drawCreditworthiness,
+  noteAssessed,
+  noteLoanDefaulted,
+  noteLoanRepaid,
+} from './borrowers.js';
 import {
   INTEREST_DENOMINATOR,
   LOAN_AMOUNT_STEP_PENCE,
@@ -7,8 +13,6 @@ import {
   LOAN_DEFAULT_CHANCE_HIGH,
   LOAN_DEFAULT_CHANCE_LOW,
   LOAN_DEFAULT_CHANCE_MEDIUM,
-  LOAN_LOW_RISK_WEIGHT,
-  LOAN_MEDIUM_RISK_WEIGHT,
   LOAN_MIN_AMOUNT_PENCE,
   LOAN_TERM_CHOICES_DAYS,
 } from './constants.js';
@@ -54,19 +58,25 @@ export function decideLoanApplication(
   );
   const termDays =
     LOAN_TERM_CHOICES_DAYS[Math.floor(nextPrng(world.prng) * LOAN_TERM_CHOICES_DAYS.length)] ?? 28;
-  const riskDraw = nextPrng(world.prng) * 100;
-  const risk: LoanRisk =
-    riskDraw < LOAN_LOW_RISK_WEIGHT
-      ? 'low'
-      : riskDraw < LOAN_LOW_RISK_WEIGHT + LOAN_MEDIUM_RISK_WEIGHT
-        ? 'medium'
-        : 'high';
+  // Creditworthiness is the borrower's hidden persistent truth; the interview
+  // produces only a noisy assessment of it. Strictness decides on the
+  // assessment — with exactly one exception: a prior defaulter is treated as
+  // high risk regardless of the drawn assessment (fixed rule). The assessment
+  // is still drawn, displayed and remembered honestly alongside the memory.
+  const borrower =
+    borrowerId === null
+      ? undefined
+      : world.borrowers.find((candidate) => candidate.id === borrowerId);
+  const truth = borrower?.creditworthiness ?? drawCreditworthiness(world.prng);
+  const assessment = drawAssessment(world.prng, truth);
+  noteAssessed(world, borrowerId, assessment);
+  const decisionRisk = borrower?.defaulted === true ? 'high' : assessment;
   const rateBps = world.loanRateBps;
   const day = worldTimeAtTick(world.tick).day;
 
   let result: LoanApplication['result'] = 'approved';
   let reason: LoanApplication['reason'] = null;
-  if (!riskApprovedByStrictness(world, risk)) {
+  if (!riskApprovedByStrictness(world, decisionRisk)) {
     result = 'declined';
     reason = 'risk';
   } else if (
@@ -85,10 +95,11 @@ export function decideLoanApplication(
     day,
     amount,
     termDays,
-    risk,
+    assessment,
     rateBps,
     result,
     reason,
+    borrowerId,
   };
   world.nextLoanNumber += 1;
   world.loanApplications.push(application);
@@ -104,7 +115,7 @@ export function decideLoanApplication(
 
   figures.approved += 1;
   figures.amountLent = toMoney(figures.amountLent + amount);
-  const defaults = nextPrng(world.prng) < defaultChance(risk);
+  const defaults = nextPrng(world.prng) < defaultChance(truth);
   const defaultDayOfTerm = defaults ? 1 + Math.floor(nextPrng(world.prng) * termDays) : null;
   const loan: ActiveLoan = {
     id: application.id,
@@ -112,7 +123,7 @@ export function decideLoanApplication(
     outstanding: amount,
     rateBps,
     termDays,
-    risk,
+    assessment,
     approvedDay: day,
     interestRemainder: 0,
     defaults,

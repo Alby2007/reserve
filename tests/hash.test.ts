@@ -17,14 +17,17 @@ import { createWorld, hashWorld, step } from '@reserve/sim';
 //   pool (300 borrowers) from the seeded PRNG and serializes it, so both the byte
 //   stream and every downstream draw differ. Verified deterministic across runs;
 //   the pins below are the post-population values.
+// - credit-memory milestone: creation additionally draws each borrower's hidden
+//   creditworthiness, shifting the byte stream again. Verified deterministic;
+//   the pins below are the post-credit-memory values.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('3e775ddc211bce2d');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('23acfa18d652a153');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('2adf406e4d35ad84');
+    expect(hashWorld(world)).toBe('8720fb6937d5ef1e');
   });
 });

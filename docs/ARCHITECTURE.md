@@ -442,9 +442,21 @@ cooling-off (90 days) has elapsed, and they have not defaulted out permanently. 
 borrower rolls a small per-visit probability every tick of the arrival window, so demand is uncertain
 at fixed rates and finite under sustained lending. Active loans link back to their borrower
 (`loan.borrowerId`, null on migrated legacy loans); midnight repayment starts the cooling-off and
-midnight write-off exits the borrower permanently. A slow midnight refresh (0.3 entrants/day in
-expectation) keeps the long game alive well below sustainable lending throughput. `borrowers.ts` is a
-leaf module: it owns the pool mechanics over structural world slices and never imports `world.js`.
+midnight write-off starts the 730-day defaulter
+cooling-off, after which defaulters return to the market. A slow midnight refresh (0.3 entrants/day
+in expectation) keeps the long game alive well below sustainable lending throughput. `borrowers.ts`
+is a leaf module: it owns the pool mechanics over structural world slices and never imports
+`world.js`.
+
+Credit memory lives on the borrower: `creditworthiness` is the hidden persistent truth (45/30/25
+low/medium/high at creation, fixed for life, the sole driver of the default draw) and never reaches
+any UI-visible form; `assessments` and `creditOutcomes` are the permanent dated memory. The
+interview draws a noisy assessment — correct 60%, one band off 30%, two bands off 10%, in both
+directions, never improving with repetition. Strictness decides on the assessment with exactly one
+override: a borrower with `defaulted` set is treated as high risk whatever was drawn.
+`LoanApplication.assessment` and `ActiveLoan.assessment` are display evidence; legacy `risk` keys in
+saves migrate to them. Migration draws creditworthiness per pool member at load and reconstructs
+memory assessments from active loans where linked; pre-change outcomes left no trace.
 
 Joiner and leaver visits are saved as product-tagged pending visits. Spawning is bank-wide rather
 than per branch: loan applicants appear only while personal loans are enabled, routine visits are

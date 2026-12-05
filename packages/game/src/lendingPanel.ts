@@ -61,9 +61,9 @@ export interface RiskCounts {
 
 /** Active loan counts by risk band. */
 export function countLoansByRisk(
-  loans: readonly { risk: 'low' | 'medium' | 'high' }[],
+  loans: readonly { assessment: 'low' | 'medium' | 'high' }[],
 ): RiskCounts {
   const counts: RiskCounts = { low: 0, medium: 0, high: 0 };
-  for (const loan of loans) counts[loan.risk] += 1;
+  for (const loan of loans) counts[loan.assessment] += 1;
   return counts;
 }
