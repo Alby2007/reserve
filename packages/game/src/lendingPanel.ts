@@ -48,9 +48,9 @@ export function applicationResultLabel(
   return reason === 'risk' ? 'Declined: too risky' : 'Declined: not enough reserves';
 }
 
-/** Effect of the current rate on expected applicants, e.g. "applicants x1.20". */
-export function applicantMultiplierText(multiplier: number): string {
-  return `applicants x${multiplier.toFixed(2)}`;
+/** Borrowers currently in the market at the player rate, e.g. "142 borrowers in market". */
+export function inMarketBorrowersText(count: number): string {
+  return `${count} borrowers in market`;
 }
 
 export interface RiskCounts {

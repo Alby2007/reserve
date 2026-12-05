@@ -1,4 +1,5 @@
 import {
+  BORROWER_DAILY_VISIT_PROBABILITY,
   CUSTOMER_ARRIVAL_END_MINUTE,
   CUSTOMER_ARRIVAL_START_MINUTE,
   CUSTOMER_ARRIVAL_WEIGHTED_MINUTES,
@@ -13,7 +14,6 @@ import {
   CUSTOMER_SERVICE_SPAN_TICKS,
   CUSTOMER_UNSTAFFED_WAIT_TICKS,
   EXIT_TIMEOUT_TICKS,
-  LOAN_APPLICANT_BASE_DAILY_VISITS,
   LOAN_INTERVIEW_SPAN_TICKS,
   LOAN_MIN_INTERVIEW_TICKS,
   LOAN_MIN_PATIENCE_TICKS,
@@ -36,8 +36,8 @@ import {
   type MovementAccess,
   type MovementOptions,
 } from './movement.js';
-import { decideLoanApplication, loanRateMultiplier } from './loans.js';
-import { drawPerson } from './people.js';
+import { isBorrowerInMarket } from './borrowers.js';
+import { decideLoanApplication } from './loans.js';
 import { visitDayMultiplier } from './town.js';
 import {
   chooseArrivalCrossing,
@@ -537,7 +537,7 @@ function completeService(world: World, branch: Branch, customer: Customer): void
   if (isLoanApplicant(customer)) {
     customer.served = true;
     world.loanFiguresToday.interviewed += 1;
-    decideLoanApplication(world);
+    decideLoanApplication(world, customer.borrowerId);
     beginLeaving(customer, world);
     return;
   }
@@ -573,18 +573,11 @@ interface VisitSpec {
   visitType: Customer['visitType'];
   product: Customer['product'];
   accountId: string | null;
+  borrowerId: string | null;
   person: Person;
   transactionType: Customer['transactionType'];
   transactionAmount: Customer['transactionAmount'];
 }
-
-const LOAN_APPLICANT_PERSON_WEIGHTS = {
-  ordinary: 60,
-  loyal: 10,
-  bargain: 10,
-  impatient: 10,
-  worrier: 10,
-} as const;
 
 function patienceTicks(world: World, visit: VisitSpec): number {
   const patience =
@@ -703,6 +696,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
     visitType: visit.visitType,
     product: visit.product,
     accountId: visit.accountId,
+    borrowerId: visit.borrowerId,
     person: visit.person,
     transactionType: visit.transactionType,
     transactionAmount: visit.transactionAmount,
@@ -763,6 +757,7 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
       visitType: 'joiner',
       product: pending.product,
       accountId: null,
+      borrowerId: null,
       person: pending.person,
       transactionType: 'open',
       transactionAmount: firstDepositAmount(world, pending.product),
@@ -783,6 +778,7 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
     visitType: 'leaver',
     product: account.product,
     accountId: account.id,
+    borrowerId: null,
     person: account.person,
     transactionType: 'close',
     transactionAmount: account.balance,
@@ -804,20 +800,36 @@ export function spawnBankArrivals(world: World): void {
   }
 
   const dayMultiplier = visitDayMultiplier(world);
-  const loanChance = world.services['personal-loans']
-    ? ((LOAN_APPLICANT_BASE_DAILY_VISITS * loanRateMultiplier(world)) /
-        CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
+  // Population-driven loan demand: each in-market borrower independently
+  // decides whether today is the day they apply. Demand is uncertain because
+  // pool composition is hidden, and finite because the pool depletes.
+  if (world.services['personal-loans']) {
+    const perTickChance =
+      (BORROWER_DAILY_VISIT_PROBABILITY / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
       timeMultiplier *
-      dayMultiplier
-    : 0;
-  if (loanChance > 0 && nextPrng(world.prng) < loanChance) {
-    const branch = randomBranch(world, openedBranches);
-    if (branch !== null) {
+      dayMultiplier;
+    const loanedIds = new Set<string>();
+    for (const loan of world.loans) {
+      if (loan.borrowerId !== null) loanedIds.add(loan.borrowerId);
+    }
+    const inBankIds = new Set<string>();
+    for (const branch of world.branches) {
+      for (const customer of branch.customers) {
+        if (customer.borrowerId !== null) inBankIds.add(customer.borrowerId);
+      }
+    }
+    for (const borrower of world.borrowers) {
+      if (inBankIds.has(borrower.id)) continue;
+      if (!isBorrowerInMarket(world, borrower, loanedIds)) continue;
+      if (nextPrng(world.prng) >= perTickChance) continue;
+      const branch = randomBranch(world, openedBranches);
+      if (branch === null) continue;
       spawnVisit(world, branch, {
         visitType: 'loan',
         product: null,
         accountId: null,
-        person: drawPerson(world.prng, LOAN_APPLICANT_PERSON_WEIGHTS),
+        borrowerId: borrower.id,
+        person: borrower.person,
         transactionType: 'none',
         transactionAmount: toMoneyZero(),
       });
@@ -847,6 +859,7 @@ export function spawnBankArrivals(world: World): void {
       visitType: 'holder',
       product: account.product,
       accountId: account.id,
+      borrowerId: null,
       person: account.person,
       transactionType: transaction.type,
       transactionAmount: transaction.amount,

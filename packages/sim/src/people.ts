@@ -1,5 +1,11 @@
 import { nextPrng, type PrngState } from './prng.js';
-import type { Person, Personality } from './world.js';
+
+export type Personality = 'ordinary' | 'loyal' | 'bargain' | 'impatient' | 'worrier';
+
+export interface Person {
+  name: string;
+  personality: Personality;
+}
 
 export const PERSONALITIES = ['ordinary', 'loyal', 'bargain', 'impatient', 'worrier'] as const;
 

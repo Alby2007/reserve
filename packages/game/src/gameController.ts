@@ -21,7 +21,7 @@ import {
   getTotalOutstandingLoans,
   getRecentLoanApplications,
   getUsableLoanDesks,
-  loanRateMultiplier,
+  countInMarketBorrowers,
   getBankTradingStatus,
   getBranchOpeningChecklist,
   getPlotDefinition,
@@ -163,7 +163,7 @@ export interface HudSnapshot {
   loanFiguresToday: LoanDailyFigures;
   loanFiguresYesterday: LoanDailyFigures;
   loanRateBps: number;
-  loanApplicantMultiplier: number;
+  inMarketBorrowers: number;
   loanStrictness: LoanStrictness;
   loanMinimumReservePence: Money;
   activeLoans: readonly ActiveLoan[];
@@ -635,7 +635,7 @@ export class GameController {
       lastMessage: this.lastMessage,
       loanFiguresToday: { ...this.world.loanFiguresToday },
       loanRateBps: this.world.loanRateBps,
-      loanApplicantMultiplier: loanRateMultiplier(this.world),
+      inMarketBorrowers: countInMarketBorrowers(this.world),
       loanStrictness: this.world.loanStrictness,
       loanMinimumReservePence: this.world.loanMinimumReservePence,
       activeLoans: getActiveLoans(this.world),

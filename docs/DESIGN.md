@@ -85,9 +85,19 @@ cash is never lent. Every midnight afterwards the loan repays interest on the ou
 balance plus an equal daily share of the principal, with the final day taking the remainder.
 Some loans are secretly drawn to default on a day of their term — riskier borrowers far more
 often — and on that day there is no payment and the outstanding balance is written off. The
-player sets the loan rate (which also drives how many applicants arrive, relative to the rival
-rate), the strictness and the minimum reserve. Early repayment, player decisions on individual
-applications and other loan types are still out of scope.
+player sets the loan rate, the strictness and the minimum reserve. Early repayment, player
+decisions on individual applications and other loan types are still out of scope.
+
+Loan demand is a population, not a tap. Ashcombe carries a latent pool of 300 potential
+borrowers, each with a hidden individual rate threshold drawn triangularly around the rival
+rate. A borrower is in the market while the player rate is at or below their threshold, and
+each in-market borrower independently decides whether today is the day they apply — so demand
+is lumpy and uncertain even at a fixed rate. Taking a loan removes the borrower from the
+market; repaid borrowers return after a 90-day cooling-off; defaulters exit permanently.
+A slow trickle of new latent borrowers (0.3 per day in expectation) keeps the long game alive
+without ever refilling the pool fast enough to make demand infinite. The practical shape:
+cutting the rate activates diminishing segments of the pool, and sustained aggressive lending
+visibly saturates the market.
 
 ## Region map and plots as built
 
@@ -149,8 +159,8 @@ moves the savings-rate control from Bank, and sets the current-account fee.
 Customers are individual people. Every account, pending visit and visitor belongs to a named
 person with a personality: ordinary, loyal, bargain, impatient or worrier. Joiner personalities
 are drawn at midnight weighted 60/10/10/10/10 at level prices, with the bargain weight following
-the bargain-hunter price part (0.8 price sensitivity instead of 0.4); loan applicants draw a
-flat 60/10/10/10/10 on arrival. Impatient people have 0.6 times the usual patience. The Town
+the bargain-hunter price part (0.8 price sensitivity instead of 0.4); borrower personalities draw a
+flat 60/10/10/10/10 when the pool member is generated. Impatient people have 0.6 times the usual patience. The Town
 panel counts customers of each personality and mood band.
 
 Each account has its own mood, an integer from 0 to 100 starting at 70, banded content (50+),

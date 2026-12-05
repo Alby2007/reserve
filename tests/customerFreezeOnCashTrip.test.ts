@@ -111,6 +111,7 @@ function walkingCustomer(id: string, x: number, y: number, counter: string): Cus
     patienceRemainingTicks: 400,
     joinerLossCounted: false,
     visitType: 'joiner',
+    borrowerId: null,
     serviceStartedTick: null,
     serviceDurationTicks: null,
     leavingSinceTick: null,

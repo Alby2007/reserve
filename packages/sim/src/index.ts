@@ -46,7 +46,6 @@ export {
   CUSTOMER_PATIENCE_SPAN_TICKS,
   CUSTOMER_UNSTAFFED_WAIT_TICKS,
   CUSTOMER_ENTRY_EXTRA_STEPS,
-  LOAN_APPLICANT_BASE_DAILY_VISITS,
   LOAN_MIN_INTERVIEW_TICKS,
   LOAN_INTERVIEW_SPAN_TICKS,
   LOAN_MIN_PATIENCE_TICKS,
@@ -63,9 +62,13 @@ export {
   DEFAULT_LOAN_MINIMUM_RESERVE_PENCE,
   DEFAULT_LOAN_RATE_BPS,
   LOAN_APPLICATION_HISTORY_LIMIT,
+  BORROWER_DAILY_REFRESH_CHANCE,
+  BORROWER_DAILY_VISIT_PROBABILITY,
+  BORROWER_POOL_SIZE,
+  BORROWER_RATE_THRESHOLD_MIN_BPS,
+  BORROWER_RATE_THRESHOLD_SPAN_BPS,
+  BORROWER_REPAYMENT_COOLING_OFF_DAYS,
   LOAN_MIN_AMOUNT_PENCE,
-  LOAN_MAX_RATE_MULTIPLIER,
-  LOAN_MIN_RATE_MULTIPLIER,
   LOAN_RATE_STEP_BPS,
   MAX_LOAN_RATE_BPS,
   MIN_LOAN_RATE_BPS,
@@ -185,6 +188,7 @@ export type {
   LendingDailyFigures,
   LoanDailyFigures,
   ActiveLoan,
+  Borrower,
   LoanApplication,
   LoanRisk,
   LoanStrictness,
@@ -204,11 +208,21 @@ export type { RoomEvaluation, RoomRequirementStatus } from './rooms.js';
 export type { RoomRequirementDefinition } from './roomRequirements.js';
 
 export {
+  BORROWER_PERSON_WEIGHTS,
+  countInMarketBorrowers,
+  drawRateThresholdBps,
+  generateInitialBorrowers,
+  getInMarketBorrowers,
+  isBorrowerInMarket,
+  noteLoanDefaulted,
+  noteLoanRepaid,
+  processBorrowerPopulationMidnight,
+} from './borrowers.js';
+export {
   decideLoanApplication,
   getActiveLoans,
   getRecentLoanApplications,
   getTotalOutstandingLoans,
-  loanRateMultiplier,
   processLoansMidnight,
 } from './loans.js';
 export { step } from './step.js';

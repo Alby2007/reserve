@@ -1,3 +1,4 @@
+import { generateInitialBorrowers } from './borrowers.js';
 import {
   DEFAULT_LOAN_MINIMUM_RESERVE_PENCE,
   DEFAULT_LOAN_RATE_BPS,
@@ -33,7 +34,8 @@ export type ItemFacing = 'north' | 'east' | 'south' | 'west';
 export type StaffRole = 'teller' | 'loan-officer';
 export type DepositProduct = 'savings' | 'current';
 export type ServiceId = 'savings' | 'current' | 'personal-loans';
-export type Personality = 'ordinary' | 'loyal' | 'bargain' | 'impatient' | 'worrier';
+export type { Personality, Person } from './people.js';
+import type { Person } from './people.js';
 export type Weather = 'fine' | 'bad';
 
 export interface WeatherState {
@@ -41,10 +43,6 @@ export interface WeatherState {
   tomorrow: Weather;
 }
 
-export interface Person {
-  name: string;
-  personality: Personality;
-}
 export type StaffStatus =
   'off-shift' | 'walking-in' | 'at-counter' | 'no-counter' | 'leaving' | 'unpaid';
 
@@ -201,6 +199,8 @@ export interface Customer {
   visitType: 'joiner' | 'leaver' | 'holder' | 'loan';
   product: DepositProduct | null;
   accountId: string | null;
+  /** The population member visiting; set for loan applicants, null otherwise. */
+  borrowerId: string | null;
   person: Person;
   transactionType: 'open' | 'deposit' | 'withdraw' | 'close' | 'none';
   transactionAmount: Money;
@@ -244,7 +244,12 @@ export interface ActiveLoan {
   defaultDayOfTerm: number | null;
   daysElapsed: number;
   principalRepaid: Money;
+  /** The population member who took this loan; null on migrated legacy loans. */
+  borrowerId: string | null;
 }
+
+export type { Borrower } from './borrowers.js';
+import type { Borrower } from './borrowers.js';
 
 export interface LoanApplication {
   id: string;
@@ -400,6 +405,8 @@ export interface World {
   loanStrictness: LoanStrictness;
   loanMinimumReservePence: Money;
   loans: ActiveLoan[];
+  borrowers: Borrower[];
+  nextBorrowerNumber: number;
   loanApplications: LoanApplication[];
   nextLoanNumber: number;
   lendingFiguresToday: LendingDailyFigures;
@@ -533,6 +540,7 @@ export function createWorld(config: WorldConfig): World {
   const prng = createPrngState(config.seed);
   const drawWeather = (): Weather => (nextPrng(prng) < 0.85 ? 'fine' : 'bad');
   const weather: WeatherState = { today: drawWeather(), tomorrow: drawWeather() };
+  const population = generateInitialBorrowers(prng);
 
   return {
     seed: config.seed,
@@ -566,6 +574,8 @@ export function createWorld(config: WorldConfig): World {
     loanStrictness: 'normal',
     loanMinimumReservePence: toMoney(DEFAULT_LOAN_MINIMUM_RESERVE_PENCE),
     loans: [],
+    borrowers: population.borrowers,
+    nextBorrowerNumber: population.nextBorrowerNumber,
     loanApplications: [],
     nextLoanNumber: 1,
     lendingFiguresToday: emptyLendingDailyFigures(),
