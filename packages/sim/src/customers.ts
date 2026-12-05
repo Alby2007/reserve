@@ -139,20 +139,20 @@ function usableOfficeKeys(branch: Branch): ReadonlySet<string> {
   return keys;
 }
 
-function frontChairKey(branch: Branch, deskId: string): string | null {
+function applicantChairKey(branch: Branch, deskId: string): string | null {
   const usable = getUsableLoanDesks(branch).find(({ desk }) => desk.id === deskId);
   if (usable === undefined) return null;
-  return key({ x: usable.frontChair.x, y: usable.frontChair.y });
+  return key({ x: usable.applicantChair.x, y: usable.applicantChair.y });
 }
 
 /**
- * Movement rules for one loan applicant: chairs block them except the front
+ * Movement rules for one loan applicant: chairs block them except the applicant
  * chair of the desk they are heading to and any chair they are already on.
  */
 function loanApplicantOptions(branch: Branch, customer: Customer): MovementOptions {
   const extraPassable = new Set<string>();
   if (customer.counterId !== null) {
-    const chairKey = frontChairKey(branch, customer.counterId);
+    const chairKey = applicantChairKey(branch, customer.counterId);
     if (chairKey !== null) extraPassable.add(chairKey);
   }
   const onChair = branch.items.some(
@@ -376,7 +376,10 @@ function counterInfo(branch: Branch, counterId: string): CounterInfo | null {
 function deskInfoUncached(branch: Branch, deskId: string): CounterInfo | null {
   const usable = getUsableLoanDesks(branch).find(({ desk }) => desk.id === deskId);
   if (usable === undefined) return null;
-  const direction = facingOffset(usable.desk.facing);
+  // Applicants are interviewed at the rear chair behind the desk, and the
+  // waiting line extends further in that direction, opposite the facing.
+  const facing = facingOffset(usable.desk.facing);
+  const direction = { x: -facing.x, y: -facing.y };
   const first = { x: usable.desk.x + direction.x, y: usable.desk.y + direction.y };
   const queueTiles = usable.places.map((place) => ({ ...place }));
   if (queueTiles.length === 0) return null;
@@ -642,7 +645,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
     kind === 'desk'
       ? {
           extraPassable: new Set(
-            [frontChairKey(branch, chosen.counterId)].filter(
+            [applicantChairKey(branch, chosen.counterId)].filter(
               (chairKey): chairKey is string => chairKey !== null,
             ),
           ),
@@ -1247,8 +1250,10 @@ function loanApplicantMayOccupy(branch: Branch, customer: Customer): boolean {
     (item) => item.type === 'chair' && item.x === customer.x && item.y === customer.y,
   );
   if (!onChair) return true;
-  // On a chair: only their own desk's front chair is a valid waiting place.
-  return customer.counterId !== null && frontChairKey(branch, customer.counterId) === key(customer);
+  // On a chair: only their own desk's applicant chair is a valid waiting place.
+  return (
+    customer.counterId !== null && applicantChairKey(branch, customer.counterId) === key(customer)
+  );
 }
 
 /** Advances customer arrivals, queues, service, patience and movement by one tick. */

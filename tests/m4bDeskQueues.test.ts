@@ -26,9 +26,9 @@ function send(world: World, command: Command) {
 }
 
 /**
- * Hall, vault and a large office with two south-facing desks. Each desk has a
- * front chair and a rear chair, plus one free floor tile beyond the front
- * chair, so each line has two waiting places.
+ * Hall, vault and a large office with two north-facing desks. Each desk has a
+ * front (officer) chair and a rear (applicant) chair, plus one free floor tile
+ * beyond the rear chair, so each line has two waiting places.
  */
 function createTwoDeskWorld(startingCash = 30_000_000): World {
   const world = createWorld({ seed: 7, startingCash });
@@ -41,10 +41,10 @@ function createTwoDeskWorld(startingCash = 30_000_000): World {
   send(world, { type: 'item.place', itemType: 'teller-counter', x: 3, y: 3, facing: 'east' });
   send(world, { type: 'item.place', itemType: 'chair', x: 4, y: 3, facing: 'east' });
   send(world, { type: 'item.place', itemType: 'safe', x: 9, y: 3, facing: 'north' });
-  send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'south' });
+  send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 4, facing: 'south' });
   send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 2, facing: 'south' });
-  send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'south' });
+  send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'north' });
   send(world, { type: 'item.place', itemType: 'chair', x: 15, y: 4, facing: 'south' });
   send(world, { type: 'item.place', itemType: 'chair', x: 15, y: 2, facing: 'south' });
   send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 16, y: 2, facing: 'north' });
@@ -124,7 +124,7 @@ function deskIds(world: World): string[] {
 }
 
 describe('M4b fix: waiting places', () => {
-  it('computes the line as front chair then free floor tiles beyond', () => {
+  it('computes the line as rear chair then free floor tiles beyond', () => {
     const world = createTwoDeskWorld();
     const desks = getUsableLoanDesks(world.branches[0]);
     expect(desks).toHaveLength(2);
@@ -210,33 +210,37 @@ describe('M4b fix: waiting places', () => {
 });
 
 describe('M4b fix: chairs, offices and figures', () => {
-  it('rejects a desk whose only customer path crosses the rear chair', () => {
-    // The original M4b fixture: door at 14,5 meant the only way into the office
-    // was through the rear chair at 13,4. Under the chair rules the front chair
-    // is unreachable, so the desk is not usable. A door at 12,5 leaves a clear
-    // path along the west wall, so the same desk is usable there.
-    const buildOffice = (doorX: number): World => {
+  it('rejects a desk whose only customer path crosses another chair', () => {
+    // Inverted-geometry construction: the applicant chair at 13,4 is hemmed in
+    // by filing cabinets at 12,4 and 14,4 and the desk itself at 13,3, so the
+    // only approach is from 13,5 to the south. A stray chair occupying 13,5
+    // blocks applicants under the chair rules — the desk is not usable. With
+    // 13,5 free the same desk is usable.
+    const buildOffice = (withBlockingChair: boolean): World => {
       const world = createWorld({ seed: 7, startingCash: 30_000_000 });
-      send(world, { type: 'build.foundation', x: 11, y: 1, width: 8, height: 5 });
-      send(world, { type: 'build.door', x: doorX, y: 5 });
+      send(world, { type: 'build.foundation', x: 11, y: 1, width: 8, height: 6 });
+      send(world, { type: 'build.door', x: 16, y: 6 });
       send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'north' });
       send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 2, facing: 'north' });
       send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 4, facing: 'north' });
-      send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 15, y: 3, facing: 'north' });
-      send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 16, y: 2, facing: 'north' });
+      send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 12, y: 4, facing: 'north' });
+      send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 14, y: 4, facing: 'north' });
+      if (withBlockingChair) {
+        send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 5, facing: 'north' });
+      }
       send(world, { type: 'room.assign', x: 13, y: 3, roomType: 'office' });
       return world;
     };
-    expect(getUsableLoanDesks(buildOffice(14).branches[0])).toHaveLength(0);
-    expect(getUsableLoanDesks(buildOffice(12).branches[0])).toHaveLength(1);
+    expect(getUsableLoanDesks(buildOffice(true).branches[0])).toHaveLength(0);
+    expect(getUsableLoanDesks(buildOffice(false).branches[0])).toHaveLength(1);
   });
 
   it('never routes applicants through or onto chairs of other desks', () => {
     const world = createTwoDeskWorld();
     staffBothDesks(world);
     const forbiddenChairTiles = new Set(['13,2', '15,2', '15,4']);
-    // 15,4 is the front chair of desk B: forbidden for desk A applicants.
-    // 13,2 and 15,2 are rear chairs: forbidden for everyone.
+    // 15,4 is the applicant chair of desk B: forbidden for desk A applicants.
+    // 13,2 and 15,2 are the officer chairs: forbidden for everyone.
     const violations: string[] = [];
     for (let tick = 0; tick < 1440 * 2; tick += 1) {
       step(world);
@@ -244,9 +248,9 @@ describe('M4b fix: chairs, offices and figures', () => {
         if (customer.visitType !== 'loan' || customer.x < 0) continue;
         const tileKey = `${customer.x},${customer.y}`;
         if (!forbiddenChairTiles.has(tileKey)) continue;
-        const ownFront =
-          customer.counterId !== null && tileKey === ownFrontChair(world, customer.counterId);
-        if (!ownFront) violations.push(`${customer.id} on ${tileKey} at tick ${world.tick}`);
+        const ownPlace =
+          customer.counterId !== null && tileKey === ownApplicantChair(world, customer.counterId);
+        if (!ownPlace) violations.push(`${customer.id} on ${tileKey} at tick ${world.tick}`);
       }
     }
     expect(violations).toEqual([]);
@@ -256,7 +260,7 @@ describe('M4b fix: chairs, offices and figures', () => {
   it('counts applicants as turned away when there is no usable loan desk', () => {
     const world = createTwoDeskWorld();
     staffBothDesks(world);
-    // Remove every front chair: no usable loan desk remains.
+    // Remove every applicant chair: no usable loan desk remains.
     send(world, { type: 'asset.sell', x: 13, y: 4 });
     send(world, { type: 'asset.sell', x: 15, y: 4 });
     expect(getUsableLoanDesks(world.branches[0])).toHaveLength(0);
@@ -288,10 +292,10 @@ describe('M4b fix: chairs, offices and figures', () => {
   });
 });
 
-function ownFrontChair(world: World, deskId: string): string | null {
+function ownApplicantChair(world: World, deskId: string): string | null {
   const usable = getUsableLoanDesks(world.branches[0]).find(({ desk }) => desk.id === deskId);
   if (usable === undefined) return null;
-  return `${usable.frontChair.x},${usable.frontChair.y}`;
+  return `${usable.applicantChair.x},${usable.applicantChair.y}`;
 }
 
 describe('M4b fix: 28 days of random office layout changes', () => {
@@ -308,10 +312,10 @@ describe('M4b fix: 28 days of random office layout changes', () => {
     send(world, { type: 'room.assign', x: 9, y: 3, roomType: 'vault' });
     send(world, { type: 'build.foundation', x: 11, y: 1, width: 7, height: 6 });
     send(world, { type: 'build.door', x: 12, y: 6 });
-    send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'south' });
+    send(world, { type: 'item.place', itemType: 'desk', x: 13, y: 3, facing: 'north' });
     send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 4, facing: 'south' });
     send(world, { type: 'item.place', itemType: 'chair', x: 13, y: 2, facing: 'south' });
-    send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'south' });
+    send(world, { type: 'item.place', itemType: 'desk', x: 15, y: 3, facing: 'north' });
     send(world, { type: 'item.place', itemType: 'chair', x: 15, y: 4, facing: 'south' });
     send(world, { type: 'item.place', itemType: 'chair', x: 15, y: 2, facing: 'south' });
     send(world, { type: 'item.place', itemType: 'filing-cabinet', x: 16, y: 2, facing: 'north' });
@@ -381,13 +385,15 @@ describe('M4b fix: 28 days of random office layout changes', () => {
       const tiles = settled.map((customer) => `${customer.x},${customer.y}`);
       expect(new Set(tiles).size).toBe(tiles.length);
 
-      // No applicant waits on a chair other than their own desk's front chair.
+      // No applicant waits on a chair other than their own desk's applicant chair.
       for (const customer of settled) {
         const chair = world.branches[0].items.find(
           (item) => item.type === 'chair' && item.x === customer.x && item.y === customer.y,
         );
         if (chair === undefined) continue;
-        expect(ownFrontChair(world, customer.counterId ?? '')).toBe(`${customer.x},${customer.y}`);
+        expect(ownApplicantChair(world, customer.counterId ?? '')).toBe(
+          `${customer.x},${customer.y}`,
+        );
       }
 
       // End-of-day figures balance: every arrival resolves to exactly one outcome.

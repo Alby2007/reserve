@@ -498,23 +498,24 @@ current and previous figures. Overnight acceleration waits for customers as well
 
 ## Loan desks and loan applicants
 
-A chair serves at most one workstation, whether as a teller chair, an officer's rear chair or
-an applicant's front chair. Among counters and desks that would otherwise work, the one placed
+A chair serves at most one workstation, whether as a teller chair, an officer's front chair or
+an applicant's rear chair. Among counters and desks that would otherwise work, the one placed
 first (lowest item number) keeps the chair and the other workstation is not usable; claims are
 derived in a single pass in placement order along with everything else in the cached layout
 derivation. Likewise a floor tile belongs to at most one desk's waiting line: lines are claimed in
 placement order and each later line stops before an already-claimed tile. Hovering a blocked desk
 or counter says its chair is already in use.
 
-A usable loan desk is a desk in a valid office with a chair behind it (the staff side, opposite
-its facing) and a chair in front. The rear chair must be reachable by staff; the front chair must
-be reachable from the street under the applicant chair rules below. `getUsableLoanDesks` derives
+A usable loan desk is a desk in a valid office with a chair in front of it (the staff side, the
+direction it faces) and a chair behind. The front chair must be reachable by staff; the rear chair
+must be reachable from the street under the applicant chair rules below. `getUsableLoanDesks` derives
 them in the same per-world, per-layout cache as counters, and `loanDeskStatus` explains why a desk
 does not work for hover text, including the number of waiting places. Office validity itself is
 unchanged.
 
-A desk's waiting places are the front chair, then free office floor tiles in a straight line
-beyond it, stopping at a wall, the room edge or any item (including another chair). There is one
+A desk's waiting places are the rear chair, then free office floor tiles in a straight line
+beyond it continuing opposite the facing, stopping at a wall, the room edge or any item (including
+another chair). There is one
 applicant per place, counting those still walking to it. New applicants join the staffed desk with
 the shortest line that has a free place; if none has one — or no desk is usable or staffed — they
 are counted as turned away from loans. Applicants who lose their place (layout change, shrinking
@@ -522,12 +523,12 @@ line, officer fired) take a free place at another staffed desk; if staffed desks
 full they leave and count as gave up, and if no desk is staffed they wait in a usable desk line,
 still one per place, subject to the usual unstaffed timeout.
 
-Loan applicants use a separate movement access. Chairs block them except the front chair of the
+Loan applicants use a separate movement access. Chairs block them except the rear chair of the
 desk they are heading to and any chair they are already on (they may always leave their chair).
 They may enter only offices that contain a usable loan desk; banking halls remain public and vault
 doors stay closed. Other customers cannot enter offices. Applicants arrive 4 per expected day
 inside the same hours and midday doubling as other visits, queue with 30–60 minute patience, and
-the interview takes 20–40 minutes in the front chair. No money moves. Loan figures (arrived,
+the interview takes 20–40 minutes in the rear chair. No money moves. Loan figures (arrived,
 interviewed, gave up, turned away, unserved at closing) are recorded in separate
 `loanFiguresToday/Yesterday` world fields; every arrived applicant ends each day as exactly one of
 interviewed, gave up or unserved at closing. Walls and items can never be placed on occupied
@@ -681,9 +682,9 @@ equality, customer visit type/product/transaction type/amount,
 unserved applicant, holder and loan visit shapes, missing or negative daily money figures, loan daily figures, staff roles and role-correct workstation references, customer/account
 reference uniqueness and existence, pending-order and remainder ranges, town product totals, and
 vault cash capacity.
-Loan applicants walking in or leaving may transiently stand on any chair (for example the front
+Loan applicants walking in or leaving may transiently stand on any chair (for example the applicant
 chair of a desk that was just removed or whose officer was fired), but a queuing or interviewed
-applicant may only ever be on the front chair of the desk their `counterId` references; any other
+applicant may only ever be on the rear chair of the desk their `counterId` references; any other
 chair position is rejected as outside the allowed customer floor. Unsupported versions and
 malformed saves throw errors. No migration path exists: each version increase — most recently
 version 20's exact tile book-value validation — leaves older saves unsupported.

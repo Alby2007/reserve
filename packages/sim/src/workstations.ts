@@ -16,11 +16,14 @@ export interface UsableCounter {
 
 export interface UsableLoanDesk {
   desk: Item;
+  /** The officer's chair: the front chair, on the side the desk faces toward. */
   chair: Item;
-  frontChair: Item;
+  /** The applicants' chair: the rear chair, behind the desk. */
+  applicantChair: Item;
   /**
-   * Waiting places in order: the front chair, then free office floor tiles in a
-   * straight line beyond it. The line stops at a wall, the room edge or any item.
+   * Waiting places in order: the rear (applicant) chair, then free office floor
+   * tiles in a straight line beyond it, continuing opposite the facing direction.
+   * The line stops at a wall, the room edge or any item.
    */
   places: TilePosition[];
   /**
@@ -103,7 +106,7 @@ export function derive(branch: Branch): StaffDerived {
     }
   }
   // Structurally valid desks determine which offices applicants may enter while
-  // reachability is measured; full usability then requires the front chair to be
+  // reachability is measured; full usability then requires the rear chair to be
   // reachable under the applicant chair rules.
   const offices = getRooms(branch).filter((room) => room.roomType === 'office' && room.valid);
   const itemKeys = new Set(
@@ -112,7 +115,7 @@ export function derive(branch: Branch): StaffDerived {
   const structural: Array<{
     desk: Item;
     chair: Item;
-    frontChair: Item;
+    applicantChair: Item;
     front: TilePosition;
     rear: TilePosition;
     roomKeys: Set<string>;
@@ -137,7 +140,17 @@ export function derive(branch: Branch): StaffDerived {
         (item) => item.type === 'chair' && item.x === rear.x && item.y === rear.y,
       );
       if (frontChair === undefined || rearChair === undefined) continue;
-      structural.push({ desk, chair: rearChair, frontChair, front, rear, roomKeys, direction });
+      // The officer sits on the facing side — deeper in the office — and
+      // applicants take the rear chair nearer the entrance side.
+      structural.push({
+        desk,
+        chair: frontChair,
+        applicantChair: rearChair,
+        front,
+        rear,
+        roomKeys,
+        direction,
+      });
       for (const tile of room.tiles) enterableOfficeKeys.add(key(tile));
     }
   }
@@ -146,14 +159,14 @@ export function derive(branch: Branch): StaffDerived {
   const deskCandidates: Array<{
     desk: Item;
     chair: Item;
-    frontChair: Item;
+    applicantChair: Item;
     lineTiles: TilePosition[];
     applicantReachable: boolean;
   }> = [];
   for (const candidate of structural) {
-    // The raw waiting line beyond the front chair: free office floor tiles
-    // straight ahead, stopping at a wall, the room edge or any item
-    // (including chairs). Line-claim truncation happens below.
+    // The raw waiting line beyond the rear chair: free office floor tiles
+    // continuing opposite the facing direction, stopping at a wall, the room
+    // edge or any item (including chairs). Line-claim truncation happens below.
     const lineTiles: TilePosition[] = [];
     for (
       let stepIndex = 1;
@@ -161,8 +174,8 @@ export function derive(branch: Branch): StaffDerived {
       stepIndex += 1
     ) {
       const position = {
-        x: candidate.front.x + candidate.direction.x * stepIndex,
-        y: candidate.front.y + candidate.direction.y * stepIndex,
+        x: candidate.rear.x - candidate.direction.x * stepIndex,
+        y: candidate.rear.y - candidate.direction.y * stepIndex,
       };
       if (!candidate.roomKeys.has(key(position))) break;
       const tile = branch.grid.tiles[position.y * branch.grid.width + position.x];
@@ -171,23 +184,23 @@ export function derive(branch: Branch): StaffDerived {
       lineTiles.push(position);
     }
     const applicantOptions = {
-      extraPassable: new Set([key(candidate.front)]),
+      extraPassable: new Set([key(candidate.rear)]),
       enterableOfficeKeys,
     };
-    const frontReachable = reachableMovementTiles(branch, 'loan-applicant', applicantOptions).has(
-      key(candidate.front),
+    const rearReachable = reachableMovementTiles(branch, 'loan-applicant', applicantOptions).has(
+      key(candidate.rear),
     );
     // Staffability depends only on the officer's own access: staff circulation
     // is not zoning-restricted, so an officer can work a desk applicants cannot
     // reach. Applicant reachability is annotated rather than gated, and
     // `getUsableLoanDesks` filters on it — the customer-facing truth.
-    if (reachable.has(key(candidate.rear))) {
+    if (reachable.has(key(candidate.front))) {
       deskCandidates.push({
         desk: candidate.desk,
         chair: candidate.chair,
-        frontChair: candidate.frontChair,
+        applicantChair: candidate.applicantChair,
         lineTiles,
-        applicantReachable: frontReachable,
+        applicantReachable: rearReachable,
       });
     }
   }
@@ -206,7 +219,7 @@ export function derive(branch: Branch): StaffDerived {
     ...deskCandidates.map((candidate) => ({
       kind: 'desk' as const,
       item: candidate.desk,
-      chairs: [candidate.chair, candidate.frontChair],
+      chairs: [candidate.chair, candidate.applicantChair],
       candidate,
     })),
   ].sort((a, b) => numberFromId(a.item.id) - numberFromId(b.item.id));
@@ -225,7 +238,9 @@ export function derive(branch: Branch): StaffDerived {
   for (const candidate of [...usableDeskCandidates].sort(
     (a, b) => numberFromId(a.desk.id) - numberFromId(b.desk.id),
   )) {
-    const places: TilePosition[] = [{ x: candidate.frontChair.x, y: candidate.frontChair.y }];
+    const places: TilePosition[] = [
+      { x: candidate.applicantChair.x, y: candidate.applicantChair.y },
+    ];
     for (const position of candidate.lineTiles) {
       if (claimedLineTiles.has(key(position))) break;
       places.push(position);
@@ -234,7 +249,7 @@ export function derive(branch: Branch): StaffDerived {
     loanDesks.push({
       desk: candidate.desk,
       chair: candidate.chair,
-      frontChair: candidate.frontChair,
+      applicantChair: candidate.applicantChair,
       places,
       applicantReachable: candidate.applicantReachable,
     });
@@ -282,15 +297,15 @@ export function loanDeskStatus(branch: Branch, desk: Item): { usable: boolean; r
   if (derivedDesk !== undefined) {
     if (derivedDesk.applicantReachable) return { usable: true, reasons };
     // Staff can work the desk but applicants cannot arrive. Distinguish a
-    // physically walled-in front chair from the circulation case: staff access
-    // passes through unzoned enclosed floor, so a front chair staff can reach
+    // physically walled-in rear chair from the circulation case: staff access
+    // passes through unzoned enclosed floor, so a rear chair staff can reach
     // but applicants cannot is a public-circulation failure — zoning is the fix.
-    if (reachableMovementTiles(branch).has(key(front))) {
+    if (reachableMovementTiles(branch).has(key(rear))) {
       reasons.push(
         'customers cannot reach it through public circulation — zone a public route to the office',
       );
     } else {
-      reasons.push('chair in front is not reachable at all');
+      reasons.push('chair behind the desk is not reachable at all');
     }
     return { usable: false, reasons };
   }
@@ -299,10 +314,10 @@ export function loanDeskStatus(branch: Branch, desk: Item): { usable: boolean; r
     return owner !== undefined && owner !== desk.id;
   });
   if (chairInUse) reasons.push('its chair is already in use');
-  if (!reachableMovementTiles(branch).has(key(rear))) {
-    reasons.push('chair behind the desk is not reachable by staff');
+  if (!reachableMovementTiles(branch).has(key(front))) {
+    reasons.push('chair in front of the desk is not reachable by staff');
   }
-  if (reasons.length === 0) reasons.push('chair in front is not reachable by customers');
+  if (reasons.length === 0) reasons.push('chair behind the desk is not reachable by customers');
   return { usable: false, reasons };
 }
 
