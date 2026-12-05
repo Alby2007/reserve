@@ -559,17 +559,15 @@ export function ArtPreview(): React.JSX.Element {
           <div key={role}>
             <h3>{role}</h3>
             <div className="art-row art-row-wrap">
-              {((peoplePicks?.roles[role] ?? []) as readonly (readonly [number, number])[]).map(
-                (pick, index) => (
-                  <PeoplePickFrames
-                    key={index}
-                    catalog={catalog}
-                    role={role}
-                    pickIndex={index}
-                    pick={pick}
-                  />
-                ),
-              )}
+              {peoplePicks.roles[role].map((pick, index) => (
+                <PeoplePickFrames
+                  key={index}
+                  catalog={catalog}
+                  role={role}
+                  pickIndex={index}
+                  pick={pick}
+                />
+              ))}
             </div>
           </div>
         ))

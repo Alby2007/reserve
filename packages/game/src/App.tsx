@@ -43,10 +43,6 @@ export function App() {
 
   const startGame = (plotId: PlotId): void => {
     const next = new GameController(newGameSeed(), plotId);
-    if (import.meta.env.DEV) {
-      // Dev-only verification hook: lets local art checks drive build commands.
-      (window as unknown as Record<string, unknown>)['__reserveDev'] = next;
-    }
     setController(next);
   };
 

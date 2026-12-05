@@ -2,9 +2,9 @@
 
 ## Status checklist
 
-- [ ] Checkpoint A: loading (allow-list, catalog, picks parser, textures, preview)
-- [ ] Checkpoint B: people in the game (sprites, facing, dots, draw order)
-- [ ] Checkpoint C: finish (tests, cleanup, docs, final report)
+- [x] Checkpoint A: loading (allow-list, catalog, picks parser, textures, preview)
+- [x] Checkpoint B: people in the game (sprites, facing, dots, draw order)
+- [x] Checkpoint C: finish (tests, cleanup, docs, final report)
 
 ## Goal
 

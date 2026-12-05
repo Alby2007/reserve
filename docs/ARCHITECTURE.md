@@ -909,6 +909,20 @@ overlay pipeline and wall-neighbour orientation detection; teller counter frames
 wide and squeeze into the 1x1 footprint, while filing cabinet and safe frames keep their 96px height
 with bottom-aligned upward overflow.
 
+When enabled and available, people use the owner-selected whole-person sheet rather than flat
+circles. `people.png` is a uniform grid of four-frame people — front, back, side, then an
+alternate front expression — and the side frame faces left, so west uses it unflipped and east is
+the same frame mirrored horizontally. Pick positions stay in the gitignored local picks file and
+are validated at runtime; malformed or out-of-bounds entries are ignored with one console
+warning. The pure `peopleVisuals.ts` module owns stable visual choices and facing derivation: a
+person keeps the same look for their id without touching simulation state or randomness, motion
+updates facing, standing people retain their last facing, and idle counter/desk staff face their
+workstation. The renderer reuses one sprite per present person, removes departed people's
+sprites, keeps the old role/visit colour as a small foot dot, and sorts people by screen depth so
+lower people overlap higher ones. Hover, click targeting, stack-count labels and door-opening
+positions remain tile-based and unchanged. If the sheet or picks are unavailable the renderer
+keeps the original flat-circle representation and emits one warning.
+
 The High Street plot draws PA's standard road as decorative scenery in the eight
 tile-columns immediately west of the plot boundary (negative x in world space), spanning exactly
 the plot height so the strip ends flush with the plot's north and south edges. The composition

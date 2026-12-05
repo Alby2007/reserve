@@ -22,6 +22,23 @@ export interface PeoplePicks {
   readonly roles: Readonly<Record<PeopleRole, readonly (readonly [number, number])[]>>;
 }
 
+/** Four-frame texture sets available for each role, in pick order. */
+export interface PeopleArt {
+  readonly roles: Readonly<Record<PeopleRole, readonly (readonly Texture[])[]>>;
+}
+
+function frameCount(value: unknown): number | null {
+  if (Number.isInteger(value) && value === PEOPLE_FRAMES_PER_PICK) return value;
+  if (
+    Array.isArray(value) &&
+    value.length === PEOPLE_FRAMES_PER_PICK &&
+    value.every((frame) => typeof frame === 'string')
+  ) {
+    return value.length;
+  }
+  return null;
+}
+
 function isCellPair(value: unknown): value is readonly [number, number] {
   return (
     Array.isArray(value) &&
@@ -51,7 +68,8 @@ export function parsePeoplePicks(text: string | null, sheetCells = 32): PeoplePi
   const candidate = parsed as Record<string, unknown>;
   if (typeof candidate['sheet'] !== 'string') return null;
   if (typeof candidate['cellPx'] !== 'number' || candidate['cellPx'] <= 0) return null;
-  if (typeof candidate['frames'] !== 'number' || candidate['frames'] <= 0) return null;
+  const frames = frameCount(candidate['frames']);
+  if (frames === null) return null;
   if (typeof candidate['roles'] !== 'object' || candidate['roles'] === null) return null;
   const rolesIn = candidate['roles'] as Record<string, unknown>;
   const roles: Record<PeopleRole, readonly (readonly [number, number])[]> = {
@@ -65,8 +83,7 @@ export function parsePeoplePicks(text: string | null, sheetCells = 32): PeoplePi
     if (!Array.isArray(list)) continue;
     const kept: (readonly [number, number])[] = [];
     for (const entry of list) {
-      const framesWide = candidate['frames'];
-      if (isCellPair(entry) && entry[0] + framesWide <= sheetCells && entry[1] < sheetCells) {
+      if (isCellPair(entry) && entry[0] + frames <= sheetCells && entry[1] < sheetCells) {
         kept.push(entry);
       } else {
         dropped += 1;
@@ -80,7 +97,7 @@ export function parsePeoplePicks(text: string | null, sheetCells = 32): PeoplePi
   return {
     sheet: candidate['sheet'],
     cellPx: candidate['cellPx'],
-    frames: candidate['frames'],
+    frames,
     roles,
   };
 }
