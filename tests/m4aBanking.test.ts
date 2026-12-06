@@ -152,6 +152,19 @@ function serveApplicant(
 }
 
 describe('M4a banking clock and exact interest', () => {
+  it('posts exact reserve interest at 2% annually at midnight', () => {
+    const world = createWorld({ seed: 10 });
+    const openingReserves = reserves(world);
+
+    stepToTick(world, 960);
+
+    const expectedInterest = Math.floor((openingReserves * 200) / 280_000);
+    expect(reserves(world)).toBe(openingReserves + expectedInterest);
+    expect(world.reserveInterestRemainder).toBe((openingReserves * 200) % 280_000);
+    expect(world.customerFiguresYesterday.interestEarned).toBe(expectedInterest);
+    expect(world.ledger.balances[ACCOUNT_IDS.interestIncome]).toBe(0 - expectedInterest);
+  });
+
   it('posts exact savings interest at midnight and counts it for the day that ended', () => {
     const world = createWorld({ seed: 11 });
     const openingBalance = 1_000_000;

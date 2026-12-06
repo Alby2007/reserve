@@ -720,10 +720,11 @@ to reserves.
 
 At 00:00, exact integer interest is posted for the day that has just ended. For each balance,
 the numerator is balance times annual basis points plus the stored remainder, divided by
-280,000 (10,000 x 28 days). Reserves earn 1% annually with one remainder; every savings account
-has its own remainder. Savings interest is debited to interest expense and credited to deposits;
-reserve interest is debited to interest income and credited to reserves. The ledger postings are
-exactly the sums credited to accounts, and a closing account loses its fraction of a penny.
+280,000 (10,000 x 28 days). Reserves earn 2% annually with one remainder; every savings account
+has its own remainder. Vault cash still earns nothing by design. Savings interest is debited to
+interest expense and credited to deposits; reserve interest is debited to interest income and
+credited to reserves. The ledger postings are exactly the sums credited to accounts, and a
+closing account loses its fraction of a penny.
 
 ## Serialisation and hashing
 
