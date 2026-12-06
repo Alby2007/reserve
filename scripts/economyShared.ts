@@ -1,0 +1,159 @@
+import {
+  CHAIR_COST_PENCE,
+  DESK_COST_PENCE,
+  MINUTES_PER_DAY,
+  SAFE_COST_PENCE,
+  START_OF_DAY_MINUTES,
+  TELLER_COUNTER_COST_PENCE,
+} from '@reserve/sim';
+
+export const SAMPLE_DAYS = [7, 14, 28, 42, 56] as const;
+export const HORIZON_DAYS = 56;
+export const BASE_SEED_COUNT = 30;
+export const SENSITIVITY_SEEDS = [1, 2] as const;
+export const PLOTS = ['edge-of-town', 'high-street'] as const;
+
+export type EconomyPlotId = (typeof PLOTS)[number];
+export type StyleName = 'cautious' | 'balanced' | 'aggressive' | 'sloppy';
+export type Strictness = 'strict' | 'normal' | 'loose';
+
+export interface StyleConfig {
+  tellerCount: number;
+  loanOfficerCount: number;
+  savingsRateBps: number;
+  loanRateBps: number;
+  strictness: Strictness;
+  /** Order when vault cash is below this threshold, or exactly at zero for sloppy. */
+  vaultThresholdPence: number;
+  /** Fixed shipment size requested when the threshold rule fires. */
+  cashOrderPence: number;
+  /** Central-bank reserves the policy tries not to spend on vault shipments. */
+  cashOrderReserveFloorPence: number;
+  /** Sloppy play notices only an actually empty vault. */
+  orderOnlyWhenEmpty: boolean;
+}
+
+export const BASE_STYLES: Record<StyleName, StyleConfig> = {
+  cautious: {
+    tellerCount: 2,
+    loanOfficerCount: 1,
+    savingsRateBps: 250,
+    loanRateBps: 650,
+    strictness: 'strict',
+    vaultThresholdPence: 1_000_000,
+    cashOrderPence: 3_000_000,
+    cashOrderReserveFloorPence: 1_000_000,
+    orderOnlyWhenEmpty: false,
+  },
+  balanced: {
+    tellerCount: 2,
+    loanOfficerCount: 1,
+    savingsRateBps: 200,
+    loanRateBps: 700,
+    strictness: 'normal',
+    vaultThresholdPence: 500_000,
+    cashOrderPence: 2_000_000,
+    cashOrderReserveFloorPence: 1_000_000,
+    orderOnlyWhenEmpty: false,
+  },
+  aggressive: {
+    tellerCount: 2,
+    loanOfficerCount: 1,
+    savingsRateBps: 100,
+    loanRateBps: 800,
+    strictness: 'loose',
+    vaultThresholdPence: 100_000,
+    cashOrderPence: 500_000,
+    cashOrderReserveFloorPence: 200_000,
+    orderOnlyWhenEmpty: false,
+  },
+  sloppy: {
+    tellerCount: 1,
+    loanOfficerCount: 0,
+    savingsRateBps: 200,
+    loanRateBps: 700,
+    strictness: 'normal',
+    vaultThresholdPence: 0,
+    cashOrderPence: 1_000_000,
+    cashOrderReserveFloorPence: 0,
+    orderOnlyWhenEmpty: true,
+  },
+};
+
+export const STYLE_NAMES = Object.keys(BASE_STYLES) as StyleName[];
+
+export interface SensitivityVariant {
+  setting: 'loan rate' | 'saver rate' | 'strictness' | 'tellers';
+  label: string;
+}
+
+export interface EconomyTask {
+  id: string;
+  seed: number;
+  plotId: EconomyPlotId;
+  styleName: StyleName;
+  style: StyleConfig;
+  sensitivity?: SensitivityVariant | undefined;
+}
+
+export interface EconomyDailyLine {
+  day: number;
+  reserveInterest: number;
+  loanInterest: number;
+  fees: number;
+  interestPaid: number;
+  wages: number;
+  transitFees: number;
+  writtenOff: number;
+}
+
+export interface EconomyServiceSummary {
+  arrived: number;
+  served: number;
+  gaveUp: number;
+  unservedAtClosing: number;
+  turnedAway: number;
+  withdrawalsRefused: number;
+  waitMinutes: number;
+  trustAtEnd: number;
+  loanArrived: number;
+  loanInterviewed: number;
+  loanGaveUp: number;
+  loanTurnedAway: number;
+  loanUnservedAtClosing: number;
+}
+
+export interface EconomyRunResult {
+  id: string;
+  seed: number;
+  plotId: EconomyPlotId;
+  styleName: StyleName;
+  sensitivity?: SensitivityVariant | undefined;
+  ticks: number;
+  netWorthByDay: Record<number, number>;
+  finalYourMoney: number;
+  initialYourMoney: number;
+  endInsolvent: boolean;
+  firstNegativeYourMoneyDay: number | null;
+  firstUnpaidDay: number | null;
+  firstNotTradingDay: number | null;
+  affordabilityDays: {
+    thirdCounter: number | null;
+    secondLoanDesk: number | null;
+    secondSafe: number | null;
+  };
+  daily: EconomyDailyLine[];
+  service: EconomyServiceSummary;
+}
+
+export function endOfDayTick(day: number): number {
+  return MINUTES_PER_DAY - START_OF_DAY_MINUTES + (day - 1) * MINUTES_PER_DAY;
+}
+
+export const GROWTH_COSTS = {
+  thirdCounter: TELLER_COUNTER_COST_PENCE + CHAIR_COST_PENCE,
+  secondLoanDesk: DESK_COST_PENCE + 2 * CHAIR_COST_PENCE,
+  secondSafe: SAFE_COST_PENCE,
+} as const;
+
+export type GrowthStep = keyof typeof GROWTH_COSTS;
