@@ -3,18 +3,15 @@ import { parentPort } from 'node:worker_threads';
 import {
   ACCOUNT_IDS,
   createWorld,
-  getActiveBranch,
-  getReservesBalance,
-  getVaultCashBalance,
   getYourMoneyBalance,
   isBankTrading,
   START_OF_DAY_MINUTES,
   step,
-  TRANSIT_FEE_PENCE,
   worldTimeAtTick,
   type World,
 } from '@reserve/sim';
 
+import { orderCashIfNeeded } from './cashPolicy.ts';
 import { buildPaceBank, send } from './paceBank.ts';
 import {
   endOfDayTick,
@@ -24,7 +21,6 @@ import {
   type EconomyRunResult,
   type EconomyServiceSummary,
   type EconomyTask,
-  type StyleConfig,
 } from './economyShared.ts';
 
 type WorkerMessage = { type: 'result'; result: EconomyRunResult };
@@ -32,20 +28,6 @@ type IncomingMessage = { type: 'run'; task: EconomyTask };
 
 function post(message: WorkerMessage): void {
   parentPort?.postMessage(message);
-}
-
-function orderCashIfNeeded(world: World, style: StyleConfig): void {
-  const branch = getActiveBranch(world);
-  if (branch.pendingCashOrderPence > 0) return;
-  const vaultCash = getVaultCashBalance(world, branch);
-  const shouldOrder = style.orderOnlyWhenEmpty
-    ? vaultCash === 0
-    : vaultCash < style.vaultThresholdPence;
-  if (!shouldOrder) return;
-  const available =
-    getReservesBalance(world) - style.cashOrderReserveFloorPence - TRANSIT_FEE_PENCE;
-  const amount = Math.min(style.cashOrderPence, Math.max(0, available));
-  if (amount > 0) send(world, { type: 'cash.order', amount, branchId: branch.id });
 }
 
 function transactionNumber(id: string): number {

@@ -9,6 +9,7 @@ import {
   toMoney,
 } from '@reserve/sim';
 
+import { runReplayFile } from './economyReplay.ts';
 import {
   BASE_SEED_COUNT,
   BASE_STYLES,
@@ -52,7 +53,7 @@ function parseArgs(args: readonly string[]): EconomyOptions {
     const arg = args[index];
     if (arg === '--help' || arg === '-h') {
       console.log(
-        'Usage: pnpm economy [--seeds N] [--sensitivity-seeds N] [--workers N] [--no-sensitivity]',
+        'Usage: pnpm economy [--seeds N] [--sensitivity-seeds N] [--workers N] [--no-sensitivity] or pnpm economy --replay <file.json>',
       );
       process.exit(0);
     }
@@ -753,7 +754,16 @@ function printStyleRules(lines: string[]): void {
 }
 
 async function main(): Promise<void> {
-  const options = parseArgs(process.argv.slice(2));
+  const args = process.argv.slice(2);
+  if (args[0] === '--replay') {
+    const path = args[1];
+    if (path === undefined || args.length !== 2) {
+      throw new Error('Usage: pnpm economy --replay <file.json>');
+    }
+    if (!runReplayFile(path)) process.exit(1);
+    return;
+  }
+  const options = parseArgs(args);
   const started = process.hrtime.bigint();
   const tasks = makeTasks(options);
   const results = await runTasks(tasks, options.workers);
