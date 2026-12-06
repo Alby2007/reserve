@@ -54,11 +54,50 @@ export function oppositePersonFacing(facing: PersonFacing): PersonFacing {
   return 'east';
 }
 
+/** Multiplier on the prior tile-width fitting for whole-person sprites. */
+export const PEOPLE_SPRITE_SCALE = 1.4;
+
 export interface PeopleFrameChoice {
   /** 0 front, 1 back, 2 side. The alternate-expression front is preview-only. */
   readonly frameIndex: 0 | 1 | 2;
   /** Whether the side frame is mirrored horizontally for this facing. */
   readonly mirrored: boolean;
+}
+
+export interface PeopleSpriteLayout {
+  /** Uniform texture scale; the x scale is negated separately when mirrored. */
+  readonly scale: number;
+  /** Tile-local sprite x position after compensation for negative-scale mirroring. */
+  readonly x: number;
+  /** Tile-local sprite y position, bottom-aligning the source cell with the tile. */
+  readonly y: number;
+  readonly mirrored: boolean;
+}
+
+/**
+ * Tile-local people-sprite geometry. The enlarged cell is centred on the tile
+ * and bottom-aligned so feet remain at their existing tile position while the
+ * figure grows upward and sideways. Mirrored side frames compensate for Pixi's
+ * negative scale extending left from the position, keeping both directions in
+ * the same tile column.
+ */
+export function peopleSpriteLayout(
+  choice: PeopleFrameChoice,
+  textureWidthPx: number,
+  textureHeightPx: number,
+  tileSizePx: number,
+  scaleMultiplier = PEOPLE_SPRITE_SCALE,
+): PeopleSpriteLayout {
+  const scale = (tileSizePx / textureWidthPx) * scaleMultiplier;
+  const widthPx = textureWidthPx * scale;
+  const heightPx = textureHeightPx * scale;
+  const unmirroredX = (tileSizePx - widthPx) / 2;
+  return {
+    scale,
+    x: choice.mirrored ? unmirroredX + widthPx : unmirroredX,
+    y: tileSizePx - heightPx,
+    mirrored: choice.mirrored,
+  };
 }
 
 /** Frame and mirroring for a facing, given the sheet side frame's confirmed direction. */

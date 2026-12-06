@@ -6,7 +6,9 @@ import { parsePeoplePicks } from '../packages/game/src/peopleArt';
 import {
   facingFromMotion,
   oppositePersonFacing,
+  PEOPLE_SPRITE_SCALE,
   peopleFrameForFacing,
+  peopleSpriteLayout,
   personBadgeColour,
   stablePeopleLookIndex,
 } from '../packages/game/src/peopleVisuals';
@@ -131,6 +133,47 @@ describe('people facing from motion', () => {
     expect(peopleFrameForFacing('east')).toEqual({ frameIndex: 2, mirrored: true });
     expect(peopleFrameForFacing('south').frameIndex).toBe(0);
     expect(peopleFrameForFacing('north').frameIndex).toBe(1);
+  });
+});
+
+describe('people sprite tile layout', () => {
+  it('defaults to the enlarged 1.4 scale centred horizontally and bottom-aligned', () => {
+    const layout = peopleSpriteLayout({ frameIndex: 0, mirrored: false }, 64, 64, 32);
+    expect(PEOPLE_SPRITE_SCALE).toBe(1.4);
+    expect(layout.scale).toBeCloseTo(0.7);
+    expect(layout.x).toBeCloseTo(-6.4);
+    expect(layout.y).toBeCloseTo(-12.8);
+    expect(layout.mirrored).toBe(false);
+  });
+
+  it('uses the same bottom-centre box for front, back and unmirrored side frames', () => {
+    // Invented non-square texture and tile dimensions make the centre/bottom arithmetic explicit.
+    const choices = [
+      peopleFrameForFacing('south'),
+      peopleFrameForFacing('north'),
+      peopleFrameForFacing('west'),
+    ];
+    for (const choice of choices) {
+      const layout = peopleSpriteLayout(choice, 50, 80, 40, 1.5);
+      expect(layout.scale).toBeCloseTo(1.2);
+      expect(layout.x).toBeCloseTo(-10);
+      expect(layout.y).toBeCloseTo(-56);
+      expect(layout.mirrored).toBe(false);
+    }
+  });
+
+  it('compensates mirrored side frames so their rendered box stays on the same tile column', () => {
+    const unmirrored = peopleSpriteLayout({ frameIndex: 2, mirrored: false }, 50, 80, 40, 1.5);
+    const mirrored = peopleSpriteLayout({ frameIndex: 2, mirrored: true }, 50, 80, 40, 1.5);
+    const width = 50 * mirrored.scale;
+
+    expect(mirrored.scale).toBeCloseTo(1.2);
+    expect(mirrored.x).toBeCloseTo(50);
+    expect(mirrored.y).toBeCloseTo(unmirrored.y);
+    expect(mirrored.mirrored).toBe(true);
+    // With a negative x scale the rendered image extends left from x.
+    expect(mirrored.x - width).toBeCloseTo(unmirrored.x);
+    expect(mirrored.x - width / 2).toBeCloseTo(20);
   });
 });
 
