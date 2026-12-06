@@ -41,6 +41,7 @@ import {
   facingFromMotion,
   oppositePersonFacing,
   peopleFrameForFacing,
+  peopleSpriteLayout,
   personBadgeColour,
   stablePeopleLookIndex,
   type PersonFacing,
@@ -507,10 +508,10 @@ export class WorldRenderer {
         const choice = peopleFrameForFacing(visual.facing);
         const texture = frames[choice.frameIndex];
         if (texture !== undefined) {
-          const scale = TILE_SIZE_PX / texture.width;
+          const layout = peopleSpriteLayout(choice, texture.width, texture.height, TILE_SIZE_PX);
           visual.sprite.texture = texture;
-          visual.sprite.scale.set(choice.mirrored ? -scale : scale, scale);
-          visual.sprite.position.set(choice.mirrored ? TILE_SIZE_PX : 0, 0);
+          visual.sprite.scale.set(layout.mirrored ? -layout.scale : layout.scale, layout.scale);
+          visual.sprite.position.set(layout.x, layout.y);
           visual.sprite.visible = true;
           visual.fallback.visible = false;
           visual.badge.visible = true;
