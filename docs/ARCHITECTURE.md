@@ -447,9 +447,11 @@ probabilities; it is an input to recovery amounts and a plain HUD label.
 
 Loan demand is population-driven rather than an aggregate rate: `world.borrowers` holds a latent
 pool seeded at creation (300 members, or drawn once at load for pre-population saves). Each member
-carries a hidden rate threshold — triangular over 550-850bps, centred on the rival rate — and is in
-the market while the player rate is at or below it, they hold no active loan, any post-repayment
-cooling-off (90 days) has elapsed, and they have not defaulted out permanently. Each in-market
+carries a hidden raw rate threshold — triangular over 550-850bps, centred on the rival rate. The
+effective acceptance threshold adds +100bps for hidden medium creditworthiness or +250bps for hidden
+high creditworthiness and clamps at 2,000bps, without consuming another PRNG draw. The borrower is in
+the market while the advertised low band rate is at or below that effective threshold, they hold no active loan, any post-repayment
+cooling-off (90 days) has elapsed, and they are not inside a rate-refusal, repayment or defaulter cooling-off. Each in-market
 borrower rolls a small per-visit probability every tick of the arrival window, so demand is uncertain
 at fixed rates and finite under sustained lending. Active loans link back to their borrower
 (`loan.borrowerId`, null on migrated legacy loans); midnight repayment starts the cooling-off and
@@ -467,7 +469,10 @@ unit interval. It is recoverable wealth, not credit truth: it affects only recov
 is never visible to players. `assessments` and `creditOutcomes` are the permanent dated memory. The
 interview draws a noisy assessment — correct 60%, one band off 30%, two bands off 10%, in both
 directions, never improving with repetition. Strictness decides on the assessment with exactly one
-override: a borrower with `defaulted` set is treated as high risk whatever was drawn.
+override: a borrower with `defaulted` set is treated as high risk whatever was drawn. That same
+decision band selects the quote from `world.loanRatesBps`. The quote happens after strictness and
+minimum-reserve checks; if it exceeds the effective hidden threshold the result is
+`declined-terms` with reason `rate`, a 14-day cooling-off and no loan/default path.
 `LoanApplication.assessment` and `ActiveLoan.assessment` are display evidence; legacy `risk` keys in
 saves migrate to them. Migration draws creditworthiness per pool member at load and reconstructs
 memory assessments from active loans where linked; pre-change outcomes left no trace.
@@ -485,7 +490,7 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 21 adds hidden borrower `means`, the independent credit and local-economy PRNG
+`SAVE_VERSION` 22 replaces `loanRateBps` with ordered `loanRatesBps {low,medium,high}`, adds applicant-declined-terms outcomes and counters, per-band cumulative lending statistics, and pricing-band attribution on active loans and pending recoveries. There is no migration: version 21 and older saves are rejected rather than inventing band attribution for loans already in flight. Old exported replays are unsupported and would not verify even if replayed because world shape, acceptance decisions and hashes changed. `loans.set-rate` now sets all three bands; `loans.set-band-rate` changes one band subject to low <= medium <= high. Version 21 added hidden borrower `means`, the independent credit and local-economy PRNG
 states, the local-economy condition, loan recovery inputs, pending recoveries, the `recoveries`
 income account and the daily recovered figure. There is no migration: version 20 and every older
 save are rejected as unsupported rather than inventing hidden recovery inputs for loans already
@@ -623,8 +628,10 @@ noise above the exact-zero threshold 0.15 into [0,1), forms
 (strong 1.15, steady 1, soft 0.75, slump 0.5), clamps again, floors gross pence and deducts a
 20% collection cost. The net amount debits central-bank reserves and credits `recoveries`; it
 never offsets `loan-losses` and never exceeds that loan's write-off. Repaid and written-off
-loans leave `world.loans`. Lending figures (approved, declined for risk, declined for reserves,
-amount lent, principal repaid, interest received, defaults, amount written off, recovered) are
+loans leave `world.loans`. Cumulative player-visible outcomes are attributed by pricing band in
+`world.loanBandStats`: loans made, repaid, defaulted, declined terms, amount lent, interest,
+write-offs and recoveries. Lending figures (approved, declined for risk, declined for reserves,
+declined terms, amount lent, principal repaid, interest received, defaults, amount written off, recovered) are
 kept in `lendingFiguresToday/Yesterday` and roll over at midnight with the other daily figures.
 The serialization validates every loan, application and pending-recovery field, requires the
 `loans` ledger balance to equal the sum of outstanding principal exactly, and forbids a pending

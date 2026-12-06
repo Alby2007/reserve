@@ -27,7 +27,7 @@ export const DEFAULT_STYLE_SEEDS = 30;
 export const LOAN_RATES_BPS = [500, 600, 700, 800] as const;
 export const STRICTNESS_LEVELS = ['loose', 'normal', 'strict'] as const;
 
-export type AdaptiveStyleName = 'adaptive-strictness' | 'deposit-aware';
+export type AdaptiveStyleName = 'adaptive-strictness' | 'deposit-aware' | 'risk-priced';
 export type LoanBookStyleName = StyleName | AdaptiveStyleName;
 export type StrictnessLevel = (typeof STRICTNESS_LEVELS)[number];
 export type LoanRateGridBps = (typeof LOAN_RATES_BPS)[number];
@@ -74,6 +74,7 @@ export interface BalanceDailyLine extends EconomyDailyLine {
   approved: number;
   declinedRisk: number;
   declinedReserves: number;
+  declinedTerms: number;
   amountLent: number;
   savingsRateBps: number;
   loanRateBps: number;
@@ -90,6 +91,7 @@ export interface CohortVolume {
   approved: number;
   declinedRisk: number;
   declinedReserves: number;
+  declinedTerms: number;
   amountLent: number;
 }
 
@@ -100,6 +102,8 @@ export interface CohortLoanRecord {
   amount: number;
   termDays: number;
   assessment: LoanRisk;
+  pricingBand: LoanRisk;
+  rateBps: number;
   approvedDay: number;
   hiddenDefaults: boolean;
   hiddenDefaultDayOfTerm: number | null;
@@ -182,6 +186,13 @@ export const COHORT_CASH_STYLE: StyleConfig = {
   savingsRateBps: 200,
 };
 
+export const RISK_PRICED_INITIAL_STYLE: StyleConfig = {
+  ...BASE_STYLES.balanced,
+  savingsRateBps: 200,
+  loanRateBps: 700,
+  strictness: 'normal',
+};
+
 export const ADAPTIVE_INITIAL_STYLE: StyleConfig = {
   ...BASE_STYLES.balanced,
   savingsRateBps: 200,
@@ -195,6 +206,8 @@ export function createCohortLoanRecord(loan: ActiveLoan): CohortLoanRecord {
     amount: loan.amount,
     termDays: loan.termDays,
     assessment: loan.assessment,
+    pricingBand: loan.pricingBand,
+    rateBps: loan.rateBps,
     approvedDay: loan.approvedDay,
     hiddenDefaults: loan.defaults,
     hiddenDefaultDayOfTerm: loan.defaultDayOfTerm,

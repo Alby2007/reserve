@@ -47,6 +47,8 @@ import {
   type RoomType,
   type ServiceId,
   type StructureKind,
+  type LoanRatesBps,
+  type LoanRisk,
   type World,
   type Branch,
   getDeskCashBalance,
@@ -190,6 +192,12 @@ export interface LoansSetRateCommand {
   rateBps: number;
 }
 
+export interface LoansSetBandRateCommand {
+  type: 'loans.set-band-rate';
+  band: LoanRisk;
+  rateBps: number;
+}
+
 export interface LoansSetStrictnessCommand {
   type: 'loans.set-strictness';
   strictness: 'strict' | 'normal' | 'loose';
@@ -241,6 +249,7 @@ export type Command =
   | ServiceSetCommand
   | CurrentSetFeeCommand
   | LoansSetRateCommand
+  | LoansSetBandRateCommand
   | LoansSetStrictnessCommand
   | LoansSetMinimumReserveCommand
   | StaffHireCommand
@@ -290,7 +299,7 @@ type CommandPlan =
       serviceId?: ServiceId;
       serviceEnabled?: boolean;
       currentAccountFeePence?: Money;
-      loanRateBps?: number;
+      loanRatesBps?: LoanRatesBps;
       loanStrictness?: 'strict' | 'normal' | 'loose';
       loanMinimumReservePence?: Money;
       branchOpen?: boolean;
@@ -1327,7 +1336,7 @@ function freeBankingPlan(
     serviceId?: ServiceId;
     serviceEnabled?: boolean;
     currentAccountFeePence?: Money;
-    loanRateBps?: number;
+    loanRatesBps?: LoanRatesBps;
     loanStrictness?: 'strict' | 'normal' | 'loose';
     loanMinimumReservePence?: Money;
   },
@@ -1460,20 +1469,56 @@ function planCurrentSetFee(command: CurrentSetFeeCommand): CommandPlan {
   return freeBankingPlan(command.type, { currentAccountFeePence: toMoney(command.feePence) });
 }
 
+function validLoanRateBps(rateBps: number): boolean {
+  return (
+    Number.isSafeInteger(rateBps) &&
+    rateBps >= MIN_LOAN_RATE_BPS &&
+    rateBps <= MAX_LOAN_RATE_BPS &&
+    rateBps % LOAN_RATE_STEP_BPS === 0
+  );
+}
+
+function loanRateValidationReason(): string {
+  return `loan rate must be a multiple of ${LOAN_RATE_STEP_BPS} basis points between ${MIN_LOAN_RATE_BPS} and ${MAX_LOAN_RATE_BPS}`;
+}
+
 function planLoansSetRate(command: LoansSetRateCommand): CommandPlan {
-  if (
-    !Number.isSafeInteger(command.rateBps) ||
-    command.rateBps < MIN_LOAN_RATE_BPS ||
-    command.rateBps > MAX_LOAN_RATE_BPS ||
-    command.rateBps % LOAN_RATE_STEP_BPS !== 0
-  ) {
+  if (!validLoanRateBps(command.rateBps)) {
     return {
       ok: false,
       commandType: command.type,
-      reason: `loan rate must be a multiple of ${LOAN_RATE_STEP_BPS} basis points between ${MIN_LOAN_RATE_BPS} and ${MAX_LOAN_RATE_BPS}`,
+      reason: loanRateValidationReason(),
     };
   }
-  return freeBankingPlan(command.type, { loanRateBps: command.rateBps });
+  return freeBankingPlan(command.type, {
+    loanRatesBps: { low: command.rateBps, medium: command.rateBps, high: command.rateBps },
+  });
+}
+
+function planLoansSetBandRate(world: World, command: LoansSetBandRateCommand): CommandPlan {
+  if (command.band !== 'low' && command.band !== 'medium' && command.band !== 'high') {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: 'loan rate band must be low, medium or high',
+    };
+  }
+  if (!validLoanRateBps(command.rateBps)) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: loanRateValidationReason(),
+    };
+  }
+  const next: LoanRatesBps = { ...world.loanRatesBps, [command.band]: command.rateBps };
+  if (!(next.low <= next.medium && next.medium <= next.high)) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: `loan rates must stay ordered low <= medium <= high; ${command.band} at ${command.rateBps}bps would give low ${next.low}bps, medium ${next.medium}bps, high ${next.high}bps`,
+    };
+  }
+  return freeBankingPlan(command.type, { loanRatesBps: next });
 }
 
 function planLoansSetStrictness(command: LoansSetStrictnessCommand): CommandPlan {
@@ -1794,6 +1839,9 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
     case 'loans.set-rate':
       if (!('rateBps' in command)) return malformed(commandType);
       return planLoansSetRate(command as unknown as LoansSetRateCommand);
+    case 'loans.set-band-rate':
+      if (!('band' in command) || !('rateBps' in command)) return malformed(commandType);
+      return planLoansSetBandRate(world, command as unknown as LoansSetBandRateCommand);
     case 'loans.set-strictness':
       if (!('strictness' in command)) return malformed(commandType);
       return planLoansSetStrictness(command as unknown as LoansSetStrictnessCommand);
@@ -1983,7 +2031,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   if (plan.currentAccountFeePence !== undefined) {
     world.currentAccountFeePence = plan.currentAccountFeePence;
   }
-  if (plan.loanRateBps !== undefined) world.loanRateBps = plan.loanRateBps;
+  if (plan.loanRatesBps !== undefined) world.loanRatesBps = { ...plan.loanRatesBps };
   if (plan.loanStrictness !== undefined) world.loanStrictness = plan.loanStrictness;
   if (plan.loanMinimumReservePence !== undefined) {
     world.loanMinimumReservePence = plan.loanMinimumReservePence;

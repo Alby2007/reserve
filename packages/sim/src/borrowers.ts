@@ -4,13 +4,23 @@ import {
   BORROWER_POOL_SIZE,
   BORROWER_RATE_THRESHOLD_MIN_BPS,
   BORROWER_RATE_THRESHOLD_SPAN_BPS,
+  BORROWER_RATE_TOLERANCE_HIGH_BPS,
+  BORROWER_RATE_TOLERANCE_MEDIUM_BPS,
   BORROWER_REPAYMENT_COOLING_OFF_DAYS,
+  MAX_LOAN_RATE_BPS,
 } from './constants.js';
 import { drawPerson, type Person } from './people.js';
 import { nextPrng, type PrngState } from './prng.js';
 import { worldTimeAtTick } from './time.js';
 
 export type LoanRisk = 'low' | 'medium' | 'high';
+
+/** Player-set nominal annual loan rates, one per visible pricing band. */
+export interface LoanRatesBps {
+  low: number;
+  medium: number;
+  high: number;
+}
 
 /** One dated interview assessment — noisy evidence, kept forever. */
 export interface CreditAssessment {
@@ -58,7 +68,7 @@ export interface Borrower {
  *  World satisfies it structurally; the leaf module never imports world.js. */
 interface BorrowerWorldView {
   tick: number;
-  loanRateBps: number;
+  loanRatesBps: LoanRatesBps;
   borrowers: Borrower[];
   loans: readonly { borrowerId: string | null }[];
 }
@@ -87,6 +97,26 @@ export function drawRateThresholdBps(prng: PrngState): number {
     BORROWER_RATE_THRESHOLD_MIN_BPS +
     Math.round((BORROWER_RATE_THRESHOLD_SPAN_BPS * (first + second)) / 2)
   );
+}
+
+/**
+ * Effective hidden tolerance for the rate this borrower will accept. The raw
+ * triangular draw is persistent and unchanged; creditworthiness applies a
+ * deterministic additive shift. Riskier borrowers have fewer alternatives, so
+ * medium/high hidden creditworthiness tolerates +100/+250bps, clamped only by
+ * the player command's maximum rate. This consumes no generator draws.
+ */
+export function effectiveRateThresholdBps(
+  creditworthiness: LoanRisk,
+  drawnThresholdBps: number,
+): number {
+  const shift =
+    creditworthiness === 'medium'
+      ? BORROWER_RATE_TOLERANCE_MEDIUM_BPS
+      : creditworthiness === 'high'
+        ? BORROWER_RATE_TOLERANCE_HIGH_BPS
+        : 0;
+  return Math.min(MAX_LOAN_RATE_BPS, drawnThresholdBps + shift);
 }
 
 /** Creditworthiness draw: the same 45/30/25 distribution shape as the retired
@@ -176,8 +206,9 @@ function activeLoanBorrowerIds(world: BorrowerWorldView): Set<string> {
 
 /**
  * A borrower is in the market when they hold no active loan, have finished
- * any cooling-off, and the player rate is at or below their hidden threshold.
- * Defaulters re-enter on the same terms once their long cooling-off elapses.
+ * any cooling-off, and the advertised lowest band rate is at or below their
+ * effective hidden threshold. Defaulters re-enter on the same terms once
+ * their long cooling-off elapses.
  */
 export function isBorrowerInMarket(
   world: BorrowerWorldView,
@@ -187,7 +218,10 @@ export function isBorrowerInMarket(
   if (loanedIds.has(borrower.id)) return false;
   const day = worldTimeAtTick(world.tick).day;
   if (borrower.coolingUntilDay !== null && borrower.coolingUntilDay > day) return false;
-  return world.loanRateBps <= borrower.rateThresholdBps;
+  return (
+    world.loanRatesBps.low <=
+    effectiveRateThresholdBps(borrower.creditworthiness, borrower.rateThresholdBps)
+  );
 }
 
 export function getInMarketBorrowers(world: BorrowerWorldView): Borrower[] {

@@ -24,6 +24,7 @@ function loanFixture(): ActiveLoan {
     rateBps: 700,
     termDays: 4,
     assessment: 'medium',
+    pricingBand: 'medium',
     approvedDay: 10,
     interestRemainder: 0,
     defaults: false,

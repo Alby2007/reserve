@@ -31,7 +31,10 @@ import {
 } from './ledgerScan.ts';
 import {
   ADAPTIVE_INITIAL_STYLE,
+  RISK_PRICED_INITIAL_STYLE,
   ADAPTIVE_WINDOW_DAYS,
+  BORROWER_RATE_RANGE_MIN_BPS,
+  RATE_STEP_BPS,
   applyLoanRecoveryToRecord,
   applyLoanRepaymentToRecord,
   applyLoanWriteOffToRecord,
@@ -89,6 +92,7 @@ function emptyVolume(): CohortVolume {
     approved: 0,
     declinedRisk: 0,
     declinedReserves: 0,
+    declinedTerms: 0,
     amountLent: 0,
   };
 }
@@ -97,6 +101,7 @@ function styleConfigFor(styleName: LoanBookStyleName): StyleConfig {
   if (styleName === 'adaptive-strictness' || styleName === 'deposit-aware') {
     return { ...ADAPTIVE_INITIAL_STYLE };
   }
+  if (styleName === 'risk-priced') return { ...RISK_PRICED_INITIAL_STYLE };
   return { ...BASE_STYLES[styleName] };
 }
 
@@ -120,7 +125,7 @@ function setupWorld(
   if (world.savingsRateBps !== style.savingsRateBps) {
     send(world, { type: 'savings.set-rate', rateBps: style.savingsRateBps });
   }
-  if (world.loanRateBps !== loanRateBps) {
+  if (world.loanRatesBps.low !== loanRateBps) {
     send(world, { type: 'loans.set-rate', rateBps: loanRateBps });
   }
   if (world.loanStrictness !== strictness) {
@@ -158,6 +163,7 @@ function addYesterdayToVolume(world: World, volume: CohortVolume): void {
   volume.approved += lending.approved;
   volume.declinedRisk += lending.declinedRisk;
   volume.declinedReserves += lending.declinedReserves;
+  volume.declinedTerms += lending.declinedTerms;
   volume.amountLent += lending.amountLent;
 }
 
@@ -201,9 +207,10 @@ function makeDailyLine(
     approved: lending.approved,
     declinedRisk: lending.declinedRisk,
     declinedReserves: lending.declinedReserves,
+    declinedTerms: lending.declinedTerms,
     amountLent: lending.amountLent,
     savingsRateBps: world.savingsRateBps,
-    loanRateBps: world.loanRateBps,
+    loanRateBps: world.loanRatesBps.low,
     strictness: world.loanStrictness,
     inMarketBorrowers: countInMarketBorrowers(world),
   };
@@ -260,7 +267,12 @@ function adaptIfNeeded(
   settingChanges: SettingChange[],
   lastChangeDays: { strictness: number; savingsRate: number; loanRate: number },
 ): void {
-  if (task.styleName !== 'adaptive-strictness' && task.styleName !== 'deposit-aware') return;
+  if (
+    task.styleName !== 'adaptive-strictness' &&
+    task.styleName !== 'deposit-aware' &&
+    task.styleName !== 'risk-priced'
+  )
+    return;
   const day = worldTimeAtTick(state.world.tick).day;
   const last14 = daily.slice(-ADAPTIVE_WINDOW_DAYS);
   if (last14.length === ADAPTIVE_WINDOW_DAYS) {
@@ -289,6 +301,36 @@ function adaptIfNeeded(
     }
   }
 
+  if (task.styleName === 'risk-priced') {
+    if ((day - 1) % ADAPTIVE_WINDOW_DAYS !== 0 || day < ADAPTIVE_WINDOW_DAYS) return;
+    for (const band of ['low', 'medium', 'high'] as const) {
+      const stats = state.world.loanBandStats[band];
+      if (stats.amountLent <= 0) continue;
+      const netPer100 =
+        ((stats.interestReceived - stats.amountWrittenOff + stats.recovered) / stats.amountLent) *
+        100;
+      const current = state.world.loanRatesBps[band];
+      let target = current;
+      if (netPer100 < 0) target = current + RATE_STEP_BPS;
+      else if (netPer100 > 2 && stats.declinedTerms > stats.repaid + stats.defaulted) {
+        target = current - RATE_STEP_BPS;
+      }
+      target = Math.max(BORROWER_RATE_RANGE_MIN_BPS, Math.min(2000, target));
+      if (target === current) continue;
+      const next = { ...state.world.loanRatesBps, [band]: target };
+      if (!(next.low <= next.medium && next.medium <= next.high)) continue;
+      sendAndScan(state, { type: 'loans.set-band-rate', band, rateBps: target });
+      settingChanges.push({
+        day,
+        setting: 'loan rate',
+        from: `${band} ${current}bps`,
+        to: `${band} ${target}bps`,
+      });
+      lastChangeDays.loanRate = day;
+    }
+    return;
+  }
+
   if (task.styleName !== 'deposit-aware') return;
   const branch = getActiveBranch(state.world);
   const rates = depositAwareRateDecision({
@@ -297,7 +339,7 @@ function adaptIfNeeded(
     reserves: getReservesBalance(state.world),
     pendingCashOrder: branch.pendingCashOrderPence,
     savingsRateBps: state.world.savingsRateBps,
-    loanRateBps: state.world.loanRateBps,
+    loanRateBps: state.world.loanRatesBps.low,
     inMarketBorrowers: countInMarketBorrowers(state.world),
     daysSinceSavingsRateChange: day - lastChangeDays.savingsRate,
     daysSinceLoanRateChange: day - lastChangeDays.loanRate,
@@ -313,8 +355,8 @@ function adaptIfNeeded(
     });
     lastChangeDays.savingsRate = day;
   }
-  if (rates.loanRateBps !== null && rates.loanRateBps !== state.world.loanRateBps) {
-    const from = state.world.loanRateBps;
+  if (rates.loanRateBps !== null && rates.loanRateBps !== state.world.loanRatesBps.low) {
+    const from = state.world.loanRatesBps.low;
     sendAndScan(state, { type: 'loans.set-rate', rateBps: rates.loanRateBps });
     settingChanges.push({
       day,
@@ -332,6 +374,10 @@ function runTask(task: LoanBookTask): LoanBookRunResult {
   const strictness = isCohort ? task.strictness : style.strictness;
   const loanRateBps = isCohort ? task.loanRateBps : style.loanRateBps;
   const world = setupWorld(task.seed, task.plotId, style, strictness, loanRateBps);
+  if (task.kind === 'style' && task.styleName === 'risk-priced') {
+    send(world, { type: 'loans.set-band-rate', band: 'high', rateBps: 1000 });
+    send(world, { type: 'loans.set-band-rate', band: 'medium', rateBps: 800 });
+  }
   const state: RunState = { world, lastTransactionNumber: 0, loanRecords: new Map() };
   scanLedger(state);
 

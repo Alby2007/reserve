@@ -231,8 +231,8 @@ export interface LoanDailyFigures {
 }
 
 export type LoanStrictness = 'strict' | 'normal' | 'loose';
-export type { CreditAssessment, CreditOutcome, LoanRisk } from './borrowers.js';
-import type { LoanRisk } from './borrowers.js';
+export type { CreditAssessment, CreditOutcome, LoanRatesBps, LoanRisk } from './borrowers.js';
+import type { LoanRatesBps, LoanRisk } from './borrowers.js';
 
 export interface ActiveLoan {
   id: string;
@@ -243,6 +243,9 @@ export interface ActiveLoan {
   /** The assessment made at approval — displayed evidence. Default behaviour
    *  was drawn from the hidden truth at creation and never relearned. */
   assessment: LoanRisk;
+  /** The band whose price was quoted. Normally the assessment; a prior
+   * defaulter is high regardless of the noisy assessment, matching strictness. */
+  pricingBand: LoanRisk;
   approvedDay: number;
   interestRemainder: number;
   defaults: boolean;
@@ -270,8 +273,8 @@ export interface LoanApplication {
   /** The noisy interview assessment — displayed evidence, never the hidden truth. */
   assessment: LoanRisk;
   rateBps: number;
-  result: 'approved' | 'declined';
-  reason: 'risk' | 'reserves' | null;
+  result: 'approved' | 'declined' | 'declined-terms';
+  reason: 'risk' | 'reserves' | 'rate' | null;
   borrowerId: string | null;
 }
 
@@ -279,6 +282,7 @@ export interface LendingDailyFigures {
   approved: number;
   declinedRisk: number;
   declinedReserves: number;
+  declinedTerms: number;
   amountLent: Money;
   principalRepaid: Money;
   interestReceived: Money;
@@ -296,6 +300,9 @@ export interface PendingLoanRecovery {
   outstandingAtDefault: Money;
   means: number;
   noise: number;
+  /** Pricing band of the defaulted loan, retained so delayed recovery income
+   * remains attributable after the active loan has left the world. */
+  pricingBand: LoanRisk;
 }
 
 export interface CustomerDailyFigures {
@@ -403,6 +410,22 @@ export function getCarriedCashBalance(world: World, staffId: string): Money {
   return world.ledger.balances[carriedCashAccountId(staffId)] ?? toMoney(0);
 }
 
+/** Cumulative player-visible lending outcomes for one pricing band.
+ * Amounts are integer pence. `declinedTerms` counts applicants who passed
+ * strictness and reserves but personally declined the quoted rate. */
+export interface LoanBandStatistics {
+  loansMade: number;
+  repaid: number;
+  defaulted: number;
+  declinedTerms: number;
+  amountLent: Money;
+  interestReceived: Money;
+  amountWrittenOff: Money;
+  recovered: Money;
+}
+
+export type LoanBandStatisticsByBand = Record<LoanRisk, LoanBandStatistics>;
+
 export interface WorldConfig {
   seed: number;
   startingCash?: number;
@@ -429,7 +452,7 @@ export interface World {
   loanFiguresToday: LoanDailyFigures;
   loanFiguresYesterday: LoanDailyFigures;
   savingsRateBps: number;
-  loanRateBps: number;
+  loanRatesBps: LoanRatesBps;
   loanStrictness: LoanStrictness;
   loanMinimumReservePence: Money;
   loans: ActiveLoan[];
@@ -440,6 +463,7 @@ export interface World {
   nextLoanNumber: number;
   lendingFiguresToday: LendingDailyFigures;
   lendingFiguresYesterday: LendingDailyFigures;
+  loanBandStats: LoanBandStatisticsByBand;
   services: Record<ServiceId, boolean>;
   weather: WeatherState;
   localEconomy: LocalEconomyState;
@@ -602,7 +626,11 @@ export function createWorld(config: WorldConfig): World {
     loanFiguresToday: emptyLoanDailyFigures(),
     loanFiguresYesterday: emptyLoanDailyFigures(),
     savingsRateBps: DEFAULT_SAVINGS_RATE_BPS,
-    loanRateBps: DEFAULT_LOAN_RATE_BPS,
+    loanRatesBps: {
+      low: DEFAULT_LOAN_RATE_BPS,
+      medium: DEFAULT_LOAN_RATE_BPS,
+      high: DEFAULT_LOAN_RATE_BPS,
+    },
     loanStrictness: 'normal',
     loanMinimumReservePence: toMoney(DEFAULT_LOAN_MINIMUM_RESERVE_PENCE),
     loans: [],
@@ -613,6 +641,7 @@ export function createWorld(config: WorldConfig): World {
     nextLoanNumber: 1,
     lendingFiguresToday: emptyLendingDailyFigures(),
     lendingFiguresYesterday: emptyLendingDailyFigures(),
+    loanBandStats: emptyLoanBandStatisticsByBand(),
     services: { savings: true, current: false, 'personal-loans': false },
     weather,
     localEconomy: createLocalEconomyState(config.seed),
@@ -630,6 +659,7 @@ export function emptyLendingDailyFigures(): LendingDailyFigures {
     approved: 0,
     declinedRisk: 0,
     declinedReserves: 0,
+    declinedTerms: 0,
     amountLent: toMoney(0),
     principalRepaid: toMoney(0),
     interestReceived: toMoney(0),
@@ -637,6 +667,20 @@ export function emptyLendingDailyFigures(): LendingDailyFigures {
     amountWrittenOff: toMoney(0),
     recovered: toMoney(0),
   };
+}
+
+export function emptyLoanBandStatisticsByBand(): LoanBandStatisticsByBand {
+  const empty = (): LoanBandStatistics => ({
+    loansMade: 0,
+    repaid: 0,
+    defaulted: 0,
+    declinedTerms: 0,
+    amountLent: toMoney(0),
+    interestReceived: toMoney(0),
+    amountWrittenOff: toMoney(0),
+    recovered: toMoney(0),
+  });
+  return { low: empty(), medium: empty(), high: empty() };
 }
 
 export function emptyLoanDailyFigures(): LoanDailyFigures {

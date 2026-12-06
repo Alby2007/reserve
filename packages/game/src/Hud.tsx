@@ -458,6 +458,11 @@ export function Hud({ controller }: HudProps) {
           String(snapshot.lendingFiguresYesterday.declinedReserves),
         ],
         [
+          'Declined terms',
+          String(snapshot.lendingFiguresToday.declinedTerms),
+          String(snapshot.lendingFiguresYesterday.declinedTerms),
+        ],
+        [
           'Amount lent',
           formatMoney(snapshot.lendingFiguresToday.amountLent),
           formatMoney(snapshot.lendingFiguresYesterday.amountLent),
@@ -491,8 +496,6 @@ export function Hud({ controller }: HudProps) {
     },
   ];
 
-  const loanLowerRate = snapshot.loanRateBps - LOAN_RATE_STEP_BPS;
-  const loanHigherRate = snapshot.loanRateBps + LOAN_RATE_STEP_BPS;
   const freeToLend = freeToLendPence(
     snapshot.reservesPence,
     snapshot.totalPendingCashOrderPence,
@@ -1059,8 +1062,8 @@ export function Hud({ controller }: HudProps) {
 
               <dl className="bank-facts">
                 <div>
-                  <dt>Loan rate</dt>
-                  <dd>{formatRateBps(snapshot.loanRateBps)}</dd>
+                  <dt>Advertised rate</dt>
+                  <dd>{formatRateBps(snapshot.loanRatesBps.low)} from</dd>
                 </div>
                 <div>
                   <dt>Rival rate</dt>
@@ -1114,26 +1117,75 @@ export function Hud({ controller }: HudProps) {
                 </div>
               </dl>
 
-              <div className="rate-controls" aria-label="Loan rate controls">
-                <button
-                  aria-label="Decrease loan rate"
-                  disabled={loanLowerRate < MIN_LOAN_RATE_BPS}
-                  type="button"
-                  onClick={() => controller.setLoanRate(loanLowerRate)}
-                >
-                  −
-                </button>
-                <span>{formatRateBps(snapshot.loanRateBps)}</span>
-                <button
-                  aria-label="Increase loan rate"
-                  disabled={loanHigherRate > MAX_LOAN_RATE_BPS}
-                  type="button"
-                  onClick={() => controller.setLoanRate(loanHigherRate)}
-                >
-                  +
-                </button>
-                <small>0.25% steps, {inMarketBorrowersText(snapshot.inMarketBorrowers)}</small>
-              </div>
+              {(['low', 'medium', 'high'] as const).map((band) => {
+                const rate = snapshot.loanRatesBps[band];
+                const lowerRate = rate - LOAN_RATE_STEP_BPS;
+                const higherRate = rate + LOAN_RATE_STEP_BPS;
+                return (
+                  <div
+                    className="rate-controls"
+                    aria-label={`${band} loan rate controls`}
+                    key={band}
+                  >
+                    <button
+                      aria-label={`Decrease ${band} loan rate`}
+                      disabled={lowerRate < MIN_LOAN_RATE_BPS}
+                      type="button"
+                      onClick={() => controller.setLoanBandRate(band, lowerRate)}
+                    >
+                      -
+                    </button>
+                    <span>
+                      {band} {formatRateBps(rate)}
+                    </span>
+                    <button
+                      aria-label={`Increase ${band} loan rate`}
+                      disabled={higherRate > MAX_LOAN_RATE_BPS}
+                      type="button"
+                      onClick={() => controller.setLoanBandRate(band, higherRate)}
+                    >
+                      +
+                    </button>
+                  </div>
+                );
+              })}
+              <small>
+                The low rate is what the town sees advertised:{' '}
+                {inMarketBorrowersText(snapshot.inMarketBorrowers)}. Rates must stay low &lt;=
+                medium &lt;= high in 0.25% steps.
+              </small>
+
+              <table className="panel-table" aria-label="Lending by assessed risk">
+                <thead>
+                  <tr>
+                    <th>Band</th>
+                    <th>Made</th>
+                    <th>Repaid</th>
+                    <th>Defaulted</th>
+                    <th>Declined terms</th>
+                    <th>Interest</th>
+                    <th>Written off</th>
+                    <th>Recovered</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(['low', 'medium', 'high'] as const).map((band) => {
+                    const stats = snapshot.loanBandStats[band];
+                    return (
+                      <tr key={band}>
+                        <th>{band}</th>
+                        <td>{stats.loansMade}</td>
+                        <td>{stats.repaid}</td>
+                        <td>{stats.defaulted}</td>
+                        <td>{stats.declinedTerms}</td>
+                        <td>{formatMoney(stats.interestReceived)}</td>
+                        <td>{formatMoney(stats.amountWrittenOff)}</td>
+                        <td>{formatMoney(stats.recovered)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
 
               <div className="strictness-controls" aria-label="Lending strictness">
                 {(['strict', 'normal', 'loose'] as const).map((strictness) => (

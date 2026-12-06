@@ -13,7 +13,7 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 15_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 21;
+export const SAVE_VERSION = 22;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -107,6 +107,11 @@ export const BORROWER_RATE_THRESHOLD_SPAN_BPS = 300;
 export const BORROWER_DAILY_VISIT_PROBABILITY = 0.027;
 export const BORROWER_REPAYMENT_COOLING_OFF_DAYS = 90;
 export const BORROWER_DEFAULTER_COOLING_OFF_DAYS = 730;
+/** Short absence after the applicant themselves declines the quoted rate. */
+export const BORROWER_RATE_REFUSAL_COOLING_OFF_DAYS = 14;
+/** Risk tolerance shifts applied deterministically to the drawn raw threshold. */
+export const BORROWER_RATE_TOLERANCE_MEDIUM_BPS = 100;
+export const BORROWER_RATE_TOLERANCE_HIGH_BPS = 250;
 export const BORROWER_DAILY_REFRESH_CHANCE = 0.3;
 export const DEFAULT_LOAN_MINIMUM_RESERVE_PENCE = 1_000_000;
 export const LOAN_MIN_AMOUNT_PENCE = 100_000;

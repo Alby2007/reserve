@@ -77,16 +77,18 @@ describe('borrower population', () => {
 
   it('threshold semantics: in-market iff rate at or below threshold, with lifecycle exclusions', () => {
     const world = createWorld({ seed: 5 });
-    const borrower = world.borrowers.find((candidate) => candidate.rateThresholdBps >= 700);
+    const borrower = world.borrowers.find(
+      (candidate) => candidate.creditworthiness === 'low' && candidate.rateThresholdBps >= 700,
+    );
     expect(borrower).toBeDefined();
     if (borrower === undefined) return;
     const ids = loanedIds(world);
 
-    world.loanRateBps = borrower.rateThresholdBps;
+    world.loanRatesBps.low = borrower.rateThresholdBps;
     expect(isBorrowerInMarket(world, borrower, ids)).toBe(true);
-    world.loanRateBps = borrower.rateThresholdBps + 25;
+    world.loanRatesBps.low = borrower.rateThresholdBps + 25;
     expect(isBorrowerInMarket(world, borrower, ids)).toBe(false);
-    world.loanRateBps = borrower.rateThresholdBps;
+    world.loanRatesBps.low = borrower.rateThresholdBps;
 
     // Credit-memory amendment: the defaulted flag itself no longer excludes —
     // market re-entry is governed purely by the (long) cooling-off.
@@ -112,7 +114,7 @@ describe('borrower population', () => {
     const day = worldTimeAtTick(world.tick).day;
     expect(borrower.coolingUntilDay).toBe(day + BORROWER_REPAYMENT_COOLING_OFF_DAYS);
     const ids = loanedIds(world);
-    world.loanRateBps = 100;
+    world.loanRatesBps.low = 100;
     expect(isBorrowerInMarket(world, borrower, ids)).toBe(false);
     borrower.coolingUntilDay = day;
     expect(isBorrowerInMarket(world, borrower, ids)).toBe(true);
@@ -124,7 +126,7 @@ describe('borrower population', () => {
     if (borrower === undefined) throw new Error('pool empty');
     while (world.tick <= 960) step(world);
     noteLoanDefaulted(world, borrower.id);
-    world.loanRateBps = 100;
+    world.loanRatesBps.low = 100;
     // Inside the long cooling-off: out of the market, memory flag set.
     expect(isBorrowerInMarket(world, borrower, loanedIds(world))).toBe(false);
     expect(borrower.defaulted).toBe(true);
@@ -185,6 +187,7 @@ describe('borrower population', () => {
       rateBps: 700,
       termDays: 28,
       assessment: 'low',
+      pricingBand: 'low',
       approvedDay: 1,
       interestRemainder: 0,
       defaults: false,
@@ -263,18 +266,19 @@ describe('borrower population', () => {
 
   it('raising the rate above thresholds shrinks the in-market count monotonically', () => {
     const world = createWorld({ seed: 5 });
-    world.loanRateBps = 550;
+    world.loanRatesBps = { low: 550, medium: 550, high: 550 };
     const low = countInMarketBorrowers(world);
-    world.loanRateBps = 700;
+    world.loanRatesBps = { low: 700, medium: 700, high: 700 };
     const mid = countInMarketBorrowers(world);
-    world.loanRateBps = 850;
+    world.loanRatesBps = { low: 850, medium: 850, high: 850 };
     const high = countInMarketBorrowers(world);
     expect(mid).toBeLessThan(low);
     expect(high).toBeLessThan(mid);
-    // At parity roughly half the pool is in-market; at the floor nearly all.
-    expect(mid).toBeGreaterThan(BORROWER_POOL_SIZE / 4);
-    expect(mid).toBeLessThan((BORROWER_POOL_SIZE * 3) / 4);
-    expect(low).toBeGreaterThan((BORROWER_POOL_SIZE * 3) / 4);
+    // Risk tolerance shifts mean parity now attracts more than the old half-pool:
+    // low-risk borrowers are unchanged, while medium/high tolerate +100/+250bps.
+    expect(mid).toBeGreaterThan(BORROWER_POOL_SIZE / 2);
+    expect(mid).toBeLessThan(BORROWER_POOL_SIZE * 0.9);
+    expect(low).toBe(BORROWER_POOL_SIZE);
   });
 
   it('getInMarketBorrowers matches the count helper', () => {
