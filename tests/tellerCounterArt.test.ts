@@ -1,23 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ItemFacing } from '@reserve/sim';
-
-import { oppositeItemFacing, tellerCounterFrameFacing } from '../packages/game/src/itemVisuals';
-
-const FACINGS: readonly ItemFacing[] = ['north', 'east', 'south', 'west'];
-const OPPOSITE: Readonly<Record<ItemFacing, ItemFacing>> = {
-  north: 'south',
-  east: 'west',
-  south: 'north',
-  west: 'east',
-};
+import { tellerCounterFrameFacing } from '../packages/game/src/itemVisuals';
 
 describe('teller counter art facing', () => {
-  it.each(FACINGS)('uses the opposite-direction frame for a %s-facing counter', (facing) => {
-    expect(tellerCounterFrameFacing(facing)).toBe(OPPOSITE[facing]);
+  it('uses the north frame for a south-facing counter', () => {
+    expect(tellerCounterFrameFacing('south')).toBe('north');
   });
 
-  it.each(FACINGS)('oppositeItemFacing is an involution for %s', (facing) => {
-    expect(oppositeItemFacing(oppositeItemFacing(facing))).toBe(facing);
+  it('uses the south frame for a north-facing counter', () => {
+    expect(tellerCounterFrameFacing('north')).toBe('south');
+  });
+
+  it('uses the east frame for an east-facing counter', () => {
+    expect(tellerCounterFrameFacing('east')).toBe('east');
+  });
+
+  it('uses the west frame for a west-facing counter', () => {
+    expect(tellerCounterFrameFacing('west')).toBe('west');
+  });
+
+  it('north/south frame selection is an involution', () => {
+    expect(tellerCounterFrameFacing(tellerCounterFrameFacing('north'))).toBe('north');
+    expect(tellerCounterFrameFacing(tellerCounterFrameFacing('south'))).toBe('south');
   });
 });

@@ -5,19 +5,13 @@
 
 import type { ItemFacing } from '@reserve/sim';
 
-/** Direction opposite an item's faced side. */
-export function oppositeItemFacing(facing: ItemFacing): ItemFacing {
-  if (facing === 'north') return 'south';
-  if (facing === 'south') return 'north';
-  if (facing === 'east') return 'west';
-  return 'east';
-}
-
 /**
- * Directional OakDesk frame for a teller counter. The item's faced side is
- * its staff side, while each source frame is keyed by the direction its carved
- * front faces; the carved front must face customers, opposite the staff side.
+ * Directional OakDesk frame whose green mat is on a teller counter's faced
+ * staff side. The sheet's north/south frames carry the mat on the side
+ * opposite their name, while the east/west frames carry it on the named side.
  */
 export function tellerCounterFrameFacing(facing: ItemFacing): ItemFacing {
-  return oppositeItemFacing(facing);
+  if (facing === 'north') return 'south';
+  if (facing === 'south') return 'north';
+  return facing;
 }
