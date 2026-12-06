@@ -87,9 +87,10 @@ function itemArtSprite(
   }
   if (type === 'teller-counter' && itemArt.tellerCounter != null) {
     // The OakDesk frames are exactly the two-tile footprint: drawn at
-    // natural scale. Counter facing is the staff side; choose the opposite
-    // frame so the mat is on that faced staff side and the carved front
-    // faces customers.
+    // natural scale. Counter facing is the staff side. The sheet's
+    // north/south frames carry the mat opposite their name while east/west
+    // carry it on the named side; choose the frame whose mat is on the faced
+    // staff side, leaving the carved front toward customers.
     const sprite = new Sprite(itemArt.tellerCounter[tellerCounterFrameFacing(facing)]);
     const alongX = facing === 'north' || facing === 'south';
     sprite.width = (alongX ? 2 : 1) * TILE_SIZE_PX;
