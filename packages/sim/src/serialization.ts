@@ -1481,14 +1481,25 @@ function normalizeWorld(value: unknown): World {
     invalid();
   }
 
-  const loanRateBps = value['loanRateBps'];
-  if (
-    !Number.isSafeInteger(loanRateBps) ||
-    (loanRateBps as number) < MIN_LOAN_RATE_BPS ||
-    (loanRateBps as number) > MAX_LOAN_RATE_BPS ||
-    (loanRateBps as number) % LOAN_RATE_STEP_BPS !== 0
-  )
+  const loanRatesValue = value['loanRatesBps'];
+  if (!isRecord(loanRatesValue)) invalid();
+  const loanRatesRecord = loanRatesValue as Record<string, unknown>;
+  const loanRateEntries = (['low', 'medium', 'high'] as const).map((band) => {
+    const rate = loanRatesRecord[band];
+    if (
+      !Number.isSafeInteger(rate) ||
+      (rate as number) < MIN_LOAN_RATE_BPS ||
+      (rate as number) > MAX_LOAN_RATE_BPS ||
+      (rate as number) % LOAN_RATE_STEP_BPS !== 0
+    ) {
+      invalid();
+    }
+    return [band, rate as number] as const;
+  });
+  const loanRatesBps = Object.fromEntries(loanRateEntries) as unknown as World['loanRatesBps'];
+  if (!(loanRatesBps.low <= loanRatesBps.medium && loanRatesBps.medium <= loanRatesBps.high)) {
     invalid();
+  }
   const loanStrictness = value['loanStrictness'];
   if (loanStrictness !== 'strict' && loanStrictness !== 'normal' && loanStrictness !== 'loose')
     invalid();
@@ -1530,6 +1541,8 @@ function normalizeWorld(value: unknown): World {
       invalid();
     const assessment = record['assessment'] ?? record['risk'];
     if (assessment !== 'low' && assessment !== 'medium' && assessment !== 'high') invalid();
+    const pricingBand = record['pricingBand'];
+    if (pricingBand !== 'low' && pricingBand !== 'medium' && pricingBand !== 'high') invalid();
     requireSafeInteger(record['approvedDay'], `loan ${loanIndex} approved day`, 1);
     const interestRemainder = record['interestRemainder'];
     if (
@@ -1590,6 +1603,7 @@ function normalizeWorld(value: unknown): World {
       rateBps: rateBpsValue as number,
       termDays: termDays as number,
       assessment: assessment as World['loans'][number]['assessment'],
+      pricingBand: pricingBand as World['loans'][number]['pricingBand'],
       approvedDay: record['approvedDay'] as number,
       interestRemainder: interestRemainder as number,
       defaults: record['defaults'] as boolean,
@@ -1636,6 +1650,8 @@ function normalizeWorld(value: unknown): World {
     }
     const borrowerId = record['borrowerId'];
     if (borrowerId !== null && typeof borrowerId !== 'string') invalid();
+    const pricingBand = record['pricingBand'];
+    if (pricingBand !== 'low' && pricingBand !== 'medium' && pricingBand !== 'high') invalid();
     return {
       loanId: loanId as string,
       borrowerId: borrowerId as string | null,
@@ -1645,6 +1661,7 @@ function normalizeWorld(value: unknown): World {
       ] as World['pendingRecoveries'][number]['outstandingAtDefault'],
       means: means as number,
       noise: noise as number,
+      pricingBand: pricingBand as World['pendingRecoveries'][number]['pricingBand'],
     };
   });
 
@@ -1677,10 +1694,11 @@ function normalizeWorld(value: unknown): World {
     )
       invalid();
     const result = record['result'];
-    if (result !== 'approved' && result !== 'declined') invalid();
+    if (result !== 'approved' && result !== 'declined' && result !== 'declined-terms') invalid();
     const reason = record['reason'];
     if (result === 'approved' && reason !== null) invalid();
     if (result === 'declined' && reason !== 'risk' && reason !== 'reserves') invalid();
+    if (result === 'declined-terms' && reason !== 'rate') invalid();
     return {
       id: record['id'] as string,
       day: record['day'] as number,
@@ -1703,7 +1721,13 @@ function normalizeWorld(value: unknown): World {
     const source = value[field];
     if (!isRecord(source)) invalid();
     const figuresRecord = source as Record<string, unknown>;
-    for (const key of ['approved', 'declinedRisk', 'declinedReserves', 'defaults'] as const) {
+    for (const key of [
+      'approved',
+      'declinedRisk',
+      'declinedReserves',
+      'declinedTerms',
+      'defaults',
+    ] as const) {
       requireSafeInteger(figuresRecord[key], `${field} ${key}`, 0);
     }
     for (const key of [
@@ -1719,6 +1743,7 @@ function normalizeWorld(value: unknown): World {
       approved: figuresRecord['approved'] as number,
       declinedRisk: figuresRecord['declinedRisk'] as number,
       declinedReserves: figuresRecord['declinedReserves'] as number,
+      declinedTerms: figuresRecord['declinedTerms'] as number,
       amountLent: figuresRecord['amountLent'] as World['lendingFiguresToday']['amountLent'],
       principalRepaid: figuresRecord[
         'principalRepaid'
@@ -1735,6 +1760,45 @@ function normalizeWorld(value: unknown): World {
   };
   const lendingFiguresToday = lendingFigures('lendingFiguresToday');
   const lendingFiguresYesterday = lendingFigures('lendingFiguresYesterday');
+
+  const loanBandStatsValue = value['loanBandStats'];
+  if (!isRecord(loanBandStatsValue)) invalid();
+  const loanBandStatsRecord = loanBandStatsValue as Record<string, unknown>;
+  const loanBandStats = Object.fromEntries(
+    (['low', 'medium', 'high'] as const).map((band) => {
+      const bandValue = loanBandStatsRecord[band];
+      if (!isRecord(bandValue)) invalid();
+      const bandRecord = bandValue as Record<string, unknown>;
+      for (const key of ['loansMade', 'repaid', 'defaulted', 'declinedTerms'] as const) {
+        requireSafeInteger(bandRecord[key], `loan band stats ${band} ${key}`, 0);
+      }
+      for (const key of [
+        'amountLent',
+        'interestReceived',
+        'amountWrittenOff',
+        'recovered',
+      ] as const) {
+        if (!isMoneyValue(bandRecord[key]) || (bandRecord[key] as number) < 0) invalid();
+      }
+      return [
+        band,
+        {
+          loansMade: bandRecord['loansMade'] as number,
+          repaid: bandRecord['repaid'] as number,
+          defaulted: bandRecord['defaulted'] as number,
+          declinedTerms: bandRecord['declinedTerms'] as number,
+          amountLent: bandRecord['amountLent'] as World['loanBandStats']['low']['amountLent'],
+          interestReceived: bandRecord[
+            'interestReceived'
+          ] as World['loanBandStats']['low']['interestReceived'],
+          amountWrittenOff: bandRecord[
+            'amountWrittenOff'
+          ] as World['loanBandStats']['low']['amountWrittenOff'],
+          recovered: bandRecord['recovered'] as World['loanBandStats']['low']['recovered'],
+        },
+      ] as const;
+    }),
+  ) as World['loanBandStats'];
 
   const outstandingTotal = loans.reduce((total, loan) => total + (loan.outstanding as number), 0);
   if ((Object.fromEntries(balanceEntries)[ACCOUNT_IDS.loans] as number) !== outstandingTotal) {
@@ -1904,7 +1968,7 @@ function normalizeWorld(value: unknown): World {
     loanFiguresToday,
     loanFiguresYesterday,
     savingsRateBps: savingsRateBps as number,
-    loanRateBps: loanRateBps as number,
+    loanRatesBps,
     loanStrictness: loanStrictness as World['loanStrictness'],
     loanMinimumReservePence: loanMinimumReservePence as World['loanMinimumReservePence'],
     loans,
@@ -1915,6 +1979,7 @@ function normalizeWorld(value: unknown): World {
     nextLoanNumber,
     lendingFiguresToday,
     lendingFiguresYesterday,
+    loanBandStats,
     services,
     weather,
     localEconomy,

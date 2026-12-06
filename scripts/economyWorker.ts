@@ -90,7 +90,7 @@ function runTask(task: EconomyTask): EconomyRunResult {
   if (world.savingsRateBps !== task.style.savingsRateBps) {
     send(world, { type: 'savings.set-rate', rateBps: task.style.savingsRateBps });
   }
-  if (world.loanRateBps !== task.style.loanRateBps) {
+  if (world.loanRatesBps.low !== task.style.loanRateBps) {
     send(world, { type: 'loans.set-rate', rateBps: task.style.loanRateBps });
   }
   if (world.loanStrictness !== task.style.strictness) {

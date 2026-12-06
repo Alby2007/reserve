@@ -45,6 +45,7 @@ export function applicationResultLabel(
   reason: LoanApplication['reason'],
 ): string {
   if (result === 'approved') return 'Approved';
+  if (result === 'declined-terms') return 'Applicant declined the rate';
   return reason === 'risk' ? 'Declined: too risky' : 'Declined: not enough reserves';
 }
 

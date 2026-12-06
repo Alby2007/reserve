@@ -26,6 +26,6 @@ describe('central-bank reserve rate guard', () => {
     expect(impliedReserveRateBps).toBe(200);
     expect(impliedReserveRateBps).toBeLessThanOrEqual(world.town.rivalSavingsRateBps);
     expect(impliedReserveRateBps).toBeLessThanOrEqual(world.savingsRateBps);
-    expect(impliedReserveRateBps).toBeLessThan(world.loanRateBps);
+    expect(impliedReserveRateBps).toBeLessThan(world.loanRatesBps.low);
   });
 });

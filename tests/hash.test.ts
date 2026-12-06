@@ -23,14 +23,18 @@ import { createWorld, hashWorld, step } from '@reserve/sim';
 //   and local-economy generator state plus pending recoveries, and the chart of
 //   accounts gains recoveries. The legacy customer/town generator stream itself
 //   is deliberately unchanged. Verified deterministic; pins updated.
+// - risk-pricing milestone: the flat loan rate becomes three band rates and
+//   cumulative per-band lending statistics enter the world, so the hash input
+//   changes even before any command runs. The legacy generator draw order is
+//   deliberately unchanged. Verified deterministic; pins updated.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('005fd75f3cc61eba');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('97a44f1c83c0170c');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('b7ea96eac8e49e41');
+    expect(hashWorld(world)).toBe('b00c0f4312cadbe7');
   });
 });

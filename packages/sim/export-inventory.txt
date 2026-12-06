@@ -7,8 +7,11 @@ BORROWER_DAILY_VISIT_PROBABILITY
 BORROWER_DEFAULTER_COOLING_OFF_DAYS
 BORROWER_PERSON_WEIGHTS
 BORROWER_POOL_SIZE
+BORROWER_RATE_REFUSAL_COOLING_OFF_DAYS
 BORROWER_RATE_THRESHOLD_MIN_BPS
 BORROWER_RATE_THRESHOLD_SPAN_BPS
+BORROWER_RATE_TOLERANCE_HIGH_BPS
+BORROWER_RATE_TOLERANCE_MEDIUM_BPS
 BORROWER_REPAYMENT_COOLING_OFF_DAYS
 CHAIR_COST_PENCE
 COUNTER_CASH_CAPACITY_STEP_PENCE
@@ -91,8 +94,8 @@ VAULT_DOOR_OPEN_TICKS
 WALL_COST_PENCE
 addTestBranch
 applyCommand
-canonicalJson
 calculateNetRecovery
+canonicalJson
 carriedCashAccountId
 collectionTransitAccountId
 compareTilePositions
@@ -115,6 +118,7 @@ drawAssessment
 drawCreditworthiness
 drawMeans
 drawRateThresholdBps
+effectiveRateThresholdBps
 expectedJoiners
 expectedLeavers
 fetchTripAmount
@@ -171,9 +175,9 @@ isMoneyValue
 isPlotId
 itemTiles
 leaverChances
-localEconomyRecoveryFactor
 loanDeskPlaceCount
 loanDeskStatus
+localEconomyRecoveryFactor
 moodBand
 morningRefillAmount
 nextPrng
@@ -184,8 +188,8 @@ overflowTripAmount
 personPricePart
 postTransaction
 processBorrowerPopulationMidnight
-processLoanRecoveriesMidnight
 processCashTrip
+processLoanRecoveriesMidnight
 processLoansMidnight
 processLocalEconomyMidnight
 processSafes
@@ -257,9 +261,14 @@ type LedgerTransaction
 type LedgerTransactionPostedEvent
 type LendingDailyFigures
 type LoanApplication
+type LoanBandStatistics
+type LoanBandStatisticsByBand
 type LoanDailyFigures
+type LoanRatesBps
 type LoanRisk
 type LoanStrictness
+type LoansSetBandRateCommand
+type LoansSetRateCommand
 type LocalEconomyCondition
 type LocalEconomyState
 type Money

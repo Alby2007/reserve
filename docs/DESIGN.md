@@ -81,7 +81,7 @@ whole hundreds), term (28, 56 or 84 days) and risk (low, medium or high) are dra
 applicant. Strict lending approves only low risk, normal adds medium and loose approves
 everything; any strictness declines the loan if central bank reserves, minus any pending cash
 order, would drop below the player's minimum reserve. Approved loans move money from reserves
-into a loans asset account at the current loan rate, fixed for the life of that loan — vault
+into a loans asset account at the quoted risk-band rate, fixed for the life of that loan — vault
 cash is never lent. Every midnight afterwards the loan repays interest on the outstanding
 balance plus an equal daily share of the principal, with the final day taking the remainder.
 Some loans are secretly drawn to default on a day of their term — riskier borrowers far more
@@ -93,16 +93,24 @@ the local economy on the due day, and a 20% collection cost. The recovery posts 
 reserves plus separate `recoveries` income; it never reduces the original `loan-losses` expense,
 so the written-off and recovered parts of the story both stay visible. Many defaults recover
 nothing or very little and a few recover much more, but never more than the write-off. The
-player sets the loan rate, the strictness and the minimum reserve. There are no collections
-controls. Early repayment, player decisions on individual applications and other loan types are
+player sets three loan rates — low, medium and high risk, always ordered low ≤ medium ≤ high —
+plus strictness and the minimum reserve. The low rate is the advertised "from" rate the town
+uses when deciding whether to come in. After the interview and the bank's strictness/reserve
+checks, the applicant is quoted their decision band's rate; a prior defaulter is always quoted
+high. If the quote is above what they will personally accept, they decline the terms, no loan
+is made, and they cool off for 14 days. There are no collections controls. Early repayment, player decisions on individual applications and other loan types are
 still out of scope.
 
 Loan demand is a population, not a tap. Ashcombe carries a latent pool of 300 potential
 borrowers, each with a hidden individual rate threshold drawn triangularly around the rival
-rate. A borrower is in the market while the player rate is at or below their threshold, and
+rate. Hidden creditworthiness shifts that tolerance upward by +100bps for medium-risk and
++250bps for high-risk borrowers (clamped at the 2,000bps command maximum), because riskier
+borrowers have fewer alternatives; this is a deterministic transform, not another random draw.
+A borrower is in the market while the advertised low rate is at or below their effective threshold, and
 each in-market borrower independently decides whether today is the day they apply — so demand
 is lumpy and uncertain even at a fixed rate. Taking a loan removes the borrower from the
-market; repaid borrowers return after a 90-day cooling-off; defaulters exit permanently.
+market; repaid borrowers return after a 90-day cooling-off; applicants who decline the quoted
+rate return after 14 days; defaulters return only after a 730-day cooling-off.
 A slow trickle of new latent borrowers (0.3 per day in expectation) keeps the long game alive
 without ever refilling the pool fast enough to make demand infinite. The practical shape:
 cutting the rate activates diminishing segments of the pool, and sustained aggressive lending

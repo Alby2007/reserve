@@ -2,11 +2,14 @@ import {
   drawAssessment,
   drawCreditworthiness,
   drawMeans,
+  drawRateThresholdBps,
+  effectiveRateThresholdBps,
   noteAssessed,
   noteLoanDefaulted,
   noteLoanRepaid,
 } from './borrowers.js';
 import {
+  BORROWER_RATE_REFUSAL_COOLING_OFF_DAYS,
   INTEREST_DENOMINATOR,
   LOAN_AMOUNT_STEP_PENCE,
   LOAN_AMOUNT_STEPS,
@@ -80,7 +83,7 @@ export function decideLoanApplication(
   const assessment = drawAssessment(world.prng, truth);
   noteAssessed(world, borrowerId, assessment);
   const decisionRisk = borrower?.defaulted === true ? 'high' : assessment;
-  const rateBps = world.loanRateBps;
+  const rateBps = world.loanRatesBps[decisionRisk];
   const day = worldTimeAtTick(world.tick).day;
 
   let result: LoanApplication['result'] = 'approved';
@@ -97,6 +100,22 @@ export function decideLoanApplication(
   ) {
     result = 'declined';
     reason = 'reserves';
+  } else {
+    // Population borrowers carry a persistent raw threshold. A direct walk-in
+    // with no borrower record (a test/legacy seam, not normal population
+    // demand) draws a one-off raw threshold only after passing the bank-side
+    // gates. The creditworthiness shift itself is deterministic and consumes
+    // no draws. If the applicant personally declines the quote, no loan exists
+    // and therefore no default/recovery inputs are drawn.
+    const drawnThreshold = borrower?.rateThresholdBps ?? drawRateThresholdBps(world.prng);
+    const effectiveThreshold = effectiveRateThresholdBps(truth, drawnThreshold);
+    if (rateBps > effectiveThreshold) {
+      result = 'declined-terms';
+      reason = 'rate';
+      if (borrower !== undefined) {
+        borrower.coolingUntilDay = day + BORROWER_RATE_REFUSAL_COOLING_OFF_DAYS;
+      }
+    }
   }
 
   const application: LoanApplication = {
@@ -116,14 +135,22 @@ export function decideLoanApplication(
   if (excess > 0) world.loanApplications.splice(0, excess);
 
   const figures = world.lendingFiguresToday;
-  if (result === 'declined') {
+  if (result !== 'approved') {
     if (reason === 'risk') figures.declinedRisk += 1;
-    else figures.declinedReserves += 1;
+    else if (reason === 'reserves') figures.declinedReserves += 1;
+    else {
+      figures.declinedTerms += 1;
+      world.loanBandStats[decisionRisk].declinedTerms += 1;
+    }
     return application;
   }
 
   figures.approved += 1;
   figures.amountLent = toMoney(figures.amountLent + amount);
+  world.loanBandStats[decisionRisk].loansMade += 1;
+  world.loanBandStats[decisionRisk].amountLent = toMoney(
+    world.loanBandStats[decisionRisk].amountLent + amount,
+  );
   const defaults = nextPrng(world.prng) < defaultChance(truth);
   const defaultDayOfTerm = defaults ? 1 + Math.floor(nextPrng(world.prng) * termDays) : null;
   // Recovery inputs are the only extra origination draws, and only for loans
@@ -143,6 +170,7 @@ export function decideLoanApplication(
     rateBps,
     termDays,
     assessment,
+    pricingBand: decisionRisk,
     approvedDay: day,
     interestRemainder: 0,
     defaults,
@@ -193,6 +221,10 @@ export function processLoansMidnight(world: World): void {
       ]);
       figures.defaults += 1;
       figures.amountWrittenOff = toMoney(figures.amountWrittenOff + loan.outstanding);
+      world.loanBandStats[loan.pricingBand].defaulted += 1;
+      world.loanBandStats[loan.pricingBand].amountWrittenOff = toMoney(
+        world.loanBandStats[loan.pricingBand].amountWrittenOff + loan.outstanding,
+      );
       if (
         loan.recoveryMeans === null ||
         loan.recoveryNoise === null ||
@@ -207,6 +239,7 @@ export function processLoansMidnight(world: World): void {
         outstandingAtDefault: loan.outstanding,
         means: loan.recoveryMeans,
         noise: loan.recoveryNoise,
+        pricingBand: loan.pricingBand,
       });
       noteLoanDefaulted(world, loan.borrowerId);
       world.loans = world.loans.filter((candidate) => candidate.id !== loan.id);
@@ -230,7 +263,11 @@ export function processLoansMidnight(world: World): void {
     loan.principalRepaid = toMoney(loan.principalRepaid + principal);
     figures.principalRepaid = toMoney(figures.principalRepaid + principal);
     figures.interestReceived = toMoney(figures.interestReceived + interest);
+    world.loanBandStats[loan.pricingBand].interestReceived = toMoney(
+      world.loanBandStats[loan.pricingBand].interestReceived + interest,
+    );
     if (finalDay) {
+      world.loanBandStats[loan.pricingBand].repaid += 1;
       noteLoanRepaid(world, loan.borrowerId);
       world.loans = world.loans.filter((candidate) => candidate.id !== loan.id);
     }
@@ -293,6 +330,9 @@ export function processLoanRecoveriesMidnight(world: World): void {
       { accountId: ACCOUNT_IDS.recoveries, amount: toMoney(0 - amount) },
     ]);
     world.lendingFiguresToday.recovered = toMoney(world.lendingFiguresToday.recovered + amount);
+    world.loanBandStats[recovery.pricingBand].recovered = toMoney(
+      world.loanBandStats[recovery.pricingBand].recovered + amount,
+    );
   }
 }
 

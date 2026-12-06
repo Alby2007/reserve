@@ -40,6 +40,7 @@ function makeDefaultingLoan(overrides: Partial<ActiveLoan> = {}): ActiveLoan {
     principalRepaid: toMoney(0),
     borrowerId: null,
     ...overrides,
+    pricingBand: overrides.pricingBand ?? overrides.assessment ?? 'medium',
   };
 }
 

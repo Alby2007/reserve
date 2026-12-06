@@ -25,6 +25,10 @@ import { buildOperatingBranch, send } from './helpers/m5Branches.js';
 function openWorld(seed = 5): World {
   const world = createWorld({ seed, startingCash: 80_000_000 });
   buildOperatingBranch(world, 'branch-1');
+  // These deposit-market fixtures predate risk-based demand. Disable lending so
+  // the larger in-market borrower pool cannot crowd out the deposit behaviour
+  // this file is intended to measure.
+  send(world, { type: 'service.set', service: 'personal-loans', enabled: false });
   return world;
 }
 
@@ -444,9 +448,9 @@ describe('M6 part 3 save and replay', () => {
     stepToTick(world, 960);
     const restored = deserialise(serialise(world));
     expect(restored.savingsAccounts[0]?.person).toEqual(world.savingsAccounts[0]?.person);
-    // Pin drifted 43 -> 48 in the borrower-population milestone: creation-time pool
+    // Pin returned to 43 when this deposit fixture stopped enabling loans; it had drifted 43 -> 48 in the borrower-population milestone: creation-time pool
     // generation consumes PRNG draws, shifting every downstream stream deterministically.
-    expect(restored.savingsAccounts[0]?.mood).toBe(48);
+    expect(restored.savingsAccounts[0]?.mood).toBe(43);
     expect(restored.weather).toEqual(world.weather);
     expect(hashWorld(restored)).toBe(hashWorld(world));
   });

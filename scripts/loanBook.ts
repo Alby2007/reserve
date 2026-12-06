@@ -125,7 +125,7 @@ function makeTasks(options: LoanBookOptions): LoanBookTask[] {
           horizonDays: FIXED_STYLE_HORIZON_DAYS,
         });
       }
-      for (const styleName of ['adaptive-strictness', 'deposit-aware'] as const) {
+      for (const styleName of ['adaptive-strictness', 'deposit-aware', 'risk-priced'] as const) {
         tasks.push({
           kind: 'style',
           id: `style|${styleName}|${plotId}|${seed}|${ADAPTIVE_STYLE_HORIZON_DAYS}`,
@@ -308,7 +308,7 @@ function printCohortUnitEconomics(lines: string[], results: CohortRunResult[]): 
     '| Strictness | Loan rate | Plot | Seeds with loans | Loans approved | Total lent | Mean term days | Completion day | Default rate by count | Default rate by amount | Interest per £100 | Gross loss per £100 | Recovered per £100 | Net loss per £100 | Net before recoveries | Net after recoveries |',
   );
   lines.push(
-    '| --- | ---: | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| --- | ---: | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   );
   for (const strictness of STRICTNESS_LEVELS) {
     for (const loanRateBps of LOAN_RATES_BPS) {
@@ -365,9 +365,9 @@ function printCohortVolume(lines: string[], results: CohortRunResult[]): void {
   );
   lines.push('');
   lines.push(
-    '| Strictness | Loan rate | Plot | Arrivals | Interviews | Turned away | Approved | Declined risk | Declined reserves | Amount lent |',
+    '| Strictness | Loan rate | Plot | Arrivals | Interviews | Turned away | Approved | Declined risk | Declined reserves | Declined terms | Amount lent |',
   );
-  lines.push('| --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- |');
+  lines.push('| --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const strictness of STRICTNESS_LEVELS) {
     for (const loanRateBps of LOAN_RATES_BPS) {
       for (const plotId of PLOTS) {
@@ -438,6 +438,34 @@ function printAssessmentDiagnostics(lines: string[], results: CohortRunResult[])
           rows.length === 0 ? '—' : percentText(defaulted / rows.length)
         } | ${numberLine(defaultDays)} | ${percentLine(termShares)} | ${mismatches} |`,
       );
+    }
+  }
+  lines.push('');
+}
+
+function printBandUnitEconomics(lines: string[], results: CohortRunResult[]): void {
+  lines.push('## Unit economics by assessed band');
+  lines.push('');
+  lines.push(
+    'Because cohort runs use flat prices, each flat rate is also the quoted price for every assessed band in that cell. This table pools the cohort loans by visible assessment and quoted rate. Net is interest - write-offs + recoveries per £100 lent.',
+  );
+  lines.push('');
+  lines.push(
+    '| Strictness | Band | Quoted rate | Loans | Amount lent | Default rate | Interest/£100 | Net loss/£100 | Net/£100 |',
+  );
+  lines.push('| --- | --- | ---: | ---: | --- | --- | --- | --- | --- |');
+  for (const strictness of STRICTNESS_LEVELS) {
+    for (const band of ['low', 'medium', 'high'] as const) {
+      for (const rate of LOAN_RATES_BPS) {
+        const records = results
+          .filter((result) => result.strictness === strictness && result.loanRateBps === rate)
+          .flatMap((result) => result.cohort)
+          .filter((record) => record.assessment === band);
+        const summary = summarizeCohortLoans(records);
+        lines.push(
+          `| ${strictness} | ${band} | ${rate}bps | ${summary.loansApproved} | ${moneyLine([summary.totalLent])} | ${summary.defaultRateByCount === null ? '—' : percentText(summary.defaultRateByCount)} | ${numberLine(present([summary.interestPer100]))} | ${numberLine(present([summary.netLossPer100]))} | ${numberLine(present([summary.netPer100]))} |`,
+        );
+      }
     }
   }
   lines.push('');
@@ -594,10 +622,10 @@ function printDepositCarry(lines: string[], results: StyleRunResult[]): void {
   lines.push(
     '| Style | Plot | Days | Loan-to-deposit | Idle deposit share | Average vault cash | Average reserves | Saver interest/day | Current interest/day | Reserve interest/day | Carry cost/day |',
   );
-  lines.push('| --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- |');
+  lines.push('| --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   const rows: Array<{ styleName: LoanBookStyleName; horizon: number }> = [];
   for (const styleName of STYLE_NAMES) rows.push({ styleName, horizon: FIXED_STYLE_HORIZON_DAYS });
-  for (const styleName of ['adaptive-strictness', 'deposit-aware'] as const) {
+  for (const styleName of ['adaptive-strictness', 'deposit-aware', 'risk-priced'] as const) {
     rows.push({ styleName, horizon: FIXED_STYLE_HORIZON_DAYS });
     rows.push({ styleName, horizon: ADAPTIVE_STYLE_HORIZON_DAYS });
   }
@@ -671,11 +699,11 @@ function printStyleComparison(lines: string[], results: StyleRunResult[]): void 
     '| Style | Plot | Day | Net worth spread | Operating profit | Defaults | Written off | Approved | Amount lent | Loan-to-deposit | Served | Average wait | Loan interviews/arrivals |',
   );
   lines.push(
-    '| --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   );
   const rowSpecs: Array<{ styleName: LoanBookStyleName; day: number }> = [];
   for (const styleName of STYLE_NAMES) rowSpecs.push({ styleName, day: FIXED_STYLE_HORIZON_DAYS });
-  for (const styleName of ['adaptive-strictness', 'deposit-aware'] as const) {
+  for (const styleName of ['adaptive-strictness', 'deposit-aware', 'risk-priced'] as const) {
     rowSpecs.push({ styleName, day: FIXED_STYLE_HORIZON_DAYS });
     rowSpecs.push({ styleName, day: ADAPTIVE_STYLE_HORIZON_DAYS });
   }
@@ -711,7 +739,11 @@ function printAdaptationSummary(lines: string[], results: StyleRunResult[]): voi
     '| Style | Plot | Strictness changers | First strictness change day | Final strictness counts | Saver-rate changers | First saver change day | Final saver rate | Loan-rate changers | First loan-rate change day | Final loan rate |',
   );
   lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
-  for (const styleName of ['adaptive-strictness', 'deposit-aware'] as AdaptiveStyleName[]) {
+  for (const styleName of [
+    'adaptive-strictness',
+    'deposit-aware',
+    'risk-priced',
+  ] as AdaptiveStyleName[]) {
     for (const plotId of PLOTS) {
       const group = styleGroup(results, styleName, plotId);
       const strictnessChanges = group.map((result) =>
@@ -818,6 +850,7 @@ async function main(): Promise<void> {
   printCohortUnitEconomics(lines, cohortResults);
   printCohortVolume(lines, cohortResults);
   printAssessmentDiagnostics(lines, cohortResults);
+  printBandUnitEconomics(lines, cohortResults);
   printRecoveryDistribution(lines, cohortResults);
   printDepositCarry(lines, styleResults);
   printStyleComparison(lines, styleResults);

@@ -205,6 +205,9 @@ describe('pavement pathing on High Street', () => {
   it('keeps Edge of Town on the bottom-edge abstraction with no pavement state', () => {
     const world = createWorld({ seed: 5, startingCash: 80_000_000, plotId: 'edge-of-town' });
     for (const command of operatingCommands('branch-1')) send(world, command);
+    // Pathing capacity, not loan demand, is under test; risk-based tolerance
+    // otherwise makes the larger borrower crowd change this unrelated fixture.
+    send(world, { type: 'service.set', service: 'personal-loans', enabled: false });
     fundAccounts(world, 10, 1_000_000);
     for (let tick = 0; tick < 1500; tick += 1) {
       step(world);

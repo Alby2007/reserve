@@ -67,17 +67,18 @@ function makeLoan(overrides: Partial<ActiveLoan>): ActiveLoan {
     principalRepaid: toMoney(0),
     borrowerId: null,
     ...overrides,
+    pricingBand: overrides.pricingBand ?? overrides.assessment ?? 'low',
   };
 }
 
 describe('M4b part 2: loan settings commands', () => {
   it('accepts and applies valid settings', () => {
     const world = createWorld({ seed: 7 });
-    expect(world.loanRateBps).toBe(700);
+    expect(world.loanRatesBps).toEqual({ low: 700, medium: 700, high: 700 });
     expect(world.loanStrictness).toBe('normal');
     expect(world.loanMinimumReservePence).toBe(1_000_000);
     send(world, { type: 'loans.set-rate', rateBps: 1200 });
-    expect(world.loanRateBps).toBe(1200);
+    expect(world.loanRatesBps).toEqual({ low: 1200, medium: 1200, high: 1200 });
     send(world, { type: 'loans.set-strictness', strictness: 'loose' });
     expect(world.loanStrictness).toBe('loose');
     send(world, { type: 'loans.set-minimum-reserve', amount: 500_000 });
@@ -89,7 +90,7 @@ describe('M4b part 2: loan settings commands', () => {
     expect(rejections(world, { type: 'loans.set-rate', rateBps: 75 })).not.toBeNull();
     expect(rejections(world, { type: 'loans.set-rate', rateBps: 2025 })).not.toBeNull();
     expect(rejections(world, { type: 'loans.set-rate', rateBps: 710 })).not.toBeNull();
-    expect(world.loanRateBps).toBe(700);
+    expect(world.loanRatesBps.low).toBe(700);
     expect(rejections(world, { type: 'loans.set-rate', rateBps: 100 })).toBeNull();
     expect(rejections(world, { type: 'loans.set-rate', rateBps: 2000 })).toBeNull();
   });
@@ -128,6 +129,7 @@ describe('M4b part 2: loan decisions', () => {
   it('approves by strictness with risk checked before reserves', () => {
     for (const strictness of ['strict', 'normal', 'loose'] as const) {
       const world = fundedWorld(11);
+      send(world, { type: 'loans.set-rate', rateBps: 100 });
       send(world, { type: 'loans.set-strictness', strictness });
       const seen = { low: false, medium: false, high: false };
       for (let index = 0; index < 300; index += 1) {
@@ -178,6 +180,7 @@ describe('M4b part 2: loan decisions', () => {
 
   it('moves reserves into the loans asset on approval and records the application', () => {
     const world = fundedWorld(13);
+    send(world, { type: 'loans.set-rate', rateBps: 100 });
     send(world, { type: 'loans.set-strictness', strictness: 'loose' });
     const before = getReservesBalance(world);
     const application = decideLoanApplication(world);
@@ -185,24 +188,25 @@ describe('M4b part 2: loan decisions', () => {
     expect(world.loans).toHaveLength(1);
     const loan = world.loans[0];
     expect(loan?.outstanding).toBe(application.amount);
-    expect(loan?.rateBps).toBe(700);
+    expect(loan?.rateBps).toBe(100);
     expect(getReservesBalance(world)).toBe(before - application.amount);
     expect(world.ledger.balances[ACCOUNT_IDS.loans]).toBe(application.amount);
     expect(getTotalOutstandingLoans(world)).toBe(application.amount);
     expect(world.lendingFiguresToday.approved).toBe(1);
     expect(world.lendingFiguresToday.amountLent).toBe(application.amount);
     expect(world.loanApplications).toHaveLength(1);
-    expect(application.rateBps).toBe(700);
+    expect(application.rateBps).toBe(100);
   });
 
   it('fixes the rate at approval even when the rate changes later', () => {
     const world = fundedWorld(13);
     send(world, { type: 'loans.set-strictness', strictness: 'loose' });
+    send(world, { type: 'loans.set-rate', rateBps: 100 });
     decideLoanApplication(world);
-    send(world, { type: 'loans.set-rate', rateBps: 1200 });
+    send(world, { type: 'loans.set-rate', rateBps: 125 });
     decideLoanApplication(world);
-    expect(world.loans[0]?.rateBps).toBe(700);
-    expect(world.loans[1]?.rateBps).toBe(1200);
+    expect(world.loans[0]?.rateBps).toBe(100);
+    expect(world.loans[1]?.rateBps).toBe(125);
   });
 
   it('keeps only the latest 200 applications', () => {
@@ -382,10 +386,13 @@ describe('M4b part 2: 10,000 application economics at 7%', () => {
         const writtenOff = world.ledger.balances[ACCOUNT_IDS.loanLosses] ?? 0;
         const net = interest - writtenOff;
         expect(interest).toBeGreaterThan(0);
-        if (strictness === 'loose') {
-          expect(net).toBeLessThan(0);
-        } else {
+        if (strictness === 'strict') {
           expect(net).toBeGreaterThan(0);
+        } else {
+          // Risk-based tolerance is deliberately adverse selection at a flat
+          // 700bps quote: riskier hidden borrowers accept more often, so
+          // normal underwriting no longer profits at the old flat parity rate.
+          expect(net).toBeLessThan(0);
         }
       },
     );
@@ -402,7 +409,7 @@ describe('M4b part 2: replay with lending commands', () => {
     const first = replay({ seed: 11 }, commandLog, 300);
     const second = replay({ seed: 11 }, commandLog, 300);
     expect(first.hash).toBe(second.hash);
-    expect(first.world.loanRateBps).toBe(900);
+    expect(first.world.loanRatesBps.low).toBe(900);
     expect(first.world.loanStrictness).toBe('loose');
     expect(first.world.loanMinimumReservePence).toBe(200_000);
   });
