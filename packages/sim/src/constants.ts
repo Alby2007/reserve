@@ -13,7 +13,7 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 15_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 20;
+export const SAVE_VERSION = 21;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -119,6 +119,21 @@ export const LOAN_DEFAULT_CHANCE_LOW = 0.02;
 export const LOAN_DEFAULT_CHANCE_MEDIUM = 0.08;
 export const LOAN_DEFAULT_CHANCE_HIGH = 0.6;
 export const LOAN_APPLICATION_HISTORY_LIMIT = 200;
+
+/**
+ * Starting recovery-model constants. Recovery noise below the zero threshold
+ * means no recoverable assets are found. Otherwise the noise is rescaled to
+ * [0,1) and square-rooted, so small recoveries are common but large ones are
+ * possible. Means exponent 0.2 preserves a visible but noisy relationship with
+ * borrower means; the 20% collection cost is deducted from the gross recovery.
+ */
+export const LOAN_RECOVERY_DELAY_MIN_DAYS = 7;
+export const LOAN_RECOVERY_DELAY_SPAN_DAYS = 36;
+export const LOAN_RECOVERY_MAX_GROSS_SHARE = 0.85;
+export const LOAN_RECOVERY_ZERO_NOISE_THRESHOLD = 0.15;
+export const LOAN_RECOVERY_MEANS_EXPONENT = 0.2;
+export const LOAN_RECOVERY_NOISE_EXPONENT = 0.5;
+export const LOAN_RECOVERY_COLLECTION_COST_SHARE = 0.2;
 
 export const DAYS_PER_YEAR = 28;
 export const INTEREST_DENOMINATOR = 10_000 * DAYS_PER_YEAR;

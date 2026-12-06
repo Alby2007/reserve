@@ -6,6 +6,7 @@ import {
   CUSTOMER_PEAK_START_MINUTE,
   RIVAL_CURRENT_ACCOUNT_FEE_PENCE,
 } from './constants.js';
+import { processLocalEconomyMidnight } from './localEconomy.js';
 import { isBankTrading, isBranchTrading } from './opening.js';
 import { nextPrng } from './prng.js';
 import { drawPerson } from './people.js';
@@ -235,6 +236,9 @@ function rollLeavers(world: World, product: DepositProduct): number {
 export function processTownMidnight(world: World): void {
   world.weather.today = world.weather.tomorrow;
   world.weather.tomorrow = nextPrng(world.prng) < 0.85 ? 'fine' : 'bad';
+  // Fixed midnight draw order: legacy weather draw first, then exactly one
+  // independent local-economy transition draw, then the town switching draws.
+  processLocalEconomyMidnight(world);
 
   const yesterday = world.customerFiguresYesterday;
   if (yesterday.withdrawalsRefused > 0) {

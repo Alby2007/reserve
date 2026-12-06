@@ -1,6 +1,7 @@
 import {
   drawAssessment,
   drawCreditworthiness,
+  drawMeans,
   noteAssessed,
   noteLoanDefaulted,
   noteLoanRepaid,
@@ -14,9 +15,17 @@ import {
   LOAN_DEFAULT_CHANCE_LOW,
   LOAN_DEFAULT_CHANCE_MEDIUM,
   LOAN_MIN_AMOUNT_PENCE,
+  LOAN_RECOVERY_COLLECTION_COST_SHARE,
+  LOAN_RECOVERY_DELAY_MIN_DAYS,
+  LOAN_RECOVERY_DELAY_SPAN_DAYS,
+  LOAN_RECOVERY_MAX_GROSS_SHARE,
+  LOAN_RECOVERY_MEANS_EXPONENT,
+  LOAN_RECOVERY_NOISE_EXPONENT,
+  LOAN_RECOVERY_ZERO_NOISE_THRESHOLD,
   LOAN_TERM_CHOICES_DAYS,
 } from './constants.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
+import { localEconomyRecoveryFactor, type LocalEconomyCondition } from './localEconomy.js';
 import { toMoney, type Money } from './money.js';
 import { nextPrng } from './prng.js';
 import { worldTimeAtTick } from './time.js';
@@ -117,6 +126,16 @@ export function decideLoanApplication(
   figures.amountLent = toMoney(figures.amountLent + amount);
   const defaults = nextPrng(world.prng) < defaultChance(truth);
   const defaultDayOfTerm = defaults ? 1 + Math.floor(nextPrng(world.prng) * termDays) : null;
+  // Recovery inputs are the only extra origination draws, and only for loans
+  // predetermined to default. Population borrowers already carry means; a
+  // walk-in with no borrower record draws a one-off value here. Noise then
+  // delay are drawn in that order from the independent credit stream.
+  const recoveryMeans = defaults ? (borrower?.means ?? drawMeans(world.creditPrng, truth)) : null;
+  const recoveryNoise = defaults ? nextPrng(world.creditPrng) : null;
+  const recoveryDelayDays = defaults
+    ? LOAN_RECOVERY_DELAY_MIN_DAYS +
+      Math.floor(nextPrng(world.creditPrng) * LOAN_RECOVERY_DELAY_SPAN_DAYS)
+    : null;
   const loan: ActiveLoan = {
     id: application.id,
     amount,
@@ -128,6 +147,9 @@ export function decideLoanApplication(
     interestRemainder: 0,
     defaults,
     defaultDayOfTerm,
+    recoveryMeans,
+    recoveryNoise,
+    recoveryDelayDays,
     daysElapsed: 0,
     principalRepaid: toMoney(0),
     borrowerId,
@@ -171,6 +193,21 @@ export function processLoansMidnight(world: World): void {
       ]);
       figures.defaults += 1;
       figures.amountWrittenOff = toMoney(figures.amountWrittenOff + loan.outstanding);
+      if (
+        loan.recoveryMeans === null ||
+        loan.recoveryNoise === null ||
+        loan.recoveryDelayDays === null
+      ) {
+        throw new Error(`Defaulting loan lacks recovery inputs: ${loan.id}`);
+      }
+      world.pendingRecoveries.push({
+        loanId: loan.id,
+        borrowerId: loan.borrowerId,
+        dueDay: worldTimeAtTick(world.tick).day + loan.recoveryDelayDays,
+        outstandingAtDefault: loan.outstanding,
+        means: loan.recoveryMeans,
+        noise: loan.recoveryNoise,
+      });
       noteLoanDefaulted(world, loan.borrowerId);
       world.loans = world.loans.filter((candidate) => candidate.id !== loan.id);
       continue;
@@ -197,6 +234,65 @@ export function processLoansMidnight(world: World): void {
       noteLoanRepaid(world, loan.borrowerId);
       world.loans = world.loans.filter((candidate) => candidate.id !== loan.id);
     }
+  }
+}
+
+/**
+ * Net pence recovered on a defaulted loan. The raw noise has a 15% zero floor;
+ * otherwise it is rescaled and square-rooted. Means exponent 0.2 keeps wealth
+ * influential but noisy. The economy-scaled gross share is re-clamped to 85%,
+ * then the 20% collection cost is deducted before integer flooring.
+ */
+export function calculateNetRecovery(
+  outstandingAtDefault: Money,
+  means: number,
+  noise: number,
+  condition: LocalEconomyCondition,
+): Money {
+  if (noise < LOAN_RECOVERY_ZERO_NOISE_THRESHOLD || means <= 0) return toMoney(0);
+  const scaledNoise =
+    (noise - LOAN_RECOVERY_ZERO_NOISE_THRESHOLD) / (1 - LOAN_RECOVERY_ZERO_NOISE_THRESHOLD);
+  const baseShare = Math.min(
+    LOAN_RECOVERY_MAX_GROSS_SHARE,
+    LOAN_RECOVERY_MAX_GROSS_SHARE *
+      Math.pow(means, LOAN_RECOVERY_MEANS_EXPONENT) *
+      Math.pow(scaledNoise, LOAN_RECOVERY_NOISE_EXPONENT),
+  );
+  const economicShare = Math.min(
+    LOAN_RECOVERY_MAX_GROSS_SHARE,
+    baseShare * localEconomyRecoveryFactor(condition),
+  );
+  const grossPence = Math.floor(outstandingAtDefault * economicShare);
+  const netPence = Math.floor(grossPence * (1 - LOAN_RECOVERY_COLLECTION_COST_SHARE));
+  return toMoney(Math.min(outstandingAtDefault, Math.max(0, netPence)));
+}
+
+/**
+ * Posts recoveries whose due day has arrived. `step` calls this after the
+ * midnight weather/local-economy transition and after daily figures roll, so
+ * the economy factor is the condition for the due day and the income belongs
+ * to that day's lending figures. Multiple due recoveries post in schedule order.
+ */
+export function processLoanRecoveriesMidnight(world: World): void {
+  const day = worldTimeAtTick(world.tick).day;
+  const due = world.pendingRecoveries.filter((recovery) => recovery.dueDay <= day);
+  if (due.length === 0) return;
+  const dueLoanIds = new Set(due.map((recovery) => recovery.loanId));
+  world.pendingRecoveries = world.pendingRecoveries.filter(
+    (recovery) => !dueLoanIds.has(recovery.loanId),
+  );
+  for (const recovery of due) {
+    const amount = calculateNetRecovery(
+      recovery.outstandingAtDefault,
+      recovery.means,
+      recovery.noise,
+      world.localEconomy.condition,
+    );
+    postTransaction(world.ledger, world.tick, `Loan recovery ${recovery.loanId}`, [
+      { accountId: ACCOUNT_IDS.reserves, amount },
+      { accountId: ACCOUNT_IDS.recoveries, amount: toMoney(0 - amount) },
+    ]);
+    world.lendingFiguresToday.recovered = toMoney(world.lendingFiguresToday.recovered + amount);
   }
 }
 

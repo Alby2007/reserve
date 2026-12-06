@@ -49,6 +49,13 @@ LOAN_MIN_PATIENCE_TICKS
 LOAN_OFFICER_DAILY_WAGE_PENCE
 LOAN_PATIENCE_SPAN_TICKS
 LOAN_RATE_STEP_BPS
+LOAN_RECOVERY_COLLECTION_COST_SHARE
+LOAN_RECOVERY_DELAY_MIN_DAYS
+LOAN_RECOVERY_DELAY_SPAN_DAYS
+LOAN_RECOVERY_MAX_GROSS_SHARE
+LOAN_RECOVERY_MEANS_EXPONENT
+LOAN_RECOVERY_NOISE_EXPONENT
+LOAN_RECOVERY_ZERO_NOISE_THRESHOLD
 MAX_CATCH_UP_TICKS
 MAX_COUNTER_CASH_CAPACITY_PENCE
 MAX_CURRENT_ACCOUNT_FEE_PENCE
@@ -85,6 +92,7 @@ WALL_COST_PENCE
 addTestBranch
 applyCommand
 canonicalJson
+calculateNetRecovery
 carriedCashAccountId
 collectionTransitAccountId
 compareTilePositions
@@ -105,6 +113,7 @@ deskCashAccountId
 distancesFromPositions
 drawAssessment
 drawCreditworthiness
+drawMeans
 drawRateThresholdBps
 expectedJoiners
 expectedLeavers
@@ -162,6 +171,7 @@ isMoneyValue
 isPlotId
 itemTiles
 leaverChances
+localEconomyRecoveryFactor
 loanDeskPlaceCount
 loanDeskStatus
 moodBand
@@ -174,8 +184,10 @@ overflowTripAmount
 personPricePart
 postTransaction
 processBorrowerPopulationMidnight
+processLoanRecoveriesMidnight
 processCashTrip
 processLoansMidnight
+processLocalEconomyMidnight
 processSafes
 processVaultDoors
 productPricePart
@@ -248,9 +260,12 @@ type LoanApplication
 type LoanDailyFigures
 type LoanRisk
 type LoanStrictness
+type LocalEconomyCondition
+type LocalEconomyState
 type Money
 type MoodBand
 type MovementAccess
+type PendingLoanRecovery
 type PendingTownVisit
 type Person
 type Personality

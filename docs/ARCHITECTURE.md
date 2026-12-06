@@ -27,7 +27,10 @@ work; that measurement is not part of the world and cannot influence the hash.
 
 `createWorld(config)` creates plain JSON-safe data:
 
-- `seed` and mixed xorshift32 `prng.state`;
+- `seed` and mixed xorshift32 `prng.state`, plus independent seeded `creditPrng.state` and
+  `localEconomy.prng.state` streams. `prng` remains the legacy customer/town/layout stream;
+  `creditPrng` isolates hidden borrower means and loan recovery draws so those additions
+  do not perturb the legacy stream; `localEconomy` isolates the economy cycle;
 - integer `tick`, where tick 0 is Day 1 at 08:00;
 - `branches`, a non-empty list of branch objects. Each branch has an id (`branch-1` for the
   initial branch), a permanent `plotId`, a finite rectangular grid (default 40 x 30), items,
@@ -434,6 +437,14 @@ fine (85%, x1.05) or bad (15%, x0.75); at midnight tomorrow becomes today and a 
 drawn, and a new game draws both. Day kind and weather multiply routine account visits and new
 loan applicants only, never joiner or leaver numbers.
 
+`world.localEconomy` stores one of `strong`, `steady`, `soft` and `slump` plus its own xorshift
+state. `processLocalEconomyMidnight` is called inside `processTownMidnight` immediately after
+tomorrow's weather draw, before trust, leaving and visit scheduling; that fixed placement is the
+single daily transition draw. The transition matrix is deliberately persistent: strong/steady
+usually hold, soft usually holds but can improve or worsen, and slump usually persists but has no downward or direct-to-strong exit, so recovery passes
+back through soft or steady. The local economy currently changes no arrival or default
+probabilities; it is an input to recovery amounts and a plain HUD label.
+
 Loan demand is population-driven rather than an aggregate rate: `world.borrowers` holds a latent
 pool seeded at creation (300 members, or drawn once at load for pre-population saves). Each member
 carries a hidden rate threshold — triangular over 550-850bps, centred on the rival rate — and is in
@@ -450,7 +461,10 @@ is a leaf module: it owns the pool mechanics over structural world slices and ne
 
 Credit memory lives on the borrower: `creditworthiness` is the hidden persistent truth (45/30/25
 low/medium/high at creation, fixed for life, the sole driver of the default draw) and never reaches
-any UI-visible form; `assessments` and `creditOutcomes` are the permanent dated memory. The
+any UI-visible form. `means` is a second hidden persistent trait in [0,1], centred at
+0.68/0.45/0.22 for low/medium/high creditworthiness with triangular ±0.45 noise clamped to the
+unit interval. It is recoverable wealth, not credit truth: it affects only recovery amounts and
+is never visible to players. `assessments` and `creditOutcomes` are the permanent dated memory. The
 interview draws a noisy assessment — correct 60%, one band off 30%, two bands off 10%, in both
 directions, never improving with repetition. Strictness decides on the assessment with exactly one
 override: a borrower with `defaulted` set is treated as high risk whatever was drawn.
@@ -471,7 +485,14 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 20 keeps the version-19 tile schema but requires every tile's book value to exactly match its capital components on load, with no migration; older versions are unsupported. Version 19 added the per-tile `foundation` boolean to the tile schema. Version 18 stored the same world schema as version 17: two-tile desks and people (names
+`SAVE_VERSION` 21 adds hidden borrower `means`, the independent credit and local-economy PRNG
+states, the local-economy condition, loan recovery inputs, pending recoveries, the `recoveries`
+income account and the daily recovered figure. There is no migration: version 20 and every older
+save are rejected as unsupported rather than inventing hidden recovery inputs for loans already
+in flight. Exported replays written before this version are rejected by the replay readers as
+unsupported-version files before their commands are reapplied; even if that version gate were
+bypassed, the additional world state and independent recovery draws would produce a different
+final hash. Version 20 kept the version-19 tile schema but required every tile's book value to exactly match its capital components on load, with no migration. Version 19 added the per-tile `foundation` boolean to the tile schema. Version 18 stored the same world schema as version 17: two-tile desks and people (names
 and personalities) on accounts, pending visits and customers, account moods, today's and
 tomorrow's weather, bank-wide service switches, the current-account fee, account products and
 opening days, product-tagged visits and customers, and per-product switching counts. The version
@@ -577,17 +598,37 @@ current rate, fixed for that loan; the application is recorded (day, amount, ter
 result, reason) in a log capped at the latest 200.
 
 Default behaviour is drawn at approval: low/medium/high loans default with 2%/8%/60% probability
-over the whole term, on a uniformly drawn day of the term. `processLoansMidnight` runs at minute
-0: each active loan pays interest on its outstanding balance at annual rate / 28 days using the
-same integer remainder method as savings interest (per-loan remainder), plus an equal daily
-share of the original principal with the final day taking the remainder — one ledger transaction
-debiting reserves and crediting `loans` and `loan-interest-income`. On the default day there is
-no payment and the outstanding balance is written off against `loan-losses`. Repaid and
-written-off loans leave `world.loans`. Lending figures (approved, declined for risk, declined
-for reserves, amount lent, principal repaid, interest received, defaults, amount written off)
-are kept in `lendingFiguresToday/Yesterday` and roll over at midnight with the other daily
-figures. The serialization validates every loan and application field, and requires the `loans`
-ledger balance to equal the sum of outstanding principal exactly.
+over the whole term, on a uniformly drawn day of the term. All of those original draws use the
+legacy `prng` stream in their old positions. When and only when the loan is drawn to default,
+the independent `creditPrng` then draws or copies the borrower means, a recovery noise value and
+a whole-day delay (`7 + floor(u * 36)`, therefore 7–42 inclusive). Pool borrowers reuse their
+persistent means without consuming a means draw; walk-ins without a borrower record consume a
+one-off means draw first. Recovery inputs are stored on `ActiveLoan` exactly like the default
+flag and day.
+
+`processLoansMidnight` runs at minute 0: each active loan pays interest on its outstanding
+balance at annual rate / 28 days using the same integer remainder method as savings interest
+(per-loan remainder), plus an equal daily share of the original principal with the final day
+taking the remainder — one ledger transaction debiting reserves and crediting `loans` and
+`loan-interest-income`. On the default day there is no payment and the outstanding balance is
+still written off in full against `loan-losses`. The loan leaves `world.loans`, but a
+`PendingLoanRecovery` enters `world.pendingRecoveries` with loan id, optional borrower id, due
+day, outstanding at default, means and noise. Pending recoveries are world state, serialized
+and hashed.
+
+`processLoanRecoveriesMidnight` runs later in the same midnight sequence, after town processing
+(which includes weather and the local-economy transition). On the due day it rescales recovery
+noise above the exact-zero threshold 0.15 into [0,1), forms
+`min(0.85, 0.85 * means^0.2 * scaledNoise^0.5)`, multiplies by the due day's economy factor
+(strong 1.15, steady 1, soft 0.75, slump 0.5), clamps again, floors gross pence and deducts a
+20% collection cost. The net amount debits central-bank reserves and credits `recoveries`; it
+never offsets `loan-losses` and never exceeds that loan's write-off. Repaid and written-off
+loans leave `world.loans`. Lending figures (approved, declined for risk, declined for reserves,
+amount lent, principal repaid, interest received, defaults, amount written off, recovered) are
+kept in `lendingFiguresToday/Yesterday` and roll over at midnight with the other daily figures.
+The serialization validates every loan, application and pending-recovery field, requires the
+`loans` ledger balance to equal the sum of outstanding principal exactly, and forbids a pending
+recovery that duplicates or references an active loan id.
 
 Loan officers are hired with `staff.hire` role `loan-officer` at the placeholder £120 daily wage.
 Their pay, shift, walking, assignment, firing and layout-change behaviour matches tellers, with
@@ -620,6 +661,7 @@ Current accounts are:
 - `loans` (`asset`);
 - `loan-interest-income` (`income`);
 - `loan-losses` (`expense`);
+- `recoveries` (`income`);
 - `interest-expense` (`expense`);
 - `transit-fees` (`expense`).
 

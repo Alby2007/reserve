@@ -1,0 +1,56 @@
+import { createPrngState, nextPrng, type PrngState } from './prng.js';
+
+export type LocalEconomyCondition = 'strong' | 'steady' | 'soft' | 'slump';
+
+/**
+ * Persistent town-cycle state. The transition generator is deliberately
+ * separate from the legacy world generator: adding the cycle must not reshuffle
+ * customer, staffing or weather randomness in runs that never use recoveries.
+ * Its own draw order is fixed — exactly one transition draw every midnight.
+ */
+export interface LocalEconomyState {
+  condition: LocalEconomyCondition;
+  prng: PrngState;
+}
+
+const LOCAL_ECONOMY_SEED_XOR = 0x9e3779b9;
+
+export function createLocalEconomyState(seed: number): LocalEconomyState {
+  return {
+    condition: 'steady',
+    prng: createPrngState(seed ^ LOCAL_ECONOMY_SEED_XOR),
+  };
+}
+
+/**
+ * Nightly Markov transition. Self-persistence is strong (strong 93%, steady
+ * 95%, soft 92%, slump 88%), giving mean spells of roughly two to three weeks
+ * outside slumps and more than a week even in slumps. Steady is the stationary
+ * majority; slump exits always go back towards soft rather than deeper or
+ * straight to strength. Exactly one seeded draw is consumed every midnight.
+ */
+export function processLocalEconomyMidnight(world: { localEconomy: LocalEconomyState }): void {
+  const draw = nextPrng(world.localEconomy.prng);
+  const condition = world.localEconomy.condition;
+  if (condition === 'strong') {
+    world.localEconomy.condition = draw < 0.93 ? 'strong' : 'steady';
+  } else if (condition === 'steady') {
+    if (draw < 0.015) world.localEconomy.condition = 'strong';
+    else if (draw < 0.965) world.localEconomy.condition = 'steady';
+    else world.localEconomy.condition = 'soft';
+  } else if (condition === 'soft') {
+    if (draw < 0.055) world.localEconomy.condition = 'steady';
+    else if (draw < 0.975) world.localEconomy.condition = 'soft';
+    else world.localEconomy.condition = 'slump';
+  } else {
+    world.localEconomy.condition = draw < 0.88 ? 'slump' : 'soft';
+  }
+}
+
+/** Recovery multiplier for the condition in force on the recovery's due day. */
+export function localEconomyRecoveryFactor(condition: LocalEconomyCondition): number {
+  if (condition === 'strong') return 1.15;
+  if (condition === 'steady') return 1;
+  if (condition === 'soft') return 0.75;
+  return 0.5;
+}

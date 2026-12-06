@@ -32,6 +32,7 @@ import {
 import {
   ADAPTIVE_INITIAL_STYLE,
   ADAPTIVE_WINDOW_DAYS,
+  applyLoanRecoveryToRecord,
   applyLoanRepaymentToRecord,
   applyLoanWriteOffToRecord,
   adaptiveStrictnessDecision,
@@ -178,6 +179,7 @@ function makeDailyLine(
     wages,
     transitFees,
     writtenOff: lending.amountWrittenOff,
+    recovered: lending.recovered,
     defaults: lending.defaults,
     hudMoney: getYourMoneyBalance(world),
     activeLoans: world.loans.length,
@@ -236,6 +238,13 @@ function applyLoanPostings(state: RunState, postings: LedgerPostingSummary): voi
   for (const writeOff of postings.loanWriteOffs) {
     const record = state.loanRecords.get(writeOff.loanId);
     if (record !== undefined) applyLoanWriteOffToRecord(record, writeOff.amount);
+  }
+  const day = worldTimeAtTick(state.world.tick).day;
+  for (const recovery of postings.loanRecoveries) {
+    const record = state.loanRecords.get(recovery.loanId);
+    if (record !== undefined) {
+      applyLoanRecoveryToRecord(record, recovery.amount, day, state.world.localEconomy.condition);
+    }
   }
 }
 

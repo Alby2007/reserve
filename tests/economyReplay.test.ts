@@ -70,17 +70,19 @@ describe('exported replay parsing and verification', () => {
   });
 
   it('rejects unsupported save versions', () => {
-    expect(() =>
-      parseExportedReplay(
-        JSON.stringify({
-          saveVersion: SAVE_VERSION + 1,
-          config: { seed: 1 },
-          commandLog: [],
-          finalTick: 0,
-          finalHash: 'x',
-        }),
-      ),
-    ).toThrow('unsupported replay save version');
+    for (const saveVersion of [SAVE_VERSION - 1, SAVE_VERSION + 1]) {
+      expect(() =>
+        parseExportedReplay(
+          JSON.stringify({
+            saveVersion,
+            config: { seed: 1 },
+            commandLog: [],
+            finalTick: 0,
+            finalHash: 'x',
+          }),
+        ),
+      ).toThrow('unsupported replay save version');
+    }
   });
 
   it('rejects non-decreasing command ordering violations', () => {

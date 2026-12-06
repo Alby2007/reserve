@@ -89,6 +89,7 @@ function makeDailyLine(
     wages,
     transitFees,
     writtenOff: lending.amountWrittenOff,
+    recovered: lending.recovered,
     hudMoney: getYourMoneyBalance(world),
     activeLoans: world.loans.length,
     deposits: getDepositsBalance(world),
@@ -113,6 +114,7 @@ function emptyTotals(): ReplayRun['totals'] {
     wages: 0,
     transitFees: 0,
     writtenOff: 0,
+    recovered: 0,
     approved: 0,
     amountLent: 0,
     defaults: 0,
@@ -127,6 +129,7 @@ function addTotals(totals: ReplayRun['totals'], line: ReplayDailyLine): void {
   totals.wages += line.wages;
   totals.transitFees += line.transitFees;
   totals.writtenOff += line.writtenOff;
+  totals.recovered += line.recovered;
   totals.approved += line.approved;
   totals.amountLent += line.amountLent;
   totals.defaults += line.defaults;
@@ -211,6 +214,7 @@ export function replayExported(exported: ExportedReplay): ReplayRun {
   totals.wages += wagesByDay.get(time.day) ?? 0;
   totals.transitFees += transitFeesByDay.get(time.day) ?? 0;
   totals.writtenOff += world.lendingFiguresToday.amountWrittenOff;
+  totals.recovered += world.lendingFiguresToday.recovered;
   totals.approved += world.lendingFiguresToday.approved;
   totals.amountLent += world.lendingFiguresToday.amountLent;
   totals.defaults += world.lendingFiguresToday.defaults;
@@ -257,9 +261,9 @@ function printWindowTable(lines: string[], run: ReplayRun): void {
   );
   lines.push('');
   lines.push(
-    '| Days | Complete days | Reserve interest/day | Loan interest/day | Fees/day | Saver interest/day | Wages/day | Transit fees/day | Loan losses/day | End HUD money | End active loans | End deposits |',
+    '| Days | Complete days | Reserve interest/day | Loan interest/day | Fees/day | Saver interest/day | Wages/day | Transit fees/day | Loan losses/day | Recoveries/day | End HUD money | End active loans | End deposits |',
   );
-  lines.push('| --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | ---: | --- |');
+  lines.push('| --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | --- |');
   for (const window of replayWindows(run.daily.length)) {
     const rows = windowLines(run.daily, window);
     const end = rows[rows.length - 1];
@@ -287,6 +291,9 @@ function printWindowTable(lines: string[], run: ReplayRun): void {
         days,
       )} | ${averageMoney(
         sum((line) => line.writtenOff),
+        days,
+      )} | ${averageMoney(
+        sum((line) => line.recovered),
         days,
       )} | ${money(
         end?.hudMoney ?? 0,
@@ -336,6 +343,7 @@ export function formatReplayReport(run: ReplayRun, fileName: string): string {
   lines.push(`| Wages | ${money(run.totals.wages)} |`);
   lines.push(`| Transit fees | ${money(run.totals.transitFees)} |`);
   lines.push(`| Loan losses | ${money(run.totals.writtenOff)} |`);
+  lines.push(`| Recoveries | ${money(run.totals.recovered)} |`);
   lines.push(`| Approved loans | ${run.totals.approved} |`);
   lines.push(`| Amount lent | ${money(run.totals.amountLent)} |`);
   lines.push(`| Defaulted loans | ${run.totals.defaults} |`);

@@ -3,6 +3,7 @@ import {
   BORROWER_RATE_THRESHOLD_SPAN_BPS,
   TRANSIT_FEE_PENCE,
   type ActiveLoan,
+  type LocalEconomyCondition,
   type LoanRisk,
 } from '@reserve/sim';
 
@@ -18,7 +19,7 @@ import { BASE_STYLES } from './economyShared.ts';
 
 export const COHORT_FIRST_DAY = 8;
 export const COHORT_LAST_DAY = 28;
-export const COHORT_MAX_DAY = 112;
+export const COHORT_MAX_DAY = 160;
 export const FIXED_STYLE_HORIZON_DAYS = 56;
 export const ADAPTIVE_STYLE_HORIZON_DAYS = 112;
 export const DEFAULT_COHORT_SEEDS = 20;
@@ -102,9 +103,17 @@ export interface CohortLoanRecord {
   approvedDay: number;
   hiddenDefaults: boolean;
   hiddenDefaultDayOfTerm: number | null;
+  hiddenRecoveryMeans: number | null;
+  hiddenRecoveryNoise: number | null;
+  hiddenRecoveryDelayDays: number | null;
   interestReceived: number;
   principalRepaid: number;
   amountWrittenOff: number;
+  recoveryDueDay: number | null;
+  recoveryPostedDay: number | null;
+  amountRecovered: number;
+  recoveryEconomyCondition: LocalEconomyCondition | null;
+  recoveryResolved: boolean;
   paymentCount: number;
   outcome: CohortLoanOutcome;
   outcomeDay: number | null;
@@ -161,6 +170,10 @@ export interface CohortSeedSummary {
   interestReceived: number;
   interestPer100: number | null;
   lossPer100: number | null;
+  amountRecovered: number;
+  recoveryPer100: number | null;
+  netLossPer100: number | null;
+  netBeforeRecoveriesPer100: number | null;
   netPer100: number | null;
 }
 
@@ -185,9 +198,17 @@ export function createCohortLoanRecord(loan: ActiveLoan): CohortLoanRecord {
     approvedDay: loan.approvedDay,
     hiddenDefaults: loan.defaults,
     hiddenDefaultDayOfTerm: loan.defaultDayOfTerm,
+    hiddenRecoveryMeans: loan.recoveryMeans,
+    hiddenRecoveryNoise: loan.recoveryNoise,
+    hiddenRecoveryDelayDays: loan.recoveryDelayDays,
     interestReceived: 0,
     principalRepaid: 0,
     amountWrittenOff: 0,
+    recoveryDueDay: null,
+    recoveryPostedDay: null,
+    amountRecovered: 0,
+    recoveryEconomyCondition: null,
+    recoveryResolved: false,
     paymentCount: 0,
     outcome: 'active',
     outcomeDay: null,
@@ -207,7 +228,7 @@ export function applyLoanRepaymentToRecord(
   if (record.principalRepaid >= record.amount) {
     record.outcome = 'repaid';
     record.outcomeDayOfTerm = record.paymentCount;
-    record.outcomeDay = record.approvedDay + record.paymentCount - 1;
+    record.outcomeDay = record.approvedDay + record.paymentCount;
   }
 }
 
@@ -216,7 +237,23 @@ export function applyLoanWriteOffToRecord(record: CohortLoanRecord, amount: numb
   record.amountWrittenOff += amount;
   record.outcome = 'defaulted';
   record.outcomeDayOfTerm = record.paymentCount + 1;
-  record.outcomeDay = record.approvedDay + record.paymentCount;
+  record.outcomeDay = record.approvedDay + record.paymentCount + 1;
+  if (record.hiddenRecoveryDelayDays !== null) {
+    record.recoveryDueDay = record.outcomeDay + record.hiddenRecoveryDelayDays;
+  }
+}
+
+export function applyLoanRecoveryToRecord(
+  record: CohortLoanRecord,
+  amount: number,
+  day: number,
+  economyCondition: LocalEconomyCondition,
+): void {
+  if (record.outcome !== 'defaulted' || record.recoveryResolved) return;
+  record.amountRecovered += amount;
+  record.recoveryPostedDay = day;
+  record.recoveryEconomyCondition = economyCondition;
+  record.recoveryResolved = true;
 }
 
 export function cohortLoans(
@@ -234,7 +271,10 @@ export function cohortComplete(
   firstDay = COHORT_FIRST_DAY,
   lastDay = COHORT_LAST_DAY,
 ): boolean {
-  return cohortLoans(records, firstDay, lastDay).every((record) => record.outcome !== 'active');
+  return cohortLoans(records, firstDay, lastDay).every(
+    (record) =>
+      record.outcome === 'repaid' || (record.outcome === 'defaulted' && record.recoveryResolved),
+  );
 }
 
 export function summarizeCohortLoans(records: readonly CohortLoanRecord[]): CohortSeedSummary {
@@ -242,6 +282,7 @@ export function summarizeCohortLoans(records: readonly CohortLoanRecord[]): Coho
   const totalLent = records.reduce((total, record) => total + record.amount, 0);
   const defaultsByCount = records.filter((record) => record.outcome === 'defaulted').length;
   const amountWrittenOff = records.reduce((total, record) => total + record.amountWrittenOff, 0);
+  const amountRecovered = records.reduce((total, record) => total + record.amountRecovered, 0);
   const interestReceived = records.reduce((total, record) => total + record.interestReceived, 0);
   return {
     loansApproved,
@@ -257,7 +298,16 @@ export function summarizeCohortLoans(records: readonly CohortLoanRecord[]): Coho
     interestReceived,
     interestPer100: totalLent === 0 ? null : (interestReceived / totalLent) * 100,
     lossPer100: totalLent === 0 ? null : (amountWrittenOff / totalLent) * 100,
-    netPer100: totalLent === 0 ? null : ((interestReceived - amountWrittenOff) / totalLent) * 100,
+    amountRecovered,
+    recoveryPer100: totalLent === 0 ? null : (amountRecovered / totalLent) * 100,
+    netLossPer100:
+      totalLent === 0 ? null : ((amountWrittenOff - amountRecovered) / totalLent) * 100,
+    netBeforeRecoveriesPer100:
+      totalLent === 0 ? null : ((interestReceived - amountWrittenOff) / totalLent) * 100,
+    netPer100:
+      totalLent === 0
+        ? null
+        : ((interestReceived - amountWrittenOff + amountRecovered) / totalLent) * 100,
   };
 }
 

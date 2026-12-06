@@ -15,6 +15,7 @@ import {
   BASE_STYLES,
   GROWTH_COSTS,
   HORIZON_DAYS,
+  operatingProfitForDailyLines,
   PLOTS,
   SAMPLE_DAYS,
   SENSITIVITY_SEEDS,
@@ -293,18 +294,7 @@ function moneyLine(values: readonly number[]): string {
 }
 
 function operatingProfit(result: EconomyRunResult): number {
-  return result.daily.reduce(
-    (total, day) =>
-      total +
-      day.reserveInterest +
-      day.loanInterest +
-      day.fees -
-      day.interestPaid -
-      day.wages -
-      day.transitFees -
-      day.writtenOff,
-    0,
-  );
+  return operatingProfitForDailyLines(result.daily);
 }
 
 function ratio(part: number, whole: number): number | null {
@@ -533,7 +523,7 @@ function printAffordability(lines: string[], baseResults: EconomyRunResult[]): v
   lines.push('## Time to earn each growth step');
   lines.push('');
   lines.push(
-    'Affordable here means cumulative operating profit since opening reaches the step cost: interest earned plus fees, minus interest paid, wages, cash-transit fees and loan write-offs. This avoids counting unspent starting capital as earnings and avoids confusing cash movements with profit. Net worth samples still use the exact HUD “your money” measure. Percentiles are conditional on reaching the step; “never” counts runs that did not reach it by day 56. Real minutes are 1x/2x/4x at the median day.',
+    'Affordable here means cumulative operating profit since opening reaches the step cost: interest earned plus fees and recoveries, minus interest paid, wages, cash-transit fees and loan write-offs. This avoids counting unspent starting capital as earnings and avoids confusing cash movements with profit. Net worth samples still use the exact HUD “your money” measure. Percentiles are conditional on reaching the step; “never” counts runs that did not reach it by day 56. Real minutes are 1x/2x/4x at the median day.',
   );
   lines.push('');
   lines.push(

@@ -11,11 +11,17 @@ export interface LoanWriteOffPosting {
   amount: number;
 }
 
+export interface LoanRecoveryPosting {
+  loanId: string;
+  amount: number;
+}
+
 export interface LedgerPostingSummary {
   wages: number;
   transitFees: number;
   loanRepayments: LoanRepaymentPosting[];
   loanWriteOffs: LoanWriteOffPosting[];
+  loanRecoveries: LoanRecoveryPosting[];
 }
 
 export function transactionNumber(id: string): number {
@@ -53,6 +59,7 @@ export function summarizeLedgerTransactions(
     transitFees: 0,
     loanRepayments: [],
     loanWriteOffs: [],
+    loanRecoveries: [],
   };
   for (const transaction of transactions) {
     for (const entry of transaction.entries) {
@@ -79,6 +86,16 @@ export function summarizeLedgerTransactions(
         if (entry.accountId === ACCOUNT_IDS.loanLosses) amount += entry.amount;
       }
       summary.loanWriteOffs.push({ loanId: writeOffLoanId, amount });
+      continue;
+    }
+
+    const recoveryLoanId = loanId(transaction.description, 'Loan recovery ');
+    if (recoveryLoanId !== null) {
+      let amount = 0;
+      for (const entry of transaction.entries) {
+        if (entry.accountId === ACCOUNT_IDS.recoveries) amount += 0 - entry.amount;
+      }
+      summary.loanRecoveries.push({ loanId: recoveryLoanId, amount });
     }
   }
   return summary;

@@ -1,4 +1,5 @@
 import { generateInitialBorrowers } from './borrowers.js';
+import { createLocalEconomyState, type LocalEconomyState } from './localEconomy.js';
 import {
   DEFAULT_LOAN_MINIMUM_RESERVE_PENCE,
   DEFAULT_LOAN_RATE_BPS,
@@ -37,6 +38,7 @@ export type ServiceId = 'savings' | 'current' | 'personal-loans';
 export type { Personality, Person } from './people.js';
 import type { Person } from './people.js';
 export type Weather = 'fine' | 'bad';
+export type { LocalEconomyCondition, LocalEconomyState } from './localEconomy.js';
 
 export interface WeatherState {
   today: Weather;
@@ -245,6 +247,12 @@ export interface ActiveLoan {
   interestRemainder: number;
   defaults: boolean;
   defaultDayOfTerm: number | null;
+  /** Hidden recovery inputs drawn at origination only for predetermined
+   * defaulters. Means is copied from the borrower record, or drawn one-off for
+   * a walk-in with no borrower record. Never displayed. */
+  recoveryMeans: number | null;
+  recoveryNoise: number | null;
+  recoveryDelayDays: number | null;
   daysElapsed: number;
   principalRepaid: Money;
   /** The population member who took this loan; null on migrated legacy loans. */
@@ -276,6 +284,18 @@ export interface LendingDailyFigures {
   interestReceived: Money;
   defaults: number;
   amountWrittenOff: Money;
+  recovered: Money;
+}
+
+/** A scheduled net recovery. The amount is deliberately not predetermined:
+ * it is computed on the due day so the town condition then in force matters. */
+export interface PendingLoanRecovery {
+  loanId: string;
+  borrowerId: string | null;
+  dueDay: number;
+  outstandingAtDefault: Money;
+  means: number;
+  noise: number;
 }
 
 export interface CustomerDailyFigures {
@@ -395,6 +415,9 @@ export interface World {
   seed: number;
   tick: number;
   prng: PrngState;
+  /** Independent seeded stream for hidden borrower means and recovery inputs.
+   * Keeping it separate preserves the legacy customer/town draw stream when lending is unused. */
+  creditPrng: PrngState;
   branches: [Branch, ...Branch[]];
   town: TownState;
   nextItemNumber: number;
@@ -410,6 +433,7 @@ export interface World {
   loanStrictness: LoanStrictness;
   loanMinimumReservePence: Money;
   loans: ActiveLoan[];
+  pendingRecoveries: PendingLoanRecovery[];
   borrowers: Borrower[];
   nextBorrowerNumber: number;
   loanApplications: LoanApplication[];
@@ -418,6 +442,7 @@ export interface World {
   lendingFiguresYesterday: LendingDailyFigures;
   services: Record<ServiceId, boolean>;
   weather: WeatherState;
+  localEconomy: LocalEconomyState;
   savingsAccountLimit: number | null;
   currentAccountFeePence: Money;
   savingsAccounts: SavingsAccount[];
@@ -543,14 +568,16 @@ export function createWorld(config: WorldConfig): World {
   ledger.balances[firstCashAccount] = toMoney(0);
 
   const prng = createPrngState(config.seed);
+  const creditPrng = createPrngState(config.seed ^ 0x85ebca6b);
   const drawWeather = (): Weather => (nextPrng(prng) < 0.85 ? 'fine' : 'bad');
   const weather: WeatherState = { today: drawWeather(), tomorrow: drawWeather() };
-  const population = generateInitialBorrowers(prng);
+  const population = generateInitialBorrowers(prng, creditPrng);
 
   return {
     seed: config.seed,
     tick: 0,
     prng,
+    creditPrng,
     branches: [firstBranch],
     town: {
       id: 'ashcombe',
@@ -579,6 +606,7 @@ export function createWorld(config: WorldConfig): World {
     loanStrictness: 'normal',
     loanMinimumReservePence: toMoney(DEFAULT_LOAN_MINIMUM_RESERVE_PENCE),
     loans: [],
+    pendingRecoveries: [],
     borrowers: population.borrowers,
     nextBorrowerNumber: population.nextBorrowerNumber,
     loanApplications: [],
@@ -587,6 +615,7 @@ export function createWorld(config: WorldConfig): World {
     lendingFiguresYesterday: emptyLendingDailyFigures(),
     services: { savings: true, current: false, 'personal-loans': false },
     weather,
+    localEconomy: createLocalEconomyState(config.seed),
     savingsAccountLimit: null,
     currentAccountFeePence: toMoney(DEFAULT_CURRENT_ACCOUNT_FEE_PENCE),
     savingsAccounts: [],
@@ -606,6 +635,7 @@ export function emptyLendingDailyFigures(): LendingDailyFigures {
     interestReceived: toMoney(0),
     defaults: 0,
     amountWrittenOff: toMoney(0),
+    recovered: toMoney(0),
   };
 }
 

@@ -71,6 +71,13 @@ export {
   BORROWER_REPAYMENT_COOLING_OFF_DAYS,
   LOAN_MIN_AMOUNT_PENCE,
   LOAN_RATE_STEP_BPS,
+  LOAN_RECOVERY_COLLECTION_COST_SHARE,
+  LOAN_RECOVERY_DELAY_MIN_DAYS,
+  LOAN_RECOVERY_DELAY_SPAN_DAYS,
+  LOAN_RECOVERY_MAX_GROSS_SHARE,
+  LOAN_RECOVERY_MEANS_EXPONENT,
+  LOAN_RECOVERY_NOISE_EXPONENT,
+  LOAN_RECOVERY_ZERO_NOISE_THRESHOLD,
   MAX_LOAN_RATE_BPS,
   MIN_LOAN_RATE_BPS,
   RIVAL_LOAN_RATE_BPS,
@@ -195,6 +202,9 @@ export type {
   LoanApplication,
   LoanRisk,
   LoanStrictness,
+  LocalEconomyCondition,
+  LocalEconomyState,
+  PendingLoanRecovery,
   PendingTownVisit,
   Person,
   Personality,
@@ -215,6 +225,7 @@ export {
   countInMarketBorrowers,
   drawAssessment,
   drawCreditworthiness,
+  drawMeans,
   drawRateThresholdBps,
   noteAssessed,
   generateInitialBorrowers,
@@ -225,12 +236,15 @@ export {
   processBorrowerPopulationMidnight,
 } from './borrowers.js';
 export {
+  calculateNetRecovery,
   decideLoanApplication,
   getActiveLoans,
   getRecentLoanApplications,
   getTotalOutstandingLoans,
+  processLoanRecoveriesMidnight,
   processLoansMidnight,
 } from './loans.js';
+export { localEconomyRecoveryFactor, processLocalEconomyMidnight } from './localEconomy.js';
 export { step } from './step.js';
 export {
   distancesFromPositions,

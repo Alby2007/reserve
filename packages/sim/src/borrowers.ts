@@ -40,6 +40,9 @@ export interface Borrower {
   /** Hidden persistent creditworthiness: drawn once at creation, fixed for
    *  life, the sole driver of default probability. Never displayed. */
   creditworthiness: LoanRisk;
+  /** Hidden persistent recoverable wealth in [0,1], loosely correlated with
+   *  creditworthiness but noisy. Never displayed or used in underwriting. */
+  means: number;
   /** Credit memory: every interview assessment, dated. Banks don't forget. */
   assessments: CreditAssessment[];
   /** Credit memory: every completed loan outcome, dated. */
@@ -96,6 +99,19 @@ export function drawCreditworthiness(prng: PrngState): LoanRisk {
 }
 
 /**
+ * Hidden recoverable wealth. The centre moves with creditworthiness (low .68,
+ * medium .45, high .22) while triangular noise of +/- .45 creates wide overlap:
+ * low-risk defaulters usually have more to recover from, but some have almost
+ * nothing and a minority of high-risk defaulters have substantial means.
+ * Consumes two draws from the credit generator.
+ */
+export function drawMeans(prng: PrngState, creditworthiness: LoanRisk): number {
+  const centre = creditworthiness === 'low' ? 0.68 : creditworthiness === 'medium' ? 0.45 : 0.22;
+  const noise = (nextPrng(prng) + nextPrng(prng) - 1) * 0.45;
+  return Math.min(1, Math.max(0, centre + noise));
+}
+
+/**
  * Interview assessment noise, symmetric and distance-aware: correct 60% of
  * the time, one band off 30%, two bands off 10%. Wrong in both directions —
  * genuinely-low borrowers read medium or high, genuinely-high read medium or
@@ -114,12 +130,16 @@ export function drawAssessment(prng: PrngState, truth: LoanRisk): LoanRisk {
   return truth === 'low' ? 'high' : 'low';
 }
 
-function drawBorrower(prng: PrngState, nextNumber: number): Borrower {
+function drawBorrower(prng: PrngState, creditPrng: PrngState, nextNumber: number): Borrower {
+  const person = drawPerson(prng, BORROWER_PERSON_WEIGHTS);
+  const rateThresholdBps = drawRateThresholdBps(prng);
+  const creditworthiness = drawCreditworthiness(prng);
   return {
     id: `borrower-${nextNumber}`,
-    person: drawPerson(prng, BORROWER_PERSON_WEIGHTS),
-    rateThresholdBps: drawRateThresholdBps(prng),
-    creditworthiness: drawCreditworthiness(prng),
+    person,
+    rateThresholdBps,
+    creditworthiness,
+    means: drawMeans(creditPrng, creditworthiness),
     assessments: [],
     creditOutcomes: [],
     coolingUntilDay: null,
@@ -132,13 +152,16 @@ function drawBorrower(prng: PrngState, nextNumber: number): Borrower {
  * one-time migration, drawn at load for pre-population saves. Draw order is
  * fixed so identical seeds produce identical populations.
  */
-export function generateInitialBorrowers(prng: PrngState): {
+export function generateInitialBorrowers(
+  prng: PrngState,
+  creditPrng: PrngState,
+): {
   borrowers: Borrower[];
   nextBorrowerNumber: number;
 } {
   const borrowers: Borrower[] = [];
   for (let index = 0; index < BORROWER_POOL_SIZE; index += 1) {
-    borrowers.push(drawBorrower(prng, index + 1));
+    borrowers.push(drawBorrower(prng, creditPrng, index + 1));
   }
   return { borrowers, nextBorrowerNumber: BORROWER_POOL_SIZE + 1 };
 }
@@ -227,11 +250,12 @@ export function noteLoanDefaulted(
  */
 export function processBorrowerPopulationMidnight(world: {
   prng: PrngState;
+  creditPrng: PrngState;
   borrowers: Borrower[];
   nextBorrowerNumber: number;
 }): void {
   if (nextPrng(world.prng) < BORROWER_DAILY_REFRESH_CHANCE) {
-    world.borrowers.push(drawBorrower(world.prng, world.nextBorrowerNumber));
+    world.borrowers.push(drawBorrower(world.prng, world.creditPrng, world.nextBorrowerNumber));
     world.nextBorrowerNumber += 1;
   }
 }

@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { toMoney, type ActiveLoan, type LedgerTransaction } from '@reserve/sim';
 
+import { operatingProfitForDailyLines } from '../scripts/economyShared.ts';
 import { summarizeLedgerTransactions, transactionsSince } from '../scripts/ledgerScan.ts';
 import {
   adaptiveStrictnessDecision,
+  applyLoanRecoveryToRecord,
   applyLoanRepaymentToRecord,
   applyLoanWriteOffToRecord,
   cohortComplete,
@@ -26,11 +28,32 @@ function loanFixture(): ActiveLoan {
     interestRemainder: 0,
     defaults: false,
     defaultDayOfTerm: null,
+    recoveryMeans: null,
+    recoveryNoise: null,
+    recoveryDelayDays: null,
     daysElapsed: 0,
     principalRepaid: toMoney(0),
     borrowerId: 'borrower-1',
   };
 }
+
+describe('operating profit measurement', () => {
+  it('treats recoveries as income rather than a cost or an omission', () => {
+    const day = {
+      day: 1,
+      reserveInterest: 10,
+      loanInterest: 100,
+      fees: 5,
+      interestPaid: 20,
+      wages: 30,
+      transitFees: 2,
+      writtenOff: 40,
+      recovered: 12,
+    };
+    expect(operatingProfitForDailyLines([day])).toBe(35);
+    expect(operatingProfitForDailyLines([{ ...day, recovered: 0 }])).toBe(23);
+  });
+});
 
 describe('loan cohort bookkeeping', () => {
   it('accumulates interest and principal and marks repayment on the final term day', () => {
@@ -44,7 +67,7 @@ describe('loan cohort bookkeeping', () => {
       interestReceived: 28,
       principalRepaid: 1_000,
       outcomeDayOfTerm: 3,
-      outcomeDay: 12,
+      outcomeDay: 13,
     });
   });
 
@@ -56,7 +79,39 @@ describe('loan cohort bookkeeping', () => {
       outcome: 'defaulted',
       amountWrittenOff: 750,
       outcomeDayOfTerm: 2,
-      outcomeDay: 11,
+      outcomeDay: 12,
+    });
+  });
+
+  it('waits for a default recovery before completion and includes it in unit economics', () => {
+    const loan = {
+      ...loanFixture(),
+      defaults: true,
+      defaultDayOfTerm: 2,
+      recoveryMeans: 0.5,
+      recoveryNoise: 0.5,
+      recoveryDelayDays: 9,
+    };
+    const record = createCohortLoanRecord(loan);
+    applyLoanRepaymentToRecord(record, 250, 0);
+    applyLoanWriteOffToRecord(record, 750);
+    expect(record.recoveryDueDay).toBe(21);
+    expect(cohortComplete([record])).toBe(false);
+    applyLoanRecoveryToRecord(record, 150, 21, 'steady');
+    expect(record).toMatchObject({
+      amountRecovered: 150,
+      recoveryPostedDay: 21,
+      recoveryEconomyCondition: 'steady',
+      recoveryResolved: true,
+    });
+    expect(cohortComplete([record])).toBe(true);
+    const summary = summarizeCohortLoans([record]);
+    expect(summary).toMatchObject({
+      lossPer100: 75,
+      recoveryPer100: 15,
+      netLossPer100: 60,
+      netBeforeRecoveriesPer100: -75,
+      netPer100: -60,
     });
   });
 
@@ -151,15 +206,26 @@ describe('ledger transaction scanning', () => {
         { accountId: 'loans', amount: toMoney(-250) },
       ],
     },
+    {
+      id: 'tx-4',
+      tick: 3,
+      description: 'Loan recovery loan-8',
+      entries: [
+        { accountId: 'central-bank-reserves', amount: toMoney(75) },
+        { accountId: 'recoveries', amount: toMoney(-75) },
+      ],
+    },
   ];
 
   it('returns only transactions after the remembered transaction number', () => {
     expect(transactionsSince(transactions, 1).fresh.map((transaction) => transaction.id)).toEqual([
       'tx-2',
       'tx-3',
+      'tx-4',
     ]);
     expect(transactionsSince(transactions, 2).fresh.map((transaction) => transaction.id)).toEqual([
       'tx-3',
+      'tx-4',
     ]);
   });
 
@@ -167,5 +233,6 @@ describe('ledger transaction scanning', () => {
     const summary = summarizeLedgerTransactions(transactions);
     expect(summary.loanRepayments).toEqual([{ loanId: 'loan-7', principal: 100, interest: 10 }]);
     expect(summary.loanWriteOffs).toEqual([{ loanId: 'loan-8', amount: 250 }]);
+    expect(summary.loanRecoveries).toEqual([{ loanId: 'loan-8', amount: 75 }]);
   });
 });
