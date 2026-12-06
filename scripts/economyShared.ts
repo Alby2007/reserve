@@ -108,6 +108,23 @@ export interface EconomyDailyLine {
   recovered: number;
 }
 
+export function operatingProfitForDailyLine(day: EconomyDailyLine): number {
+  return (
+    day.reserveInterest +
+    day.loanInterest +
+    day.fees +
+    day.recovered -
+    day.interestPaid -
+    day.wages -
+    day.transitFees -
+    day.writtenOff
+  );
+}
+
+export function operatingProfitForDailyLines(lines: readonly EconomyDailyLine[]): number {
+  return lines.reduce((total, day) => total + operatingProfitForDailyLine(day), 0);
+}
+
 export interface EconomyServiceSummary {
   arrived: number;
   served: number;

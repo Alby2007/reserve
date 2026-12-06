@@ -3,7 +3,12 @@ import { Worker } from 'node:worker_threads';
 
 import { formatMoney, MINUTES_PER_DAY, TICKS_PER_SECOND_AT_1X, toMoney } from '@reserve/sim';
 
-import { PLOTS, STYLE_NAMES, type EconomyPlotId } from './economyShared.ts';
+import {
+  operatingProfitForDailyLines,
+  PLOTS,
+  STYLE_NAMES,
+  type EconomyPlotId,
+} from './economyShared.ts';
 import {
   ADAPTIVE_COOLDOWN_DAYS,
   ADAPTIVE_INITIAL_STYLE,
@@ -521,18 +526,7 @@ function printRecoveryDistribution(lines: string[], results: CohortRunResult[]):
 }
 
 function operatingProfit(lines: readonly BalanceDailyLine[]): number {
-  return lines.reduce(
-    (total, day) =>
-      total +
-      day.reserveInterest +
-      day.loanInterest +
-      day.fees -
-      day.interestPaid -
-      day.wages -
-      day.transitFees -
-      day.writtenOff,
-    0,
-  );
+  return operatingProfitForDailyLines(lines);
 }
 
 function linesThrough(result: StyleRunResult, day: number): BalanceDailyLine[] {

@@ -15,6 +15,7 @@ import {
   BASE_STYLES,
   GROWTH_COSTS,
   HORIZON_DAYS,
+  operatingProfitForDailyLines,
   PLOTS,
   SAMPLE_DAYS,
   SENSITIVITY_SEEDS,
@@ -293,18 +294,7 @@ function moneyLine(values: readonly number[]): string {
 }
 
 function operatingProfit(result: EconomyRunResult): number {
-  return result.daily.reduce(
-    (total, day) =>
-      total +
-      day.reserveInterest +
-      day.loanInterest +
-      day.fees -
-      day.interestPaid -
-      day.wages -
-      day.transitFees -
-      day.writtenOff,
-    0,
-  );
+  return operatingProfitForDailyLines(result.daily);
 }
 
 function ratio(part: number, whole: number): number | null {

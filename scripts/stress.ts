@@ -456,6 +456,12 @@ function checkInvariants(world: World, seed: number): void {
     ...getActiveBranch(world).customers.filter((customer) => customer.x >= 0),
   ];
   for (const person of people) {
+    const passingThrough =
+      person.path.length > 0 &&
+      person.pathTargetX !== null &&
+      person.pathTargetY !== null &&
+      (person.pathTargetX !== person.x || person.pathTargetY !== person.y);
+    if (passingThrough) continue;
     const chair = getActiveBranch(world).items.find(
       (item) => item.type === 'chair' && item.x === person.x && item.y === person.y,
     );

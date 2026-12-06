@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { toMoney, type ActiveLoan, type LedgerTransaction } from '@reserve/sim';
 
+import { operatingProfitForDailyLines } from '../scripts/economyShared.ts';
 import { summarizeLedgerTransactions, transactionsSince } from '../scripts/ledgerScan.ts';
 import {
   adaptiveStrictnessDecision,
@@ -36,6 +37,24 @@ function loanFixture(): ActiveLoan {
   };
 }
 
+describe('operating profit measurement', () => {
+  it('treats recoveries as income rather than a cost or an omission', () => {
+    const day = {
+      day: 1,
+      reserveInterest: 10,
+      loanInterest: 100,
+      fees: 5,
+      interestPaid: 20,
+      wages: 30,
+      transitFees: 2,
+      writtenOff: 40,
+      recovered: 12,
+    };
+    expect(operatingProfitForDailyLines([day])).toBe(35);
+    expect(operatingProfitForDailyLines([{ ...day, recovered: 0 }])).toBe(23);
+  });
+});
+
 describe('loan cohort bookkeeping', () => {
   it('accumulates interest and principal and marks repayment on the final term day', () => {
     const record = createCohortLoanRecord(loanFixture());
@@ -48,7 +67,7 @@ describe('loan cohort bookkeeping', () => {
       interestReceived: 28,
       principalRepaid: 1_000,
       outcomeDayOfTerm: 3,
-      outcomeDay: 12,
+      outcomeDay: 13,
     });
   });
 
@@ -60,7 +79,7 @@ describe('loan cohort bookkeeping', () => {
       outcome: 'defaulted',
       amountWrittenOff: 750,
       outcomeDayOfTerm: 2,
-      outcomeDay: 11,
+      outcomeDay: 12,
     });
   });
 
@@ -74,13 +93,14 @@ describe('loan cohort bookkeeping', () => {
       recoveryDelayDays: 9,
     };
     const record = createCohortLoanRecord(loan);
+    applyLoanRepaymentToRecord(record, 250, 0);
     applyLoanWriteOffToRecord(record, 750);
-    expect(record.recoveryDueDay).toBe(19);
+    expect(record.recoveryDueDay).toBe(21);
     expect(cohortComplete([record])).toBe(false);
-    applyLoanRecoveryToRecord(record, 150, 19, 'steady');
+    applyLoanRecoveryToRecord(record, 150, 21, 'steady');
     expect(record).toMatchObject({
       amountRecovered: 150,
-      recoveryPostedDay: 19,
+      recoveryPostedDay: 21,
       recoveryEconomyCondition: 'steady',
       recoveryResolved: true,
     });

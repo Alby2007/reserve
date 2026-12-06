@@ -228,7 +228,7 @@ export function applyLoanRepaymentToRecord(
   if (record.principalRepaid >= record.amount) {
     record.outcome = 'repaid';
     record.outcomeDayOfTerm = record.paymentCount;
-    record.outcomeDay = record.approvedDay + record.paymentCount - 1;
+    record.outcomeDay = record.approvedDay + record.paymentCount;
   }
 }
 
@@ -237,7 +237,7 @@ export function applyLoanWriteOffToRecord(record: CohortLoanRecord, amount: numb
   record.amountWrittenOff += amount;
   record.outcome = 'defaulted';
   record.outcomeDayOfTerm = record.paymentCount + 1;
-  record.outcomeDay = record.approvedDay + record.paymentCount;
+  record.outcomeDay = record.approvedDay + record.paymentCount + 1;
   if (record.hiddenRecoveryDelayDays !== null) {
     record.recoveryDueDay = record.outcomeDay + record.hiddenRecoveryDelayDays;
   }

@@ -18,6 +18,7 @@ import {
   GROWTH_COSTS,
   HORIZON_DAYS,
   SAMPLE_DAYS,
+  operatingProfitForDailyLine,
   type EconomyRunResult,
   type EconomyServiceSummary,
   type EconomyTask,
@@ -176,15 +177,7 @@ function runTask(task: EconomyTask): EconomyRunResult {
       recovered: lending.recovered,
     };
     daily.push(dailyLine);
-    cumulativeOperatingProfit +=
-      dailyLine.reserveInterest +
-      dailyLine.loanInterest +
-      dailyLine.fees -
-      dailyLine.interestPaid -
-      dailyLine.wages -
-      dailyLine.transitFees -
-      dailyLine.writtenOff -
-      dailyLine.recovered;
+    cumulativeOperatingProfit += operatingProfitForDailyLine(dailyLine);
 
     const endState = noteCompletedDay(
       world,

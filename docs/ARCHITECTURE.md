@@ -489,9 +489,10 @@ branch's existing state. Leaver pending visits must carry the same person as the
 states, the local-economy condition, loan recovery inputs, pending recoveries, the `recoveries`
 income account and the daily recovered figure. There is no migration: version 20 and every older
 save are rejected as unsupported rather than inventing hidden recovery inputs for loans already
-in flight. Exported replays written before this version are not expected to verify: even when
-their commands can be reapplied, the additional world state and independent recovery draws
-produce a different final hash. Version 20 kept the version-19 tile schema but required every tile's book value to exactly match its capital components on load, with no migration. Version 19 added the per-tile `foundation` boolean to the tile schema. Version 18 stored the same world schema as version 17: two-tile desks and people (names
+in flight. Exported replays written before this version are rejected by the replay readers as
+unsupported-version files before their commands are reapplied; even if that version gate were
+bypassed, the additional world state and independent recovery draws would produce a different
+final hash. Version 20 kept the version-19 tile schema but required every tile's book value to exactly match its capital components on load, with no migration. Version 19 added the per-tile `foundation` boolean to the tile schema. Version 18 stored the same world schema as version 17: two-tile desks and people (names
 and personalities) on accounts, pending visits and customers, account moods, today's and
 tomorrow's weather, bank-wide service switches, the current-account fee, account products and
 opening days, product-tagged visits and customers, and per-product switching counts. The version
