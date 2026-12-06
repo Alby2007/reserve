@@ -34,6 +34,7 @@ import { VAULT_DOOR_CLOSE_TICKS, VAULT_DOOR_OPEN_TICKS } from '@reserve/sim';
 import type { CameraState } from './camera';
 import { TILE_SIZE_PX } from './camera';
 import type { DeepReadonly } from './deepReadonly';
+import { tellerCounterFrameFacing } from './itemVisuals';
 import { advancePersonMotion, type PersonMotion } from './peopleMotion';
 import type { PeopleRole } from './peopleArt';
 import {
@@ -86,8 +87,10 @@ function itemArtSprite(
   }
   if (type === 'teller-counter' && itemArt.tellerCounter != null) {
     // The OakDesk frames are exactly the two-tile footprint: drawn at
-    // natural scale, carved front edge toward the customer side.
-    const sprite = new Sprite(itemArt.tellerCounter[facing]);
+    // natural scale. Counter facing is the staff side; choose the opposite
+    // frame so the mat is on that faced staff side and the carved front
+    // faces customers.
+    const sprite = new Sprite(itemArt.tellerCounter[tellerCounterFrameFacing(facing)]);
     const alongX = facing === 'north' || facing === 'south';
     sprite.width = (alongX ? 2 : 1) * TILE_SIZE_PX;
     sprite.height = (alongX ? 1 : 2) * TILE_SIZE_PX;
