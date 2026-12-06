@@ -18,11 +18,12 @@ playful.
 The bank can offer savings accounts, current accounts and personal loans as separate services.
 New banks start with savings on and the other two off; switches prevent only new customers or loan
 applicants, so existing products and already scheduled joiners continue. The bank starts with
-£150,000 in central-bank reserves. Reserves earn 1% annually; savers are paid the
+£150,000 in central-bank reserves. Reserves earn 2% annually; savers are paid the
 player-controlled savings rate. That rate starts at 2%, can move from 0% to 10% in 0.25% steps,
-and is compared with a fixed 2% rival rate. Savings interest uses exact integer pence with
-remainders and posts at midnight for the day that has just ended. Current accounts pay no
-interest and charge a weekly fee set from £0 to £3 in £0.25 steps, starting at £1; Castlegate's
+and is compared with a fixed 2% rival rate. Vault cash still earns nothing; this is deliberate,
+so cash handling and liquidity management retain a cost. Savings interest uses exact integer
+pence with remainders and posts at midnight for the day that has just ended. Current accounts pay
+no interest and charge a weekly fee set from £0 to £3 in £0.25 steps, starting at £1; Castlegate's
 fee is fixed at £1. At every seventh midnight after opening, each current account pays the
 smaller of the fee and its balance into fee income. The bank's money is reserves plus vault cash
 minus all customer deposits.

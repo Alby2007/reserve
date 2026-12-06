@@ -137,7 +137,9 @@ export const LOAN_RECOVERY_COLLECTION_COST_SHARE = 0.2;
 
 export const DAYS_PER_YEAR = 28;
 export const INTEREST_DENOMINATOR = 10_000 * DAYS_PER_YEAR;
-export const RESERVE_ANNUAL_RATE_BPS = 100;
+// Must not exceed the saver rate a bank has to pay to compete: otherwise parking
+// deposits at the central bank becomes risk-free profit and removes the reason to lend.
+export const RESERVE_ANNUAL_RATE_BPS = 200;
 export const DEFAULT_SAVINGS_RATE_BPS = 200;
 export const ASHCOMBE_POPULATION = 2_000;
 export const RIVAL_NAME = 'Castlegate Building Society';
