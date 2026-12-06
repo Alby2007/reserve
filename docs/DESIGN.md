@@ -84,9 +84,17 @@ into a loans asset account at the current loan rate, fixed for the life of that 
 cash is never lent. Every midnight afterwards the loan repays interest on the outstanding
 balance plus an equal daily share of the principal, with the final day taking the remainder.
 Some loans are secretly drawn to default on a day of their term — riskier borrowers far more
-often — and on that day there is no payment and the outstanding balance is written off. The
-player sets the loan rate, the strictness and the minimum reserve. Early repayment, player
-decisions on individual applications and other loan types are still out of scope.
+often — and on that day there is no payment and the outstanding balance is still written off in
+full. That is not the end of the debt. At approval every loan drawn to default also receives
+hidden recovery noise and a whole-day recovery delay of 7–42 days. When the delay expires, part
+of the written-off balance is recovered according to the borrower's hidden means, that noise,
+the local economy on the due day, and a 20% collection cost. The recovery posts as central-bank
+reserves plus separate `recoveries` income; it never reduces the original `loan-losses` expense,
+so the written-off and recovered parts of the story both stay visible. Many defaults recover
+nothing or very little and a few recover much more, but never more than the write-off. The
+player sets the loan rate, the strictness and the minimum reserve. There are no collections
+controls. Early repayment, player decisions on individual applications and other loan types are
+still out of scope.
 
 Loan demand is a population, not a tap. Ashcombe carries a latent pool of 300 potential
 borrowers, each with a hidden individual rate threshold drawn triangularly around the rival
@@ -100,7 +108,10 @@ cutting the rate activates diminishing segments of the pool, and sustained aggre
 visibly saturates the market.
 
 Every borrower also carries a hidden creditworthiness — low, medium or high, drawn once for
-life — which alone drives whether their loans default. The interview never reveals it: the
+life — which alone drives whether their loans default, and a hidden means score from 0 to 1.
+Means is loosely correlated with creditworthiness but noisy, so low-risk defaulters usually —
+not always — have more recoverable wealth than high-risk defaulters. Neither hidden trait ever
+appears in the UI, player-facing exports or logs. The interview never reveals creditworthiness: the
 officer's assessment is noisy evidence, right only about six times in ten and wrong in both
 directions, no matter how often the same person applies. What the bank shows everywhere is the
 assessment, never the truth. And the bank never forgets: every past assessment and every loan
@@ -189,6 +200,14 @@ seventh day starting on day 3 is market day (x1.15), all other days x0.9. Weathe
 the time (x1.05) or bad otherwise (x0.75), drawn a day ahead so the player can order cash. Both
 multipliers apply to routine account visits and loan applicants only, never to joiners or
 leavers. The status bar always shows today's and tomorrow's day kind and weather.
+
+The town also has a slow local-economy cycle with four plain conditions: strong, steady, soft
+and slump. It changes at midnight through a seeded, persistent transition: steady is most
+common, slumps are rarer and usually recover rather than lasting forever. The cycle is visible
+only as a label in the lending and Today panels — no numbers or forecast — and in this version
+it affects only loan recoveries due that day: strong pays 1.15 times the steady recovery, soft
+0.75 times, and slump half. It does not change default probability, loan demand, deposit demand
+or any player-visible risk assessment.
 
 Each midnight, refused withdrawals reduce trust by 3 each, capped at 30; otherwise a trading bank
 gains 1 trust, or 4 below 30. Service pools the last three days with counter visits: unhappiness

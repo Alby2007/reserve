@@ -18,16 +18,19 @@ import { createWorld, hashWorld, step } from '@reserve/sim';
 //   stream and every downstream draw differ. Verified deterministic across runs;
 //   the pins below are the post-population values.
 // - credit-memory milestone: creation additionally draws each borrower's hidden
-//   creditworthiness, shifting the byte stream again. Verified deterministic;
-//   the pins below are the post-credit-memory values.
+//   creditworthiness, shifting the byte stream again.
+// - recoveries milestone: borrowers gain hidden means, the world gains credit
+//   and local-economy generator state plus pending recoveries, and the chart of
+//   accounts gains recoveries. The legacy customer/town generator stream itself
+//   is deliberately unchanged. Verified deterministic; pins updated.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('23acfa18d652a153');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('005fd75f3cc61eba');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('8720fb6937d5ef1e');
+    expect(hashWorld(world)).toBe('b7ea96eac8e49e41');
   });
 });

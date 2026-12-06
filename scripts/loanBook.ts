@@ -29,6 +29,7 @@ import {
   summarizeCohortLoans,
   type AdaptiveStyleName,
   type BalanceDailyLine,
+  type CohortLoanRecord,
   type CohortRunResult,
   type LoanBookRunResult,
   type LoanBookTask,
@@ -299,9 +300,11 @@ function printCohortUnitEconomics(lines: string[], results: CohortRunResult[]): 
   );
   lines.push('');
   lines.push(
-    '| Strictness | Loan rate | Plot | Seeds with loans | Loans approved | Total lent | Mean term days | Completion day | Default rate by count | Default rate by amount | Interest per £100 | Loss per £100 | Net per £100 |',
+    '| Strictness | Loan rate | Plot | Seeds with loans | Loans approved | Total lent | Mean term days | Completion day | Default rate by count | Default rate by amount | Interest per £100 | Gross loss per £100 | Recovered per £100 | Net loss per £100 | Net before recoveries | Net after recoveries |',
   );
-  lines.push('| --- | ---: | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  lines.push(
+    '| --- | ---: | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+  );
   for (const strictness of STRICTNESS_LEVELS) {
     for (const loanRateBps of LOAN_RATES_BPS) {
       for (const plotId of PLOTS) {
@@ -329,6 +332,15 @@ function printCohortUnitEconomics(lines: string[], results: CohortRunResult[]): 
           )} | ${unitLine(
             present(seedSummaries.map((summary) => summary.lossPer100)),
             pooled.lossPer100,
+          )} | ${unitLine(
+            present(seedSummaries.map((summary) => summary.recoveryPer100)),
+            pooled.recoveryPer100,
+          )} | ${unitLine(
+            present(seedSummaries.map((summary) => summary.netLossPer100)),
+            pooled.netLossPer100,
+          )} | ${unitLine(
+            present(seedSummaries.map((summary) => summary.netBeforeRecoveriesPer100)),
+            pooled.netBeforeRecoveriesPer100,
           )} | ${unitLine(
             present(seedSummaries.map((summary) => summary.netPer100)),
             pooled.netPer100,
@@ -423,6 +435,88 @@ function printAssessmentDiagnostics(lines: string[], results: CohortRunResult[])
       );
     }
   }
+  lines.push('');
+}
+
+function printRecoveryDistribution(lines: string[], results: CohortRunResult[]): void {
+  lines.push('## Recovery distribution');
+  lines.push('');
+  lines.push(
+    'Diagnostic-only table: fractions are net recovery divided by outstanding at default for cohort defaults whose delayed recovery posted before the run ended. The hidden means, noise and delay inputs were captured only for measurement; play policies never read them. Zero-recovery share is exact zero pence. Cells are median [p10–p90; mean], with pooled mean fraction over written-off money in the final column.',
+  );
+  lines.push('');
+  lines.push(
+    '| Scope | Bucket | Defaults with recovery posted | Net recovery fraction | Zero-recovery share | Mean delay days | Weighted mean fraction |',
+  );
+  lines.push('| --- | --- | ---: | --- | --- | --- | --- |');
+
+  const printRows = (scope: string, records: readonly CohortLoanRecord[]): void => {
+    const posted = records.filter(
+      (record) => record.outcome === 'defaulted' && record.recoveryResolved,
+    );
+    const groups = new Map<string, typeof posted>();
+    for (const record of posted) {
+      const key =
+        scope === 'assessment'
+          ? record.assessment
+          : (record.recoveryEconomyCondition ?? 'unrecorded');
+      const rows = groups.get(key) ?? [];
+      rows.push(record);
+      groups.set(key, rows);
+    }
+    for (const key of [...groups.keys()].sort()) {
+      const rows = groups.get(key) ?? [];
+      const fractions = rows.map((record) =>
+        record.amountWrittenOff === 0 ? 0 : record.amountRecovered / record.amountWrittenOff,
+      );
+      const delays = present(
+        rows.map((record) =>
+          record.recoveryPostedDay !== null && record.outcomeDay !== null
+            ? record.recoveryPostedDay - record.outcomeDay
+            : null,
+        ),
+      );
+      const writtenOff = rows.reduce((total, record) => total + record.amountWrittenOff, 0);
+      const recovered = rows.reduce((total, record) => total + record.amountRecovered, 0);
+      const zeroShare =
+        rows.length === 0
+          ? null
+          : rows.filter((record) => record.amountRecovered === 0).length / rows.length;
+      lines.push(
+        `| ${scope} | ${key} | ${rows.length} | ${numberLine(fractions, 3)} | ${
+          zeroShare === null ? '—' : percentText(zeroShare)
+        } | ${numberLine(delays)} | ${writtenOff === 0 ? '—' : percentText(recovered / writtenOff)} |`,
+      );
+    }
+  };
+
+  const all = results.flatMap((result) => result.cohort);
+  const postedAll = all.filter(
+    (record) => record.outcome === 'defaulted' && record.recoveryResolved,
+  );
+  const fractions = postedAll.map((record) =>
+    record.amountWrittenOff === 0 ? 0 : record.amountRecovered / record.amountWrittenOff,
+  );
+  const writtenOff = postedAll.reduce((total, record) => total + record.amountWrittenOff, 0);
+  const recovered = postedAll.reduce((total, record) => total + record.amountRecovered, 0);
+  const delays = present(
+    postedAll.map((record) =>
+      record.recoveryPostedDay !== null && record.outcomeDay !== null
+        ? record.recoveryPostedDay - record.outcomeDay
+        : null,
+    ),
+  );
+  lines.push(
+    `| overall | all | ${postedAll.length} | ${numberLine(fractions, 3)} | ${
+      postedAll.length === 0
+        ? '—'
+        : percentText(
+            postedAll.filter((record) => record.amountRecovered === 0).length / postedAll.length,
+          )
+    } | ${numberLine(delays)} | ${writtenOff === 0 ? '—' : percentText(recovered / writtenOff)} |`,
+  );
+  printRows('assessment', all);
+  printRows('economy', all);
   lines.push('');
 }
 
@@ -730,6 +824,7 @@ async function main(): Promise<void> {
   printCohortUnitEconomics(lines, cohortResults);
   printCohortVolume(lines, cohortResults);
   printAssessmentDiagnostics(lines, cohortResults);
+  printRecoveryDistribution(lines, cohortResults);
   printDepositCarry(lines, styleResults);
   printStyleComparison(lines, styleResults);
   printAdaptationSummary(lines, styleResults);

@@ -173,6 +173,7 @@ function runTask(task: EconomyTask): EconomyRunResult {
       wages: wagesByDay[completedDay] ?? 0,
       transitFees: transitFeesByDay[completedDay] ?? 0,
       writtenOff: lending.amountWrittenOff,
+      recovered: lending.recovered,
     };
     daily.push(dailyLine);
     cumulativeOperatingProfit +=
@@ -182,7 +183,8 @@ function runTask(task: EconomyTask): EconomyRunResult {
       dailyLine.interestPaid -
       dailyLine.wages -
       dailyLine.transitFees -
-      dailyLine.writtenOff;
+      dailyLine.writtenOff -
+      dailyLine.recovered;
 
     const endState = noteCompletedDay(
       world,

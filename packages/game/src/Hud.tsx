@@ -482,6 +482,11 @@ export function Hud({ controller }: HudProps) {
           formatMoney(snapshot.lendingFiguresToday.amountWrittenOff),
           formatMoney(snapshot.lendingFiguresYesterday.amountWrittenOff),
         ],
+        [
+          'Recovered',
+          formatMoney(snapshot.lendingFiguresToday.recovered),
+          formatMoney(snapshot.lendingFiguresYesterday.recovered),
+        ],
       ],
     },
   ];
@@ -653,6 +658,9 @@ export function Hud({ controller }: HudProps) {
               <div className="hud-panel-heading">
                 <strong>Today / Yesterday</strong>
               </div>
+              <p>
+                <small>Local economy: {capitaliseFirst(snapshot.localEconomy)}</small>
+              </p>
               {todayGroups.map((group) => (
                 <section key={group.heading}>
                   <p className="figures-heading">{group.heading}</p>
@@ -1059,6 +1067,10 @@ export function Hud({ controller }: HudProps) {
                   <dd>{formatRateBps(RIVAL_LOAN_RATE_BPS)}</dd>
                 </div>
                 <div>
+                  <dt>Local economy</dt>
+                  <dd>{capitaliseFirst(snapshot.localEconomy)}</dd>
+                </div>
+                <div>
                   <dt>Minimum reserve</dt>
                   <dd>{formatMoney(snapshot.loanMinimumReservePence)}</dd>
                 </div>
@@ -1087,6 +1099,18 @@ export function Hud({ controller }: HudProps) {
                 <div>
                   <dt>Write-offs</dt>
                   <dd>{formatMoney(snapshot.loanWriteOffsPence)}</dd>
+                </div>
+                <div>
+                  <dt>In recovery</dt>
+                  <dd>
+                    {snapshot.inRecoveryCount} loans,{' '}
+                    {formatMoney(snapshot.inRecoveryOutstandingAtDefaultPence)} outstanding at
+                    default
+                  </dd>
+                </div>
+                <div>
+                  <dt>Recovered to date</dt>
+                  <dd>{formatMoney(snapshot.recoveredToDatePence)}</dd>
                 </div>
               </dl>
 

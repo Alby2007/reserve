@@ -105,6 +105,7 @@ export interface EconomyDailyLine {
   wages: number;
   transitFees: number;
   writtenOff: number;
+  recovered: number;
 }
 
 export interface EconomyServiceSummary {

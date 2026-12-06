@@ -1,4 +1,4 @@
-import { drawCreditworthiness, generateInitialBorrowers } from './borrowers.js';
+import { drawCreditworthiness, drawMeans, generateInitialBorrowers } from './borrowers.js';
 import {
   CURRENT_ACCOUNT_FEE_STEP_PENCE,
   CUSTOMER_ARRIVAL_END_MINUTE,
@@ -7,6 +7,8 @@ import {
   LEDGER_TRANSACTION_HISTORY_LIMIT,
   LOAN_APPLICATION_HISTORY_LIMIT,
   LOAN_RATE_STEP_BPS,
+  LOAN_RECOVERY_DELAY_MIN_DAYS,
+  LOAN_RECOVERY_DELAY_SPAN_DAYS,
   LOAN_TERM_CHOICES_DAYS,
   MAX_CURRENT_ACCOUNT_FEE_PENCE,
   MAX_LOAN_RATE_BPS,
@@ -894,6 +896,17 @@ function normalizeWorld(value: unknown): World {
   if (prngState > 0xffffffff) {
     fail('world prng state must fit in an unsigned 32-bit integer');
   }
+  if (!isRecord(value['creditPrng'])) {
+    fail('world credit prng must be an object');
+  }
+  const creditPrngState = requireSafeInteger(
+    value['creditPrng']['state'],
+    'world credit prng state',
+    1,
+  );
+  if (creditPrngState > 0xffffffff) {
+    fail('world credit prng state must fit in an unsigned 32-bit integer');
+  }
 
   if (!Array.isArray(value['branches']) || value['branches'].length < 1) {
     fail('world branches must be a non-empty array');
@@ -1075,10 +1088,9 @@ function normalizeWorld(value: unknown): World {
     fail('ledger accounts and balances must have the same account ids');
   }
 
-  // Accounts introduced after a save was written materialize as zero-balance
-  // accounts at load - the absent-means-default migration for ledger accounts,
-  // which is what lets SAVE_VERSION stay unchanged when the chart of accounts
-  // grows. Dynamic per-branch/per-item accounts are created lazily on posting.
+  // Missing newly introduced ledger accounts materialize as zero-balance
+  // accounts while normalizing current-version data. Dynamic per-branch/per-item
+  // accounts are created lazily on posting.
   const initialLedger = createInitialLedger();
   for (const [accountId, account] of Object.entries(initialLedger.accounts)) {
     if (!accountIds.has(accountId)) {
@@ -1244,6 +1256,29 @@ function normalizeWorld(value: unknown): World {
   const weather = {
     today: weatherRecord['today'] as 'fine' | 'bad',
     tomorrow: weatherRecord['tomorrow'] as 'fine' | 'bad',
+  };
+  const localEconomyValue = value['localEconomy'];
+  if (!isRecord(localEconomyValue)) invalid();
+  const localEconomyRecord = localEconomyValue as Record<string, unknown>;
+  const condition = localEconomyRecord['condition'];
+  if (
+    condition !== 'strong' &&
+    condition !== 'steady' &&
+    condition !== 'soft' &&
+    condition !== 'slump'
+  ) {
+    invalid();
+  }
+  if (!isRecord(localEconomyRecord['prng'])) invalid();
+  const localEconomyPrngState = requireSafeInteger(
+    (localEconomyRecord['prng'] as Record<string, unknown>)['state'],
+    'local economy prng state',
+    1,
+  );
+  if (localEconomyPrngState > 0xffffffff) invalid();
+  const localEconomy: World['localEconomy'] = {
+    condition: condition as World['localEconomy']['condition'],
+    prng: { state: localEconomyPrngState },
   };
   const currentAccountFeePence = value['currentAccountFeePence'];
   if (
@@ -1505,6 +1540,9 @@ function normalizeWorld(value: unknown): World {
       invalid();
     if (typeof record['defaults'] !== 'boolean') invalid();
     const defaultDayOfTerm = record['defaultDayOfTerm'];
+    const recoveryMeans = record['recoveryMeans'];
+    const recoveryNoise = record['recoveryNoise'];
+    const recoveryDelayDays = record['recoveryDelayDays'];
     if (record['defaults'] === true) {
       if (
         !Number.isSafeInteger(defaultDayOfTerm) ||
@@ -1512,7 +1550,30 @@ function normalizeWorld(value: unknown): World {
         (defaultDayOfTerm as number) > (termDays as number)
       )
         invalid();
-    } else if (defaultDayOfTerm !== null) invalid();
+      if (
+        typeof recoveryMeans !== 'number' ||
+        !Number.isFinite(recoveryMeans) ||
+        recoveryMeans < 0 ||
+        recoveryMeans > 1 ||
+        typeof recoveryNoise !== 'number' ||
+        !Number.isFinite(recoveryNoise) ||
+        recoveryNoise < 0 ||
+        recoveryNoise >= 1 ||
+        !Number.isSafeInteger(recoveryDelayDays) ||
+        (recoveryDelayDays as number) < LOAN_RECOVERY_DELAY_MIN_DAYS ||
+        (recoveryDelayDays as number) >=
+          LOAN_RECOVERY_DELAY_MIN_DAYS + LOAN_RECOVERY_DELAY_SPAN_DAYS
+      ) {
+        invalid();
+      }
+    } else if (
+      defaultDayOfTerm !== null ||
+      recoveryMeans !== null ||
+      recoveryNoise !== null ||
+      recoveryDelayDays !== null
+    ) {
+      invalid();
+    }
     const daysElapsed = record['daysElapsed'];
     if (
       !Number.isSafeInteger(daysElapsed) ||
@@ -1533,11 +1594,57 @@ function normalizeWorld(value: unknown): World {
       interestRemainder: interestRemainder as number,
       defaults: record['defaults'] as boolean,
       defaultDayOfTerm: defaultDayOfTerm as number | null,
+      recoveryMeans: recoveryMeans as number | null,
+      recoveryNoise: recoveryNoise as number | null,
+      recoveryDelayDays: recoveryDelayDays as number | null,
       daysElapsed: daysElapsed as number,
       principalRepaid: principalRepaid as World['loans'][number]['principalRepaid'],
       // Legacy loans predate the borrower population: absent migrates to null
       // and such loans repay without returning anyone to the market.
       borrowerId: (record['borrowerId'] ?? null) as string | null,
+    };
+  });
+
+  if (!Array.isArray(value['pendingRecoveries'])) invalid();
+  const pendingRecoveryLoanIds = new Set<string>();
+  const pendingRecoveries = (value['pendingRecoveries'] as unknown[]).map((recoveryValue) => {
+    if (!isRecord(recoveryValue)) invalid();
+    const record = recoveryValue as Record<string, unknown>;
+    const loanId = record['loanId'];
+    if (typeof loanId !== 'string' || LOAN_ID_PATTERN.exec(loanId) === null) invalid();
+    if (pendingRecoveryLoanIds.has(loanId as string) || activeLoanIds.has(loanId as string)) {
+      invalid();
+    }
+    pendingRecoveryLoanIds.add(loanId as string);
+    requireSafeInteger(record['dueDay'], 'pending recovery due day', 1);
+    if (!isMoneyValue(record['outstandingAtDefault']) || record['outstandingAtDefault'] <= 0) {
+      invalid();
+    }
+    const means = record['means'];
+    const noise = record['noise'];
+    if (
+      typeof means !== 'number' ||
+      !Number.isFinite(means) ||
+      means < 0 ||
+      means > 1 ||
+      typeof noise !== 'number' ||
+      !Number.isFinite(noise) ||
+      noise < 0 ||
+      noise >= 1
+    ) {
+      invalid();
+    }
+    const borrowerId = record['borrowerId'];
+    if (borrowerId !== null && typeof borrowerId !== 'string') invalid();
+    return {
+      loanId: loanId as string,
+      borrowerId: borrowerId as string | null,
+      dueDay: record['dueDay'] as number,
+      outstandingAtDefault: record[
+        'outstandingAtDefault'
+      ] as World['pendingRecoveries'][number]['outstandingAtDefault'],
+      means: means as number,
+      noise: noise as number,
     };
   });
 
@@ -1604,6 +1711,7 @@ function normalizeWorld(value: unknown): World {
       'principalRepaid',
       'interestReceived',
       'amountWrittenOff',
+      'recovered',
     ] as const) {
       if (!isMoneyValue(figuresRecord[key]) || (figuresRecord[key] as number) < 0) invalid();
     }
@@ -1622,6 +1730,7 @@ function normalizeWorld(value: unknown): World {
       amountWrittenOff: figuresRecord[
         'amountWrittenOff'
       ] as World['lendingFiguresToday']['amountWrittenOff'],
+      recovered: figuresRecord['recovered'] as World['lendingFiguresToday']['recovered'],
     };
   };
   const lendingFiguresToday = lendingFigures('lendingFiguresToday');
@@ -1660,10 +1769,11 @@ function normalizeWorld(value: unknown): World {
   // identically. Loans already in flight carry null borrower ids and repay
   // without returning anyone to the market.
   const prng = { state: prngState };
+  const creditPrng = { state: creditPrngState };
   let borrowers: Borrower[];
   let nextBorrowerNumber: number;
   if (value['borrowers'] === undefined) {
-    const migration = generateInitialBorrowers(prng);
+    const migration = generateInitialBorrowers(prng, creditPrng);
     borrowers = migration.borrowers;
     nextBorrowerNumber = migration.nextBorrowerNumber;
   } else {
@@ -1705,6 +1815,13 @@ function normalizeWorld(value: unknown): World {
         creditworthiness !== 'high'
       ) {
         fail(`borrower ${borrowerIndex} creditworthiness must be low, medium or high`);
+      }
+      let means = borrowerValue['means'];
+      if (means === undefined) {
+        means = drawMeans(creditPrng, creditworthiness);
+      }
+      if (typeof means !== 'number' || !Number.isFinite(means) || means < 0 || means > 1) {
+        fail(`borrower ${borrowerIndex} means must be a finite number in [0,1]`);
       }
       const rawAssessments = borrowerValue['assessments'];
       const rawOutcomes = borrowerValue['creditOutcomes'];
@@ -1749,6 +1866,7 @@ function normalizeWorld(value: unknown): World {
         person: requirePerson(borrowerValue['person'], `borrower ${borrowerIndex} person`),
         rateThresholdBps: rateThresholdBps as number,
         creditworthiness,
+        means,
         assessments,
         creditOutcomes,
         coolingUntilDay: coolingUntilDay as number | null,
@@ -1766,6 +1884,7 @@ function normalizeWorld(value: unknown): World {
     seed,
     tick,
     prng,
+    creditPrng,
     town,
     branches: normalizedBranches.map(
       ({
@@ -1789,6 +1908,7 @@ function normalizeWorld(value: unknown): World {
     loanStrictness: loanStrictness as World['loanStrictness'],
     loanMinimumReservePence: loanMinimumReservePence as World['loanMinimumReservePence'],
     loans,
+    pendingRecoveries,
     borrowers,
     nextBorrowerNumber,
     loanApplications,
@@ -1797,6 +1917,7 @@ function normalizeWorld(value: unknown): World {
     lendingFiguresYesterday,
     services,
     weather,
+    localEconomy,
     savingsAccountLimit: savingsAccountLimit as number | null,
     currentAccountFeePence: currentAccountFeePence as World['currentAccountFeePence'],
     savingsAccounts,

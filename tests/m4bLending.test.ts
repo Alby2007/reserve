@@ -60,6 +60,9 @@ function makeLoan(overrides: Partial<ActiveLoan>): ActiveLoan {
     interestRemainder: 0,
     defaults: false,
     defaultDayOfTerm: null,
+    recoveryMeans: null,
+    recoveryNoise: null,
+    recoveryDelayDays: null,
     daysElapsed: 0,
     principalRepaid: toMoney(0),
     borrowerId: null,
@@ -238,7 +241,13 @@ describe('M4b part 2: repayments and defaults', () => {
 
   it('writes off the outstanding balance on the default day with no payment', () => {
     const world = fundedWorld(7);
-    const loan = makeLoan({ defaults: true, defaultDayOfTerm: 2 });
+    const loan = makeLoan({
+      defaults: true,
+      defaultDayOfTerm: 2,
+      recoveryMeans: 0.5,
+      recoveryNoise: 0.5,
+      recoveryDelayDays: 7,
+    });
     fundLoan(world, loan);
     processLoansMidnight(world);
     expect(world.loans).toHaveLength(1);
@@ -417,7 +426,13 @@ describe('M4b part 3: your money and save validation fixes', () => {
 
   it('lowers your money when a loan is written off', () => {
     const world = fundedWorld(7);
-    const loan = makeLoan({ defaults: true, defaultDayOfTerm: 1 });
+    const loan = makeLoan({
+      defaults: true,
+      defaultDayOfTerm: 1,
+      recoveryMeans: 0.5,
+      recoveryNoise: 0.5,
+      recoveryDelayDays: 7,
+    });
     fundLoan(world, loan);
     const before = getYourMoneyBalance(world);
     processLoansMidnight(world);

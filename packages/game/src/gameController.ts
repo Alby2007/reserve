@@ -53,6 +53,7 @@ import {
   type LoanApplication,
   type LendingDailyFigures,
   type LoanStrictness,
+  type LocalEconomyCondition,
   type PlotId,
   type BranchOpeningChecklist,
   type DepositProduct,
@@ -165,12 +166,16 @@ export interface HudSnapshot {
   loanFiguresYesterday: LoanDailyFigures;
   loanRateBps: number;
   inMarketBorrowers: number;
+  localEconomy: LocalEconomyCondition;
   loanStrictness: LoanStrictness;
   loanMinimumReservePence: Money;
   activeLoans: readonly ActiveLoan[];
   totalOutstandingLoansPence: Money;
   loanInterestReceivedPence: Money;
   loanWriteOffsPence: Money;
+  inRecoveryCount: number;
+  inRecoveryOutstandingAtDefaultPence: Money;
+  recoveredToDatePence: Money;
   loanApplications: readonly (LoanApplication & { memoryText: string | null })[];
   lendingFiguresToday: LendingDailyFigures;
   lendingFiguresYesterday: LendingDailyFigures;
@@ -662,6 +667,7 @@ export class GameController {
       loanFiguresToday: { ...this.world.loanFiguresToday },
       loanRateBps: this.world.loanRateBps,
       inMarketBorrowers: countInMarketBorrowers(this.world),
+      localEconomy: this.world.localEconomy.condition,
       loanStrictness: this.world.loanStrictness,
       loanMinimumReservePence: this.world.loanMinimumReservePence,
       activeLoans: getActiveLoans(this.world),
@@ -670,6 +676,16 @@ export class GameController {
         0 - (this.world.ledger.balances[ACCOUNT_IDS.loanInterestIncome] ?? toMoney(0)),
       ),
       loanWriteOffsPence: this.world.ledger.balances[ACCOUNT_IDS.loanLosses] ?? toMoney(0),
+      inRecoveryCount: this.world.pendingRecoveries.length,
+      inRecoveryOutstandingAtDefaultPence: toMoney(
+        this.world.pendingRecoveries.reduce(
+          (total, recovery) => total + recovery.outstandingAtDefault,
+          0,
+        ),
+      ),
+      recoveredToDatePence: toMoney(
+        0 - (this.world.ledger.balances[ACCOUNT_IDS.recoveries] ?? toMoney(0)),
+      ),
       loanApplications: getRecentLoanApplications(this.world).map((application) => ({
         ...application,
         memoryText: creditMemoryText(this.world, application),
