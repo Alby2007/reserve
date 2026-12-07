@@ -41,7 +41,6 @@ import {
 import { measuredPanelBottom, measuredPanelTop, panelAfterToggle } from './panelLayout';
 import { escapeLayerAction } from './escapeLayer';
 import { isEditableKeyTarget } from './keyboardTargets';
-import { formatStaffRole, formatStaffStatus } from './staffText';
 import {
   activeToolSummary,
   toggleToolSelection,
@@ -52,7 +51,14 @@ import {
   nextOpenCategory,
 } from './buildMenu';
 import type { BuildTool } from './gameController';
-import { ART_CHANGED_EVENT, isArtLoaded, readArtEnabled, writeArtEnabled } from './artState';
+import {
+  ART_CHANGED_EVENT,
+  getLoadedArtCatalog,
+  isArtLoaded,
+  readArtEnabled,
+  writeArtEnabled,
+} from './artState';
+import { StaffMenu } from './StaffMenu';
 
 interface HudProps {
   controller: GameController;
@@ -236,10 +242,12 @@ export function Hud({ controller }: HudProps) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [artVisible, setArtVisible] = useState(isArtLoaded());
   const [artOn, setArtOn] = useState(readArtEnabled());
+  const [, setArtVersion] = useState(0);
   useEffect(() => {
     const refresh = (): void => {
       setArtVisible(isArtLoaded());
       setArtOn(readArtEnabled());
+      setArtVersion((version) => version + 1);
     };
     window.addEventListener(ART_CHANGED_EVENT, refresh);
     return () => window.removeEventListener(ART_CHANGED_EVENT, refresh);
@@ -280,6 +288,7 @@ export function Hud({ controller }: HudProps) {
   const [panelTop, setPanelTop] = useState('3rem');
   const [panelBottom, setPanelBottom] = useState('6rem');
   const openPanel = snapshot.openPanel;
+  const peopleArtCatalog = artOn ? getLoadedArtCatalog() : null;
 
   useEffect(() => {
     const header = headerRef.current;
@@ -1248,63 +1257,14 @@ export function Hud({ controller }: HudProps) {
               <div className="hud-panel-heading">
                 <strong>Staff</strong>
               </div>
-              {(['teller', 'loan-officer'] as const).map((role) => (
-                <section key={role} aria-label={`${formatStaffRole(role)} candidates`}>
-                  <strong>{formatStaffRole(role)} candidates</strong>
-                  <ul>
-                    {snapshot.staffPool[role].map((slot) => (
-                      <li key={slot.slotIndex}>
-                        {slot.candidate === null ? (
-                          <span>Arriving in {slot.daysUntilRefill ?? 0} days</span>
-                        ) : (
-                          <span>
-                            {slot.candidate.name} — {slot.candidate.rarity} —{' '}
-                            {Object.entries(slot.candidate.ratings)
-                              .map(([stat, rating]) => `${stat} ${rating}`)
-                              .join(', ')}{' '}
-                            — {formatMoney(slot.candidate.dailyWagePence)}/day —{' '}
-                            {slot.candidate.daysUntilLeave} days left{' '}
-                            <button
-                              type="button"
-                              onClick={() => controller.hireCandidate(role, slot.candidate!.id)}
-                            >
-                              Hire
-                            </button>{' '}
-                            <button
-                              type="button"
-                              onClick={() => controller.passCandidate(slot.candidate!.id)}
-                            >
-                              Pass
-                            </button>
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-              {snapshot.staff.length === 0 ? (
-                <p>No staff hired.</p>
-              ) : (
-                <ul>
-                  {snapshot.staff.map((staff) => (
-                    <li key={staff.id}>
-                      <span>
-                        {staff.name} — {formatStaffRole(staff.role)} — {staff.rarity} —{' '}
-                        {Object.entries(staff.ratings)
-                          .map(([stat, rating]) => `${stat} ${rating}`)
-                          .join(', ')}{' '}
-                        — {formatStaffStatus(staff.status, staff.role)}
-                      </span>
-                      {!staff.fired && (
-                        <button type="button" onClick={() => controller.fireStaff(staff.id)}>
-                          Fire
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <StaffMenu
+                catalog={peopleArtCatalog}
+                fireStaff={(staffId) => controller.fireStaff(staffId)}
+                hireCandidate={(role, candidateId) => controller.hireCandidate(role, candidateId)}
+                passCandidate={(candidateId) => controller.passCandidate(candidateId)}
+                staff={snapshot.staff}
+                staffPool={snapshot.staffPool}
+              />
             </aside>
           )}
         </div>

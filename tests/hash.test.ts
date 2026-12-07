@@ -27,14 +27,20 @@ import { createWorld, hashWorld, step } from '@reserve/sim';
 //   cumulative per-band lending statistics enter the world, so the hash input
 //   changes even before any command runs. The legacy generator draw order is
 //   deliberately unchanged. Verified deterministic; pins updated.
+// - staff-pool milestone: candidate state and staff cosmetic looks enter the
+//   world, so both pins changed even though pool commands never consume the
+//   legacy customer/town stream.
+// - staff-portrait-menu milestone: the neutral staff-name list expanded from 8
+//   to 60 entries. Draw count and ordering are unchanged, but the chosen names
+//   are different world bytes, so only the name-dependent pins move.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('101dbdf8df633b9e');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('7b6d14f16cf9bb44');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('81a61e41c168f2d5');
+    expect(hashWorld(world)).toBe('f3a75f66d993bfcf');
   });
 });

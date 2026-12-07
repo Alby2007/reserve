@@ -626,6 +626,7 @@ export { loadArtCatalog };
 
 let catalogLoaded = false;
 let catalogUsable = false;
+let loadedCatalog: ArtCatalog | null = null;
 
 /** True once a catalog load finished and found at least the tileset. */
 export function isArtLoaded(): boolean {
@@ -635,6 +636,12 @@ export function isArtLoaded(): boolean {
 export function markCatalogLoaded(catalog: ArtCatalog): void {
   catalogLoaded = true;
   catalogUsable = catalog.tileset !== null;
+  loadedCatalog = catalog;
+}
+
+/** Catalog loaded by the dev-only local-art plugin, or null before/without it. */
+export function getLoadedArtCatalog(): ArtCatalog | null {
+  return loadedCatalog;
 }
 
 /** Window event name fired when the art toggle or choices change. */

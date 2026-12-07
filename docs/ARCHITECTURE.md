@@ -382,10 +382,12 @@ public fields exactly and starts the hire refill delay; `staff.pass` vacates the
 event. The role-only and explicit-profile forms of `staff.hire` remain deliberate dev/harness seams
 for pace, stress and statistics scripts, but are no longer offered by the HUD.
 
-The browser draws tellers as distinct circles, interpolating visually between tile positions
-without changing simulation state. The staff panel is closed by default and lists hired staff plus
-plain-text candidate slots with Hire/Pass controls; Part 3 replaces this deliberate placeholder
-with portraits and richer presentation. The status bar shows counters with seated tellers out of usable counters. The status bar shows counters with seated tellers out of usable counters.
+The browser draws tellers as distinct people sprites when local art is enabled, interpolating
+visually between tile positions without changing simulation state. The staff panel is closed by default. When open it shows exactly
+three stable portrait slots for tellers and three for loan officers, with rarity borders, expiry
+emphasis, keyboard-usable selection, one shared Hire/Pass pair, and viewport-clamped hover cards;
+empty slots show their refill time. Hired staff rows reuse the same look-derived sprite in small
+form. The status bar shows counters with seated tellers out of usable counters. The status bar shows counters with seated tellers out of usable counters.
 At 1x the browser advances 5 ticks per second (10 at 2x and 20 at 4x). Between 17:00 and 08:30,
 when nobody is on the plot, the loop multiplies the selected speed by eight, except before the first shift on Day 1; pause still pauses.
 
@@ -997,8 +999,10 @@ circles. `people.png` is a uniform grid of four-frame people — front, back, si
 alternate front expression — and the side frame faces left, so west uses it unflipped and east is
 the same frame mirrored horizontally. Pick positions stay in the gitignored local picks file and
 are validated at runtime; malformed or out-of-bounds entries are ignored with one console
-warning. The pure `peopleVisuals.ts` module owns stable visual choices and facing derivation: a
-person keeps the same look for their id without touching simulation state or randomness, motion
+warning. The pure `peopleVisuals.ts` module owns stable visual choices and facing derivation.
+Staff use their simulation-owned cosmetic `look` modulo the available role picks, so the walking sprite and
+staff-menu portrait are the same person; customers, who have no stored cosmetic identity, keep an
+id-hash stable look. Neither path touches simulation state or randomness. Motion
 updates facing, standing people retain their last facing, and idle counter/desk staff face their
 workstation. The renderer reuses one sprite per present person, removes departed people's
 sprites, keeps the old role/visit colour as a small foot dot, and sorts people by screen depth so

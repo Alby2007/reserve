@@ -25,6 +25,14 @@ export function stablePeopleLookIndex(id: string, lookCount: number): number | n
   return stablePersonHash(id) % lookCount;
 }
 
+/** Map a stored cosmetic look integer to one available sprite pick. */
+export function cosmeticPeopleLookIndex(look: number, lookCount: number): number | null {
+  if (!Number.isSafeInteger(look) || look < 0 || !Number.isInteger(lookCount) || lookCount <= 0) {
+    return null;
+  }
+  return look % lookCount;
+}
+
 /**
  * Facing from one interpolated movement transition. Horizontal movement wins
  * for completeness, though simulation paths are cardinal; no movement keeps

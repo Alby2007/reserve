@@ -282,6 +282,7 @@ export {
   scaleStaffDurationTicks,
   drawStaffRarity,
   staffWagePence,
+  STAFF_NAMES,
 } from './staffProfile.js';
 export type {
   LoanOfficerRatings,
