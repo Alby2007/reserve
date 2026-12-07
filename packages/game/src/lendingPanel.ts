@@ -49,9 +49,10 @@ export function applicationResultLabel(
   return reason === 'risk' ? 'Declined: too risky' : 'Declined: not enough reserves';
 }
 
-/** Borrowers currently in the market at the player rate, e.g. "142 borrowers in market". */
-export function inMarketBorrowersText(count: number): string {
-  return `${count} borrowers in market`;
+/** Borrowers currently in the market at the player rate against the whole
+ * latent town pool, e.g. "142 borrowers in market, of 318 in town". */
+export function inMarketBorrowersText(count: number, poolSize: number): string {
+  return `${count} borrowers in market, of ${poolSize} in town`;
 }
 
 export interface RiskCounts {

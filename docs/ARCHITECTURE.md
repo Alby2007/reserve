@@ -476,10 +476,19 @@ borrower rolls a small per-visit probability every tick of the arrival window, s
 at fixed rates and finite under sustained lending. Active loans link back to their borrower
 (`loan.borrowerId`, null on migrated legacy loans); midnight repayment starts the cooling-off and
 midnight write-off starts the 730-day defaulter
-cooling-off, after which defaulters return to the market. A slow midnight refresh (0.3 entrants/day
-in expectation) keeps the long game alive well below sustainable lending throughput. `borrowers.ts`
-is a leaf module: it owns the pool mechanics over structural world slices and never imports
-`world.js`.
+cooling-off, after which defaulters return to the market. A slow midnight refresh keeps the long game alive well below sustainable lending throughput.
+The refresh chance is earned rather than flat: the base 0.3 entrants/day scaled by the trust
+ratio (`trustAppealFactor(trust) / trustAppealFactor(STARTING_TRUST)`, exactly 1.0 at the
+starting trust) and the local-economy growth factor (strong 1.25, steady 1.0, soft 0.75, slump
+0.5), hard-capped at 0.95 so demand never becomes near-certain, with at most one new borrower a
+day and an absolute pool ceiling of 600 (`BORROWER_POOL_MAX`). Population processing runs before
+the town/economy midnight update in `step.ts`, so it reads the trust and economy in force during
+the day just ended; exactly one generator draw is consumed every midnight, in the same position
+as the retired flat rule, even when the ceiling binds. At the starting trust in a steady economy
+the chance is exactly 0.3 and behaviour is bit-identical to the flat rule until the ceiling
+binds. `borrowers.ts` is a leaf module: it owns the pool mechanics over structural world slices
+and never imports `world.js` — the trust appeal factor lives in the tiny `trust.ts` leaf so the
+dependency direction stays acyclic.
 
 Credit memory lives on the borrower: `creditworthiness` is the hidden persistent truth (45/30/25
 low/medium/high at creation, fixed for life, the sole driver of the default draw) and never reaches
@@ -513,7 +522,11 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 26 adds the bank-wide `loanBandCapsPence` per-risk-band loan caps (three whole-step
+`SAVE_VERSION` 27 changes no state at all: the borrower-pool refresh chance is now derived from
+trust and the local economy instead of a flat constant, so any replay recorded on version 26
+whose trust or economy ever left its starting point would re-simulate differently and fail
+verification. Version 26 and older saves and replay exports are rejected rather than
+reinterpreting their midnight history. `SAVE_VERSION` 26 adds the bank-wide `loanBandCapsPence` per-risk-band loan caps (three whole-step
 money values inside the £1,000–£25,000 envelope) and the `requestedAmount` recorded on every loan
 application alongside the capped offered `amount`. There is no migration: version 25 and older
 saves and replay exports are rejected rather than inventing caps or asks for applications already

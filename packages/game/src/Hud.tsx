@@ -1292,8 +1292,8 @@ export function Hud({ controller }: HudProps) {
               })}
               <small>
                 The low rate is what the town sees advertised:{' '}
-                {inMarketBorrowersText(snapshot.inMarketBorrowers)}. Rates must stay low &lt;=
-                medium &lt;= high in 0.25% steps.
+                {inMarketBorrowersText(snapshot.inMarketBorrowers, snapshot.borrowerPoolSize)}.
+                Rates must stay low &lt;= medium &lt;= high in 0.25% steps.
               </small>
 
               {(['low', 'medium', 'high'] as const).map((band) => (

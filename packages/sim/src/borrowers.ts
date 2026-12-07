@@ -1,14 +1,19 @@
 import {
   BORROWER_DAILY_REFRESH_CHANCE,
   BORROWER_DEFAULTER_COOLING_OFF_DAYS,
+  BORROWER_POOL_MAX,
   BORROWER_POOL_SIZE,
+  BORROWER_REFRESH_CHANCE_CAP,
   BORROWER_RATE_THRESHOLD_MIN_BPS,
   BORROWER_RATE_THRESHOLD_SPAN_BPS,
   BORROWER_RATE_TOLERANCE_HIGH_BPS,
   BORROWER_RATE_TOLERANCE_MEDIUM_BPS,
   BORROWER_REPAYMENT_COOLING_OFF_DAYS,
   MAX_LOAN_RATE_BPS,
+  STARTING_TRUST,
 } from './constants.js';
+import { localEconomyBorrowerGrowthFactor, type LocalEconomyCondition } from './localEconomy.js';
+import { trustAppealFactor } from './trust.js';
 import { drawPerson, type Person } from './people.js';
 import { nextPrng, type PrngState } from './prng.js';
 import { assessmentCorrectBps } from './staffProfile.js';
@@ -291,17 +296,46 @@ export function noteLoanDefaulted(
 }
 
 /**
- * Midnight population processing: a slow trickle of new latent borrowers
- * keeps the long game alive. The rate is deliberately well below the pool's
- * sustainable lending throughput so refresh never re-creates infinite demand.
+ * The daily probability that one new latent borrower enters the pool: the
+ * base rate scaled by the trust the bank has earned (exactly 1.0 at the
+ * starting trust) and by the town economy, hard-capped so demand never
+ * becomes near-certain. Pure and draw-free.
+ */
+export function borrowerRefreshChance(trust: number, condition: LocalEconomyCondition): number {
+  const trustFactor = trustAppealFactor(trust) / trustAppealFactor(STARTING_TRUST);
+  return Math.min(
+    BORROWER_REFRESH_CHANCE_CAP,
+    Math.max(
+      0,
+      BORROWER_DAILY_REFRESH_CHANCE * trustFactor * localEconomyBorrowerGrowthFactor(condition),
+    ),
+  );
+}
+
+/**
+ * Midnight population processing: new latent borrowers arrive at a rate the
+ * bank earns through trust and the town economy, bounded by the pool ceiling
+ * so demand stays finite. Midnight ordering: this runs BEFORE
+ * processTownMidnight in step.ts, so the trust and local economy read here
+ * are the values in force during the day just ended — tonight's town and
+ * economy updates have not been applied yet. Exactly one generator draw per
+ * midnight in the same position as the retired flat-chance rule, and at most
+ * one new borrower a day; the draw is consumed even when the pool is full, so
+ * the draw stream never depends on pool size. At the starting trust in a
+ * steady economy the chance is exactly BORROWER_DAILY_REFRESH_CHANCE and
+ * behaviour is identical to the retired flat rule until the pool ceiling
+ * binds.
  */
 export function processBorrowerPopulationMidnight(world: {
   prng: PrngState;
   creditPrng: PrngState;
   borrowers: Borrower[];
   nextBorrowerNumber: number;
+  town: { trust: number };
+  localEconomy: { condition: LocalEconomyCondition };
 }): void {
-  if (nextPrng(world.prng) < BORROWER_DAILY_REFRESH_CHANCE) {
+  const chance = borrowerRefreshChance(world.town.trust, world.localEconomy.condition);
+  if (nextPrng(world.prng) < chance && world.borrowers.length < BORROWER_POOL_MAX) {
     world.borrowers.push(drawBorrower(world.prng, world.creditPrng, world.nextBorrowerNumber));
     world.nextBorrowerNumber += 1;
   }

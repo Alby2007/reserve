@@ -55,6 +55,16 @@ export function localEconomyRecoveryFactor(condition: LocalEconomyCondition): nu
   return 0.5;
 }
 
+/** Borrower-pool growth multiplier for the condition in force on the day just
+ * ended: a strong economy brings more of the town into the market for loans,
+ * a slump shuts the tap half-way. */
+export function localEconomyBorrowerGrowthFactor(condition: LocalEconomyCondition): number {
+  if (condition === 'strong') return 1.25;
+  if (condition === 'steady') return 1;
+  if (condition === 'soft') return 0.75;
+  return 0.5;
+}
+
 /** Ask-size multiplier for the condition in force on the application day:
  * borrowers ask for more in a strong economy and less in a slump. */
 export function localEconomyLoanAskFactor(condition: LocalEconomyCondition): number {

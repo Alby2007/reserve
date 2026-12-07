@@ -186,6 +186,7 @@ export interface HudSnapshot {
   loanBandCapsPence: World['loanBandCapsPence'];
   loanBandStats: World['loanBandStats'];
   inMarketBorrowers: number;
+  borrowerPoolSize: number;
   localEconomy: LocalEconomyCondition;
   loanStrictness: LoanStrictness;
   loanMinimumReservePence: Money;
@@ -773,6 +774,7 @@ export class GameController {
         high: { ...this.world.loanBandStats.high },
       },
       inMarketBorrowers: countInMarketBorrowers(this.world),
+      borrowerPoolSize: this.world.borrowers.length,
       localEconomy: this.world.localEconomy.condition,
       loanStrictness: this.world.loanStrictness,
       loanMinimumReservePence: this.world.loanMinimumReservePence,

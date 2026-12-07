@@ -141,8 +141,11 @@ each in-market borrower independently decides whether today is the day they appl
 is lumpy and uncertain even at a fixed rate. Taking a loan removes the borrower from the
 market; repaid borrowers return after a 90-day cooling-off; applicants who decline the quoted
 rate return after 14 days; defaulters return only after a 730-day cooling-off.
-A slow trickle of new latent borrowers (0.3 per day in expectation) keeps the long game alive
-without ever refilling the pool fast enough to make demand infinite. The practical shape:
+New latent borrowers move to town at a rate the bank earns: a base trickle of 0.3 per day in
+expectation, scaled up by the trust the bank has built (no effect at the starting trust) and by
+the town economy — more arrivals in a strong economy, half the rate in a slump — never more than
+one a day, never more than a 95% daily chance, and never past a town ceiling of 600 latent
+borrowers, so demand grows but can never become infinite. The practical shape:
 cutting the rate activates diminishing segments of the pool, and sustained aggressive lending
 visibly saturates the market.
 
