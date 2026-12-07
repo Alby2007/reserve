@@ -53,6 +53,7 @@ import {
   type LoanBookStyleName,
   type LoanBookTask,
   type SettingChange,
+  type StyleRunResult,
   type StyleTask,
 } from './loanBookShared.ts';
 import { buildPaceBank, send } from './paceBank.ts';
@@ -113,12 +114,39 @@ function setupWorld(
   loanRateBps: number,
 ): World {
   const world = createWorld({ seed, plotId });
+  const staffRatings = style.staffRatings;
   buildPaceBank(world, false, {
     tellerCount: style.tellerCount,
     completeLoanDesk: true,
+    tellerProfile:
+      staffRatings === undefined
+        ? undefined
+        : {
+            rarity: 'common',
+            ratings: {
+              speed: staffRatings.tellerSpeed,
+              friendliness: staffRatings.tellerFriendliness,
+            },
+          },
   });
   for (let index = 0; index < style.loanOfficerCount; index += 1) {
-    send(world, { type: 'staff.hire', role: 'loan-officer', branchId: 'branch-1' });
+    send(
+      world,
+      staffRatings === undefined
+        ? { type: 'staff.hire', role: 'loan-officer', branchId: 'branch-1' }
+        : {
+            type: 'staff.hire',
+            role: 'loan-officer',
+            branchId: 'branch-1',
+            profile: {
+              rarity: 'common',
+              ratings: {
+                accuracy: staffRatings.officerAccuracy,
+                speed: staffRatings.officerSpeed,
+              },
+            },
+          },
+    );
   }
   send(world, { type: 'service.set', service: 'current', enabled: true });
   send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
@@ -204,6 +232,8 @@ function makeDailyLine(
     loanArrived: loanQueue.arrived,
     loanInterviewed: loanQueue.interviewed,
     loanTurnedAway: loanQueue.turnedAway,
+    loanGaveUp: loanQueue.gaveUp,
+    loanUnservedAtClosing: loanQueue.unservedAtClosing,
     approved: lending.approved,
     declinedRisk: lending.declinedRisk,
     declinedReserves: lending.declinedReserves,
@@ -368,9 +398,28 @@ function adaptIfNeeded(
   }
 }
 
+function outcomeCounts(records: readonly CohortLoanRecord[]): {
+  made: number;
+  active: number;
+  repaid: number;
+  defaulted: number;
+} {
+  return {
+    made: records.length,
+    active: records.filter((record) => record.outcome === 'active').length,
+    repaid: records.filter((record) => record.outcome === 'repaid').length,
+    defaulted: records.filter((record) => record.outcome === 'defaulted').length,
+  };
+}
+
 function runTask(task: LoanBookTask): LoanBookRunResult {
   const isCohort = task.kind === 'cohort';
-  const style = isCohort ? { ...COHORT_CASH_STYLE } : styleConfigFor(task.styleName);
+  const style = isCohort
+    ? { ...COHORT_CASH_STYLE }
+    : {
+        ...styleConfigFor(task.styleName),
+        ...(task.staffRatings === undefined ? {} : { staffRatings: task.staffRatings }),
+      };
   const strictness = isCohort ? task.strictness : style.strictness;
   const loanRateBps = isCohort ? task.loanRateBps : style.loanRateBps;
   const world = setupWorld(task.seed, task.plotId, style, strictness, loanRateBps);
@@ -388,6 +437,7 @@ function runTask(task: LoanBookTask): LoanBookRunResult {
   const service = emptyService(world);
   const volume = emptyVolume();
   const netWorthByDay: Record<number, number> = {};
+  const loanOutcomeCountsByDay: StyleRunResult['loanOutcomeCountsByDay'] = {};
   const settingChanges: SettingChange[] = [];
   const wagesByDay = new Map<number, number>();
   const transitFeesByDay = new Map<number, number>();
@@ -427,6 +477,9 @@ function runTask(task: LoanBookTask): LoanBookRunResult {
     );
     daily.push(line);
     netWorthByDay[completedDay] = line.hudMoney;
+    if (completedDay === 56 || completedDay === 112) {
+      loanOutcomeCountsByDay[completedDay] = outcomeCounts([...state.loanRecords.values()]);
+    }
     addYesterdayToService(world, service);
     if (isCohort && completedDay >= COHORT_FIRST_DAY && completedDay <= COHORT_LAST_DAY) {
       addYesterdayToVolume(world, volume);
@@ -475,6 +528,9 @@ function runTask(task: LoanBookTask): LoanBookRunResult {
     daily,
     service,
     settingChanges,
+    staffRatings: task.staffRatings,
+    loanOutcomeCounts: outcomeCounts(records),
+    loanOutcomeCountsByDay,
   };
 }
 

@@ -19,6 +19,7 @@ import type { TilePosition } from './grid.js';
 import { toMoney, type Money } from './money.js';
 import { getPlotDefinition, isPlotId, type PlotId } from './plots.js';
 import { createPrngState, nextPrng, type PrngState } from './prng.js';
+import type { StaffRarity, StaffRatings, StaffRole } from './staffProfile.js';
 
 export type FloorKind = 'ground' | 'indoor';
 export type StructureKind = 'none' | 'wall' | 'door' | 'vault-door';
@@ -32,7 +33,7 @@ export type DoorOrientation = 'horizontal' | 'vertical';
 export type RoomType = 'banking-hall' | 'vault' | 'office';
 export type ItemType = 'teller-counter' | 'chair' | 'desk' | 'filing-cabinet' | 'safe';
 export type ItemFacing = 'north' | 'east' | 'south' | 'west';
-export type StaffRole = 'teller' | 'loan-officer';
+export type { StaffRole } from './staffProfile.js';
 export type DepositProduct = 'savings' | 'current';
 export type ServiceId = 'savings' | 'current' | 'personal-loans';
 export type { Personality, Person } from './people.js';
@@ -121,6 +122,10 @@ export interface StaffMember {
   id: string;
   role: StaffRole;
   name: string;
+  rarity: StaffRarity;
+  ratings: StaffRatings;
+  /** Daily wage fixed at hire time; later wage-curve retunes never rewrite it. */
+  dailyWagePence: Money;
   x: number;
   y: number;
   status: StaffStatus;

@@ -154,7 +154,9 @@ export interface HudSnapshot {
   openPanel: HudPanelId | null;
   openBuildCategory: string | null;
   lastMessage: string | null;
-  staff: Array<Pick<StaffMember, 'id' | 'name' | 'status' | 'fired' | 'role'>>;
+  staff: Array<
+    Pick<StaffMember, 'id' | 'name' | 'status' | 'fired' | 'role' | 'rarity' | 'ratings'>
+  >;
   staffedCounters: number;
   usableCounters: number;
   servedToday: number;
@@ -715,6 +717,8 @@ export class GameController {
         role: staff.role,
         status: staff.status,
         fired: staff.fired,
+        rarity: staff.rarity,
+        ratings: { ...staff.ratings },
       })),
       staffedCounters: getStaffedCounterCount(getActiveBranch(this.world)),
       usableCounters: getUsableCounters(getActiveBranch(this.world)).length,

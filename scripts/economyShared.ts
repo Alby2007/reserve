@@ -17,6 +17,13 @@ export type EconomyPlotId = (typeof PLOTS)[number];
 export type StyleName = 'cautious' | 'balanced' | 'aggressive' | 'sloppy';
 export type Strictness = 'strict' | 'normal' | 'loose';
 
+export interface StaffMeasurementRatings {
+  officerAccuracy: number;
+  officerSpeed: number;
+  tellerSpeed: number;
+  tellerFriendliness: number;
+}
+
 export interface StyleConfig {
   tellerCount: number;
   loanOfficerCount: number;
@@ -31,6 +38,8 @@ export interface StyleConfig {
   cashOrderReserveFloorPence: number;
   /** Sloppy play notices only an actually empty vault. */
   orderOnlyWhenEmpty: boolean;
+  /** Measurement-only homogeneous staff ratings. Omitted means baseline 50/50 hires. */
+  staffRatings?: StaffMeasurementRatings | undefined;
 }
 
 export const BASE_STYLES: Record<StyleName, StyleConfig> = {

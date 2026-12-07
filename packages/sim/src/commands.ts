@@ -31,6 +31,7 @@ import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
 import { formatMoney, isMoneyValue, toMoney, type Money } from './money.js';
 import { getBranchOpeningChecklist } from './opening.js';
 import { createStaffMember, payHiredStaffIfNeeded, reconcileStaffCounters } from './staff.js';
+import { validateStaffProfile, type StaffProfile } from './staffProfile.js';
 import {
   deskCashAccountId,
   getBranchCashBalance,
@@ -211,6 +212,8 @@ export interface LoansSetMinimumReserveCommand {
 export interface StaffHireCommand {
   type: 'staff.hire';
   role: 'teller' | 'loan-officer';
+  /** Optional harness/debug quality profile. Omitted means baseline Common 50/50. */
+  profile?: StaffProfile;
   branchId?: string;
 }
 
@@ -1682,6 +1685,10 @@ function planStaffHire(world: World, command: StaffHireCommand): CommandPlan {
   void world;
   if (command.role !== 'teller' && command.role !== 'loan-officer')
     return { ok: false, commandType: command.type, reason: 'unknown staff role' };
+  if (command.profile !== undefined) {
+    const valid = validateStaffProfile(command.role, command.profile);
+    if (!valid.ok) return { ok: false, commandType: command.type, reason: valid.reason };
+  }
   return freeStaffPlan(command.type, { staffHire: true });
 }
 function planStaffFire(branch: Branch, command: StaffFireCommand): CommandPlan {
@@ -1927,7 +1934,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   if (plan.staffHire === true) {
     const hireCommand = command as StaffHireCommand;
     const branch = plan.branch!;
-    const staff = createStaffMember(world, branch, hireCommand.role);
+    const staff = createStaffMember(world, branch, hireCommand.role, hireCommand.profile);
     branch.staff.push(staff);
     world.nextStaffNumber += 1;
     const events = payHiredStaffIfNeeded(world, branch, staff);

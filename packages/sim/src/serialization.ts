@@ -28,6 +28,7 @@ import {
 } from './ledger.js';
 import { isMoneyValue, type Money } from './money.js';
 import { customerTileWalkable } from './movement.js';
+import { validateStaffProfile } from './staffProfile.js';
 import { isPlotId } from './plots.js';
 import { worldTimeAtTick } from './time.js';
 import { itemTiles, vaultCashAccountId } from './world.js';
@@ -577,7 +578,18 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       fail(`staff ${index} leaving tick must not be after the world tick`);
     }
     if (typeof staffValue['fired'] !== 'boolean') fail(`staff ${index} fired must be boolean`);
+    const profileValidation = validateStaffProfile(staffValue['role'], {
+      rarity: staffValue['rarity'],
+      ratings: staffValue['ratings'],
+    });
+    if (!profileValidation.ok) fail(`staff ${index} ${profileValidation.reason}`);
+    if (!isMoneyValue(staffValue['dailyWagePence']) || staffValue['dailyWagePence'] < 0) {
+      fail(`staff ${index} daily wage must be a non-negative safe integer number of pence`);
+    }
     return {
+      rarity: profileValidation.profile.rarity,
+      ratings: profileValidation.profile.ratings,
+      dailyWagePence: staffValue['dailyWagePence'],
       id,
       role: staffValue['role'],
       name,

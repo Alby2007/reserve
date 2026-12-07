@@ -19,7 +19,8 @@
     "stress": "pnpm --silent --filter @reserve/sim build && node scripts/stress.ts",
     "pace": "pnpm --silent --filter @reserve/sim build && node scripts/pace.ts",
     "economy": "pnpm --silent --filter @reserve/sim build && node scripts/economy.ts",
-    "loanbook": "pnpm --silent --filter @reserve/sim build && node scripts/loanBook.ts"
+    "loanbook": "pnpm --silent --filter @reserve/sim build && node scripts/loanBook.ts",
+    "staffstats": "pnpm --silent --filter @reserve/sim build && node scripts/staffStats.ts"
   },
   "devDependencies": {
     "@reserve/sim": "workspace:*",

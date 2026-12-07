@@ -1,4 +1,4 @@
-import { applyCommand, type Command, type World } from '@reserve/sim';
+import { applyCommand, type Command, type StaffProfile, type World } from '@reserve/sim';
 
 export function send(world: World, command: Command): void {
   const events = applyCommand(world, command);
@@ -13,6 +13,8 @@ export interface PaceBankOptions {
   tellerCount?: number;
   /** Add the rear applicant chair required by the current loan-desk seating rules. */
   completeLoanDesk?: boolean;
+  /** Measurement-only profile applied to every hired teller. */
+  tellerProfile?: StaffProfile | undefined;
 }
 
 export function buildPaceBank(
@@ -88,7 +90,11 @@ export function buildPaceBank(
   );
   const tellerCount = options.tellerCount ?? (withCurrent ? 3 : 2);
   for (let index = 0; index < tellerCount; index += 1) {
-    commands.push({ type: 'staff.hire', role: 'teller', branchId });
+    commands.push(
+      options.tellerProfile === undefined
+        ? { type: 'staff.hire', role: 'teller', branchId }
+        : { type: 'staff.hire', role: 'teller', branchId, profile: options.tellerProfile },
+    );
   }
   commands.push({ type: 'branch.open', branchId });
   for (const command of commands) send(world, command);
