@@ -19,6 +19,7 @@ export {
   SAFE_COST_PENCE,
   SAVE_VERSION,
   START_OF_DAY_MINUTES,
+  STARTING_TRUST,
   TELLER_COUNTER_COST_PENCE,
   TICKS_PER_SECOND_AT_1X,
   TRANSIT_FEE_PENCE,
@@ -64,6 +65,8 @@ export {
   DEFAULT_LOAN_RATE_BPS,
   LOAN_APPLICATION_HISTORY_LIMIT,
   BORROWER_DAILY_REFRESH_CHANCE,
+  BORROWER_POOL_MAX,
+  BORROWER_REFRESH_CHANCE_CAP,
   BORROWER_DAILY_VISIT_PROBABILITY,
   BORROWER_POOL_SIZE,
   BORROWER_RATE_THRESHOLD_MIN_BPS,
@@ -267,6 +270,7 @@ export {
   isBorrowerInMarket,
   noteLoanDefaulted,
   noteLoanRepaid,
+  borrowerRefreshChance,
   processBorrowerPopulationMidnight,
 } from './borrowers.js';
 export {
@@ -279,6 +283,7 @@ export {
   processLoansMidnight,
 } from './loans.js';
 export {
+  localEconomyBorrowerGrowthFactor,
   localEconomyLoanAskFactor,
   localEconomyRecoveryFactor,
   processLocalEconomyMidnight,

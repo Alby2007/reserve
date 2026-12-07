@@ -24,6 +24,7 @@ import {
   type EconomyRunResult,
   type EconomyTask,
   type GrowthStep,
+  type BaseStyleName,
   type StyleConfig,
   type StyleName,
 } from './economyShared.ts';
@@ -33,6 +34,7 @@ interface EconomyOptions {
   sensitivitySeedCount: number;
   sensitivity: boolean;
   workers: number;
+  horizonDays: number;
 }
 
 function parseInteger(value: string, flag: string, minimum: number): number {
@@ -49,12 +51,13 @@ function parseArgs(args: readonly string[]): EconomyOptions {
     sensitivitySeedCount: SENSITIVITY_SEEDS.length,
     sensitivity: true,
     workers: Math.max(1, availableParallelism()),
+    horizonDays: HORIZON_DAYS,
   };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === '--help' || arg === '-h') {
       console.log(
-        'Usage: pnpm economy [--seeds N] [--sensitivity-seeds N] [--workers N] [--no-sensitivity] or pnpm economy --replay <file.json>',
+        'Usage: pnpm economy [--seeds N] [--sensitivity-seeds N] [--workers N] [--horizon N] [--no-sensitivity] or pnpm economy --replay <file.json>',
       );
       process.exit(0);
     }
@@ -65,6 +68,7 @@ function parseArgs(args: readonly string[]): EconomyOptions {
     const value = args[index + 1];
     if (value === undefined) throw new Error(`Missing value for ${String(arg)}`);
     if (arg === '--seeds') options.seedCount = parseInteger(value, '--seeds', 1);
+    else if (arg === '--horizon') options.horizonDays = parseInteger(value, '--horizon', 1);
     else if (arg === '--sensitivity-seeds') {
       options.sensitivitySeedCount = parseInteger(value, '--sensitivity-seeds', 1);
     } else if (arg === '--workers') options.workers = parseInteger(value, '--workers', 1);
@@ -78,23 +82,30 @@ function copyStyle(style: StyleConfig): StyleConfig {
   return { ...style };
 }
 
-function baseTask(seed: number, plotId: EconomyPlotId, styleName: StyleName): EconomyTask {
+function baseTask(
+  seed: number,
+  plotId: EconomyPlotId,
+  styleName: BaseStyleName,
+  horizonDays: number,
+): EconomyTask {
   return {
     id: `base|${styleName}|${plotId}|${seed}`,
     seed,
     plotId,
     styleName,
     style: copyStyle(BASE_STYLES[styleName]),
+    horizonDays,
   };
 }
 
 function sensitivityTask(
   seed: number,
   plotId: EconomyPlotId,
-  styleName: StyleName,
+  styleName: BaseStyleName,
   setting: NonNullable<EconomyTask['sensitivity']>['setting'],
   label: string,
   patch: Partial<StyleConfig>,
+  horizonDays: number,
 ): EconomyTask {
   return {
     id: `sensitivity|${styleName}|${plotId}|${seed}|${setting}|${label}`,
@@ -103,6 +114,7 @@ function sensitivityTask(
     styleName,
     style: { ...BASE_STYLES[styleName], ...patch },
     sensitivity: { setting, label },
+    horizonDays,
   };
 }
 
@@ -113,7 +125,8 @@ function clamp(value: number, minimum: number, maximum: number): number {
 function sensitivityTasksFor(
   seed: number,
   plotId: EconomyPlotId,
-  styleName: StyleName,
+  styleName: BaseStyleName,
+  horizonDays: number,
 ): EconomyTask[] {
   const base = BASE_STYLES[styleName];
   const tasks: EconomyTask[] = [];
@@ -121,9 +134,15 @@ function sensitivityTasksFor(
     const rate = clamp(base.loanRateBps + delta, 100, 2000);
     if (rate !== base.loanRateBps) {
       tasks.push(
-        sensitivityTask(seed, plotId, styleName, 'loan rate', `${rate}bps`, {
-          loanRateBps: rate,
-        }),
+        sensitivityTask(
+          seed,
+          plotId,
+          styleName,
+          'loan rate',
+          `${rate}bps`,
+          { loanRateBps: rate },
+          horizonDays,
+        ),
       );
     }
   }
@@ -131,19 +150,43 @@ function sensitivityTasksFor(
     const rate = clamp(base.savingsRateBps + delta, 0, 1000);
     if (rate !== base.savingsRateBps) {
       tasks.push(
-        sensitivityTask(seed, plotId, styleName, 'saver rate', `${rate}bps`, {
-          savingsRateBps: rate,
-        }),
+        sensitivityTask(
+          seed,
+          plotId,
+          styleName,
+          'saver rate',
+          `${rate}bps`,
+          { savingsRateBps: rate },
+          horizonDays,
+        ),
       );
     }
   }
   for (const strictness of ['strict', 'normal', 'loose'] as const) {
     if (strictness === base.strictness) continue;
-    tasks.push(sensitivityTask(seed, plotId, styleName, 'strictness', strictness, { strictness }));
+    tasks.push(
+      sensitivityTask(
+        seed,
+        plotId,
+        styleName,
+        'strictness',
+        strictness,
+        { strictness },
+        horizonDays,
+      ),
+    );
   }
   const tellers = base.tellerCount === 1 ? 2 : 1;
   tasks.push(
-    sensitivityTask(seed, plotId, styleName, 'tellers', `${tellers}`, { tellerCount: tellers }),
+    sensitivityTask(
+      seed,
+      plotId,
+      styleName,
+      'tellers',
+      `${tellers}`,
+      { tellerCount: tellers },
+      horizonDays,
+    ),
   );
   return tasks;
 }
@@ -152,14 +195,16 @@ function makeTasks(options: EconomyOptions): EconomyTask[] {
   const tasks: EconomyTask[] = [];
   for (let seed = 1; seed <= options.seedCount; seed += 1) {
     for (const plotId of PLOTS) {
-      for (const styleName of STYLE_NAMES) tasks.push(baseTask(seed, plotId, styleName));
+      for (const styleName of STYLE_NAMES) {
+        tasks.push(baseTask(seed, plotId, styleName, options.horizonDays));
+      }
     }
   }
   if (options.sensitivity) {
     for (let seed = 1; seed <= options.sensitivitySeedCount; seed += 1) {
       for (const plotId of PLOTS) {
         for (const styleName of STYLE_NAMES) {
-          tasks.push(...sensitivityTasksFor(seed, plotId, styleName));
+          tasks.push(...sensitivityTasksFor(seed, plotId, styleName, options.horizonDays));
         }
       }
     }
@@ -531,11 +576,15 @@ function printIncome(linesOut: string[], baseResults: EconomyRunResult[]): void 
   linesOut.push('');
 }
 
-function printAffordability(lines: string[], baseResults: EconomyRunResult[]): void {
+function printAffordability(
+  lines: string[],
+  baseResults: EconomyRunResult[],
+  horizonDays: number,
+): void {
   lines.push('## Time to earn each growth step');
   lines.push('');
   lines.push(
-    'Affordable here means cumulative operating profit since opening reaches the step cost: interest earned plus fees and recoveries, minus interest paid, wages, cash-transit fees and loan write-offs. This avoids counting unspent starting capital as earnings and avoids confusing cash movements with profit. The samples table reports both the HUD your-money measure and true net worth. Percentiles are conditional on reaching the step; “never” counts runs that did not reach it by day 56. Real minutes are 1x/2x/4x at the median day.',
+    `Affordable here means cumulative operating profit since opening reaches the step cost: interest earned plus fees and recoveries, minus interest paid, wages, cash-transit fees and loan write-offs. This avoids counting unspent starting capital as earnings and avoids confusing cash movements with profit. The samples table reports both the HUD your-money measure and true net worth. Percentiles are conditional on reaching the step; “never” counts runs that did not reach it by day ${horizonDays}. Real minutes are 1x/2x/4x at the median day.`,
   );
   lines.push('');
   lines.push(
@@ -692,7 +741,7 @@ function printSensitivity(lines: string[], results: EconomyRunResult[]): void {
   lines.push('');
 }
 
-function printService(lines: string[], baseResults: EconomyRunResult[]): void {
+function printService(lines: string[], baseResults: EconomyRunResult[], horizonDays: number): void {
   lines.push('## Service side effects');
   lines.push('');
   lines.push(
@@ -700,7 +749,7 @@ function printService(lines: string[], baseResults: EconomyRunResult[]): void {
   );
   lines.push('');
   lines.push(
-    '| Style | Plot | Served | Gave up | Average wait | Trust day 56 | Loan interviews/arrivals | Loan arrivals median |',
+    `| Style | Plot | Served | Gave up | Average wait | Trust day ${horizonDays} | Loan interviews/arrivals | Loan arrivals median |`,
   );
   lines.push('| --- | --- | --- | --- | --- | --- | --- | ---: |');
   for (const styleName of STYLE_NAMES) {
@@ -778,7 +827,7 @@ async function main(): Promise<void> {
   lines.push('# Economy spread measurement');
   lines.push('');
   lines.push(
-    `Run metadata: ${baseResults.length} base runs (${options.seedCount} seeds × ${PLOTS.length} plots × ${STYLE_NAMES.length} styles) plus ${sensitivityCount} sensitivity runs; ${HORIZON_DAYS} game days per run; ${totalTicks.toLocaleString('en-GB')} ticks simulated in ${runtimeSeconds.toFixed(1)} seconds with ${Math.min(options.workers, tasks.length)} workers.`,
+    `Run metadata: ${baseResults.length} base runs (${options.seedCount} seeds × ${PLOTS.length} plots × ${STYLE_NAMES.length} styles) plus ${sensitivityCount} sensitivity runs; ${options.horizonDays} game days per run; ${totalTicks.toLocaleString('en-GB')} ticks simulated in ${runtimeSeconds.toFixed(1)} seconds with ${Math.min(options.workers, tasks.length)} workers.`,
   );
   lines.push('');
   printStyleRules(lines);
@@ -787,9 +836,9 @@ async function main(): Promise<void> {
   printStyleWinners(lines, baseResults);
   printFailures(lines, baseResults);
   printIncome(lines, baseResults);
-  printAffordability(lines, baseResults);
+  printAffordability(lines, baseResults, options.horizonDays);
   printSensitivity(lines, results);
-  printService(lines, baseResults);
+  printService(lines, baseResults, options.horizonDays);
   console.log(lines.join('\n'));
 }
 

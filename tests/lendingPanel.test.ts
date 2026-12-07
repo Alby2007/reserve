@@ -101,8 +101,8 @@ describe('applicationResultLabel', () => {
 
 describe('inMarketBorrowersText', () => {
   it('formats the in-market borrower count', () => {
-    expect(inMarketBorrowersText(142)).toBe('142 borrowers in market');
-    expect(inMarketBorrowersText(0)).toBe('0 borrowers in market');
+    expect(inMarketBorrowersText(142, 318)).toBe('142 borrowers in market, of 318 in town');
+    expect(inMarketBorrowersText(0, 300)).toBe('0 borrowers in market, of 300 in town');
   });
 });
 

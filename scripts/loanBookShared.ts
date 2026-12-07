@@ -13,7 +13,7 @@ import type {
   EconomyServiceSummary,
   StaffMeasurementRatings,
   StyleConfig,
-  StyleName,
+  BaseStyleName,
   Strictness,
 } from './economyShared.ts';
 import { BASE_STYLES } from './economyShared.ts';
@@ -29,7 +29,7 @@ export const LOAN_RATES_BPS = [500, 600, 700, 800] as const;
 export const STRICTNESS_LEVELS = ['loose', 'normal', 'strict'] as const;
 
 export type AdaptiveStyleName = 'adaptive-strictness' | 'deposit-aware' | 'risk-priced';
-export type LoanBookStyleName = StyleName | AdaptiveStyleName;
+export type LoanBookStyleName = BaseStyleName | AdaptiveStyleName;
 export type StrictnessLevel = (typeof STRICTNESS_LEVELS)[number];
 export type LoanRateGridBps = (typeof LOAN_RATES_BPS)[number];
 

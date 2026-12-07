@@ -13,7 +13,7 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 15_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 26;
+export const SAVE_VERSION = 27;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -141,6 +141,12 @@ export const BORROWER_RATE_REFUSAL_COOLING_OFF_DAYS = 14;
 export const BORROWER_RATE_TOLERANCE_MEDIUM_BPS = 100;
 export const BORROWER_RATE_TOLERANCE_HIGH_BPS = 250;
 export const BORROWER_DAILY_REFRESH_CHANCE = 0.3;
+/** Hard cap on the daily refresh probability whatever trust and the economy
+ * do: growth is earned, but demand is never near-certain. */
+export const BORROWER_REFRESH_CHANCE_CAP = 0.95;
+/** Absolute ceiling on the latent borrower pool. Bounds demand so even a
+ * trusted bank in a strong economy cannot grow the town without limit. */
+export const BORROWER_POOL_MAX = 600;
 export const DEFAULT_LOAN_MINIMUM_RESERVE_PENCE = 1_000_000;
 export const LOAN_MIN_AMOUNT_PENCE = 100_000;
 export const LOAN_AMOUNT_STEP_PENCE = 10_000;

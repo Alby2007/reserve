@@ -12,7 +12,10 @@ import { nextPrng } from './prng.js';
 import { drawPerson } from './people.js';
 import { getPlotDefinition } from './plots.js';
 import { worldTimeAtTick } from './time.js';
+import { trustAppealFactor } from './trust.js';
 import type { DepositProduct, Person, Personality, TownServiceHistoryDay, World } from './world.js';
+
+export { trustAppealFactor } from './trust.js';
 
 export interface TownServiceSummary {
   service: number;
@@ -72,11 +75,6 @@ export function savingsRateAppeal(playerRateBps: number, rivalRateBps: number): 
 export function currentFeeAppeal(playerFeePence: number, rivalFeePence: number): number {
   const poundsDifference = (rivalFeePence - playerFeePence) / 100;
   return clamp(1 + 0.4 * poundsDifference, 0.2, 2.5);
-}
-
-/** Trust contribution to appeal. */
-export function trustAppealFactor(trust: number): number {
-  return 0.5 + trust / 120;
 }
 
 function productPriceDifference(world: World, product: DepositProduct): number {

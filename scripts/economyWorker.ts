@@ -81,12 +81,39 @@ function noteCompletedDay(
 
 function runTask(task: EconomyTask): EconomyRunResult {
   const world = createWorld({ seed: task.seed, plotId: task.plotId });
+  const staffRatings = task.style.staffRatings;
   buildPaceBank(world, false, {
     tellerCount: task.style.tellerCount,
     completeLoanDesk: true,
+    tellerProfile:
+      staffRatings === undefined
+        ? undefined
+        : {
+            rarity: 'common',
+            ratings: {
+              speed: staffRatings.tellerSpeed,
+              friendliness: staffRatings.tellerFriendliness,
+            },
+          },
   });
   for (let index = 0; index < task.style.loanOfficerCount; index += 1) {
-    send(world, { type: 'staff.hire', role: 'loan-officer', branchId: 'branch-1' });
+    send(
+      world,
+      staffRatings === undefined
+        ? { type: 'staff.hire', role: 'loan-officer', branchId: 'branch-1' }
+        : {
+            type: 'staff.hire',
+            role: 'loan-officer',
+            branchId: 'branch-1',
+            profile: {
+              rarity: 'common',
+              ratings: {
+                accuracy: staffRatings.officerAccuracy,
+                speed: staffRatings.officerSpeed,
+              },
+            },
+          },
+    );
   }
   send(world, { type: 'service.set', service: 'current', enabled: true });
   send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
@@ -104,9 +131,10 @@ function runTask(task: EconomyTask): EconomyRunResult {
   }
   orderCashIfNeeded(world, task.style);
 
+  const horizonDays = task.horizonDays ?? HORIZON_DAYS;
   const initialYourMoney = getYourMoneyBalance(world);
   const initialNetWorth = getNetWorthBalance(world);
-  const finalTick = endOfDayTick(HORIZON_DAYS);
+  const finalTick = endOfDayTick(horizonDays);
   const yourMoneyByDay: Record<number, number> = {};
   const netWorthByDay: Record<number, number> = {};
   const affordabilityDays: EconomyRunResult['affordabilityDays'] = {
@@ -130,8 +158,8 @@ function runTask(task: EconomyTask): EconomyRunResult {
     loanTurnedAway: 0,
     loanUnservedAtClosing: 0,
   };
-  const wagesByDay = new Array<number>(HORIZON_DAYS + 1).fill(0);
-  const transitFeesByDay = new Array<number>(HORIZON_DAYS + 1).fill(0);
+  const wagesByDay = new Array<number>(horizonDays + 1).fill(0);
+  const transitFeesByDay = new Array<number>(horizonDays + 1).fill(0);
   let cumulativeOperatingProfit = 0;
   let firstUnpaidDay: number | null = null;
   let firstNegativeYourMoneyDay: number | null = null;
@@ -142,10 +170,10 @@ function runTask(task: EconomyTask): EconomyRunResult {
     const events = step(world);
     const time = worldTimeAtTick(world.tick);
     const expenses = expensesPostedThisStep(world, previousTransactionNumber);
-    if (expenses.wages > 0 && time.day <= HORIZON_DAYS) {
+    if (expenses.wages > 0 && time.day <= horizonDays) {
       wagesByDay[time.day] = (wagesByDay[time.day] ?? 0) + expenses.wages;
     }
-    if (expenses.transitFees > 0 && time.day <= HORIZON_DAYS) {
+    if (expenses.transitFees > 0 && time.day <= horizonDays) {
       transitFeesByDay[time.day] = (transitFeesByDay[time.day] ?? 0) + expenses.transitFees;
     }
     for (const event of events) {
@@ -156,7 +184,7 @@ function runTask(task: EconomyTask): EconomyRunResult {
 
     if (time.minuteOfDay !== 0) continue;
     const completedDay = time.day - 1;
-    if (completedDay < 1 || completedDay > HORIZON_DAYS) continue;
+    if (completedDay < 1 || completedDay > horizonDays) continue;
 
     const customer = world.customerFiguresYesterday;
     const loanQueue = world.loanFiguresYesterday;
