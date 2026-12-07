@@ -12,6 +12,7 @@ import {
   RIVAL_LOAN_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
   toMoney,
+  type LoanRisk,
 } from '@reserve/sim';
 import {
   useEffect,
@@ -264,6 +265,16 @@ export function Hud({ controller }: HudProps) {
   const [accountLimitInput, setAccountLimitInput] = useState('');
   const [minimumReserveInput, setMinimumReserveInput] = useState('');
   const [minimumReserveError, setMinimumReserveError] = useState<string | null>(null);
+  const [bandCapInputs, setBandCapInputs] = useState<Record<LoanRisk, string>>({
+    low: '',
+    medium: '',
+    high: '',
+  });
+  const [bandCapErrors, setBandCapErrors] = useState<Record<LoanRisk, string | null>>({
+    low: null,
+    medium: null,
+    high: null,
+  });
   const [accountLimitError, setAccountLimitError] = useState<string | null>(null);
   const [openingCardMinimised, setOpeningCardMinimised] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
@@ -402,6 +413,29 @@ export function Hud({ controller }: HudProps) {
     setMinimumReserveError(null);
     controller.setLoanMinimumReserve(amount);
   };
+
+  const submitBandCap =
+    (band: LoanRisk) =>
+    (event: FormEvent<HTMLFormElement>): void => {
+      event.preventDefault();
+      const amount = wholePoundsToPence(bandCapInputs[band]);
+      if (amount === null) {
+        setBandCapErrors((previous) => ({
+          ...previous,
+          [band]: 'Enter a non-negative whole number of pounds.',
+        }));
+        return;
+      }
+      const events = controller.setLoanBandCap(band, amount);
+      const rejection = events.find((entry) => entry.type === 'command.rejected');
+      setBandCapErrors((previous) => ({
+        ...previous,
+        [band]:
+          rejection !== undefined && rejection.type === 'command.rejected'
+            ? rejection.reason
+            : null,
+      }));
+    };
 
   const warnings = bankingWarnings({
     withdrawalsRefusedToday: snapshot.customerFiguresToday.withdrawalsRefused,
@@ -1262,6 +1296,41 @@ export function Hud({ controller }: HudProps) {
                 medium &lt;= high in 0.25% steps.
               </small>
 
+              {(['low', 'medium', 'high'] as const).map((band) => (
+                <form
+                  className="panel-form band-cap-form"
+                  aria-label={`${band} loan cap`}
+                  key={`cap-${band}`}
+                  onSubmit={submitBandCap(band)}
+                >
+                  <label>
+                    {band} cap (£, now {formatMoney(snapshot.loanBandCapsPence[band])})
+                    <input
+                      inputMode="numeric"
+                      min="0"
+                      step="1"
+                      type="number"
+                      value={bandCapInputs[band]}
+                      onChange={(event) =>
+                        setBandCapInputs((previous) => ({
+                          ...previous,
+                          [band]: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                  <div className="form-buttons">
+                    <button type="submit">Set</button>
+                  </div>
+                  {bandCapErrors[band] !== null && (
+                    <p className="input-error">{bandCapErrors[band]}</p>
+                  )}
+                </form>
+              ))}
+              <small>
+                Caps limit the most the bank will lend in one loan per risk band, in £100 steps.
+              </small>
+
               <table className="panel-table" aria-label="Lending by assessed risk">
                 <thead>
                   <tr>
@@ -1339,10 +1408,10 @@ export function Hud({ controller }: HudProps) {
                   <ul>
                     {recentApplications.map((application) => (
                       <li key={application.id}>
-                        Day {application.day}: {formatMoney(application.amount)} over{' '}
-                        {application.termDays} days, assessed {application.assessment} risk,{' '}
-                        {formatRateBps(application.rateBps)} —{' '}
-                        {applicationResultLabel(application.result, application.reason)}
+                        Day {application.day}: asked {formatMoney(application.requestedAmount)},
+                        offered {formatMoney(application.amount)} over {application.termDays} days,
+                        assessed {application.assessment} risk, {formatRateBps(application.rateBps)}{' '}
+                        — {applicationResultLabel(application.result, application.reason)}
                         {application.memoryText !== null ? ` — ${application.memoryText}` : ''}
                       </li>
                     ))}

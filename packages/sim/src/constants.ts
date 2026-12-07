@@ -13,7 +13,7 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 15_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 25;
+export const SAVE_VERSION = 26;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -145,6 +145,18 @@ export const DEFAULT_LOAN_MINIMUM_RESERVE_PENCE = 1_000_000;
 export const LOAN_MIN_AMOUNT_PENCE = 100_000;
 export const LOAN_AMOUNT_STEP_PENCE = 10_000;
 export const LOAN_AMOUNT_STEPS = 141;
+/** Hard ceiling on any single loan, ask or offered (£25,000). Band caps default
+ * to this and the population-borrower ask formula clamps to it. */
+export const LOAN_MAX_AMOUNT_PENCE = 2_500_000;
+/** Population-borrower ask sizing: the per-borrower maximum is
+ * (base + span x hidden means) scaled by the local economy, clamped to
+ * [LOAN_MIN_AMOUNT_PENCE, LOAN_MAX_AMOUNT_PENCE]. Means is centred at
+ * 0.68/0.45/0.22 for low/medium/high creditworthiness, so wealthier — and
+ * therefore typically lower-risk — borrowers ask for more. Base and span are
+ * calibrated so fresh-pool mean asks at a steady economy land near
+ * £10,000/£8,000/£5,500 per band. */
+export const LOAN_ASK_BASE_MAX_PENCE = 520_000;
+export const LOAN_ASK_MEANS_SPAN_PENCE = 2_135_000;
 export const LOAN_TERM_CHOICES_DAYS = [28, 56, 84] as const;
 export const LOAN_LOW_RISK_WEIGHT = 45;
 export const LOAN_MEDIUM_RISK_WEIGHT = 30;

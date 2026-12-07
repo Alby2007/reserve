@@ -100,11 +100,17 @@ The staff panel presents each role's three slots as rarity-bordered portraits wi
 selection, shared Hire/Pass actions and informational hover cards. Portrait art is cosmetic and
 local-only; without it the menu uses flat rarity-coloured initials.
 
-At the end of each interview the bank decides the application. The amount (£1,000–£15,000 in
-whole hundreds), term (28, 56 or 84 days) and risk (low, medium or high) are drawn for each
+At the end of each interview the bank decides the application. The applicant walks in with an
+ask: wealthier borrowers ask for more — hidden means scales the ceiling from a few thousand
+pounds up towards the £25,000 maximum — and a booming local economy lifts every ask while a
+slump shrinks them. As a rough shape, low-risk applicants average around £10,000, medium around
+£8,000 and high-risk around £5,500 in a steady economy, always in whole hundreds and never
+below £1,000. The bank never simply meets the ask: the player caps how much the bank will lend
+in a single loan per risk band, and the offer is the smaller of the ask and that band's cap.
+The term (28, 56 or 84 days) and risk (low, medium or high) are drawn for each
 applicant. Strict lending approves only low risk, normal adds medium and loose approves
 everything; any strictness declines the loan if central bank reserves, minus any pending cash
-order, would drop below the player's minimum reserve. Approved loans move money from reserves
+order, would drop below the player's minimum reserve once the offered amount goes out. Approved loans move money from reserves
 into a loans asset account at the quoted risk-band rate, fixed for the life of that loan — vault
 cash is never lent. Every midnight afterwards the loan repays interest on the outstanding
 balance plus an equal daily share of the principal, with the final day taking the remainder.
@@ -118,7 +124,7 @@ reserves plus separate `recoveries` income; it never reduces the original `loan-
 so the written-off and recovered parts of the story both stay visible. Many defaults recover
 nothing or very little and a few recover much more, but never more than the write-off. The
 player sets three loan rates — low, medium and high risk, always ordered low ≤ medium ≤ high —
-plus strictness and the minimum reserve. The low rate is the advertised "from" rate the town
+plus a per-band loan cap, strictness and the minimum reserve. The low rate is the advertised "from" rate the town
 uses when deciding whether to come in. After the interview and the bank's strictness/reserve
 checks, the applicant is quoted their decision band's rate; a prior defaulter is always quoted
 high. If the quote is above what they will personally accept, they decline the terms, no loan
@@ -143,7 +149,9 @@ visibly saturates the market.
 Every borrower also carries a hidden creditworthiness — low, medium or high, drawn once for
 life — which alone drives whether their loans default, and a hidden means score from 0 to 1.
 Means is loosely correlated with creditworthiness but noisy, so low-risk defaulters usually —
-not always — have more recoverable wealth than high-risk defaulters. Neither hidden trait ever
+not always — have more recoverable wealth than high-risk defaulters. Means also decides how
+much they ask for in the first place: the wealthy borrow big, so a low-risk applicant's large
+ask is often exactly the business the player wants — within the caps. Neither hidden trait ever
 appears in the UI, player-facing exports or logs. The interview never reveals creditworthiness: the
 officer's assessment is noisy evidence, right only about six times in ten and wrong in both
 directions, no matter how often the same person applies. What the bank shows everywhere is the

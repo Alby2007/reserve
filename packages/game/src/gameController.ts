@@ -183,6 +183,7 @@ export interface HudSnapshot {
   loanFiguresToday: LoanDailyFigures;
   loanFiguresYesterday: LoanDailyFigures;
   loanRatesBps: World['loanRatesBps'];
+  loanBandCapsPence: World['loanBandCapsPence'];
   loanBandStats: World['loanBandStats'];
   inMarketBorrowers: number;
   localEconomy: LocalEconomyCondition;
@@ -273,6 +274,8 @@ function commandLabel(command: Command): string {
       return 'Loan rate';
     case 'loans.set-band-rate':
       return 'Loan band rate';
+    case 'loans.set-band-cap':
+      return 'Loan band cap';
     case 'loans.set-strictness':
       return 'Loan strictness';
     case 'loans.set-minimum-reserve':
@@ -491,6 +494,10 @@ export class GameController {
 
   public setLoanBandRate(band: 'low' | 'medium' | 'high', rateBps: number): SimEvent[] {
     return this.sendCommand({ type: 'loans.set-band-rate', band, rateBps });
+  }
+
+  public setLoanBandCap(band: 'low' | 'medium' | 'high', capPence: number): SimEvent[] {
+    return this.sendCommand({ type: 'loans.set-band-cap', band, capPence });
   }
 
   public setLoanStrictness(strictness: LoanStrictness): SimEvent[] {
@@ -759,6 +766,7 @@ export class GameController {
       lastMessage: this.lastMessage,
       loanFiguresToday: { ...this.world.loanFiguresToday },
       loanRatesBps: { ...this.world.loanRatesBps },
+      loanBandCapsPence: { ...this.world.loanBandCapsPence },
       loanBandStats: {
         low: { ...this.world.loanBandStats.low },
         medium: { ...this.world.loanBandStats.medium },

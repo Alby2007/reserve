@@ -3,6 +3,7 @@ import { createLocalEconomyState, type LocalEconomyState } from './localEconomy.
 import {
   DEFAULT_LOAN_MINIMUM_RESERVE_PENCE,
   DEFAULT_LOAN_RATE_BPS,
+  LOAN_MAX_AMOUNT_PENCE,
   DEFAULT_PLOT_HEIGHT,
   DEFAULT_SAVINGS_RATE_BPS,
   DEFAULT_PLOT_WIDTH,
@@ -276,7 +277,12 @@ import type { Borrower } from './borrowers.js';
 export interface LoanApplication {
   id: string;
   day: number;
+  /** The offered amount after the band cap: what the loan is actually made
+   *  for. Never exceeds requestedAmount. */
   amount: Money;
+  /** What the borrower asked for before any band cap. Equals amount whenever
+   *  no cap bit. Never the hidden means — only its visible consequence. */
+  requestedAmount: Money;
   termDays: number;
   /** The noisy interview assessment — displayed evidence, never the hidden truth. */
   assessment: LoanRisk;
@@ -469,6 +475,10 @@ export interface World {
   loanFiguresYesterday: LoanDailyFigures;
   savingsRateBps: number;
   loanRatesBps: LoanRatesBps;
+  /** Player-set per-band ceiling on offered loan amounts. The offer is the
+   * smaller of the borrower's ask and the decision band's cap; there is no
+   * ordering rule between bands. */
+  loanBandCapsPence: Record<LoanRisk, Money>;
   loanStrictness: LoanStrictness;
   loanMinimumReservePence: Money;
   loans: ActiveLoan[];
@@ -649,6 +659,11 @@ export function createWorld(config: WorldConfig): World {
       low: DEFAULT_LOAN_RATE_BPS,
       medium: DEFAULT_LOAN_RATE_BPS,
       high: DEFAULT_LOAN_RATE_BPS,
+    },
+    loanBandCapsPence: {
+      low: toMoney(LOAN_MAX_AMOUNT_PENCE),
+      medium: toMoney(LOAN_MAX_AMOUNT_PENCE),
+      high: toMoney(LOAN_MAX_AMOUNT_PENCE),
     },
     loanStrictness: 'normal',
     loanMinimumReservePence: toMoney(DEFAULT_LOAN_MINIMUM_RESERVE_PENCE),
