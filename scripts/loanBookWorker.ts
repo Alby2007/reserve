@@ -19,6 +19,7 @@ import {
 
 import { orderCashIfNeeded } from './cashPolicy.ts';
 import {
+  applyLoanBandRates,
   endOfDayTick,
   BASE_STYLES,
   type EconomyServiceSummary,
@@ -155,6 +156,9 @@ function setupWorld(
   }
   if (world.loanRatesBps.low !== loanRateBps) {
     send(world, { type: 'loans.set-rate', rateBps: loanRateBps });
+  }
+  if (style.loanBandRatesBps !== undefined) {
+    applyLoanBandRates(world, style.loanBandRatesBps);
   }
   if (world.loanStrictness !== strictness) {
     send(world, { type: 'loans.set-strictness', strictness });

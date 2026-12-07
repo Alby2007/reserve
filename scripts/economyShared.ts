@@ -5,7 +5,10 @@ import {
   SAFE_COST_PENCE,
   START_OF_DAY_MINUTES,
   TELLER_COUNTER_COST_PENCE,
+  type World,
 } from '@reserve/sim';
+
+import { send } from './paceBank.ts';
 
 export const SAMPLE_DAYS = [7, 14, 28, 42, 56] as const;
 export const HORIZON_DAYS = 56;
@@ -14,7 +17,8 @@ export const SENSITIVITY_SEEDS = [1, 2] as const;
 export const PLOTS = ['edge-of-town', 'high-street'] as const;
 
 export type EconomyPlotId = (typeof PLOTS)[number];
-export type StyleName = 'cautious' | 'balanced' | 'aggressive' | 'sloppy';
+export type StyleName =
+  'cautious' | 'balanced' | 'aggressive' | 'sloppy' | 'banded-strict-2t' | 'banded-strict-4t';
 export type Strictness = 'strict' | 'normal' | 'loose';
 
 export interface StaffMeasurementRatings {
@@ -40,6 +44,14 @@ export interface StyleConfig {
   orderOnlyWhenEmpty: boolean;
   /** Measurement-only homogeneous staff ratings. Omitted means baseline 50/50 hires. */
   staffRatings?: StaffMeasurementRatings | undefined;
+  /**
+   * Banded pricing: when present, the flat rate is applied first and these
+   * band rates then replace it through loans.set-band-rate, exactly as the
+   * game does. Rates are 700/800/1,000bps, the low/medium/high triple the
+   * risk-priced and adaptive styles start from in
+   * docs/evidence/risk-based-pricing.md.
+   */
+  loanBandRatesBps?: { low: number; medium: number; high: number } | undefined;
 }
 
 export const BASE_STYLES: Record<StyleName, StyleConfig> = {
@@ -87,7 +99,52 @@ export const BASE_STYLES: Record<StyleName, StyleConfig> = {
     cashOrderReserveFloorPence: 0,
     orderOnlyWhenEmpty: true,
   },
+  'banded-strict-2t': {
+    tellerCount: 2,
+    loanOfficerCount: 1,
+    savingsRateBps: 200,
+    loanRateBps: 700,
+    strictness: 'strict',
+    vaultThresholdPence: 1_000_000,
+    cashOrderPence: 3_000_000,
+    cashOrderReserveFloorPence: 1_000_000,
+    orderOnlyWhenEmpty: false,
+    loanBandRatesBps: { low: 700, medium: 800, high: 1000 },
+  },
+  'banded-strict-4t': {
+    tellerCount: 4,
+    loanOfficerCount: 1,
+    savingsRateBps: 200,
+    loanRateBps: 700,
+    strictness: 'strict',
+    vaultThresholdPence: 1_000_000,
+    cashOrderPence: 3_000_000,
+    cashOrderReserveFloorPence: 1_000_000,
+    orderOnlyWhenEmpty: false,
+    loanBandRatesBps: { low: 700, medium: 800, high: 1000 },
+  },
 };
+
+/**
+ * Applies banded loan rates through loans.set-band-rate in an order that never
+ * violates the low <= medium <= high command rule: raises high to low, then
+ * lowers low to high. Commands consume no PRNG draws.
+ */
+export function applyLoanBandRates(
+  world: World,
+  target: { low: number; medium: number; high: number },
+): void {
+  for (const band of ['high', 'medium', 'low'] as const) {
+    if (target[band] > world.loanRatesBps[band]) {
+      send(world, { type: 'loans.set-band-rate', band, rateBps: target[band] });
+    }
+  }
+  for (const band of ['low', 'medium', 'high'] as const) {
+    if (target[band] < world.loanRatesBps[band]) {
+      send(world, { type: 'loans.set-band-rate', band, rateBps: target[band] });
+    }
+  }
+}
 
 export const STYLE_NAMES = Object.keys(BASE_STYLES) as StyleName[];
 

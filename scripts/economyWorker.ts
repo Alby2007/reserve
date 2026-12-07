@@ -15,6 +15,7 @@ import {
 import { orderCashIfNeeded } from './cashPolicy.ts';
 import { buildPaceBank, send } from './paceBank.ts';
 import {
+  applyLoanBandRates,
   endOfDayTick,
   GROWTH_COSTS,
   HORIZON_DAYS,
@@ -94,6 +95,9 @@ function runTask(task: EconomyTask): EconomyRunResult {
   }
   if (world.loanRatesBps.low !== task.style.loanRateBps) {
     send(world, { type: 'loans.set-rate', rateBps: task.style.loanRateBps });
+  }
+  if (task.style.loanBandRatesBps !== undefined) {
+    applyLoanBandRates(world, task.style.loanBandRatesBps);
   }
   if (world.loanStrictness !== task.style.strictness) {
     send(world, { type: 'loans.set-strictness', strictness: task.style.strictness });
