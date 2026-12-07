@@ -576,11 +576,15 @@ function printIncome(linesOut: string[], baseResults: EconomyRunResult[]): void 
   linesOut.push('');
 }
 
-function printAffordability(lines: string[], baseResults: EconomyRunResult[]): void {
+function printAffordability(
+  lines: string[],
+  baseResults: EconomyRunResult[],
+  horizonDays: number,
+): void {
   lines.push('## Time to earn each growth step');
   lines.push('');
   lines.push(
-    'Affordable here means cumulative operating profit since opening reaches the step cost: interest earned plus fees and recoveries, minus interest paid, wages, cash-transit fees and loan write-offs. This avoids counting unspent starting capital as earnings and avoids confusing cash movements with profit. The samples table reports both the HUD your-money measure and true net worth. Percentiles are conditional on reaching the step; “never” counts runs that did not reach it by day 56. Real minutes are 1x/2x/4x at the median day.',
+    `Affordable here means cumulative operating profit since opening reaches the step cost: interest earned plus fees and recoveries, minus interest paid, wages, cash-transit fees and loan write-offs. This avoids counting unspent starting capital as earnings and avoids confusing cash movements with profit. The samples table reports both the HUD your-money measure and true net worth. Percentiles are conditional on reaching the step; “never” counts runs that did not reach it by day ${horizonDays}. Real minutes are 1x/2x/4x at the median day.`,
   );
   lines.push('');
   lines.push(
@@ -737,7 +741,7 @@ function printSensitivity(lines: string[], results: EconomyRunResult[]): void {
   lines.push('');
 }
 
-function printService(lines: string[], baseResults: EconomyRunResult[]): void {
+function printService(lines: string[], baseResults: EconomyRunResult[], horizonDays: number): void {
   lines.push('## Service side effects');
   lines.push('');
   lines.push(
@@ -745,7 +749,7 @@ function printService(lines: string[], baseResults: EconomyRunResult[]): void {
   );
   lines.push('');
   lines.push(
-    '| Style | Plot | Served | Gave up | Average wait | Trust day 56 | Loan interviews/arrivals | Loan arrivals median |',
+    `| Style | Plot | Served | Gave up | Average wait | Trust day ${horizonDays} | Loan interviews/arrivals | Loan arrivals median |`,
   );
   lines.push('| --- | --- | --- | --- | --- | --- | --- | ---: |');
   for (const styleName of STYLE_NAMES) {
@@ -832,9 +836,9 @@ async function main(): Promise<void> {
   printStyleWinners(lines, baseResults);
   printFailures(lines, baseResults);
   printIncome(lines, baseResults);
-  printAffordability(lines, baseResults);
+  printAffordability(lines, baseResults, options.horizonDays);
   printSensitivity(lines, results);
-  printService(lines, baseResults);
+  printService(lines, baseResults, options.horizonDays);
   console.log(lines.join('\n'));
 }
 
