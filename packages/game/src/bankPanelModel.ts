@@ -13,70 +13,16 @@ export function idleVaultCashDailyCostPence(vaultCashPence: number): number {
  * Plain-language explanation of the standing cash rule, shown in the Bank
  * panel tooltip. Kept here so the key facts can be pinned by tests.
  */
-export const STANDING_CASH_RULE_TOOLTIP = `Standing cash rule. Every morning at 08:00, after normal shipments, the bank checks your vault.
-Above your maximum: the excess above the midpoint is collected to reserves, where it earns interest.
-Below your minimum: cash is ordered from reserves up to the midpoint.
-Each shipment costs £30. If you already booked a collection or order for that morning, yours goes first and the rule waits a day.
-Orders can draw reserves below your lending minimum, which can stop new loans.`;
+export const STANDING_CASH_RULE_TOOLTIP =
+  "Each morning at 08:00, if your vault is above the maximum, the extra goes to reserves to earn interest. If it's below the minimum, cash is ordered from reserves. Each shipment costs £30.";
 
 function groupThousands(value: number): string {
   return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-/** Whole-pounds formatting with thousands separators, for hint and status lines. */
+/** Whole-pounds formatting with thousands separators, for the status line. */
 export function formatWholePounds(pence: number): string {
   return `£${groupThousands(Math.floor(pence / 100))}`;
-}
-
-/** The vault level the rule steers towards after a shipment: the band midpoint. */
-export function cashPolicyMidpointPence(minVaultPence: number, maxVaultPence: number): number {
-  return Math.floor((minVaultPence + maxVaultPence) / 2);
-}
-
-/**
- * Hint line under the rule inputs. The first figure is the vault's physical
- * capacity; the second is the midpoint of the band currently in the inputs,
- * so it updates live as the player types.
- */
-export function cashPolicyHintText(
-  minVaultPence: number,
-  maxVaultPence: number,
-  vaultCapacityPence: number,
-): string {
-  const midpoint = cashPolicyMidpointPence(minVaultPence, maxVaultPence);
-  return `Vault holds up to ${formatWholePounds(vaultCapacityPence)}. After a shipment the vault lands on ${formatWholePounds(midpoint)}.`;
-}
-
-/** Status line: always derived from the policy the sim holds, never the form. */
-export function cashPolicyStatusText(
-  enabled: boolean,
-  minVaultPence: number,
-  maxVaultPence: number,
-): string {
-  if (!enabled) return 'Rule is off.';
-  return `On. Keeps the vault between ${formatWholePounds(minVaultPence)} and ${formatWholePounds(maxVaultPence)}.`;
-}
-
-/**
- * Client-side validation mirroring the cash.set-policy command checks, so the
- * player sees the problem before the command round-trip. Capacity only
- * constrains the band while the rule is on, exactly as in the sim.
- */
-export function cashPolicyInputError(
-  minimumPounds: string,
-  maximumPounds: string,
-  vaultCapacityPence: number,
-  enabling: boolean,
-): string | null {
-  const parsed = parseCashPolicyInputs(minimumPounds, maximumPounds);
-  if (parsed === null) return 'Enter whole numbers of pounds.';
-  if (parsed.minVaultPence > parsed.maxVaultPence) {
-    return 'Minimum must not be above the maximum.';
-  }
-  if (enabling && parsed.maxVaultPence > vaultCapacityPence) {
-    return `Maximum is above the vault capacity of ${formatWholePounds(vaultCapacityPence)}.`;
-  }
-  return null;
 }
 
 /** Parse whole-pound inputs into pence; null when either is not a whole number. */
@@ -98,27 +44,132 @@ export function parseCashPolicyInputs(
 }
 
 /**
- * True when the inputs parse and differ from the stored policy band — the
- * only situation where the Update rule button is enabled.
+ * Client-side validation mirroring the cash.set-policy command checks, so the
+ * player sees the problem before the command round-trip. Capacity only
+ * constrains the band while the rule is switched on, exactly as in the sim.
  */
-export function cashPolicyInputsDirty(
+export function cashPolicyInputError(
   minimumPounds: string,
   maximumPounds: string,
+  vaultCapacityPence: number,
+  enabling: boolean,
+): string | null {
+  const parsed = parseCashPolicyInputs(minimumPounds, maximumPounds);
+  if (parsed === null) return 'Enter whole numbers of pounds.';
+  if (parsed.minVaultPence > parsed.maxVaultPence) {
+    return 'Minimum must not be above the maximum.';
+  }
+  if (enabling && parsed.maxVaultPence > vaultCapacityPence) {
+    return `Maximum is above the vault capacity of ${formatWholePounds(vaultCapacityPence)}.`;
+  }
+  return null;
+}
+
+/**
+ * The effective band the sim is working to. A never-set policy stores zeroes;
+ * the form pre-fills the maximum with the vault capacity instead, so the
+ * comparison against the form must use the same pre-fill.
+ */
+export function effectiveStoredBand(
+  storedMinVaultPence: number,
+  storedMaxVaultPence: number,
+  policyIsDefault: boolean,
+  vaultCapacityPence: number,
+): { minVaultPence: number; maxVaultPence: number } {
+  return {
+    minVaultPence: storedMinVaultPence,
+    maxVaultPence: policyIsDefault ? vaultCapacityPence : storedMaxVaultPence,
+  };
+}
+
+/** True when the form contents differ from the policy the sim currently holds. */
+export function cashPolicyFormDiffers(
+  formEnabled: boolean,
+  minimumPounds: string,
+  maximumPounds: string,
+  storedEnabled: boolean,
   storedMinVaultPence: number,
   storedMaxVaultPence: number,
 ): boolean {
   const parsed = parseCashPolicyInputs(minimumPounds, maximumPounds);
-  if (parsed === null) return false;
+  if (parsed === null) return true;
   return (
-    parsed.minVaultPence !== storedMinVaultPence || parsed.maxVaultPence !== storedMaxVaultPence
+    formEnabled !== storedEnabled ||
+    parsed.minVaultPence !== storedMinVaultPence ||
+    parsed.maxVaultPence !== storedMaxVaultPence
+  );
+}
+
+/** Apply is enabled only when the inputs are valid and the form is dirty. */
+export function cashPolicyApplyEnabled(
+  formEnabled: boolean,
+  minimumPounds: string,
+  maximumPounds: string,
+  storedEnabled: boolean,
+  storedMinVaultPence: number,
+  storedMaxVaultPence: number,
+  vaultCapacityPence: number,
+): boolean {
+  if (
+    cashPolicyInputError(minimumPounds, maximumPounds, vaultCapacityPence, formEnabled) !== null
+  ) {
+    return false;
+  }
+  return cashPolicyFormDiffers(
+    formEnabled,
+    minimumPounds,
+    maximumPounds,
+    storedEnabled,
+    storedMinVaultPence,
+    storedMaxVaultPence,
   );
 }
 
 /**
- * The toggle never holds local form state: it always reflects the policy the
- * sim holds in the snapshot. A failed command leaves the snapshot unchanged,
- * so the toggle stays where it was.
+ * Whether the form may be overwritten from the snapshot. Snapshot refreshes
+ * alone must never clobber unapplied edits; a change in the stored policy
+ * itself (Apply, save or replay load) always re-syncs.
  */
-export function cashPolicyToggleOn(snapshotEnabled: boolean): boolean {
-  return snapshotEnabled;
+export function shouldSyncCashPolicyForm(
+  storedPolicyChanged: boolean,
+  formDirty: boolean,
+): boolean {
+  return storedPolicyChanged || !formDirty;
+}
+
+export type CashPolicyFormStatus =
+  | { kind: 'error'; message: string }
+  | { kind: 'not-applied' }
+  | { kind: 'on'; text: string }
+  | { kind: 'off'; text: string };
+
+/**
+ * The status line never disagrees with the sim: dirty forms say so outright,
+ * and the on/off text is derived from the stored policy only.
+ */
+export function cashPolicyFormStatus(
+  formEnabled: boolean,
+  minimumPounds: string,
+  maximumPounds: string,
+  storedEnabled: boolean,
+  storedMinVaultPence: number,
+  storedMaxVaultPence: number,
+  vaultCapacityPence: number,
+): CashPolicyFormStatus {
+  const error = cashPolicyInputError(minimumPounds, maximumPounds, vaultCapacityPence, formEnabled);
+  if (error !== null) return { kind: 'error', message: error };
+  const differs = cashPolicyFormDiffers(
+    formEnabled,
+    minimumPounds,
+    maximumPounds,
+    storedEnabled,
+    storedMinVaultPence,
+    storedMaxVaultPence,
+  );
+  if (differs) return { kind: 'not-applied' };
+  if (!storedEnabled) return { kind: 'off', text: 'Rule is off.' };
+  return {
+    kind: 'on',
+    text: `On. Keeps the vault between ${formatWholePounds(storedMinVaultPence)} and ${formatWholePounds(storedMaxVaultPence)}.`,
+  };
 }
