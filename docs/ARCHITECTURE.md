@@ -513,6 +513,11 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
+`SAVE_VERSION` 25 adds each branch's standing cash policy record — an enabled flag plus the
+minimum and maximum vault cash the rule defends — validated as a boolean flag, two non-negative
+integer pence bounds with min <= max; capacity is deliberately not checked in saves because a
+vault can shrink after the band is set. There is no migration: version 24 and older saves and
+replay exports are rejected rather than inventing policies for branches already in flight.
 `SAVE_VERSION` 24 adds the staff candidate pool and staff `look`; save validation checks exactly
 three slots per role, candidate ids/fields/ranges, refill days, unique ids, the next-candidate
 counter and the independent pool PRNG. There is no migration: version 23 and older saves and replay
@@ -729,7 +734,7 @@ exactly; total deposits and the player's money include both products.
 The world stores service switches, the savings rate, current-account fee, optional player account
 limit, deposit accounts with product, opening day, integer balance and per-account interest
 remainder, the next account number, and the reserve interest remainder. Each branch stores its
-pending cash order, optionally a pending cash collection, and exactly one `cash-<branch-id>`
+pending cash order, optionally a pending cash collection, its standing cash policy, and exactly one `cash-<branch-id>`
 vault asset account in the bank-wide ledger.
 Savings, current accounts and personal loans can each be enabled or disabled with `service.set`;
 disabling a service prevents only new customers or applicants, while existing accounts, loans and
@@ -757,8 +762,16 @@ Costs are paid from reserves first and vault cash second, while affordability us
 Refunds go to reserves. `cash.order` replaces the one pending order, with amount 0 cancelling
 it; ordering more than current reserves is rejected. At the next 08:00 the order moves as much
 as the order, reserves, and free vault space allow, and any undeliverable remainder is dropped.
-After every command and at the end of every step, vault cash above capacity is transferred back
-to reserves.
+`cash.set-policy` records a branch's standing cash rule — enabled flag plus minimum and maximum
+vault cash — with no ledger entries; the maximum is checked against current vault capacity only
+while enabling, so a vault that has since shrunk can always be switched off. The 08:00 cash
+cycle lives in `cashShipments.ts`: each branch first ships any manually scheduled order and
+collection, and only when no manual shipment was due does an enabled rule act — collecting vault
+cash above the maximum down to the band midpoint, or ordering up to the midpoint when below the
+minimum, capped by reserves net of the transit fee and reported through `cash.policy-collect`
+and `cash.policy-order` events. Policy shipments write the same pending fields and ride the same
+transit account, fee and midnight credit as manual ones. After every command and at the end of
+every step, vault cash above capacity is transferred back to reserves.
 
 At 00:00, exact integer interest is posted for the day that has just ended. For each balance,
 the numerator is balance times annual basis points plus the stored remainder, divided by

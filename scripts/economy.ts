@@ -337,18 +337,25 @@ function dominantLine(lines: Record<string, readonly number[]>, useMean: boolean
 }
 
 function printNetWorth(lines: string[], baseResults: EconomyRunResult[]): void {
-  lines.push('## Net worth samples');
+  lines.push('## Your money and net worth samples');
   lines.push('');
-  lines.push('Columns are min / p10 / median / p90 / max across 30 seeds, in that order.');
+  lines.push(
+    'Columns are min / p10 / median / p90 / max across 30 seeds, in that order. Your money is the HUD measure (reserves + vault cash + loans − deposits); net worth adds the book value of premises, land and equipment.',
+  );
   lines.push('');
-  lines.push('| Style | Plot | Day | Net worth spread |');
-  lines.push('| --- | --- | ---: | --- |');
+  lines.push('| Style | Plot | Day | Your money spread | Net worth spread |');
+  lines.push('| --- | --- | ---: | --- | --- |');
   for (const styleName of STYLE_NAMES) {
     for (const plotId of PLOTS) {
       const group = baseGroup(baseResults, styleName, plotId);
       for (const day of SAMPLE_DAYS) {
-        const values = group.map((result) => result.netWorthByDay[day] ?? 0);
-        lines.push(`| ${styleName} | ${plotId} | ${day} | ${moneySpread(values)} |`);
+        const yourMoney = group.map((result) => result.yourMoneyByDay[day] ?? 0);
+        const netWorth = group.map((result) => result.netWorthByDay[day] ?? 0);
+        lines.push(
+          `| ${styleName} | ${plotId} | ${day} | ${moneySpread(yourMoney)} | ${moneySpread(
+            netWorth,
+          )} |`,
+        );
       }
     }
   }
@@ -359,13 +366,13 @@ function printFinalOutcomes(lines: string[], baseResults: EconomyRunResult[]): v
   lines.push('## Final growth and operating profit');
   lines.push('');
   lines.push(
-    'Opening means immediately after the fixed build and hiring script, before the first simulated tick. Operating profit uses the same definition as growth-step affordability. Net-worth columns still use the exact HUD your-money measure.',
+    'Opening means immediately after the fixed build and hiring script, before the first simulated tick. Operating profit uses the same definition as growth-step affordability. "Your money" columns use the exact HUD your-money measure; the net-worth column adds premises, land and equipment book value.',
   );
   lines.push('');
   lines.push(
-    '| Style | Plot | Final above opening | Final above day 7 | Median opening→day-56 change | Positive operating profit | Operating profit median [p10–p90; mean] |',
+    '| Style | Plot | Final above opening | Final above day 7 | Median opening→day-56 change | Median opening→day-56 net worth change | Positive operating profit | Operating profit median [p10–p90; mean] |',
   );
-  lines.push('| --- | --- | ---: | ---: | ---: | ---: | --- |');
+  lines.push('| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |');
   for (const styleName of STYLE_NAMES) {
     for (const plotId of PLOTS) {
       const group = baseGroup(baseResults, styleName, plotId);
@@ -373,17 +380,22 @@ function printFinalOutcomes(lines: string[], baseResults: EconomyRunResult[]): v
         (result) => result.finalYourMoney > result.initialYourMoney,
       ).length;
       const aboveDay7 = group.filter(
-        (result) => result.finalYourMoney > (result.netWorthByDay[7] ?? 0),
+        (result) => result.finalYourMoney > (result.yourMoneyByDay[7] ?? 0),
       ).length;
       const medianChange = summarize(
         group.map((result) => result.finalYourMoney - result.initialYourMoney),
+      )?.median;
+      const medianNetWorthChange = summarize(
+        group.map((result) => result.finalNetWorth - result.initialNetWorth),
       )?.median;
       const profits = group.map(operatingProfit);
       const positiveProfit = profits.filter((profit) => profit > 0).length;
       lines.push(
         `| ${styleName} | ${plotId} | ${aboveOpening}/${group.length} | ${aboveDay7}/${group.length} | ${money(
           medianChange ?? 0,
-        )} | ${positiveProfit}/${group.length} | ${moneyLine(profits)} |`,
+        )} | ${money(medianNetWorthChange ?? 0)} | ${positiveProfit}/${group.length} | ${moneyLine(
+          profits,
+        )} |`,
       );
     }
   }
@@ -523,7 +535,7 @@ function printAffordability(lines: string[], baseResults: EconomyRunResult[]): v
   lines.push('## Time to earn each growth step');
   lines.push('');
   lines.push(
-    'Affordable here means cumulative operating profit since opening reaches the step cost: interest earned plus fees and recoveries, minus interest paid, wages, cash-transit fees and loan write-offs. This avoids counting unspent starting capital as earnings and avoids confusing cash movements with profit. Net worth samples still use the exact HUD “your money” measure. Percentiles are conditional on reaching the step; “never” counts runs that did not reach it by day 56. Real minutes are 1x/2x/4x at the median day.',
+    'Affordable here means cumulative operating profit since opening reaches the step cost: interest earned plus fees and recoveries, minus interest paid, wages, cash-transit fees and loan write-offs. This avoids counting unspent starting capital as earnings and avoids confusing cash movements with profit. The samples table reports both the HUD your-money measure and true net worth. Percentiles are conditional on reaching the step; “never” counts runs that did not reach it by day 56. Real minutes are 1x/2x/4x at the median day.',
   );
   lines.push('');
   lines.push(

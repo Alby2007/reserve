@@ -1,0 +1,513 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  ACCOUNT_IDS,
+  applyCommand,
+  collectionTransitAccountId,
+  createWorld,
+  deserialise,
+  formatMoney,
+  getActiveBranch,
+  getReservesBalance,
+  getVaultCashBalance,
+  getBranchVaultCashCapacity,
+  hashWorld,
+  replay,
+  SAVE_VERSION,
+  serialise,
+  step,
+  toMoney,
+  TRANSIT_FEE_PENCE,
+  VAULT_CAPACITY_PER_SAFE_PENCE,
+  type Command,
+  type CommandLogEntry,
+  type SimEvent,
+  type World,
+} from '@reserve/sim';
+
+import { buildPaceBank } from '../scripts/paceBank.ts';
+
+// Hashes captured on main (f5eff93) by .artifacts/cashrule/captureMain.ts before
+// any standing-cash-rule change. The scenario never enables the rule, so with
+// each branch's cashPolicy field stripped the world must hash identically —
+// this pins the extraction and the new field as behaviour-neutral.
+const MAIN_HASHES: Record<string, string> = {
+  'edge-of-town:day1': 'c251ca5112075aab',
+  'edge-of-town:day2': 'f54efef512036a38',
+  'edge-of-town:day3': '0943a606f15b5e8a',
+  'edge-of-town:day4': '65ff484d138f35ed',
+  'edge-of-town:day5': '2a133cb3dbc61f43',
+  'edge-of-town:day6': '567c943a6dd82045',
+  'high-street:day1': '84b6a9dff0d7e16f',
+  'high-street:day2': '347f169fa9c5deaf',
+  'high-street:day3': '9392d79ad661af62',
+  'high-street:day4': 'ea1a74a2034ac969',
+  'high-street:day5': 'fc19d7177c570b93',
+  'high-street:day6': 'd58d69e826456c5a',
+};
+
+function send(world: World, command: Command): SimEvent[] {
+  const events = applyCommand(world, command);
+  const rejection = events.find((event) => event.type === 'command.rejected');
+  if (rejection !== undefined) {
+    throw new Error(`unexpected rejection for ${command.type}: ${rejection.reason}`);
+  }
+  return events;
+}
+
+function rejectionReason(world: World, command: Command): string {
+  const events = applyCommand(world, command);
+  const rejection = events.find((event) => event.type === 'command.rejected');
+  if (rejection === undefined || rejection.type !== 'command.rejected') {
+    throw new Error(`expected rejection for ${command.type}`);
+  }
+  return rejection.reason;
+}
+
+function stepToTick(world: World, tick: number): SimEvent[] {
+  const events: SimEvent[] = [];
+  while (world.tick < tick) {
+    events.push(...step(world));
+  }
+  return events;
+}
+
+function transitBalance(world: World): number {
+  return world.ledger.balances[collectionTransitAccountId(world.branches[0])] ?? 0;
+}
+
+function transitFeesPaid(world: World): number {
+  return world.ledger.balances[ACCOUNT_IDS.transitFees] ?? 0;
+}
+
+/** Vault capacity needs a valid vault with a reachable safe (10,000,000 pence). */
+function buildVault(world: World): void {
+  send(world, { type: 'build.foundation', x: 1, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.foundation', x: 5, y: 1, width: 5, height: 5 });
+  send(world, { type: 'build.door', x: 1, y: 3 });
+  send(world, { type: 'build.vault-door', x: 5, y: 3 });
+  send(world, { type: 'item.place', itemType: 'safe', x: 7, y: 3, facing: 'north' });
+  send(world, { type: 'room.assign', x: 7, y: 3, roomType: 'vault' });
+}
+
+/** A world with physical vault cash: order a chunk at tick 0, delivered at 08:00. */
+function createVaultedWorld(orderAmount = 500_000): World {
+  const world = createWorld({ seed: 7 });
+  buildVault(world);
+  send(world, { type: 'cash.order', amount: orderAmount });
+  stepToTick(world, 1441);
+  if (getVaultCashBalance(world, world.branches[0]) !== orderAmount) {
+    throw new Error('fixture order did not deliver');
+  }
+  return world;
+}
+
+function stripCashPolicy(world: World): World {
+  const clone = structuredClone(world);
+  for (const branch of clone.branches) {
+    delete (branch as unknown as Record<string, unknown>)['cashPolicy'];
+  }
+  return clone;
+}
+
+function policyEvents(events: readonly SimEvent[]): SimEvent[] {
+  return events.filter(
+    (event) => event.type === 'cash.policy-collect' || event.type === 'cash.policy-order',
+  );
+}
+
+describe('standing cash rule — main parity', () => {
+  it('hashes identically to main once the inert cashPolicy field is stripped', () => {
+    for (const plotId of ['edge-of-town', 'high-street'] as const) {
+      const world = createWorld({ seed: 7, plotId });
+      buildPaceBank(world, false, { tellerCount: 2, completeLoanDesk: true });
+      send(world, { type: 'staff.hire', role: 'loan-officer', branchId: 'branch-1' });
+      send(world, { type: 'service.set', service: 'current', enabled: true });
+      send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
+      send(world, { type: 'cash.order', amount: 3_000_000, branchId: 'branch-1' });
+      for (let day = 1; day <= 6; day += 1) {
+        stepToTick(world, world.tick + 1440);
+        const branch = getActiveBranch(world);
+        if (day === 3) {
+          send(world, {
+            type: 'cash.collect',
+            amount: Math.floor(getVaultCashBalance(world, branch) / 2),
+            branchId: branch.id,
+          });
+        }
+        if (day === 4) {
+          send(world, { type: 'cash.order', amount: 500_000, branchId: branch.id });
+        }
+        expect(hashWorld(stripCashPolicy(world))).toBe(MAIN_HASHES[`${plotId}:day${day}`]);
+      }
+    }
+  });
+});
+
+describe('cash.set-policy command', () => {
+  it('gives every new branch a disabled zero-band policy', () => {
+    const world = createWorld({ seed: 1 });
+    expect(world.branches[0].cashPolicy).toEqual({
+      enabled: false,
+      minVaultPence: 0,
+      maxVaultPence: 0,
+    });
+  });
+
+  it('rejects invalid policies without mutating the world', () => {
+    const world = createWorld({ seed: 7 });
+    const cases: Array<{ command: Command; reason: string }> = [
+      {
+        command: { type: 'cash.set-policy', enabled: true, minVaultPence: 100, maxVaultPence: 50 },
+        reason: 'cash policy minimum £1.00 is above the maximum £0.50',
+      },
+      {
+        command: { type: 'cash.set-policy', enabled: false, minVaultPence: -1, maxVaultPence: 0 },
+        reason: 'cash policy minimum must be a non-negative integer number of pence',
+      },
+      {
+        command: { type: 'cash.set-policy', enabled: false, minVaultPence: 0, maxVaultPence: -5 },
+        reason: 'cash policy maximum must be a non-negative integer number of pence',
+      },
+      {
+        command: {
+          type: 'cash.set-policy',
+          enabled: false,
+          minVaultPence: 1.5,
+          maxVaultPence: 100,
+        },
+        reason: 'cash policy minimum must be a non-negative integer number of pence',
+      },
+      {
+        command: {
+          type: 'cash.set-policy',
+          enabled: 'yes' as unknown as boolean,
+          minVaultPence: 0,
+          maxVaultPence: 0,
+        },
+        reason: 'cash policy enabled must be true or false',
+      },
+      // A fresh world has no safes, so vault capacity is zero.
+      {
+        command: { type: 'cash.set-policy', enabled: true, minVaultPence: 0, maxVaultPence: 1 },
+        reason:
+          'cash policy maximum £0.01 exceeds vault capacity £0.00 ' +
+          '(0 safe(s) at £100,000.00 each)',
+      },
+    ];
+    for (const { command, reason } of cases) {
+      const before = hashWorld(world);
+      expect(rejectionReason(world, command)).toBe(reason);
+      expect(hashWorld(world)).toBe(before);
+    }
+  });
+
+  it('rejects a maximum above vault capacity only while enabling', () => {
+    const world = createVaultedWorld(0);
+    const capacity = getBranchVaultCashCapacity(world.branches[0]);
+    expect(capacity).toBe(10_000_000);
+    expect(
+      rejectionReason(world, {
+        type: 'cash.set-policy',
+        enabled: true,
+        minVaultPence: 0,
+        maxVaultPence: capacity + 1,
+      }),
+    ).toBe(
+      `cash policy maximum ${formatMoney(toMoney(capacity + 1))} exceeds vault capacity ${formatMoney(capacity)} ` +
+        `(1 safe(s) at ${formatMoney(toMoney(VAULT_CAPACITY_PER_SAFE_PENCE))} each)`,
+    );
+    // Disabling is always possible, even with a band the vault can no longer hold.
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: false,
+      minVaultPence: 0,
+      maxVaultPence: capacity * 2,
+    });
+    expect(world.branches[0].cashPolicy).toEqual({
+      enabled: false,
+      minVaultPence: 0,
+      maxVaultPence: capacity * 2,
+    });
+    // And the boundary itself is accepted while enabling.
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 0,
+      maxVaultPence: capacity,
+    });
+    expect(world.branches[0].cashPolicy.enabled).toBe(true);
+  });
+
+  it('treats missing fields as malformed', () => {
+    const world = createWorld({ seed: 7 });
+    const before = hashWorld(world);
+    expect(
+      rejectionReason(world, {
+        type: 'cash.set-policy',
+        enabled: true,
+        minVaultPence: 0,
+      } as unknown as Command),
+    ).toBe('malformed command: cash.set-policy');
+    expect(hashWorld(world)).toBe(before);
+  });
+});
+
+describe('cash policy shipments at 08:00', () => {
+  it('collects vault cash above the maximum down to the midpoint', () => {
+    const world = createVaultedWorld(800_000);
+    const branch = world.branches[0];
+    const feesBefore = transitFeesPaid(world);
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 200_000,
+      maxVaultPence: 400_000,
+    });
+    const events = stepToTick(world, 2880);
+    const collects = events.filter((event) => event.type === 'cash.policy-collect');
+    expect(collects).toHaveLength(1);
+    expect(collects[0]).toMatchObject({
+      branchId: branch.id,
+      amountPence: 500_000,
+      targetPence: 300_000,
+    });
+    expect(getVaultCashBalance(world, branch)).toBe(300_000);
+    expect(transitBalance(world)).toBe(500_000);
+    expect(transitFeesPaid(world)).toBe(feesBefore + TRANSIT_FEE_PENCE);
+    // Same rail as a manual collection: the transit credit lands at midnight.
+    stepToTick(world, 3840);
+    expect(transitBalance(world)).toBe(0);
+    const credit = world.ledger.transactions.find(
+      (tx) => tx.description === 'Cash collection credited',
+    );
+    const reservesEntry = credit?.entries.find((entry) => entry.accountId === ACCOUNT_IDS.reserves);
+    expect(reservesEntry?.amount).toBe(500_000);
+  });
+
+  it('orders vault cash below the minimum up to the midpoint', () => {
+    const world = createVaultedWorld(100_000);
+    const branch = world.branches[0];
+    const feesBefore = transitFeesPaid(world);
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 500_000,
+      maxVaultPence: 900_000,
+    });
+    const events = stepToTick(world, 2880);
+    const orders = events.filter((event) => event.type === 'cash.policy-order');
+    expect(orders).toHaveLength(1);
+    expect(orders[0]).toMatchObject({
+      branchId: branch.id,
+      requestedPence: 600_000,
+      orderedPence: 600_000,
+      shortfallPence: 0,
+      targetPence: 700_000,
+    });
+    expect(getVaultCashBalance(world, branch)).toBe(700_000);
+    expect(transitFeesPaid(world)).toBe(feesBefore + TRANSIT_FEE_PENCE);
+  });
+
+  it('does nothing while vault cash sits inside the band', () => {
+    const world = createVaultedWorld(500_000);
+    const feesBefore = transitFeesPaid(world);
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 200_000,
+      maxVaultPence: 900_000,
+    });
+    const events = stepToTick(world, 2880);
+    expect(policyEvents(events)).toHaveLength(0);
+    expect(getVaultCashBalance(world, world.branches[0])).toBe(500_000);
+    expect(transitFeesPaid(world)).toBe(feesBefore);
+  });
+
+  it('yields the morning to a manually scheduled order', () => {
+    const world = createVaultedWorld(100_000);
+    const branch = world.branches[0];
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 500_000,
+      maxVaultPence: 900_000,
+    });
+    stepToTick(world, 2870);
+    const feesBefore = transitFeesPaid(world);
+    send(world, { type: 'cash.order', amount: 200_000, branchId: branch.id });
+    const events = stepToTick(world, 2880);
+    // The manual delivery ships and charges its one fee; the rule stays quiet
+    // even though the delivered vault cash is still below the minimum.
+    expect(policyEvents(events)).toHaveLength(0);
+    expect(getVaultCashBalance(world, branch)).toBe(300_000);
+    expect(transitFeesPaid(world)).toBe(feesBefore + TRANSIT_FEE_PENCE);
+  });
+
+  it('orders only what reserves can cover and reports the shortfall', () => {
+    const world = createVaultedWorld(100_000);
+    const branch = world.branches[0];
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 500_000,
+      maxVaultPence: 900_000,
+    });
+    // Drain reserves until reserves - fee < the 600,000 pence the rule needs.
+    // Reserve interest keeps accruing until the 08:00 tick, so read the balance
+    // the tick before the shipment rather than the balance right after spending.
+    const reserves = getReservesBalance(world);
+    send(world, { type: 'debug.spend', amount: reserves - 400_000 });
+    stepToTick(world, 2879);
+    const reservesBeforeShipment = getReservesBalance(world);
+    expect(reservesBeforeShipment).toBeLessThan(603_000);
+    const events = stepToTick(world, 2880);
+    const orders = events.filter((event) => event.type === 'cash.policy-order');
+    expect(orders).toHaveLength(1);
+    const ordered = reservesBeforeShipment - TRANSIT_FEE_PENCE;
+    expect(orders[0]).toMatchObject({
+      requestedPence: 600_000,
+      orderedPence: ordered,
+      shortfallPence: 600_000 - ordered,
+      targetPence: 700_000,
+    });
+    expect(getVaultCashBalance(world, branch)).toBe(100_000 + ordered);
+    // Reserves paid the delivery plus the fee; nothing was left for more.
+    expect(getReservesBalance(world)).toBe(0);
+
+    // With reserves at or below the fee the rule still reports, ships nothing
+    // and charges nothing on the following morning.
+    const feesBefore = transitFeesPaid(world);
+    const nextEvents = stepToTick(world, 4320);
+    const nextOrders = nextEvents.filter((event) => event.type === 'cash.policy-order');
+    expect(nextOrders).toHaveLength(1);
+    expect(nextOrders[0]).toMatchObject({
+      orderedPence: 0,
+      shortfallPence: 700_000 - (100_000 + ordered),
+    });
+    expect(getVaultCashBalance(world, branch)).toBe(100_000 + ordered);
+    expect(transitFeesPaid(world)).toBe(feesBefore);
+  });
+
+  it('still accepts and executes manual cash orders and collections', () => {
+    const world = createVaultedWorld(500_000);
+    const branch = world.branches[0];
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 200_000,
+      maxVaultPence: 400_000,
+    });
+    // Vault 500,000 sits above the 400,000 maximum: without the manual
+    // shipments pending the rule would collect at 08:00.
+    send(world, { type: 'cash.order', amount: 50_000, branchId: branch.id });
+    send(world, { type: 'cash.collect', amount: 50_000, branchId: branch.id });
+    const feesBefore = transitFeesPaid(world);
+    const events = stepToTick(world, 2880);
+    expect(policyEvents(events)).toHaveLength(0);
+    // Order delivered then collection picked up: net vault unchanged, two fees.
+    expect(getVaultCashBalance(world, branch)).toBe(500_000);
+    expect(transitBalance(world)).toBe(50_000);
+    expect(transitFeesPaid(world)).toBe(feesBefore + 2 * TRANSIT_FEE_PENCE);
+  });
+});
+
+describe('cash policy determinism and persistence', () => {
+  it('replays a command log containing cash.set-policy to the same hash', () => {
+    const run = (): { world: World; commandLog: CommandLogEntry[] } => {
+      const world = createWorld({ seed: 3 });
+      const commandLog: CommandLogEntry[] = [];
+      const logged = (command: Command): void => {
+        commandLog.push({ tick: world.tick, command });
+        send(world, command);
+      };
+      for (const command of [
+        { type: 'build.foundation', x: 1, y: 1, width: 5, height: 5 },
+        { type: 'build.foundation', x: 5, y: 1, width: 5, height: 5 },
+        { type: 'build.door', x: 1, y: 3 },
+        { type: 'build.vault-door', x: 5, y: 3 },
+        { type: 'item.place', itemType: 'safe', x: 7, y: 3, facing: 'north' },
+        { type: 'room.assign', x: 7, y: 3, roomType: 'vault' },
+        {
+          type: 'cash.set-policy',
+          enabled: true,
+          minVaultPence: 100_000,
+          maxVaultPence: 900_000,
+        },
+        { type: 'cash.order', amount: 500_000 },
+      ] satisfies Command[]) {
+        logged(command);
+      }
+      stepToTick(world, 2000);
+      logged({ type: 'cash.collect', amount: 50_000 });
+      stepToTick(world, 4320);
+      return { world, commandLog };
+    };
+
+    const first = run();
+    const second = run();
+    const hash = hashWorld(first.world);
+    // Same seed and same commands always hash the same.
+    expect(hashWorld(second.world)).toBe(hash);
+    // And the recorded command log replays to that hash.
+    const result = replay({ seed: 3 }, first.commandLog, first.world.tick);
+    expect(result.hash).toBe(hash);
+  });
+
+  it('preserves cashPolicy across a save round trip', () => {
+    const world = createVaultedWorld(300_000);
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 100_000,
+      maxVaultPence: 500_000,
+    });
+    const restored = deserialise(serialise(world));
+    expect(restored.branches[0].cashPolicy).toEqual(world.branches[0].cashPolicy);
+    expect(restored.branches[0].cashPolicy).toEqual({
+      enabled: true,
+      minVaultPence: toMoney(100_000),
+      maxVaultPence: toMoney(500_000),
+    });
+    expect(hashWorld(restored)).toBe(hashWorld(world));
+  });
+});
+
+describe('cashPolicy save validation', () => {
+  it('rejects missing, inverted, fractional and non-boolean policies', () => {
+    const world = createVaultedWorld(0);
+    const save = JSON.parse(serialise(world)) as {
+      version: number;
+      world: { branches: Array<Record<string, unknown>> };
+    };
+    expect(save.version).toBe(SAVE_VERSION);
+
+    const missing = structuredClone(save);
+    delete missing.world.branches[0]?.['cashPolicy'];
+    expect(() => deserialise(JSON.stringify(missing))).toThrow('Invalid save');
+
+    const inverted = structuredClone(save);
+    inverted.world.branches[0]!['cashPolicy'] = {
+      enabled: true,
+      minVaultPence: 200,
+      maxVaultPence: 100,
+    };
+    expect(() => deserialise(JSON.stringify(inverted))).toThrow('Invalid save');
+
+    const fractional = structuredClone(save);
+    fractional.world.branches[0]!['cashPolicy'] = {
+      enabled: true,
+      minVaultPence: 1.5,
+      maxVaultPence: 100,
+    };
+    expect(() => deserialise(JSON.stringify(fractional))).toThrow('Invalid save');
+
+    const nonBoolean = structuredClone(save);
+    nonBoolean.world.branches[0]!['cashPolicy'] = {
+      enabled: 'yes',
+      minVaultPence: 0,
+      maxVaultPence: 100,
+    };
+    expect(() => deserialise(JSON.stringify(nonBoolean))).toThrow('Invalid save');
+  });
+});

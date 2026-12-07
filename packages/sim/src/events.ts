@@ -1,4 +1,5 @@
 import type { TilePosition } from './grid.js';
+import type { Money } from './money.js';
 
 export interface CommandAcceptedEvent {
   type: 'command.accepted';
@@ -47,6 +48,24 @@ export interface StaffCandidatePoolEvent {
   role: 'teller' | 'loan-officer';
 }
 
+export interface CashPolicyCollectEvent {
+  type: 'cash.policy-collect';
+  tick: number;
+  branchId: string;
+  amountPence: Money;
+  targetPence: Money;
+}
+
+export interface CashPolicyOrderEvent {
+  type: 'cash.policy-order';
+  tick: number;
+  branchId: string;
+  requestedPence: Money;
+  orderedPence: Money;
+  shortfallPence: Money;
+  targetPence: Money;
+}
+
 export type SimEvent =
   | CommandAcceptedEvent
   | CommandRejectedEvent
@@ -54,4 +73,6 @@ export type SimEvent =
   | WorldTilesChangedEvent
   | WorldItemsChangedEvent
   | StaffUnpaidEvent
-  | StaffCandidatePoolEvent;
+  | StaffCandidatePoolEvent
+  | CashPolicyCollectEvent
+  | CashPolicyOrderEvent;

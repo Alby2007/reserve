@@ -33,14 +33,15 @@ import { createWorld, hashWorld, step } from '@reserve/sim';
 // - staff-portrait-menu milestone: the neutral staff-name list expanded from 8
 //   to 60 entries. Draw count and ordering are unchanged, but the chosen names
 //   are different world bytes, so only the name-dependent pins move.
+// - standing-cash-rule milestone: branches gain a disabled cashPolicy record; behaviour without the rule is unchanged (verified against main via stripped-field hashes in tests/cashPolicy.test.ts)
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('7b6d14f16cf9bb44');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('3b3a47de1f7ef833');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('f3a75f66d993bfcf');
+    expect(hashWorld(world)).toBe('a25db34f48abc47e');
   });
 });

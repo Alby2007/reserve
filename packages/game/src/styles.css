@@ -556,6 +556,16 @@ button[aria-pressed='true'] {
   font: inherit;
 }
 
+.cash-policy-on {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.cash-policy-on input {
+  width: auto;
+}
+
 .form-buttons {
   flex-wrap: wrap;
   justify-content: flex-start;

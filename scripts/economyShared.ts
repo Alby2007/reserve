@@ -157,9 +157,14 @@ export interface EconomyRunResult {
   styleName: StyleName;
   sensitivity?: SensitivityVariant | undefined;
   ticks: number;
+  /** HUD your-money measure (reserves + vault cash + loans − deposits) per sample day. */
+  yourMoneyByDay: Record<number, number>;
+  /** True net worth (your money + premises, land and equipment book value) per sample day. */
   netWorthByDay: Record<number, number>;
   finalYourMoney: number;
   initialYourMoney: number;
+  finalNetWorth: number;
+  initialNetWorth: number;
   endInsolvent: boolean;
   firstNegativeYourMoneyDay: number | null;
   firstUnpaidDay: number | null;
