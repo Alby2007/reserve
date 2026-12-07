@@ -2,6 +2,15 @@ import type { Money, StaffRatings, StaffRarity, StaffRole } from '@reserve/sim';
 
 /** Pure view-model rules for the staff candidate menu. */
 
+/** Uniform inset on each side of a staff portrait box: an 88% centred sprite area. */
+export const STAFF_PORTRAIT_INSET_FRACTION = 0.06;
+
+/** Centre every sprite cell at the same fraction of its frame, never per-sprite fitting. */
+export function staffPortraitSpriteArea(boxSizePx: number): { insetPx: number; contentPx: number } {
+  const insetPx = boxSizePx * STAFF_PORTRAIT_INSET_FRACTION;
+  return { insetPx, contentPx: boxSizePx - insetPx * 2 };
+}
+
 export const STAFF_RARITY_LABELS: Record<StaffRarity, string> = {
   common: 'Common',
   skilled: 'Skilled',

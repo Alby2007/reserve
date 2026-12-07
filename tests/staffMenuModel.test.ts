@@ -7,6 +7,7 @@ import {
   personInitials,
   reconcileStaffCandidateSelection,
   selectionToggles,
+  staffPortraitSpriteArea,
   staffStatBars,
   STAFF_RARITY_COLOURS,
   STAFF_RARITY_LABELS,
@@ -106,6 +107,13 @@ describe('staff menu view model', () => {
     const second = { role: 'teller' as const, slotIndex: 1, candidateId: 'candidate-2' };
     expect(selectionToggles(first, second)).toEqual(second);
     expect(selectionToggles(null, second)).toEqual(second);
+  });
+
+  it('uses one uniform centred inset for large and small portrait boxes', () => {
+    expect(staffPortraitSpriteArea(76)).toEqual({ insetPx: 4.56, contentPx: 66.88 });
+    expect(staffPortraitSpriteArea(36)).toEqual({ insetPx: 2.16, contentPx: 31.68 });
+    expect(staffPortraitSpriteArea(76).contentPx / 76).toBeCloseTo(0.88);
+    expect(staffPortraitSpriteArea(36).contentPx / 36).toBeCloseTo(0.88);
   });
 
   it('emphasises two or fewer days left and extracts initials for flat fallback portraits', () => {

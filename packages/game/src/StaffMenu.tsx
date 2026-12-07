@@ -16,6 +16,7 @@ import {
   personInitials,
   reconcileStaffCandidateSelection,
   selectionToggles,
+  staffPortraitSpriteArea,
   staffStatBars,
   STAFF_RARITY_COLOURS,
   STAFF_RARITY_LABELS,
@@ -46,6 +47,29 @@ interface StaffMenuProps {
   fireStaff: (staffId: string) => void;
 }
 
+const portraitCellCache = new Map<string, string>();
+
+/** Copy one runtime-selected cell, exactly as the renderer does for pixi textures. */
+function portraitCellDataUrl(
+  sheet: HTMLImageElement,
+  cellPx: number,
+  cellX: number,
+  cellY: number,
+): string | null {
+  const key = `${cellPx}:${cellX},${cellY}`;
+  const cached = portraitCellCache.get(key);
+  if (cached !== undefined) return cached;
+  const canvas = document.createElement('canvas');
+  canvas.width = cellPx;
+  canvas.height = cellPx;
+  const context = canvas.getContext('2d');
+  if (context === null) return null;
+  context.drawImage(sheet, cellX * cellPx, cellY * cellPx, cellPx, cellPx, 0, 0, cellPx, cellPx);
+  const url = canvas.toDataURL('image/png');
+  portraitCellCache.set(key, url);
+  return url;
+}
+
 function spriteStyle(
   catalog: ArtCatalog | null,
   role: StaffRole,
@@ -60,11 +84,13 @@ function spriteStyle(
   if (index === null) return null;
   const pick = options[index];
   if (pick === undefined || picks.sheet !== 'people.png') return null;
-  const scale = sizePx / picks.cellPx;
+  const area = staffPortraitSpriteArea(sizePx);
+  const cellUrl = portraitCellDataUrl(sheet, picks.cellPx, pick[0], pick[1]);
+  if (cellUrl === null) return null;
   return {
-    backgroundImage: `url(/local-art/${picks.sheet})`,
-    backgroundPosition: `${-pick[0] * picks.cellPx * scale}px ${-pick[1] * picks.cellPx * scale}px`,
-    backgroundSize: `${sheet.naturalWidth * scale}px ${sheet.naturalHeight * scale}px`,
+    backgroundImage: `url(${cellUrl})`,
+    backgroundPosition: `${area.insetPx}px ${area.insetPx}px`,
+    backgroundSize: `${area.contentPx}px ${area.contentPx}px`,
     imageRendering: 'pixelated',
   };
 }
