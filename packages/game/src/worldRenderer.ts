@@ -40,6 +40,7 @@ import type { PeopleRole } from './peopleArt';
 import {
   facingFromMotion,
   oppositePersonFacing,
+  cosmeticPeopleLookIndex,
   peopleFrameForFacing,
   peopleSpriteLayout,
   personBadgeColour,
@@ -502,7 +503,10 @@ export class WorldRenderer {
 
       const lookRole: PeopleRole = person.kind === 'staff' ? person.role : 'customer';
       const looks = this.art?.people?.roles[lookRole] ?? [];
-      const lookIndex = stablePeopleLookIndex(person.id, looks.length);
+      const lookIndex =
+        person.kind === 'staff'
+          ? cosmeticPeopleLookIndex(person.look, looks.length)
+          : stablePeopleLookIndex(person.id, looks.length);
       const frames = lookIndex === null ? null : (looks[lookIndex] ?? null);
       if (frames !== null) {
         const choice = peopleFrameForFacing(visual.facing);

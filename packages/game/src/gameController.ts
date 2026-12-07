@@ -157,7 +157,7 @@ export interface HudSnapshot {
   openBuildCategory: string | null;
   lastMessage: string | null;
   staff: Array<
-    Pick<StaffMember, 'id' | 'name' | 'status' | 'fired' | 'role' | 'rarity' | 'ratings'>
+    Pick<StaffMember, 'id' | 'name' | 'status' | 'fired' | 'role' | 'rarity' | 'ratings' | 'look'>
   >;
   staffPool: Record<
     StaffRole,
@@ -763,6 +763,7 @@ export class GameController {
         fired: staff.fired,
         rarity: staff.rarity,
         ratings: { ...staff.ratings },
+        look: staff.look,
       })),
       staffPool: {
         teller: this.world.staffPool.slots.teller.map((slot, slotIndex) => ({

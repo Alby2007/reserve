@@ -7,12 +7,14 @@ import {
   deserialise,
   drawStaffRarity,
   hashWorld,
+  nextPrng,
   replay,
   serialise,
   staffWagePence,
   step,
   STAFF_CANDIDATE_EXPIRY_DAYS,
   STAFF_REFILL_AFTER_HIRE_DAYS,
+  STAFF_NAMES,
   STAFF_REFILL_AFTER_PASS_DAYS,
   worldTimeAtTick,
   type Command,
@@ -78,6 +80,36 @@ describe('staff candidate pool', () => {
     expect(ids.size).toBe(6);
     expect(names.size).toBe(6);
     expect(world.staffPool.nextCandidateNumber).toBe(7);
+  });
+
+  it('uses an expanded deterministic neutral name list without changing draw counts', () => {
+    expect(STAFF_NAMES.length).toBeGreaterThanOrEqual(40);
+    expect(new Set(STAFF_NAMES).size).toBe(STAFF_NAMES.length);
+    const first = createWorld({ seed: 42 });
+    const second = createWorld({ seed: 42 });
+    expect(first.staffPool.slots.teller.map((slot) => slot.candidate?.name)).toEqual(
+      second.staffPool.slots.teller.map((slot) => slot.candidate?.name),
+    );
+
+    const candidate = first.staffPool.slots.teller[0]?.candidate;
+    expect(candidate).not.toBeNull();
+    const worldBefore = { ...first.prng };
+    accept(first, { type: 'staff.hire', role: 'teller', candidateId: candidate!.id });
+    expect(first.prng).toEqual(worldBefore);
+
+    const refillCandidate = first.staffPool.slots.teller
+      .map((slot) => slot.candidate)
+      .find((entry) => entry !== null);
+    if (refillCandidate !== null && refillCandidate !== undefined) {
+      accept(first, { type: 'staff.pass', candidateId: refillCandidate.id });
+      expect(first.prng).toEqual(worldBefore);
+    }
+
+    const legacy = createWorld({ seed: 42 });
+    const expected = { ...legacy.prng };
+    nextPrng(expected);
+    accept(legacy, { type: 'staff.hire', role: 'teller' });
+    expect(legacy.prng).toEqual(expected);
   });
 
   it('hires a candidate exactly, empties the slot, and refills only after the hire delay', () => {

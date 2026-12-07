@@ -4,6 +4,7 @@ import { loadGameArt } from '../packages/game/src/artState';
 import type { ArtCatalog } from '../packages/game/src/artCatalog';
 import { parsePeoplePicks } from '../packages/game/src/peopleArt';
 import {
+  cosmeticPeopleLookIndex,
   facingFromMotion,
   oppositePersonFacing,
   PEOPLE_SPRITE_SCALE,
@@ -102,6 +103,15 @@ describe('stable people look choice', () => {
       stablePeopleLookIndex('customer-test-17', 33),
     );
     expect(stablePeopleLookIndex('customer-test-17', 0)).toBeNull();
+  });
+
+  it('maps a stored cosmetic look deterministically into the available sprite range', () => {
+    expect(cosmeticPeopleLookIndex(0, 4)).toBe(0);
+    expect(cosmeticPeopleLookIndex(1, 4)).toBe(1);
+    expect(cosmeticPeopleLookIndex(5, 4)).toBe(1);
+    expect(cosmeticPeopleLookIndex(0xffffffff, 4)).toBe(3);
+    expect(cosmeticPeopleLookIndex(7, 0)).toBeNull();
+    expect(cosmeticPeopleLookIndex(-1, 4)).toBeNull();
   });
 });
 

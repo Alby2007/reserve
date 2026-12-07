@@ -91,7 +91,9 @@ exactly £80 and £120 per day. Players choose from three deterministic candidat
 candidates have names, cosmetic look seeds, rarity, ratings, wages and eight-day availability;
 they can be hired or passed, and empty slots refill after role-independent hire/pass/expiry
 delays. Direct anonymous/profile hiring remains only a dev and measurement-harness seam.
-Portraits and richer hiring UI are later work.
+The staff panel presents each role's three slots as rarity-bordered portraits with keyboard
+selection, shared Hire/Pass actions and informational hover cards. Portrait art is cosmetic and
+local-only; without it the menu uses flat rarity-coloured initials.
 
 At the end of each interview the bank decides the application. The amount (£1,000–£15,000 in
 whole hundreds), term (28, 56 or 84 days) and risk (low, medium or high) are drawn for each
