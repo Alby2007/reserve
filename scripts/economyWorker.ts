@@ -3,6 +3,7 @@ import { parentPort } from 'node:worker_threads';
 import {
   ACCOUNT_IDS,
   createWorld,
+  getNetWorthBalance,
   getYourMoneyBalance,
   isBankTrading,
   START_OF_DAY_MINUTES,
@@ -61,12 +62,13 @@ function noteCompletedDay(
   world: World,
   completedDay: number,
   operatingProfit: number,
-  netWorthByDay: Record<number, number>,
+  samples: { yourMoneyByDay: Record<number, number>; netWorthByDay: Record<number, number> },
   affordabilityDays: EconomyRunResult['affordabilityDays'],
 ): { negative: boolean; trading: boolean } {
   const yourMoney = getYourMoneyBalance(world);
   if ((SAMPLE_DAYS as readonly number[]).includes(completedDay)) {
-    netWorthByDay[completedDay] = yourMoney;
+    samples.yourMoneyByDay[completedDay] = yourMoney;
+    samples.netWorthByDay[completedDay] = getNetWorthBalance(world);
   }
   for (const stepName of Object.keys(GROWTH_COSTS) as Array<keyof typeof GROWTH_COSTS>) {
     if (affordabilityDays[stepName] === null && operatingProfit >= GROWTH_COSTS[stepName]) {
@@ -99,7 +101,9 @@ function runTask(task: EconomyTask): EconomyRunResult {
   orderCashIfNeeded(world, task.style);
 
   const initialYourMoney = getYourMoneyBalance(world);
+  const initialNetWorth = getNetWorthBalance(world);
   const finalTick = endOfDayTick(HORIZON_DAYS);
+  const yourMoneyByDay: Record<number, number> = {};
   const netWorthByDay: Record<number, number> = {};
   const affordabilityDays: EconomyRunResult['affordabilityDays'] = {
     thirdCounter: null,
@@ -183,7 +187,7 @@ function runTask(task: EconomyTask): EconomyRunResult {
       world,
       completedDay,
       cumulativeOperatingProfit,
-      netWorthByDay,
+      { yourMoneyByDay, netWorthByDay },
       affordabilityDays,
     );
     if (firstNegativeYourMoneyDay === null && endState.negative) {
@@ -196,6 +200,7 @@ function runTask(task: EconomyTask): EconomyRunResult {
 
   service.trustAtEnd = world.town.trust;
   const finalYourMoney = getYourMoneyBalance(world);
+  const finalNetWorth = getNetWorthBalance(world);
   return {
     id: task.id,
     seed: task.seed,
@@ -203,9 +208,12 @@ function runTask(task: EconomyTask): EconomyRunResult {
     styleName: task.styleName,
     sensitivity: task.sensitivity,
     ticks: world.tick,
+    yourMoneyByDay,
     netWorthByDay,
     finalYourMoney,
     initialYourMoney,
+    finalNetWorth,
+    initialNetWorth,
     endInsolvent: finalYourMoney < 0,
     firstNegativeYourMoneyDay,
     firstUnpaidDay,

@@ -33,6 +33,11 @@ vault cash account, and each reachable safe in a valid vault in that branch hold
 above that branch's capacity moves back to reserves. Ordering cash uses reserves and is delivered
 at the next 08:00 in branch list order, subject to remaining reserves and free space in that
 branch's vault; one order per branch is pending at a time and can be replaced or cancelled.
+A branch can also carry a standing cash rule — a minimum and maximum vault-cash band switched on
+from the Bank panel. Each morning at 08:00, after any shipment the player scheduled, the rule
+collects vault cash down to the band's midpoint when the vault sits above the maximum, or orders
+cash up to the midpoint when it sits below the minimum, on the same delivery rail and transit
+fee; idle vault cash is shown as what it costs per day in forgone reserve interest.
 Deposits enter the serving counter's desk cash, not the vault directly: each teller counter
 holds real money in its own ledger account, and withdrawals and closures are paid out of that
 drawer. The drawer's band — capacity and float — is player-tunable per counter in stepped

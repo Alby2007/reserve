@@ -33,6 +33,7 @@ DEFAULT_LOAN_RATE_BPS
 DEFAULT_PLOT_HEIGHT
 DEFAULT_PLOT_WIDTH
 DEFAULT_STARTING_CASH_PENCE
+DAYS_PER_YEAR
 DESK_CASH_CAPACITY_PENCE
 DESK_CASH_FLOAT_PENCE
 DESK_COST_PENCE
@@ -72,6 +73,7 @@ MIN_LOAN_RATE_BPS
 PERSONALITIES
 PLOT_DEFINITIONS
 PLOT_IDS
+RESERVE_ANNUAL_RATE_BPS
 RIVAL_CURRENT_ACCOUNT_FEE_PENCE
 RIVAL_LOAN_RATE_BPS
 ROOM_REQUIREMENT_DEFINITIONS
@@ -157,6 +159,7 @@ getDepositsBalance
 getDeskCashBalance
 getEnclosedAreas
 getInMarketBorrowers
+getNetWorthBalance
 getPlotDefinition
 getProductDepositsBalance
 getQueuingCustomerCount
@@ -246,7 +249,12 @@ type BuildFloorCommand
 type BuildFoundationCommand
 type BuildVaultDoorCommand
 type BuildWallCommand
+type CashCollectCommand
 type CashOrderCommand
+type CashPolicy
+type CashPolicyCollectEvent
+type CashPolicyOrderEvent
+type CashSetPolicyCommand
 type Command
 type CommandAcceptedEvent
 type CommandLogEntry

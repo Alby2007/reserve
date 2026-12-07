@@ -338,6 +338,13 @@ export interface GridState {
   tiles: Tile[];
 }
 
+/** Standing cash rule: keep vault cash inside a band via daily 08:00 shipments. */
+export interface CashPolicy {
+  enabled: boolean;
+  minVaultPence: Money;
+  maxVaultPence: Money;
+}
+
 export interface Branch {
   id: string;
   plotId: PlotId;
@@ -354,6 +361,7 @@ export interface Branch {
    * Entries missing here use the default constants — the record is explicit
    * world data so a future GUI slider is a UI-only change. */
   counterCashSettings?: Record<string, { capacityPence: number; floatPence: number }> | undefined;
+  cashPolicy: CashPolicy;
 }
 
 export function vaultCashAccountId(branch: Branch): string {
@@ -522,6 +530,7 @@ function createBranchState(id: string, width: number, height: number, plotId: Pl
     customers: [],
     layoutRevision: 0,
     pendingCashOrderPence: toMoney(0),
+    cashPolicy: { enabled: false, minVaultPence: toMoney(0), maxVaultPence: toMoney(0) },
   };
 }
 
@@ -805,5 +814,21 @@ export function getYourMoneyBalance(world: World): Money {
       getTotalVaultCashBalance(world) +
       outstanding -
       getDepositsBalance(world),
+  );
+}
+
+/**
+ * Net worth: your money plus the book value the ledger records for what the
+ * bank owns — premises, land and equipment. Construction and item spending
+ * moves cash into these asset accounts, so it changes your money but not net
+ * worth; there is no depreciation.
+ */
+export function getNetWorthBalance(world: World): Money {
+  const balance = (accountId: string): Money => world.ledger.balances[accountId] ?? toMoney(0);
+  return toMoney(
+    getYourMoneyBalance(world) +
+      balance(ACCOUNT_IDS.premises) +
+      balance(ACCOUNT_IDS.land) +
+      balance(ACCOUNT_IDS.equipment),
   );
 }

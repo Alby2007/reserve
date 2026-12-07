@@ -29,6 +29,7 @@ import {
   nonNegativeIntegerInput,
   wholePoundsToPence,
 } from './bankingPanel';
+import { idleVaultCashDailyCostPence } from './bankPanelModel';
 import type { GameController } from './gameController';
 import {
   inMarketBorrowersText,
@@ -256,6 +257,10 @@ export function Hud({ controller }: HudProps) {
   const [cashCollectPounds, setCashCollectPounds] = useState('');
   const [cashOrderError, setCashOrderError] = useState<string | null>(null);
   const [cashCollectError, setCashCollectError] = useState<string | null>(null);
+  const [cashPolicyEnabled, setCashPolicyEnabled] = useState(false);
+  const [cashPolicyMinPounds, setCashPolicyMinPounds] = useState('');
+  const [cashPolicyMaxPounds, setCashPolicyMaxPounds] = useState('');
+  const [cashPolicyError, setCashPolicyError] = useState<string | null>(null);
   const [accountLimitInput, setAccountLimitInput] = useState('');
   const [minimumReserveInput, setMinimumReserveInput] = useState('');
   const [minimumReserveError, setMinimumReserveError] = useState<string | null>(null);
@@ -288,6 +293,32 @@ export function Hud({ controller }: HudProps) {
   const [panelTop, setPanelTop] = useState('3rem');
   const [panelBottom, setPanelBottom] = useState('6rem');
   const openPanel = snapshot.openPanel;
+  const storedCashPolicy = snapshot.cashPolicy;
+  const cashPolicyIsDefault =
+    !storedCashPolicy.enabled &&
+    storedCashPolicy.minVaultPence === 0 &&
+    storedCashPolicy.maxVaultPence === 0;
+  const cashPolicyMidPence = Math.floor(
+    (storedCashPolicy.minVaultPence + storedCashPolicy.maxVaultPence) / 2,
+  );
+
+  // Re-sync the rule inputs only when the stored policy itself changes —
+  // snapshot refreshes every frame must not clobber what the player is typing.
+  useEffect(() => {
+    setCashPolicyEnabled(storedCashPolicy.enabled);
+    setCashPolicyMinPounds(String(storedCashPolicy.minVaultPence / 100));
+    setCashPolicyMaxPounds(
+      String(
+        (cashPolicyIsDefault ? snapshot.vaultCapacityPence : storedCashPolicy.maxVaultPence) / 100,
+      ),
+    );
+  }, [
+    storedCashPolicy.enabled,
+    storedCashPolicy.minVaultPence,
+    storedCashPolicy.maxVaultPence,
+    cashPolicyIsDefault,
+    snapshot.vaultCapacityPence,
+  ]);
   const peopleArtCatalog = artOn ? getLoadedArtCatalog() : null;
 
   useEffect(() => {
@@ -333,6 +364,21 @@ export function Hud({ controller }: HudProps) {
     }
     setCashCollectError(null);
     controller.collectCash(amount);
+  };
+
+  const submitCashPolicy = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const minPence = wholePoundsToPence(cashPolicyMinPounds);
+    const maxPence = wholePoundsToPence(cashPolicyMaxPounds);
+    if (minPence === null || maxPence === null) {
+      setCashPolicyError('Enter whole numbers of pounds.');
+      return;
+    }
+    const events = controller.setCashPolicy(cashPolicyEnabled, minPence, maxPence);
+    const rejection = events.find((entry) => entry.type === 'command.rejected');
+    setCashPolicyError(
+      rejection !== undefined && rejection.type === 'command.rejected' ? rejection.reason : null,
+    );
   };
 
   const submitAccountLimit = (event: FormEvent<HTMLFormElement>): void => {
@@ -731,6 +777,10 @@ export function Hud({ controller }: HudProps) {
                   <dt>Your money</dt>
                   <dd>{formatMoney(snapshot.yourMoneyPence)}</dd>
                 </div>
+                <div title="Your money plus what you own: premises, land and equipment.">
+                  <dt>Net worth</dt>
+                  <dd>{formatMoney(snapshot.netWorthPence)}</dd>
+                </div>
                 <div>
                   <dt>Lent out</dt>
                   <dd>{formatMoney(snapshot.totalOutstandingLoansPence)}</dd>
@@ -827,6 +877,56 @@ export function Hud({ controller }: HudProps) {
               <p className="fee-disclosure">
                 A {formatMoney(toMoney(TRANSIT_FEE_PENCE))} transit fee applies per shipment.
               </p>
+
+              <section>
+                <p className="figures-heading">Standing cash rule</p>
+                <form className="panel-form" onSubmit={submitCashPolicy}>
+                  <label className="cash-policy-on">
+                    <input
+                      checked={cashPolicyEnabled}
+                      type="checkbox"
+                      onChange={(event) => setCashPolicyEnabled(event.target.checked)}
+                    />
+                    On
+                  </label>
+                  <label>
+                    Minimum (£)
+                    <input
+                      inputMode="numeric"
+                      min="0"
+                      step="1"
+                      type="number"
+                      value={cashPolicyMinPounds}
+                      onChange={(event) => setCashPolicyMinPounds(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Maximum (£)
+                    <input
+                      inputMode="numeric"
+                      min="0"
+                      step="1"
+                      type="number"
+                      value={cashPolicyMaxPounds}
+                      onChange={(event) => setCashPolicyMaxPounds(event.target.value)}
+                    />
+                  </label>
+                  <div className="form-buttons">
+                    <button type="submit">Apply rule</button>
+                  </div>
+                  {cashPolicyError !== null && <p className="input-error">{cashPolicyError}</p>}
+                </form>
+                <p className="pending-order">
+                  {snapshot.cashPolicy.enabled
+                    ? `On: at 08:00, collects down to ${formatMoney(toMoney(cashPolicyMidPence))} above ${formatMoney(snapshot.cashPolicy.maxVaultPence)} and orders up to ${formatMoney(toMoney(cashPolicyMidPence))} below ${formatMoney(snapshot.cashPolicy.minVaultPence)}. A transit fee applies per shipment.`
+                    : 'Off.'}
+                </p>
+                <p className="fee-disclosure">
+                  Idle vault cash costs about{' '}
+                  {formatMoney(toMoney(idleVaultCashDailyCostPence(snapshot.vaultCashPence)))} per
+                  day.
+                </p>
+              </section>
             </aside>
           )}
 

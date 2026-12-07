@@ -7,6 +7,7 @@ import {
   DEFAULT_PLOT_WIDTH,
   DEFAULT_STARTING_CASH_PENCE,
   FIXED_TIMESTEP_MS,
+  formatMoney,
   getAccountCapacity,
   getDepositsBalance,
   getReservesBalance,
@@ -16,6 +17,7 @@ import {
   getQueuingCustomerCount,
   getSavingsAccountMaximum,
   getVaultCashBalance,
+  getNetWorthBalance,
   getYourMoneyBalance,
   getActiveLoans,
   getTotalOutstandingLoans,
@@ -39,6 +41,7 @@ import {
   type Command,
   type CommandLogEntry,
   type CommandRejectedEvent,
+  type CashPolicy,
   type GameSpeed,
   type Money,
   type SimEvent,
@@ -113,8 +116,10 @@ export interface HudSnapshot {
   totalDepositsPence: Money;
   feeIncomePence: Money;
   yourMoneyPence: Money;
+  netWorthPence: Money;
   pendingCashOrderPence: Money;
   pendingCashCollectionPence: Money;
+  cashPolicy: CashPolicy;
   totalPendingCashOrderPence: Money;
   openingChecklist: BranchOpeningChecklist;
   services: Record<ServiceId, boolean>;
@@ -260,6 +265,8 @@ function commandLabel(command: Command): string {
       return 'Cash order';
     case 'cash.collect':
       return 'Cash collection';
+    case 'cash.set-policy':
+      return 'Standing cash rule';
     case 'branch.open':
       return 'Open for business';
     case 'loans.set-rate':
@@ -449,6 +456,15 @@ export class GameController {
     return this.sendCommand({ type: 'cash.collect', amount: amountPence });
   }
 
+  public setCashPolicy(enabled: boolean, minVaultPence: number, maxVaultPence: number): SimEvent[] {
+    return this.sendCommand({
+      type: 'cash.set-policy',
+      enabled,
+      minVaultPence,
+      maxVaultPence,
+    });
+  }
+
   public cancelCashCollection(): SimEvent[] {
     return this.collectCash(0);
   }
@@ -508,6 +524,7 @@ export class GameController {
           : `${commandLabel(command)} accepted`
         : `Rejected: ${rejection.reason}`;
     this.noteStaffPoolEvent(events);
+    this.noteCashPolicyEvent(events);
     this.emitEvents(events);
     this.notify();
     return events;
@@ -557,6 +574,7 @@ export class GameController {
 
       this.invalidateDerivedWorldState(events);
       this.noteStaffPoolEvent(events);
+      this.noteCashPolicyEvent(events);
       this.emitEvents(events);
       this.notify();
     }
@@ -591,6 +609,26 @@ export class GameController {
         : event.type === 'staff.candidate-passed'
           ? `${event.name} passed over`
           : `${event.name} left for a rival`;
+  }
+
+  private noteCashPolicyEvent(events: readonly SimEvent[]): void {
+    let event: Extract<SimEvent, { type: 'cash.policy-collect' | 'cash.policy-order' }> | undefined;
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const candidate = events[index];
+      if (candidate?.type === 'cash.policy-collect' || candidate?.type === 'cash.policy-order') {
+        event = candidate;
+        break;
+      }
+    }
+    if (event === undefined) return;
+    if (event.type === 'cash.policy-collect') {
+      this.lastMessage = `Standing cash rule: collected ${formatMoney(event.amountPence)} to reserves (vault target ${formatMoney(event.targetPence)})`;
+      return;
+    }
+    this.lastMessage =
+      event.shortfallPence > 0
+        ? `Standing cash rule: reserves could only cover ${formatMoney(event.orderedPence)} of the ${formatMoney(event.requestedPence)} needed`
+        : `Standing cash rule: ordered ${formatMoney(event.orderedPence)} (vault target ${formatMoney(event.targetPence)})`;
   }
 
   private invalidateDerivedWorldState(events: readonly SimEvent[]): void {
@@ -629,10 +667,12 @@ export class GameController {
         0 - (this.world.ledger.balances[ACCOUNT_IDS.feeIncome] ?? toMoney(0)),
       ),
       yourMoneyPence: getYourMoneyBalance(this.world),
+      netWorthPence: getNetWorthBalance(this.world),
       pendingCashOrderPence: getActiveBranch(this.world).pendingCashOrderPence,
       pendingCashCollectionPence: toMoney(
         getActiveBranch(this.world).pendingCashCollectionPence ?? 0,
       ),
+      cashPolicy: { ...getActiveBranch(this.world).cashPolicy },
       totalPendingCashOrderPence: getTotalPendingCashOrders(this.world),
       openingChecklist: getBranchOpeningChecklist(this.world, getActiveBranch(this.world)),
       services: { ...this.world.services },

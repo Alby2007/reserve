@@ -18,12 +18,18 @@ import {
   MAX_SAVINGS_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
   TELLER_COUNTER_COST_PENCE,
-  TRANSIT_FEE_PENCE,
+  VAULT_CAPACITY_PER_SAFE_PENCE,
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
 } from './constants.js';
 import { structureRemovalValue } from './tileComponents.js';
-import { enforceVaultCapacity, paymentEntries, paymentEntriesAcrossBranches } from './banking.js';
+import {
+  enforceVaultCapacity,
+  getBranchVaultCashCapacity,
+  paymentEntries,
+  paymentEntriesAcrossBranches,
+} from './banking.js';
+import { cashCollectionRejection, cashOrderRejection } from './cashShipments.js';
 import { reconcileCustomersAfterLayoutChange } from './customers.js';
 import type { CommandRejectedEvent, SimEvent } from './events.js';
 import { getEnclosedAreas, isInBounds, tileIndex, type TilePosition } from './grid.js';
@@ -38,8 +44,6 @@ import {
   deskCashAccountId,
   getBranchCashBalance,
   getCashBalance,
-  getReservesBalance,
-  getVaultCashBalance,
   itemTiles,
   vaultCashAccountId,
   type DoorOrientation,
@@ -54,6 +58,7 @@ import {
   type LoanRisk,
   type World,
   type Branch,
+  type CashPolicy,
   getDeskCashBalance,
 } from './world.js';
 
@@ -164,6 +169,14 @@ export interface CashCollectCommand {
   branchId?: string;
 }
 
+export interface CashSetPolicyCommand {
+  type: 'cash.set-policy';
+  enabled: boolean;
+  minVaultPence: number;
+  maxVaultPence: number;
+  branchId?: string;
+}
+
 export interface BranchOpenCommand {
   type: 'branch.open';
   branchId?: string;
@@ -256,6 +269,7 @@ export type Command =
   | RoomClearCommand
   | CashOrderCommand
   | CashCollectCommand
+  | CashSetPolicyCommand
   | BranchOpenCommand
   | SavingsSetRateCommand
   | SavingsSetAccountLimitCommand
@@ -309,6 +323,7 @@ type CommandPlan =
       staffFireId?: string;
       cashOrderPence?: Money;
       cashCollectionPence?: Money;
+      cashPolicy?: CashPolicy;
       savingsRateBps?: number;
       savingsAccountLimit?: number | null;
       serviceId?: ServiceId;
@@ -352,6 +367,7 @@ const BRANCH_COMMAND_TYPES = new Set([
   'staff.fire',
   'cash.order',
   'cash.collect',
+  'cash.set-policy',
   'branch.open',
   'counter.set-cash-band',
 ]);
@@ -1582,21 +1598,12 @@ function planSavingsSetAccountLimit(command: SavingsSetAccountLimitCommand): Com
 }
 
 function planCashOrder(world: World, branch: Branch, command: CashOrderCommand): CommandPlan {
-  if (!isMoneyValue(command.amount) || command.amount < 0) {
+  const reason = cashOrderRejection(world, command.amount);
+  if (reason !== null) {
     return {
       ok: false,
       commandType: command.type,
-      reason: 'cash order amount must be a non-negative integer number of pence',
-    };
-  }
-  // The fee rides the same rail as the principal: scheduling commits both, so
-  // affordability is measured against amount + fee - a shipment the bank
-  // cannot afford to execute cannot be scheduled.
-  if (command.amount > 0 && command.amount + TRANSIT_FEE_PENCE > getReservesBalance(world)) {
-    return {
-      ok: false,
-      commandType: command.type,
-      reason: `cash order exceeds reserves: ${formatMoney(toMoney(command.amount))} plus the ${formatMoney(toMoney(TRANSIT_FEE_PENCE))} transit fee requested but only ${formatMoney(getReservesBalance(world))} is available`,
+      reason,
     };
   }
   return {
@@ -1615,22 +1622,12 @@ function planCashOrder(world: World, branch: Branch, command: CashOrderCommand):
 }
 
 function planCashCollect(world: World, branch: Branch, command: CashCollectCommand): CommandPlan {
-  if (!isMoneyValue(command.amount) || command.amount < 0) {
+  const reason = cashCollectionRejection(world, branch, command.amount);
+  if (reason !== null) {
     return {
       ok: false,
       commandType: command.type,
-      reason: 'cash collection amount must be a non-negative integer number of pence',
-    };
-  }
-  // Mirror of the order validation against its own source: the vault is the
-  // collection's source, and the fee rides the same rail. Vault cash moves
-  // before pickup and the pickup honestly takes what exists - the scheduling
-  // check is a sanity rail, not a guarantee.
-  if (command.amount > 0 && command.amount > getVaultCashBalance(world, branch)) {
-    return {
-      ok: false,
-      commandType: command.type,
-      reason: `cash collection exceeds vault cash: ${formatMoney(toMoney(command.amount))} requested but only ${formatMoney(getVaultCashBalance(world, branch))} is in the vault`,
+      reason,
     };
   }
   return {
@@ -1645,6 +1642,72 @@ function planCashCollect(world: World, branch: Branch, command: CashCollectComma
     itemRemovalIds: [],
     entries: [],
     cashCollectionPence: toMoney(command.amount),
+  };
+}
+
+function planCashSetPolicy(
+  world: World,
+  branch: Branch,
+  command: CashSetPolicyCommand,
+): CommandPlan {
+  const commandType = command.type;
+  if (typeof command.enabled !== 'boolean') {
+    return {
+      ok: false,
+      commandType,
+      reason: 'cash policy enabled must be true or false',
+    };
+  }
+  if (!isMoneyValue(command.minVaultPence) || command.minVaultPence < 0) {
+    return {
+      ok: false,
+      commandType,
+      reason: 'cash policy minimum must be a non-negative integer number of pence',
+    };
+  }
+  if (!isMoneyValue(command.maxVaultPence) || command.maxVaultPence < 0) {
+    return {
+      ok: false,
+      commandType,
+      reason: 'cash policy maximum must be a non-negative integer number of pence',
+    };
+  }
+  if (command.minVaultPence > command.maxVaultPence) {
+    return {
+      ok: false,
+      commandType,
+      reason: `cash policy minimum ${formatMoney(toMoney(command.minVaultPence))} is above the maximum ${formatMoney(toMoney(command.maxVaultPence))}`,
+    };
+  }
+  // Capacity is only a constraint while the rule is on: a bank that shrank its
+  // vault after setting a band must still be able to switch the rule off.
+  if (command.enabled) {
+    const capacity = getBranchVaultCashCapacity(branch);
+    if (command.maxVaultPence > capacity) {
+      const safes = capacity / VAULT_CAPACITY_PER_SAFE_PENCE;
+      return {
+        ok: false,
+        commandType,
+        reason: `cash policy maximum ${formatMoney(toMoney(command.maxVaultPence))} exceeds vault capacity ${formatMoney(capacity)} (${safes} safe(s) at ${formatMoney(toMoney(VAULT_CAPACITY_PER_SAFE_PENCE))} each)`,
+      };
+    }
+  }
+  return {
+    ok: true,
+    commandType,
+    description: commandType,
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: [],
+    mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [],
+    entries: [],
+    cashPolicy: {
+      enabled: command.enabled,
+      minVaultPence: toMoney(command.minVaultPence),
+      maxVaultPence: toMoney(command.maxVaultPence),
+    },
   };
 }
 
@@ -1888,6 +1951,17 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
       if (!('amount' in command)) return malformed(commandType);
       {
         const planned = planCashCollect(world, branch!, command as unknown as CashCollectCommand);
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
+    case 'cash.set-policy':
+      if (!('enabled' in command) || !('minVaultPence' in command) || !('maxVaultPence' in command))
+        return malformed(commandType);
+      {
+        const planned = planCashSetPolicy(
+          world,
+          branch!,
+          command as unknown as CashSetPolicyCommand,
+        );
         return planned.ok ? { ...planned, branch: branch! } : planned;
       }
     case 'branch.open': {
@@ -2134,6 +2208,9 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   }
   if (plan.cashCollectionPence !== undefined && branch !== undefined) {
     branch.pendingCashCollectionPence = plan.cashCollectionPence;
+  }
+  if (plan.cashPolicy !== undefined && branch !== undefined) {
+    branch.cashPolicy = plan.cashPolicy;
   }
   if (plan.savingsRateBps !== undefined) world.savingsRateBps = plan.savingsRateBps;
   if (plan.savingsAccountLimit !== undefined) world.savingsAccountLimit = plan.savingsAccountLimit;

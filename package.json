@@ -20,7 +20,8 @@
     "pace": "pnpm --silent --filter @reserve/sim build && node scripts/pace.ts",
     "economy": "pnpm --silent --filter @reserve/sim build && node scripts/economy.ts",
     "loanbook": "pnpm --silent --filter @reserve/sim build && node scripts/loanBook.ts",
-    "staffstats": "pnpm --silent --filter @reserve/sim build && node scripts/staffStats.ts"
+    "staffstats": "pnpm --silent --filter @reserve/sim build && node scripts/staffStats.ts",
+    "cashrule": "pnpm --silent --filter @reserve/sim build && node scripts/standingCashRule.ts"
   },
   "devDependencies": {
     "@reserve/sim": "workspace:*",

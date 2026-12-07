@@ -9,6 +9,7 @@ import {
   getReservesBalance,
   getTotalOutstandingLoans,
   getTotalVaultCashBalance,
+  getNetWorthBalance,
   getYourMoneyBalance,
   hashWorld,
   SAVE_VERSION,
@@ -29,6 +30,7 @@ import { summarizeLedgerTransactions, transactionsSince } from './ledgerScan.ts'
 
 export interface ReplayDailyLine extends EconomyDailyLine {
   hudMoney: number;
+  netWorth: number;
   activeLoans: number;
   deposits: number;
   savingsDeposits: number;
@@ -64,6 +66,7 @@ export interface ReplayRun {
     savingsDeposits: number;
     currentDeposits: number;
     hudMoney: number;
+    netWorth: number;
   };
   totals: EconomyDailyLine & {
     approved: number;
@@ -91,6 +94,7 @@ function makeDailyLine(
     writtenOff: lending.amountWrittenOff,
     recovered: lending.recovered,
     hudMoney: getYourMoneyBalance(world),
+    netWorth: getNetWorthBalance(world),
     activeLoans: world.loans.length,
     deposits: getDepositsBalance(world),
     savingsDeposits: getProductDepositsBalance(world, 'savings'),
@@ -236,6 +240,7 @@ export function replayExported(exported: ExportedReplay): ReplayRun {
       savingsDeposits: getProductDepositsBalance(world, 'savings'),
       currentDeposits: getProductDepositsBalance(world, 'current'),
       hudMoney: getYourMoneyBalance(world),
+      netWorth: getNetWorthBalance(world),
     },
     totals,
   };
@@ -261,9 +266,11 @@ function printWindowTable(lines: string[], run: ReplayRun): void {
   );
   lines.push('');
   lines.push(
-    '| Days | Complete days | Reserve interest/day | Loan interest/day | Fees/day | Saver interest/day | Wages/day | Transit fees/day | Loan losses/day | Recoveries/day | End HUD money | End active loans | End deposits |',
+    '| Days | Complete days | Reserve interest/day | Loan interest/day | Fees/day | Saver interest/day | Wages/day | Transit fees/day | Loan losses/day | Recoveries/day | End HUD money | End net worth | End active loans | End deposits |',
   );
-  lines.push('| --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | --- |');
+  lines.push(
+    '| --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | --- |',
+  );
   for (const window of replayWindows(run.daily.length)) {
     const rows = windowLines(run.daily, window);
     const end = rows[rows.length - 1];
@@ -297,7 +304,7 @@ function printWindowTable(lines: string[], run: ReplayRun): void {
         days,
       )} | ${money(
         end?.hudMoney ?? 0,
-      )} | ${end?.activeLoans ?? 0} | ${money(end?.deposits ?? 0)} |`,
+      )} | ${money(end?.netWorth ?? 0)} | ${end?.activeLoans ?? 0} | ${money(end?.deposits ?? 0)} |`,
     );
   }
   lines.push('');
@@ -361,6 +368,7 @@ export function formatReplayReport(run: ReplayRun, fileName: string): string {
   lines.push(`| Current deposits | ${money(run.closing.currentDeposits)} |`);
   lines.push(`| Total deposits | ${money(run.closing.deposits)} |`);
   lines.push(`| HUD money | ${money(run.closing.hudMoney)} |`);
+  lines.push(`| Net worth | ${money(run.closing.netWorth)} |`);
   lines.push('');
   return lines.join('\n');
 }

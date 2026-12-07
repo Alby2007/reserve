@@ -630,6 +630,25 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
   ) {
     fail('branch pending cash collection must be a non-negative safe integer');
   }
+  const cashPolicyValue = branchValue['cashPolicy'];
+  if (!isRecord(cashPolicyValue)) {
+    fail('branch cash policy must be an object');
+  }
+  const cashPolicyEnabled = cashPolicyValue['enabled'];
+  if (typeof cashPolicyEnabled !== 'boolean') {
+    fail('branch cash policy enabled must be boolean');
+  }
+  const cashPolicyMin = cashPolicyValue['minVaultPence'];
+  const cashPolicyMax = cashPolicyValue['maxVaultPence'];
+  if (!isMoneyValue(cashPolicyMin) || cashPolicyMin < 0) {
+    fail('branch cash policy minimum must be a non-negative safe integer');
+  }
+  if (!isMoneyValue(cashPolicyMax) || cashPolicyMax < 0) {
+    fail('branch cash policy maximum must be a non-negative safe integer');
+  }
+  if (cashPolicyMin > cashPolicyMax) {
+    fail('branch cash policy minimum must not exceed its maximum');
+  }
 
   if (!Array.isArray(branchValue['customers'])) fail('world customers must be an array');
   const customerIds = new Set<string>();
@@ -890,6 +909,11 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       ? { pendingCashCollectionPence: pendingCashCollectionValue }
       : {}),
     ...(counterCashSettings !== undefined ? { counterCashSettings } : {}),
+    cashPolicy: {
+      enabled: cashPolicyEnabled,
+      minVaultPence: cashPolicyMin,
+      maxVaultPence: cashPolicyMax,
+    },
     highestItemNumber,
     highestStaffNumber,
     highestCustomerNumber,
