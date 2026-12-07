@@ -3,7 +3,6 @@ import {
   formatMoney,
   TRANSIT_FEE_PENCE,
   GAME_SPEEDS,
-  LOAN_OFFICER_DAILY_WAGE_PENCE,
   LOAN_RATE_STEP_BPS,
   MAX_CURRENT_ACCOUNT_FEE_PENCE,
   MAX_LOAN_RATE_BPS,
@@ -12,7 +11,6 @@ import {
   RIVAL_CURRENT_ACCOUNT_FEE_PENCE,
   RIVAL_LOAN_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
-  TELLER_DAILY_WAGE_PENCE,
   toMoney,
 } from '@reserve/sim';
 import {
@@ -1250,14 +1248,41 @@ export function Hud({ controller }: HudProps) {
               <div className="hud-panel-heading">
                 <strong>Staff</strong>
               </div>
-              <div className="form-buttons">
-                <button type="button" onClick={() => controller.hireTeller()}>
-                  Hire teller {formatMoney(toMoney(TELLER_DAILY_WAGE_PENCE))}/day
-                </button>
-                <button type="button" onClick={() => controller.hireLoanOfficer()}>
-                  Hire loan officer {formatMoney(toMoney(LOAN_OFFICER_DAILY_WAGE_PENCE))}/day
-                </button>
-              </div>
+              {(['teller', 'loan-officer'] as const).map((role) => (
+                <section key={role} aria-label={`${formatStaffRole(role)} candidates`}>
+                  <strong>{formatStaffRole(role)} candidates</strong>
+                  <ul>
+                    {snapshot.staffPool[role].map((slot) => (
+                      <li key={slot.slotIndex}>
+                        {slot.candidate === null ? (
+                          <span>Arriving in {slot.daysUntilRefill ?? 0} days</span>
+                        ) : (
+                          <span>
+                            {slot.candidate.name} — {slot.candidate.rarity} —{' '}
+                            {Object.entries(slot.candidate.ratings)
+                              .map(([stat, rating]) => `${stat} ${rating}`)
+                              .join(', ')}{' '}
+                            — {formatMoney(slot.candidate.dailyWagePence)}/day —{' '}
+                            {slot.candidate.daysUntilLeave} days left{' '}
+                            <button
+                              type="button"
+                              onClick={() => controller.hireCandidate(role, slot.candidate!.id)}
+                            >
+                              Hire
+                            </button>{' '}
+                            <button
+                              type="button"
+                              onClick={() => controller.passCandidate(slot.candidate!.id)}
+                            >
+                              Pass
+                            </button>
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
               {snapshot.staff.length === 0 ? (
                 <p>No staff hired.</p>
               ) : (

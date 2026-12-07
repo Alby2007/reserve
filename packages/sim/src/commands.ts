@@ -32,6 +32,8 @@ import { formatMoney, isMoneyValue, toMoney, type Money } from './money.js';
 import { getBranchOpeningChecklist } from './opening.js';
 import { createStaffMember, payHiredStaffIfNeeded, reconcileStaffCounters } from './staff.js';
 import { validateStaffProfile, type StaffProfile } from './staffProfile.js';
+import { candidateExpired, findStaffCandidate, vacateStaffCandidate } from './staffPool.js';
+import { worldTimeAtTick } from './time.js';
 import {
   deskCashAccountId,
   getBranchCashBalance,
@@ -212,9 +214,17 @@ export interface LoansSetMinimumReserveCommand {
 export interface StaffHireCommand {
   type: 'staff.hire';
   role: 'teller' | 'loan-officer';
-  /** Optional harness/debug quality profile. Omitted means baseline Common 50/50. */
+  /** Candidate-pool hire used by the player-facing HUD. */
+  candidateId?: string;
+  /** DEV/HARNESS SEAM: explicit quality profile. Omitting both candidateId and profile is the
+   * role-only dev/harness hire: baseline Common 50/50. The HUD uses neither seam. */
   profile?: StaffProfile;
   branchId?: string;
+}
+
+export interface StaffPassCommand {
+  type: 'staff.pass';
+  candidateId: string;
 }
 
 export interface StaffFireCommand {
@@ -256,6 +266,7 @@ export type Command =
   | LoansSetStrictnessCommand
   | LoansSetMinimumReserveCommand
   | StaffHireCommand
+  | StaffPassCommand
   | StaffFireCommand
   | CounterSetCashBandCommand;
 
@@ -294,6 +305,7 @@ type CommandPlan =
       writeOff?: Money;
       removedItemCount?: number;
       staffHire?: boolean;
+      staffPassCandidateId?: string;
       staffFireId?: string;
       cashOrderPence?: Money;
       cashCollectionPence?: Money;
@@ -1665,12 +1677,12 @@ function planBranchOpen(world: World, branch: Branch, command: BranchOpenCommand
 
 function freeStaffPlan(
   commandType: string,
-  extra: { staffHire?: boolean; staffFireId?: string },
+  extra: { staffHire?: boolean; staffPassCandidateId?: string; staffFireId?: string },
 ): CommandPlan {
   return {
     ok: true,
     commandType,
-    description: commandType === 'staff.hire' ? 'Hire teller' : 'Fire teller',
+    description: commandType,
     cost: toMoney(0),
     refund: toMoney(0),
     affectedTiles: [],
@@ -1682,14 +1694,62 @@ function freeStaffPlan(
   };
 }
 function planStaffHire(world: World, command: StaffHireCommand): CommandPlan {
-  void world;
   if (command.role !== 'teller' && command.role !== 'loan-officer')
     return { ok: false, commandType: command.type, reason: 'unknown staff role' };
-  if (command.profile !== undefined) {
+  if (command.candidateId !== undefined) {
+    if (typeof command.candidateId !== 'string' || command.candidateId.length === 0) {
+      return {
+        ok: false,
+        commandType: command.type,
+        reason: 'candidate id must be a non-empty string',
+      };
+    }
+    if (command.profile !== undefined) {
+      return {
+        ok: false,
+        commandType: command.type,
+        reason: 'candidate id cannot be combined with an explicit profile',
+      };
+    }
+    const reference = findStaffCandidate(world.staffPool, command.candidateId);
+    if (reference === undefined) {
+      return { ok: false, commandType: command.type, reason: 'unknown staff candidate' };
+    }
+    if (candidateExpired(reference.candidate, worldTimeAtTick(world.tick).day)) {
+      return { ok: false, commandType: command.type, reason: 'staff candidate has expired' };
+    }
+    if (reference.role !== command.role) {
+      return {
+        ok: false,
+        commandType: command.type,
+        reason: 'staff candidate is for another role',
+      };
+    }
+  } else if (command.profile !== undefined) {
+    // DEV/HARNESS SEAM: pace, stress and statistics scripts depend on direct
+    // role-only/profile hires. The player-facing HUD only uses candidateId.
     const valid = validateStaffProfile(command.role, command.profile);
     if (!valid.ok) return { ok: false, commandType: command.type, reason: valid.reason };
   }
   return freeStaffPlan(command.type, { staffHire: true });
+}
+
+function planStaffPass(world: World, command: StaffPassCommand): CommandPlan {
+  if (typeof command.candidateId !== 'string' || command.candidateId.length === 0) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: 'candidate id must be a non-empty string',
+    };
+  }
+  const reference = findStaffCandidate(world.staffPool, command.candidateId);
+  if (reference === undefined) {
+    return { ok: false, commandType: command.type, reason: 'unknown staff candidate' };
+  }
+  if (candidateExpired(reference.candidate, worldTimeAtTick(world.tick).day)) {
+    return { ok: false, commandType: command.type, reason: 'staff candidate has expired' };
+  }
+  return freeStaffPlan(command.type, { staffPassCandidateId: command.candidateId });
 }
 function planStaffFire(branch: Branch, command: StaffFireCommand): CommandPlan {
   if (typeof command.staffId !== 'string' || command.staffId.length === 0)
@@ -1864,6 +1924,9 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
         const planned = planStaffHire(world, command as unknown as StaffHireCommand);
         return planned.ok ? { ...planned, branch: branch! } : planned;
       }
+    case 'staff.pass':
+      if (!('candidateId' in command)) return malformed(commandType);
+      return planStaffPass(world, command as unknown as StaffPassCommand);
     case 'staff.fire':
       if (!('staffId' in command)) return malformed(commandType);
       {
@@ -1934,13 +1997,55 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   if (plan.staffHire === true) {
     const hireCommand = command as StaffHireCommand;
     const branch = plan.branch!;
-    const staff = createStaffMember(world, branch, hireCommand.role, hireCommand.profile);
+    let candidateIdentity: { name: string; look: number; dailyWagePence: Money } | undefined;
+    let profile = hireCommand.profile;
+    if (hireCommand.candidateId !== undefined) {
+      const reference = findStaffCandidate(world.staffPool, hireCommand.candidateId);
+      if (reference === undefined) {
+        return [rejection(world, plan.commandType, 'unknown staff candidate')];
+      }
+      const candidate = vacateStaffCandidate(
+        world,
+        reference,
+        'hire',
+        worldTimeAtTick(world.tick).day,
+      );
+      candidateIdentity = {
+        name: candidate.name,
+        look: candidate.look,
+        dailyWagePence: candidate.dailyWagePence,
+      };
+      profile = { rarity: candidate.rarity, ratings: candidate.ratings };
+    }
+    const staff = createStaffMember(world, branch, hireCommand.role, profile, candidateIdentity);
     branch.staff.push(staff);
     world.nextStaffNumber += 1;
     const events = payHiredStaffIfNeeded(world, branch, staff);
     enforceVaultCapacity(world);
     events.push({ type: 'command.accepted', tick: world.tick, commandType: plan.commandType });
     return events;
+  }
+  if (plan.staffPassCandidateId !== undefined) {
+    const reference = findStaffCandidate(world.staffPool, plan.staffPassCandidateId);
+    if (reference === undefined) {
+      return [rejection(world, plan.commandType, 'unknown staff candidate')];
+    }
+    const candidate = vacateStaffCandidate(
+      world,
+      reference,
+      'pass',
+      worldTimeAtTick(world.tick).day,
+    );
+    return [
+      {
+        type: 'staff.candidate-passed',
+        tick: world.tick,
+        candidateId: candidate.id,
+        name: candidate.name,
+        role: reference.role,
+      },
+      { type: 'command.accepted', tick: world.tick, commandType: plan.commandType },
+    ];
   }
   if (plan.staffFireId !== undefined) {
     const staffBranch = plan.branch!;

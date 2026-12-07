@@ -39,10 +39,19 @@ export interface StaffUnpaidEvent {
   staffName: string;
 }
 
+export interface StaffCandidatePoolEvent {
+  type: 'staff.candidate-arrived' | 'staff.candidate-passed' | 'staff.candidate-left';
+  tick: number;
+  candidateId: string;
+  name: string;
+  role: 'teller' | 'loan-officer';
+}
+
 export type SimEvent =
   | CommandAcceptedEvent
   | CommandRejectedEvent
   | LedgerTransactionPostedEvent
   | WorldTilesChangedEvent
   | WorldItemsChangedEvent
-  | StaffUnpaidEvent;
+  | StaffUnpaidEvent
+  | StaffCandidatePoolEvent;

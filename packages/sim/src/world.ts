@@ -20,6 +20,7 @@ import { toMoney, type Money } from './money.js';
 import { getPlotDefinition, isPlotId, type PlotId } from './plots.js';
 import { createPrngState, nextPrng, type PrngState } from './prng.js';
 import type { StaffRarity, StaffRatings, StaffRole } from './staffProfile.js';
+import { createStaffPoolState, type StaffPoolState } from './staffPool.js';
 
 export type FloorKind = 'ground' | 'indoor';
 export type StructureKind = 'none' | 'wall' | 'door' | 'vault-door';
@@ -126,6 +127,8 @@ export interface StaffMember {
   ratings: StaffRatings;
   /** Daily wage fixed at hire time; later wage-curve retunes never rewrite it. */
   dailyWagePence: Money;
+  /** Cosmetic portrait seed copied from the hiring candidate; 0 for dev/harness hires. */
+  look: number;
   x: number;
   y: number;
   status: StaffStatus;
@@ -477,6 +480,8 @@ export interface World {
   savingsAccounts: SavingsAccount[];
   nextSavingsAccountNumber: number;
   reserveInterestRemainder: number;
+  /** Independent deterministic hiring market. Hidden internals stay out of HUD snapshots. */
+  staffPool: StaffPoolState;
   ledger: LedgerState;
 }
 
@@ -655,6 +660,7 @@ export function createWorld(config: WorldConfig): World {
     savingsAccounts: [],
     nextSavingsAccountNumber: 1,
     reserveInterestRemainder: 0,
+    staffPool: createStaffPoolState(config.seed),
     ledger,
   };
 }

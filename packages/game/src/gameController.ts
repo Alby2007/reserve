@@ -47,6 +47,8 @@ import {
   type ItemFacing,
   type RoomEvaluation,
   type StaffMember,
+  type StaffCandidate,
+  type StaffRole,
   type CustomerDailyFigures,
   type LoanDailyFigures,
   type ActiveLoan,
@@ -156,6 +158,15 @@ export interface HudSnapshot {
   lastMessage: string | null;
   staff: Array<
     Pick<StaffMember, 'id' | 'name' | 'status' | 'fired' | 'role' | 'rarity' | 'ratings'>
+  >;
+  staffPool: Record<
+    StaffRole,
+    Array<{
+      slotIndex: number;
+      candidate: (StaffCandidate & { daysUntilLeave: number }) | null;
+      refillDay: number | null;
+      daysUntilRefill: number | null;
+    }>
   >;
   staffedCounters: number;
   usableCounters: number;
@@ -269,6 +280,8 @@ function commandLabel(command: Command): string {
       return 'Set current account fee';
     case 'staff.hire':
       return command.role === 'loan-officer' ? 'Hire loan officer' : 'Hire teller';
+    case 'staff.pass':
+      return 'Pass candidate';
     case 'staff.fire':
       return 'Fire teller';
     case 'counter.set-cash-band':
@@ -408,12 +421,12 @@ export class GameController {
     this.notify();
   }
 
-  public hireTeller(): SimEvent[] {
-    return this.sendCommand({ type: 'staff.hire', role: 'teller' });
+  public hireCandidate(role: StaffRole, candidateId: string): SimEvent[] {
+    return this.sendCommand({ type: 'staff.hire', role, candidateId });
   }
 
-  public hireLoanOfficer(): SimEvent[] {
-    return this.sendCommand({ type: 'staff.hire', role: 'loan-officer' });
+  public passCandidate(candidateId: string): SimEvent[] {
+    return this.sendCommand({ type: 'staff.pass', candidateId });
   }
 
   public fireStaff(staffId: string): SimEvent[] {
@@ -494,6 +507,7 @@ export class GameController {
           ? 'Open. Customers can join from tomorrow.'
           : `${commandLabel(command)} accepted`
         : `Rejected: ${rejection.reason}`;
+    this.noteStaffPoolEvent(events);
     this.emitEvents(events);
     this.notify();
     return events;
@@ -542,12 +556,42 @@ export class GameController {
       }
 
       this.invalidateDerivedWorldState(events);
+      this.noteStaffPoolEvent(events);
       this.emitEvents(events);
       this.notify();
     }
 
     this.animationFrameHandle = requestAnimationFrame(this.onFrame);
   };
+
+  private noteStaffPoolEvent(events: readonly SimEvent[]): void {
+    let event:
+      | Extract<
+          SimEvent,
+          {
+            type: 'staff.candidate-arrived' | 'staff.candidate-passed' | 'staff.candidate-left';
+          }
+        >
+      | undefined;
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const candidate = events[index];
+      if (
+        candidate?.type === 'staff.candidate-arrived' ||
+        candidate?.type === 'staff.candidate-passed' ||
+        candidate?.type === 'staff.candidate-left'
+      ) {
+        event = candidate;
+        break;
+      }
+    }
+    if (event === undefined) return;
+    this.lastMessage =
+      event.type === 'staff.candidate-arrived'
+        ? `${event.name} is available for interview`
+        : event.type === 'staff.candidate-passed'
+          ? `${event.name} passed over`
+          : `${event.name} left for a rival`;
+  }
 
   private invalidateDerivedWorldState(events: readonly SimEvent[]): void {
     if (
@@ -720,6 +764,34 @@ export class GameController {
         rarity: staff.rarity,
         ratings: { ...staff.ratings },
       })),
+      staffPool: {
+        teller: this.world.staffPool.slots.teller.map((slot, slotIndex) => ({
+          slotIndex,
+          candidate:
+            slot.candidate === null
+              ? null
+              : {
+                  ...slot.candidate,
+                  ratings: { ...slot.candidate.ratings },
+                  daysUntilLeave: Math.max(0, slot.candidate.expiresDay - time.day),
+                },
+          refillDay: slot.refillDay,
+          daysUntilRefill: slot.refillDay === null ? null : Math.max(0, slot.refillDay - time.day),
+        })),
+        'loan-officer': this.world.staffPool.slots['loan-officer'].map((slot, slotIndex) => ({
+          slotIndex,
+          candidate:
+            slot.candidate === null
+              ? null
+              : {
+                  ...slot.candidate,
+                  ratings: { ...slot.candidate.ratings },
+                  daysUntilLeave: Math.max(0, slot.candidate.expiresDay - time.day),
+                },
+          refillDay: slot.refillDay,
+          daysUntilRefill: slot.refillDay === null ? null : Math.max(0, slot.refillDay - time.day),
+        })),
+      },
       staffedCounters: getStaffedCounterCount(getActiveBranch(this.world)),
       usableCounters: getUsableCounters(getActiveBranch(this.world)).length,
       servedToday: this.world.customerFiguresToday.served,

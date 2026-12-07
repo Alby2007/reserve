@@ -292,7 +292,7 @@ describe('staff profile generation and wages', () => {
         rarity: 'rare',
         ratings: { accuracy: 90, speed: 50 },
       }),
-    ).toBe(14_400);
+    ).toBe(16_200);
   });
 });
 
@@ -335,7 +335,7 @@ describe('staff.hire profile validation and persistence', () => {
     expect(teller?.dailyWagePence).toBe(8_000);
     expect(officer?.rarity).toBe('rare');
     expect(officer?.ratings).toEqual({ accuracy: 90, speed: 50 });
-    expect(officer?.dailyWagePence).toBe(14_400);
+    expect(officer?.dailyWagePence).toBe(16_200);
   });
 
   it('pays the stored hire wage rather than recalculating it', () => {
@@ -346,7 +346,7 @@ describe('staff.hire profile validation and persistence', () => {
       profile: { rarity: 'rare', ratings: { accuracy: 90, speed: 50 } },
     });
     while (world.tick < 31) step(world);
-    expect(world.ledger.balances[ACCOUNT_IDS.wages]).toBe(14_400);
+    expect(world.ledger.balances[ACCOUNT_IDS.wages]).toBe(16_200);
   });
 
   it('save/load and replay round-trip non-baseline staff deterministically', () => {

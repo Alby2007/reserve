@@ -29,12 +29,12 @@ import { createWorld, hashWorld, step } from '@reserve/sim';
 //   deliberately unchanged. Verified deterministic; pins updated.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('97a44f1c83c0170c');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('101dbdf8df633b9e');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('b00c0f4312cadbe7');
+    expect(hashWorld(world)).toBe('81a61e41c168f2d5');
   });
 });

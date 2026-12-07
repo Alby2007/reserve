@@ -20,6 +20,7 @@ import {
   reconcileAbortedTrip,
   startCashTrip,
 } from './tellerCash.js';
+import type { Money } from './money.js';
 import { distancesFromPositions, findPath, findPathToPositions } from './movement.js';
 import {
   chooseArrivalCrossing,
@@ -35,7 +36,12 @@ import {
   PAVEMENT_INNER_X,
 } from './pavement.js';
 import { nextPrng } from './prng.js';
-import { baselineStaffProfile, staffWagePence, type StaffProfile } from './staffProfile.js';
+import {
+  baselineStaffProfile,
+  STAFF_NAMES,
+  staffWagePence,
+  type StaffProfile,
+} from './staffProfile.js';
 import { worldTimeAtTick } from './time.js';
 import { derive } from './workstations.js';
 import {
@@ -48,7 +54,6 @@ import {
   getDeskCashBalance,
 } from './world.js';
 
-const NAMES = ['Alice', 'Beatrice', 'Clara', 'Dorothy', 'Edith', 'Florence', 'Grace', 'Hazel'];
 const OFF_PLOT = { x: -1, y: -1 };
 
 function key(position: TilePosition): string {
@@ -508,18 +513,26 @@ export function createStaffMember(
   branch: Branch,
   role: StaffRole,
   profile: StaffProfile = baselineStaffProfile(role),
+  fixedIdentity?: { name: string; look: number; dailyWagePence: Money },
 ): StaffMember {
-  const usedNames = new Set(branch.staff.map((staff) => staff.name));
-  const choices = NAMES.filter((name) => !usedNames.has(name));
-  const pool = choices.length > 0 ? choices : NAMES;
-  const index = Math.floor(nextPrng(world.prng) * pool.length) % pool.length;
+  let name: string;
+  if (fixedIdentity !== undefined) {
+    name = fixedIdentity.name;
+  } else {
+    const usedNames = new Set(branch.staff.map((staff) => staff.name));
+    const choices = STAFF_NAMES.filter((staffName) => !usedNames.has(staffName));
+    const pool = choices.length > 0 ? choices : STAFF_NAMES;
+    const index = Math.floor(nextPrng(world.prng) * pool.length) % pool.length;
+    name = pool[index] ?? 'Alice';
+  }
   return {
     id: `staff-${world.nextStaffNumber}`,
     role,
-    name: pool[index] ?? 'Alice',
+    name,
     rarity: profile.rarity,
     ratings: { ...profile.ratings },
-    dailyWagePence: staffWagePence(role, profile),
+    dailyWagePence: fixedIdentity?.dailyWagePence ?? staffWagePence(role, profile),
+    look: fixedIdentity?.look ?? 0,
     x: OFF_PLOT.x,
     y: OFF_PLOT.y,
     status: 'off-shift',
