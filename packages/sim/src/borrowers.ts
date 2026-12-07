@@ -11,6 +11,7 @@ import {
 } from './constants.js';
 import { drawPerson, type Person } from './people.js';
 import { nextPrng, type PrngState } from './prng.js';
+import { assessmentCorrectBps } from './staffProfile.js';
 import { worldTimeAtTick } from './time.js';
 
 export type LoanRisk = 'low' | 'medium' | 'high';
@@ -142,22 +143,34 @@ export function drawMeans(prng: PrngState, creditworthiness: LoanRisk): number {
 }
 
 /**
- * Interview assessment noise, symmetric and distance-aware: correct 60% of
- * the time, one band off 30%, two bands off 10%. Wrong in both directions —
- * genuinely-low borrowers read medium or high, genuinely-high read medium or
- * low. The noise never shrinks with repetition: the interview is
- * fundamentally limited evidence.
+ * Interview assessment noise, symmetric and distance-aware. Officer accuracy
+ * maps piecewise-linearly to correctness (rating 0→40%, 50→60%, 100→90%);
+ * edge-truth misses split 75% neighbouring band and 25% far band, while medium
+ * truth splits misses evenly. The noise never shrinks with repetition: the
+ * interview is fundamentally limited evidence.
  */
-export function drawAssessment(prng: PrngState, truth: LoanRisk): LoanRisk {
-  const draw = nextPrng(prng);
+export function drawAssessment(prng: PrngState, truth: LoanRisk, accuracy = 50): LoanRisk {
+  // nextPrng is exactly a uint32 / 2^32, so recover the integer unit and
+  // cross-multiply basis-point thresholds. This keeps comparisons exact —
+  // quantising to 10,000 bins would move draws within one basis point of the
+  // legacy thresholds — while keeping all threshold arithmetic integral.
+  const drawUnits = Math.floor(nextPrng(prng) * 0x1_0000_0000);
+  const unitDenominator = 0x1_0000_0000;
+  const belowBps = (bps: number): boolean => drawUnits * 10_000 < bps * unitDenominator;
+  const correctBps = assessmentCorrectBps(accuracy);
+  const missBps = 10_000 - correctBps;
   if (truth === 'medium') {
-    if (draw < 0.2) return 'low';
-    if (draw < 0.8) return 'medium';
-    return 'high';
+    // Legacy ordering places the low miss first, then correct medium, then the
+    // high miss. That ordering is part of the rating-50 identity.
+    const lowMissBps = Math.floor(missBps / 2);
+    if (belowBps(lowMissBps)) return 'low';
+    return belowBps(lowMissBps + correctBps) ? 'medium' : 'high';
   }
-  if (draw < 0.6) return truth;
-  if (draw < 0.9) return 'medium';
-  return truth === 'low' ? 'high' : 'low';
+  if (belowBps(correctBps)) return truth;
+  const neighbourMissBps = Math.floor((missBps * 3) / 4);
+  const inNeighbourMiss = belowBps(correctBps + neighbourMissBps);
+  if (truth === 'low') return inNeighbourMiss ? 'medium' : 'high';
+  return inNeighbourMiss ? 'medium' : 'low';
 }
 
 function drawBorrower(prng: PrngState, creditPrng: PrngState, nextNumber: number): Borrower {

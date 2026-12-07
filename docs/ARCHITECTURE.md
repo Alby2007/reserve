@@ -315,8 +315,9 @@ The result is never stored in the world. It is recomputed when rendering or vali
 
 ## Staff and movement
 
-The world stores plain-data tellers, the next staff number, and a layout revision. A teller has
-an id, deterministic PRNG-chosen unique name (while unused names remain), position (`-1,-1` when off plot), status, assigned counter
+The world stores plain-data staff, the next staff number, and a layout revision. A staff member has
+an id, deterministic PRNG-chosen unique name (while unused names remain), role-specific quality
+ratings, rarity, hire-fixed daily wage, position (`-1,-1` when off plot), status, assigned counter
 id, payment day, remaining path, path target/revision, leaving timestamp and fired flag. Storing
 the remaining path is deliberate so saving mid-walk and reloading continues exactly like an
 uninterrupted run. Staff fields are validated as part of the current save format; no migration exists.
@@ -330,8 +331,8 @@ repaths when the target or layout revision changes. Failed lookups are retried d
 in a `WeakMap` cache outside the world, keyed by the layout revision, so ticks without layout
 changes do not rederive rooms or reachability. Derived data remains outside `World`.
 
-At 08:30 each hired staff member is paid through the `wages` expense account: the placeholder wages are £80 for a teller and £120 for a loan officer.
-If payment fails the teller stays home unpaid and an event is emitted. Only tellers paid for the current day
+At 08:30 each hired staff member is paid their hire-fixed wage through the `wages` expense account. The provisional quality curve is base wage × (50 + average rating) / 100, so baseline rating-50 staff cost exactly the legacy £80 for a teller and £120 for a loan officer; the curve is measurement scaffolding, not a balance decision.
+If payment fails the staff member stays home unpaid and an event is emitted. Only tellers paid for the current day
 and not fired hold counters. A teller keeps a counter while it stays usable; only unassigned tellers receive free counters, in staff id order. A usable counter belongs to a valid banking
 hall, has a staff-side chair, and has both sides inside the room and reachable. Tellers enter
 through the bottom-edge tile with the shortest path to their chair, walk to it, leave at 17:00 by the bottom-edge tile with the shortest outbound path, and return on
@@ -467,8 +468,11 @@ any UI-visible form. `means` is a second hidden persistent trait in [0,1], centr
 0.68/0.45/0.22 for low/medium/high creditworthiness with triangular ±0.45 noise clamped to the
 unit interval. It is recoverable wealth, not credit truth: it affects only recovery amounts and
 is never visible to players. `assessments` and `creditOutcomes` are the permanent dated memory. The
-interview draws a noisy assessment — correct 60%, one band off 30%, two bands off 10%, in both
-directions, never improving with repetition. Strictness decides on the assessment with exactly one
+interview draws a noisy assessment using the interviewing officer's accuracy: correct probability
+is piecewise linear at 40%/60%/90% for ratings 0/50/100. Edge-truth misses split 75% neighbouring
+band and 25% far band; medium-truth misses split evenly. At rating 50 this is exactly the legacy
+correct 60%, one band off 30%, two bands off 10% distribution and draw ordering, never improving
+with repetition. Legacy/test seams with no officer use rating 50. Strictness decides on the assessment with exactly one
 override: a borrower with `defaulted` set is treated as high risk whatever was drawn. That same
 decision band selects the quote from `world.loanRatesBps`. The quote happens after strictness and
 minimum-reserve checks; if it exceeds the effective hidden threshold the result is
@@ -490,7 +494,11 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 22 replaces `loanRateBps` with ordered `loanRatesBps {low,medium,high}`, adds applicant-declined-terms outcomes and counters, per-band cumulative lending statistics, and pricing-band attribution on active loans and pending recoveries. There is no migration: version 21 and older saves are rejected rather than inventing band attribution for loans already in flight. Old exported replays are unsupported and would not verify even if replayed because world shape, acceptance decisions and hashes changed. `loans.set-rate` now sets all three bands; `loans.set-band-rate` changes one band subject to low <= medium <= high. Version 21 added hidden borrower `means`, the independent credit and local-economy PRNG
+`SAVE_VERSION` 23 adds staff `rarity`, role-specific `ratings` and hire-fixed `dailyWagePence`.
+There is no migration: version 22 and older saves and replay exports are rejected rather than
+inventing quality or pay data for staff already in flight. `staff.hire` accepts an optional validated
+profile for tests and measurement; omitting it hires a baseline Common rating-50 profile, so normal
+play is unchanged. `SAVE_VERSION` 22 replaces `loanRateBps` with ordered `loanRatesBps {low,medium,high}`, adds applicant-declined-terms outcomes and counters, per-band cumulative lending statistics, and pricing-band attribution on active loans and pending recoveries. There is no migration: version 21 and older saves are rejected rather than inventing band attribution for loans already in flight. Old exported replays are unsupported and would not verify even if replayed because world shape, acceptance decisions and hashes changed. `loans.set-rate` now sets all three bands; `loans.set-band-rate` changes one band subject to low <= medium <= high. Version 21 added hidden borrower `means`, the independent credit and local-economy PRNG
 states, the local-economy condition, loan recovery inputs, pending recoveries, the `recoveries`
 income account and the daily recovered figure. There is no migration: version 20 and every older
 save are rejected as unsupported rather than inventing hidden recovery inputs for loans already
@@ -517,8 +525,12 @@ rules. Counter customer sides must be customer-reachable and staff sides staff-r
 distances use one reverse multi-source flood fill from the target rather than one search per
 bottom tile. Customers choose the staffed counter with fewest queued or heading customers, ties
 by counter id. Queue positions run straight outward from the customer side while valid and
-overflow shares the last tile. Service takes 4–10 minutes and queue patience 15–30 minutes.
-Counter loss reassigns customers immediately; without any staffed counter they wait 10 minutes.
+overflow shares the last tile. Base service takes 4–10 minutes and base queue patience 15–30 minutes.
+The serving teller's speed multiplies service duration linearly (140%/100%/60% at ratings 0/50/100,
+integer arithmetic, minimum one tick). Teller friendliness is attached as the integer average of
+all tellers paid and not fired that day — the visible service atmosphere of the shift — and scales
+patience piecewise-linearly (80%/100%/130% at ratings 0/50/100) before the impatient-personality
+multiplier. No additional random draws are consumed. Counter loss reassigns customers immediately; without any staffed counter they wait 10 minutes.
 Unserved customers leave at 17:00 and trapped leavers vanish after 30 minutes. Leaving customers
 ignore room and staff-side restrictions, but not walls, vault doors or blocking items.
 
@@ -578,7 +590,8 @@ desk they are heading to and any chair they are already on (they may always leav
 They may enter only offices that contain a usable loan desk; banking halls remain public and vault
 doors stay closed. Other customers cannot enter offices. Applicants arrive 4 per expected day
 inside the same hours and midday doubling as other visits, queue with 30–60 minute patience, and
-the interview takes 20–40 minutes in the rear chair. No money moves. Loan figures (arrived,
+the base interview takes 20–40 minutes in the rear chair before the interviewing officer's speed
+multiplier (the same 140%/100%/60% duration mapping as teller service). No money moves. Loan figures (arrived,
 interviewed, gave up, turned away, unserved at closing) are recorded in separate
 `loanFiguresToday/Yesterday` world fields; every arrived applicant ends each day as exactly one of
 interviewed, gave up or unserved at closing. Walls and items can never be placed on occupied

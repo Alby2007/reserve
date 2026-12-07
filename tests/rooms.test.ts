@@ -599,11 +599,11 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
 });
 
 describe('M2 persistence, replay and invariants', () => {
-  it('round-trips a save version 22 world and rejects corrupt item/equipment saves', () => {
+  it('round-trips a save version 23 world and rejects corrupt item/equipment saves', () => {
     const world = createValidRoomWorld();
     const save = serialise(world);
-    expect(SAVE_VERSION).toBe(22);
-    expect((JSON.parse(save) as { version: number }).version).toBe(22);
+    expect(SAVE_VERSION).toBe(23);
+    expect((JSON.parse(save) as { version: number }).version).toBe(23);
     const loaded = deserialise(save);
     expect(hashWorld(loaded)).toBe(hashWorld(world));
     expect(loaded.branches[0].items).toHaveLength(world.branches[0].items.length);
@@ -644,7 +644,7 @@ describe('M2 persistence, replay and invariants', () => {
     }
     expect(() => deserialise(JSON.stringify(badZone))).toThrow('unknown room zone');
 
-    for (const version of [2, 17, 18, 19, 20]) {
+    for (const version of [2, 17, 18, 19, 20, 21, 22]) {
       const oldVersion = JSON.parse(serialise(world)) as { version: number };
       oldVersion.version = version;
       expect(() => deserialise(JSON.stringify(oldVersion))).toThrow(

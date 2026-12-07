@@ -35,6 +35,7 @@ import {
   PAVEMENT_INNER_X,
 } from './pavement.js';
 import { nextPrng } from './prng.js';
+import { baselineStaffProfile, staffWagePence, type StaffProfile } from './staffProfile.js';
 import { worldTimeAtTick } from './time.js';
 import { derive } from './workstations.js';
 import {
@@ -127,7 +128,7 @@ export function staffDailyWage(role: StaffRole): number {
 
 function payTeller(world: World, branch: Branch, staff: StaffMember, events: SimEvent[]): void {
   const result = postTransaction(world.ledger, world.tick, `Wages for ${staff.name}`, [
-    ...paymentEntries(world, branch, ACCOUNT_IDS.wages, staffDailyWage(staff.role)),
+    ...paymentEntries(world, branch, ACCOUNT_IDS.wages, staff.dailyWagePence),
   ]);
   if (result.ok) {
     staff.paidDay = currentDay(world);
@@ -502,7 +503,12 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
   return events;
 }
 
-export function createStaffMember(world: World, branch: Branch, role: StaffRole): StaffMember {
+export function createStaffMember(
+  world: World,
+  branch: Branch,
+  role: StaffRole,
+  profile: StaffProfile = baselineStaffProfile(role),
+): StaffMember {
   const usedNames = new Set(branch.staff.map((staff) => staff.name));
   const choices = NAMES.filter((name) => !usedNames.has(name));
   const pool = choices.length > 0 ? choices : NAMES;
@@ -511,6 +517,9 @@ export function createStaffMember(world: World, branch: Branch, role: StaffRole)
     id: `staff-${world.nextStaffNumber}`,
     role,
     name: pool[index] ?? 'Alice',
+    rarity: profile.rarity,
+    ratings: { ...profile.ratings },
+    dailyWagePence: staffWagePence(role, profile),
     x: OFF_PLOT.x,
     y: OFF_PLOT.y,
     status: 'off-shift',

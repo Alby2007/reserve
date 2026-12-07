@@ -1265,8 +1265,11 @@ export function Hud({ controller }: HudProps) {
                   {snapshot.staff.map((staff) => (
                     <li key={staff.id}>
                       <span>
-                        {staff.name} — {formatStaffRole(staff.role)} —{' '}
-                        {formatStaffStatus(staff.status, staff.role)}
+                        {staff.name} — {formatStaffRole(staff.role)} — {staff.rarity} —{' '}
+                        {Object.entries(staff.ratings)
+                          .map(([stat, rating]) => `${stat} ${rating}`)
+                          .join(', ')}{' '}
+                        — {formatStaffStatus(staff.status, staff.role)}
                       </span>
                       {!staff.fired && (
                         <button type="button" onClick={() => controller.fireStaff(staff.id)}>

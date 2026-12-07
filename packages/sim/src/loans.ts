@@ -63,6 +63,7 @@ function riskApprovedByStrictness(world: World, risk: LoanRisk): boolean {
 export function decideLoanApplication(
   world: World,
   borrowerId: string | null = null,
+  interviewerAccuracy = 50,
 ): LoanApplication {
   const amount = toMoney(
     LOAN_MIN_AMOUNT_PENCE +
@@ -80,7 +81,7 @@ export function decideLoanApplication(
       ? undefined
       : world.borrowers.find((candidate) => candidate.id === borrowerId);
   const truth = borrower?.creditworthiness ?? drawCreditworthiness(world.prng);
-  const assessment = drawAssessment(world.prng, truth);
+  const assessment = drawAssessment(world.prng, truth, interviewerAccuracy);
   noteAssessed(world, borrowerId, assessment);
   const decisionRisk = borrower?.defaulted === true ? 'high' : assessment;
   const rateBps = world.loanRatesBps[decisionRisk];

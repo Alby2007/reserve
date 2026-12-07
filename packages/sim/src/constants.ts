@@ -13,7 +13,7 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 15_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 22;
+export const SAVE_VERSION = 23;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -61,6 +61,23 @@ export const SAFE_CLOSE_TICKS = 1;
 
 export const TELLER_DAILY_WAGE_PENCE = 8_000;
 export const LOAN_OFFICER_DAILY_WAGE_PENCE = 12_000;
+
+/** Uncalibrated staff-quality placeholders for the future candidate pool. The
+ * overlap is deliberate: rarity shifts the expected budget, it does not create
+ * non-overlapping quality classes. Weights are basis points summing to 10,000. */
+export const STAFF_RARITY_MEAN_RATING_BANDS = {
+  common: [25, 60],
+  skilled: [45, 75],
+  rare: [65, 90],
+  legendary: [85, 100],
+} as const;
+export const STAFF_RARITY_WEIGHT_BPS = {
+  common: 6_000,
+  skilled: 2_800,
+  rare: 1_000,
+  legendary: 200,
+} as const;
+
 export const SHIFT_START_MINUTE = 8 * 60 + 30;
 export const SHIFT_END_MINUTE = 17 * 60;
 export const EXIT_TIMEOUT_TICKS = 30;

@@ -74,7 +74,18 @@ the rear chair straight back through free floor tiles, one applicant per place, 
 short lines turn applicants away once full. Applicants never walk through or wait on chairs
 other than the rear chair of the desk they are heading for, and they enter offices only while
 those offices have a working loan desk. They visit during opening hours, queue separately from savings customers, and sit through a
-20–40 minute interview.
+base 20–40 minute interview before officer speed is applied.
+
+Staff are no longer assumed identical in the simulation model. Every hired teller has integer
+speed and friendliness ratings from 0 to 100; every loan officer has accuracy and speed. Rating
+50 is the baseline employee and exactly preserves the original behaviour. Officer accuracy
+changes how often the noisy interview assessment is correct (40% at rating 0, 60% at 50, 90%
+at 100). Officer speed changes the 20–40 minute interview length and teller speed the 4–10
+minute service length, from 140% duration at rating 0 through 100% at 50 to 60% at 100.
+Customers wait longer when friendlier tellers are on shift: teller patience scales from 80% at
+rating 0 through 100% at 50 to 130% at 100. Staff also carry a rarity label and a wage fixed
+at hire. The wage curve is deliberately provisional; the candidate pool, portraits and hiring
+UI are later work, and ordinary hiring still creates a baseline Common 50/50 employee.
 
 At the end of each interview the bank decides the application. The amount (£1,000–£15,000 in
 whole hundreds), term (28, 56 or 84 days) and risk (low, medium or high) are drawn for each

@@ -11,6 +11,7 @@ import type {
   EconomyDailyLine,
   EconomyPlotId,
   EconomyServiceSummary,
+  StaffMeasurementRatings,
   StyleConfig,
   StyleName,
   Strictness,
@@ -48,6 +49,8 @@ export interface StyleTask {
   plotId: EconomyPlotId;
   styleName: LoanBookStyleName;
   horizonDays: number;
+  /** Optional homogeneous staff-quality measurement profile. */
+  staffRatings?: StaffMeasurementRatings | undefined;
 }
 
 export type LoanBookTask = CohortTask | StyleTask;
@@ -71,6 +74,8 @@ export interface BalanceDailyLine extends EconomyDailyLine {
   loanArrived: number;
   loanInterviewed: number;
   loanTurnedAway: number;
+  loanGaveUp: number;
+  loanUnservedAtClosing: number;
   approved: number;
   declinedRisk: number;
   declinedReserves: number;
@@ -159,6 +164,22 @@ export interface StyleRunResult {
   daily: BalanceDailyLine[];
   service: EconomyServiceSummary;
   settingChanges: SettingChange[];
+  staffRatings?: StaffMeasurementRatings | undefined;
+  loanOutcomeCounts: {
+    made: number;
+    active: number;
+    repaid: number;
+    defaulted: number;
+  };
+  loanOutcomeCountsByDay: Record<
+    number,
+    {
+      made: number;
+      active: number;
+      repaid: number;
+      defaulted: number;
+    }
+  >;
 }
 
 export type LoanBookRunResult = CohortRunResult | StyleRunResult;

@@ -84,6 +84,8 @@ export {
   MAX_LOAN_RATE_BPS,
   MIN_LOAN_RATE_BPS,
   RIVAL_LOAN_RATE_BPS,
+  STAFF_RARITY_MEAN_RATING_BANDS,
+  STAFF_RARITY_WEIGHT_BPS,
 } from './constants.js';
 export type { GameSpeed } from './constants.js';
 
@@ -263,6 +265,21 @@ export {
 } from './movement.js';
 export type { MovementAccess } from './movement.js';
 export { staffDailyWage } from './staff.js';
+export {
+  baselineStaffProfile,
+  drawStaffProfile,
+  scalePatienceTicks,
+  scaleStaffDurationTicks,
+  drawStaffRarity,
+  staffWagePence,
+} from './staffProfile.js';
+export type {
+  LoanOfficerRatings,
+  StaffProfile,
+  StaffRarity,
+  StaffRatings,
+  TellerRatings,
+} from './staffProfile.js';
 export {
   getStaffedCounterCount,
   getUsableCounters,

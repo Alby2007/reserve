@@ -82,6 +82,8 @@ SAVE_VERSION
 SAVINGS_RATE_STEP_BPS
 SHIFT_END_MINUTE
 SHIFT_START_MINUTE
+STAFF_RARITY_MEAN_RATING_BANDS
+STAFF_RARITY_WEIGHT_BPS
 START_OF_DAY_MINUTES
 TELLER_COUNTER_COST_PENCE
 TELLER_DAILY_WAGE_PENCE
@@ -94,6 +96,7 @@ VAULT_DOOR_OPEN_TICKS
 WALL_COST_PENCE
 addTestBranch
 applyCommand
+baselineStaffProfile
 calculateNetRecovery
 canonicalJson
 carriedCashAccountId
@@ -118,6 +121,8 @@ drawAssessment
 drawCreditworthiness
 drawMeans
 drawRateThresholdBps
+drawStaffProfile
+drawStaffRarity
 effectiveRateThresholdBps
 expectedJoiners
 expectedLeavers
@@ -201,8 +206,11 @@ reconcileAbortedTrip
 replay
 requirementDefinitionsFor
 savingsRateAppeal
+scalePatienceTicks
+scaleStaffDurationTicks
 serialise
 staffDailyWage
+staffWagePence
 startCashTrip
 step
 tellerCounterStatus
@@ -264,6 +272,7 @@ type LoanApplication
 type LoanBandStatistics
 type LoanBandStatisticsByBand
 type LoanDailyFigures
+type LoanOfficerRatings
 type LoanRatesBps
 type LoanRisk
 type LoanStrictness
@@ -298,9 +307,13 @@ type SimEvent
 type StaffFireCommand
 type StaffHireCommand
 type StaffMember
+type StaffProfile
+type StaffRarity
+type StaffRatings
 type StaffRole
 type StaffStatus
 type StaffUnpaidEvent
+type TellerRatings
 type StructureKind
 type Tile
 type TilePosition

@@ -54,6 +54,7 @@ import {
   PAVEMENT_INNER_X,
 } from './pavement.js';
 import { nextPrng } from './prng.js';
+import { scalePatienceTicks, scaleStaffDurationTicks } from './staffProfile.js';
 import { getRooms } from './rooms.js';
 import { getUsableCounters, getUsableLoanDesks } from './workstations.js';
 import { worldTimeAtTick } from './time.js';
@@ -537,7 +538,15 @@ function completeService(world: World, branch: Branch, customer: Customer): void
   if (isLoanApplicant(customer)) {
     customer.served = true;
     world.loanFiguresToday.interviewed += 1;
-    decideLoanApplication(world, customer.borrowerId);
+    const officer =
+      customer.counterId === null
+        ? undefined
+        : servingStaff(branch, customer.counterId, 'loan-officer');
+    decideLoanApplication(
+      world,
+      customer.borrowerId,
+      officer !== undefined && 'accuracy' in officer.ratings ? officer.ratings.accuracy : 50,
+    );
     beginLeaving(customer, world);
     return;
   }
@@ -579,12 +588,44 @@ interface VisitSpec {
   transactionAmount: Customer['transactionAmount'];
 }
 
-function patienceTicks(world: World, visit: VisitSpec): number {
-  const patience =
+function servingStaff(branch: Branch, counterId: string, role: 'teller' | 'loan-officer') {
+  return branch.staff.find(
+    (staff) =>
+      staff.role === role &&
+      staff.counterId === counterId &&
+      staff.status === 'at-counter' &&
+      staff.cashTrip === undefined &&
+      !staff.fired,
+  );
+}
+
+/**
+ * Friendliness attaches as the integer average rating of tellers paid and not
+ * fired today: the visible service atmosphere of the shift, rather than a
+ * hidden per-interaction reroll. No extra randomness is consumed.
+ */
+function tellerShiftFriendliness(world: World, branch: Branch): number {
+  const day = worldTimeAtTick(world.tick).day;
+  const onDuty = branch.staff.filter(
+    (staff) => staff.role === 'teller' && staff.paidDay === day && !staff.fired,
+  );
+  if (onDuty.length === 0) return 50;
+  const total = onDuty.reduce(
+    (sum, staff) => sum + ('friendliness' in staff.ratings ? staff.ratings.friendliness : 50),
+    0,
+  );
+  return Math.floor(total / onDuty.length);
+}
+
+function patienceTicks(world: World, branch: Branch, visit: VisitSpec): number {
+  let patience =
     visit.visitType === 'loan'
       ? LOAN_MIN_PATIENCE_TICKS + Math.floor(nextPrng(world.prng) * LOAN_PATIENCE_SPAN_TICKS)
       : CUSTOMER_MIN_PATIENCE_TICKS +
         Math.floor(nextPrng(world.prng) * CUSTOMER_PATIENCE_SPAN_TICKS);
+  if (visit.visitType !== 'loan') {
+    patience = scalePatienceTicks(patience, tellerShiftFriendliness(world, branch));
+  }
   return visit.person.personality === 'impatient' ? Math.ceil(patience * 0.6) : patience;
 }
 
@@ -688,7 +729,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
     arrivedTick: world.tick,
     queueOrdinal: null,
     waitedTicks: 0,
-    patienceRemainingTicks: patienceTicks(world, visit),
+    patienceRemainingTicks: patienceTicks(world, branch, visit),
     serviceStartedTick: null,
     serviceDurationTicks: null,
     served: false,
@@ -1188,10 +1229,16 @@ function updateQueuesAndService(world: World, branch: Branch): void {
     if (first.queueOrdinal === null) assignQueueOrdinal(world, first);
     if (first.serviceStartedTick === null) {
       first.serviceStartedTick = world.tick;
-      first.serviceDurationTicks = isLoanApplicant(first)
+      const loanService = isLoanApplicant(first);
+      const baseDurationTicks = loanService
         ? LOAN_MIN_INTERVIEW_TICKS + Math.floor(nextPrng(world.prng) * LOAN_INTERVIEW_SPAN_TICKS)
         : CUSTOMER_MIN_SERVICE_TICKS +
           Math.floor(nextPrng(world.prng) * CUSTOMER_SERVICE_SPAN_TICKS);
+      const server = servingStaff(branch, info.counterId, loanService ? 'loan-officer' : 'teller');
+      first.serviceDurationTicks = scaleStaffDurationTicks(
+        baseDurationTicks,
+        server?.ratings.speed ?? 50,
+      );
       first.status = 'being-served';
     }
     if (
