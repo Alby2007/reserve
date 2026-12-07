@@ -17,8 +17,10 @@ export const SENSITIVITY_SEEDS = [1, 2] as const;
 export const PLOTS = ['edge-of-town', 'high-street'] as const;
 
 export type EconomyPlotId = (typeof PLOTS)[number];
-export type StyleName =
+export type BaseStyleName =
   'cautious' | 'balanced' | 'aggressive' | 'sloppy' | 'banded-strict-2t' | 'banded-strict-4t';
+/** Base styles plus measurement-only styles that never join the default run. */
+export type StyleName = BaseStyleName | 'banded-strict-2t-skilled' | 'banded-strict-4t-skilled';
 export type Strictness = 'strict' | 'normal' | 'loose';
 
 export interface StaffMeasurementRatings {
@@ -54,7 +56,7 @@ export interface StyleConfig {
   loanBandRatesBps?: { low: number; medium: number; high: number } | undefined;
 }
 
-export const BASE_STYLES: Record<StyleName, StyleConfig> = {
+export const BASE_STYLES: Record<BaseStyleName, StyleConfig> = {
   cautious: {
     tellerCount: 2,
     loanOfficerCount: 1,
@@ -126,6 +128,36 @@ export const BASE_STYLES: Record<StyleName, StyleConfig> = {
 };
 
 /**
+ * Measurement-only styles. These are deliberately NOT in BASE_STYLES: the
+ * default `pnpm economy` style list derives from BASE_STYLES, and adding them
+ * there would change the default report. Evidence harnesses (for example
+ * scripts/townGrowthEvidence.ts) reference them directly. Both are identical
+ * to their banded-strict counterparts - same band rates, same cash rules -
+ * except the loan officer is hired with accuracy 85 while every other rating
+ * stays at the baseline 50.
+ */
+export const MEASUREMENT_ONLY_STYLES: Record<string, StyleConfig> = {
+  'banded-strict-2t-skilled': {
+    ...BASE_STYLES['banded-strict-2t'],
+    staffRatings: {
+      officerAccuracy: 85,
+      officerSpeed: 50,
+      tellerSpeed: 50,
+      tellerFriendliness: 50,
+    },
+  },
+  'banded-strict-4t-skilled': {
+    ...BASE_STYLES['banded-strict-4t'],
+    staffRatings: {
+      officerAccuracy: 85,
+      officerSpeed: 50,
+      tellerSpeed: 50,
+      tellerFriendliness: 50,
+    },
+  },
+};
+
+/**
  * Applies banded loan rates through loans.set-band-rate in an order that never
  * violates the low <= medium <= high command rule: raises high to low, then
  * lowers low to high. Commands consume no PRNG draws.
@@ -146,7 +178,7 @@ export function applyLoanBandRates(
   }
 }
 
-export const STYLE_NAMES = Object.keys(BASE_STYLES) as StyleName[];
+export const STYLE_NAMES = Object.keys(BASE_STYLES) as BaseStyleName[];
 
 export interface SensitivityVariant {
   setting: 'loan rate' | 'saver rate' | 'strictness' | 'tellers';
@@ -160,6 +192,8 @@ export interface EconomyTask {
   styleName: StyleName;
   style: StyleConfig;
   sensitivity?: SensitivityVariant | undefined;
+  /** Run length in game days. Omitted means HORIZON_DAYS (56). */
+  horizonDays?: number | undefined;
 }
 
 export interface EconomyDailyLine {
