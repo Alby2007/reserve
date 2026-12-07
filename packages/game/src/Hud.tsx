@@ -16,6 +16,7 @@ import {
 } from '@reserve/sim';
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -30,7 +31,16 @@ import {
   nonNegativeIntegerInput,
   wholePoundsToPence,
 } from './bankingPanel';
-import { idleVaultCashDailyCostPence } from './bankPanelModel';
+import {
+  cashPolicyHintText,
+  cashPolicyInputError,
+  cashPolicyInputsDirty,
+  cashPolicyStatusText,
+  idleVaultCashDailyCostPence,
+  parseCashPolicyInputs,
+  STANDING_CASH_RULE_TOOLTIP,
+} from './bankPanelModel';
+import { clampedHoverCardLeft } from './staffMenuModel';
 import type { GameController } from './gameController';
 import {
   inMarketBorrowersText,
@@ -240,6 +250,31 @@ function MenuIcon({ id }: { id: string }) {
   );
 }
 
+function CashRuleTooltip(): ReactElement {
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (card === null) return;
+    const anchor = card.parentElement?.getBoundingClientRect();
+    const rect = card.getBoundingClientRect();
+    if (anchor === undefined) return;
+    const desiredLeft = anchor.left - rect.width - 8;
+    const left = clampedHoverCardLeft(desiredLeft, rect.width, window.innerWidth);
+    const maximumTop = Math.max(8, window.innerHeight - rect.height - 8);
+    const top = Math.min(Math.max(8, anchor.top), maximumTop);
+    card.style.left = `${left}px`;
+    card.style.top = `${top}px`;
+  }, []);
+
+  return (
+    <div className="info-tooltip" id="cash-rule-tooltip" ref={cardRef} role="tooltip">
+      {STANDING_CASH_RULE_TOOLTIP.split('\n').map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+    </div>
+  );
+}
+
 export function Hud({ controller }: HudProps) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [artVisible, setArtVisible] = useState(isArtLoaded());
@@ -258,10 +293,10 @@ export function Hud({ controller }: HudProps) {
   const [cashCollectPounds, setCashCollectPounds] = useState('');
   const [cashOrderError, setCashOrderError] = useState<string | null>(null);
   const [cashCollectError, setCashCollectError] = useState<string | null>(null);
-  const [cashPolicyEnabled, setCashPolicyEnabled] = useState(false);
   const [cashPolicyMinPounds, setCashPolicyMinPounds] = useState('');
   const [cashPolicyMaxPounds, setCashPolicyMaxPounds] = useState('');
   const [cashPolicyError, setCashPolicyError] = useState<string | null>(null);
+  const [cashRuleTooltipOpen, setCashRuleTooltipOpen] = useState(false);
   const [accountLimitInput, setAccountLimitInput] = useState('');
   const [minimumReserveInput, setMinimumReserveInput] = useState('');
   const [minimumReserveError, setMinimumReserveError] = useState<string | null>(null);
@@ -309,14 +344,10 @@ export function Hud({ controller }: HudProps) {
     !storedCashPolicy.enabled &&
     storedCashPolicy.minVaultPence === 0 &&
     storedCashPolicy.maxVaultPence === 0;
-  const cashPolicyMidPence = Math.floor(
-    (storedCashPolicy.minVaultPence + storedCashPolicy.maxVaultPence) / 2,
-  );
 
   // Re-sync the rule inputs only when the stored policy itself changes —
   // snapshot refreshes every frame must not clobber what the player is typing.
   useEffect(() => {
-    setCashPolicyEnabled(storedCashPolicy.enabled);
     setCashPolicyMinPounds(String(storedCashPolicy.minVaultPence / 100));
     setCashPolicyMaxPounds(
       String(
@@ -377,19 +408,52 @@ export function Hud({ controller }: HudProps) {
     controller.collectCash(amount);
   };
 
-  const submitCashPolicy = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-    const minPence = wholePoundsToPence(cashPolicyMinPounds);
-    const maxPence = wholePoundsToPence(cashPolicyMaxPounds);
-    if (minPence === null || maxPence === null) {
-      setCashPolicyError('Enter whole numbers of pounds.');
-      return;
-    }
-    const events = controller.setCashPolicy(cashPolicyEnabled, minPence, maxPence);
+  const sendCashPolicy = (enabled: boolean, minPence: number, maxPence: number): void => {
+    const events = controller.setCashPolicy(enabled, minPence, maxPence);
     const rejection = events.find((entry) => entry.type === 'command.rejected');
     setCashPolicyError(
       rejection !== undefined && rejection.type === 'command.rejected' ? rejection.reason : null,
     );
+  };
+
+  // The toggle commands the sim immediately; it reads the snapshot, so a
+  // rejected command leaves it in the real state with no form/sim mismatch.
+  const onCashPolicyToggle = (nextEnabled: boolean): void => {
+    const parsed = parseCashPolicyInputs(cashPolicyMinPounds, cashPolicyMaxPounds);
+    if (!nextEnabled) {
+      const minPence = parsed?.minVaultPence ?? storedCashPolicy.minVaultPence;
+      const maxPence =
+        parsed?.maxVaultPence ??
+        (cashPolicyIsDefault ? snapshot.vaultCapacityPence : storedCashPolicy.maxVaultPence);
+      sendCashPolicy(false, minPence, maxPence);
+      return;
+    }
+    const error = cashPolicyInputError(
+      cashPolicyMinPounds,
+      cashPolicyMaxPounds,
+      snapshot.vaultCapacityPence,
+      true,
+    );
+    if (error !== null || parsed === null) {
+      setCashPolicyError(error ?? 'Enter whole numbers of pounds.');
+      return;
+    }
+    sendCashPolicy(true, parsed.minVaultPence, parsed.maxVaultPence);
+  };
+
+  const onCashPolicyUpdate = (): void => {
+    const parsed = parseCashPolicyInputs(cashPolicyMinPounds, cashPolicyMaxPounds);
+    const error = cashPolicyInputError(
+      cashPolicyMinPounds,
+      cashPolicyMaxPounds,
+      snapshot.vaultCapacityPence,
+      true,
+    );
+    if (error !== null || parsed === null) {
+      setCashPolicyError(error ?? 'Enter whole numbers of pounds.');
+      return;
+    }
+    sendCashPolicy(true, parsed.minVaultPence, parsed.maxVaultPence);
   };
 
   const submitAccountLimit = (event: FormEvent<HTMLFormElement>): void => {
@@ -913,16 +977,31 @@ export function Hud({ controller }: HudProps) {
               </p>
 
               <section>
-                <p className="figures-heading">Standing cash rule</p>
-                <form className="panel-form" onSubmit={submitCashPolicy}>
-                  <label className="cash-policy-on">
+                <div
+                  className="cash-rule-heading-row"
+                  onMouseEnter={() => setCashRuleTooltipOpen(true)}
+                  onMouseLeave={() => setCashRuleTooltipOpen(false)}
+                  onFocus={() => setCashRuleTooltipOpen(true)}
+                  onBlur={() => setCashRuleTooltipOpen(false)}
+                >
+                  <p className="figures-heading cash-rule-heading">
+                    Standing cash rule
+                    <span aria-hidden="true" className="info-icon">
+                      ?
+                    </span>
+                  </p>
+                  <label className="cash-rule-toggle">
                     <input
-                      checked={cashPolicyEnabled}
+                      aria-describedby="cash-rule-tooltip"
+                      checked={snapshot.cashPolicy.enabled}
                       type="checkbox"
-                      onChange={(event) => setCashPolicyEnabled(event.target.checked)}
+                      onChange={(event) => onCashPolicyToggle(event.target.checked)}
                     />
                     On
                   </label>
+                  {cashRuleTooltipOpen ? <CashRuleTooltip /> : null}
+                </div>
+                <div className="cash-rule-inputs">
                   <label>
                     Minimum (£)
                     <input
@@ -945,15 +1024,40 @@ export function Hud({ controller }: HudProps) {
                       onChange={(event) => setCashPolicyMaxPounds(event.target.value)}
                     />
                   </label>
+                </div>
+                {cashPolicyError !== null && <p className="input-error">{cashPolicyError}</p>}
+                {(() => {
+                  const parsed = parseCashPolicyInputs(cashPolicyMinPounds, cashPolicyMaxPounds);
+                  if (parsed === null) return null;
+                  return (
+                    <p className="cash-rule-hint">
+                      {cashPolicyHintText(
+                        parsed.minVaultPence,
+                        parsed.maxVaultPence,
+                        snapshot.vaultCapacityPence,
+                      )}
+                    </p>
+                  );
+                })()}
+                {snapshot.cashPolicy.enabled &&
+                cashPolicyInputsDirty(
+                  cashPolicyMinPounds,
+                  cashPolicyMaxPounds,
+                  storedCashPolicy.minVaultPence,
+                  storedCashPolicy.maxVaultPence,
+                ) ? (
                   <div className="form-buttons">
-                    <button type="submit">Apply rule</button>
+                    <button type="button" onClick={onCashPolicyUpdate}>
+                      Update rule
+                    </button>
                   </div>
-                  {cashPolicyError !== null && <p className="input-error">{cashPolicyError}</p>}
-                </form>
+                ) : null}
                 <p className="pending-order">
-                  {snapshot.cashPolicy.enabled
-                    ? `On: at 08:00, collects down to ${formatMoney(toMoney(cashPolicyMidPence))} above ${formatMoney(snapshot.cashPolicy.maxVaultPence)} and orders up to ${formatMoney(toMoney(cashPolicyMidPence))} below ${formatMoney(snapshot.cashPolicy.minVaultPence)}. A transit fee applies per shipment.`
-                    : 'Off.'}
+                  {cashPolicyStatusText(
+                    snapshot.cashPolicy.enabled,
+                    snapshot.cashPolicy.minVaultPence,
+                    snapshot.cashPolicy.maxVaultPence,
+                  )}
                 </p>
                 <p className="fee-disclosure">
                   Idle vault cash costs about{' '}
