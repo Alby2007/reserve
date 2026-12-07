@@ -801,17 +801,31 @@ export function getDepositsBalance(world: World): Money {
   );
 }
 
+function sumLedgerBalancesWithPrefix(world: World, prefix: string): number {
+  let total = 0;
+  for (const [accountId, balance] of Object.entries(world.ledger.balances)) {
+    if (accountId.startsWith(prefix)) total += balance;
+  }
+  return total;
+}
+
 /**
- * What the bank is worth in liquid-ish terms: central bank reserves plus vault
- * cash plus outstanding loans minus savings deposits. Approving a loan moves
- * money between reserves and loans without changing it; interest raises it;
- * write-offs lower it.
+ * What the bank is worth in liquid-ish terms: all bank-owned cash wherever it
+ * physically sits (central bank reserves, vault cash, collection vans, teller
+ * drawers and cash carried by staff) plus outstanding loans minus deposits.
+ * Moving cash between those places — ferrying a drawer to the vault, a van
+ * pickup, the midnight credit — never changes it; approving a loan moves money
+ * between cash and loans without changing it; interest raises it; transit
+ * fees, wages and write-offs lower it.
  */
 export function getYourMoneyBalance(world: World): Money {
   const outstanding = world.loans.reduce((total, loan) => total + loan.outstanding, 0);
   return toMoney(
     getReservesBalance(world) +
       getTotalVaultCashBalance(world) +
+      getTotalCollectionInTransit(world) +
+      sumLedgerBalancesWithPrefix(world, deskCashAccountId('')) +
+      sumLedgerBalancesWithPrefix(world, carriedCashAccountId('')) +
       outstanding -
       getDepositsBalance(world),
   );

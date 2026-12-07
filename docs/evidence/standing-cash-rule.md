@@ -62,3 +62,7 @@ With lending on, the rule frees about the same £133k of idle vault cash, but th
 - `pnpm pace` output on this branch is byte-identical (`cmp` exit 0) to main's output after stripping shell-wrapper lines.
 - The all-50 balanced day-56 operating-profit medians reproduce exactly: Edge of town **−£14,511.78** and High Street **−£19,118.30**.
 - `tests/cashPolicy.test.ts` pins twelve world hashes captured on main before the change. They come from a scenario that uses manual `cash.order` and `cash.collect` and are taken with the new `cashPolicy` field removed. All twelve match unchanged.
+
+## Amendment: net worth counts all bank-owned cash
+
+Your money, and therefore net worth, now also counts cash in collection vans, in teller drawers and carried by staff. As a result a collection no longer lowers either figure between the 08:00 pickup and the midnight credit; only the transit fee shows. I re-ran `pnpm cashrule` after this change, and its output was byte-identical to the tables above. Every run's final sample (the midnight that ends day 56) had no cash in drawers, vans or staff hands, so no number in this document moved.
