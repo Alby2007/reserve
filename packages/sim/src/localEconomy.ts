@@ -54,3 +54,12 @@ export function localEconomyRecoveryFactor(condition: LocalEconomyCondition): nu
   if (condition === 'soft') return 0.75;
   return 0.5;
 }
+
+/** Ask-size multiplier for the condition in force on the application day:
+ * borrowers ask for more in a strong economy and less in a slump. */
+export function localEconomyLoanAskFactor(condition: LocalEconomyCondition): number {
+  if (condition === 'strong') return 1.15;
+  if (condition === 'steady') return 1;
+  if (condition === 'soft') return 0.85;
+  return 0.7;
+}

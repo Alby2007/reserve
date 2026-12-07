@@ -3,6 +3,9 @@ import {
   MAX_LOAN_RATE_BPS,
   MIN_LOAN_RATE_BPS,
   CHAIR_COST_PENCE,
+  LOAN_AMOUNT_STEP_PENCE,
+  LOAN_MAX_AMOUNT_PENCE,
+  LOAN_MIN_AMOUNT_PENCE,
   COUNTER_CASH_CAPACITY_STEP_PENCE,
   COUNTER_CASH_FLOAT_STEP_PENCE,
   CURRENT_ACCOUNT_FEE_STEP_PENCE,
@@ -214,6 +217,12 @@ export interface LoansSetBandRateCommand {
   rateBps: number;
 }
 
+export interface LoansSetBandCapCommand {
+  type: 'loans.set-band-cap';
+  band: LoanRisk;
+  capPence: number;
+}
+
 export interface LoansSetStrictnessCommand {
   type: 'loans.set-strictness';
   strictness: 'strict' | 'normal' | 'loose';
@@ -277,6 +286,7 @@ export type Command =
   | CurrentSetFeeCommand
   | LoansSetRateCommand
   | LoansSetBandRateCommand
+  | LoansSetBandCapCommand
   | LoansSetStrictnessCommand
   | LoansSetMinimumReserveCommand
   | StaffHireCommand
@@ -330,6 +340,7 @@ type CommandPlan =
       serviceEnabled?: boolean;
       currentAccountFeePence?: Money;
       loanRatesBps?: LoanRatesBps;
+      loanBandCapsPence?: Record<LoanRisk, Money>;
       loanStrictness?: 'strict' | 'normal' | 'loose';
       loanMinimumReservePence?: Money;
       branchOpen?: boolean;
@@ -1368,6 +1379,7 @@ function freeBankingPlan(
     serviceEnabled?: boolean;
     currentAccountFeePence?: Money;
     loanRatesBps?: LoanRatesBps;
+    loanBandCapsPence?: Record<LoanRisk, Money>;
     loanStrictness?: 'strict' | 'normal' | 'loose';
     loanMinimumReservePence?: Money;
   },
@@ -1550,6 +1562,40 @@ function planLoansSetBandRate(world: World, command: LoansSetBandRateCommand): C
     };
   }
   return freeBankingPlan(command.type, { loanRatesBps: next });
+}
+
+function planLoansSetBandCap(world: World, command: LoansSetBandCapCommand): CommandPlan {
+  if (command.band !== 'low' && command.band !== 'medium' && command.band !== 'high') {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: 'loan cap band must be low, medium or high',
+    };
+  }
+  if (!Number.isSafeInteger(command.capPence) || Object.is(command.capPence, -0)) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: 'loan band cap must be an integer number of pence',
+    };
+  }
+  if (command.capPence % LOAN_AMOUNT_STEP_PENCE !== 0) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: 'loan band cap must be a multiple of £100',
+    };
+  }
+  if (command.capPence < LOAN_MIN_AMOUNT_PENCE || command.capPence > LOAN_MAX_AMOUNT_PENCE) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason: `loan band cap must be between ${formatMoney(toMoney(LOAN_MIN_AMOUNT_PENCE))} and ${formatMoney(toMoney(LOAN_MAX_AMOUNT_PENCE))}`,
+    };
+  }
+  return freeBankingPlan(command.type, {
+    loanBandCapsPence: { ...world.loanBandCapsPence, [command.band]: toMoney(command.capPence) },
+  });
 }
 
 function planLoansSetStrictness(command: LoansSetStrictnessCommand): CommandPlan {
@@ -1983,6 +2029,9 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
     case 'loans.set-band-rate':
       if (!('band' in command) || !('rateBps' in command)) return malformed(commandType);
       return planLoansSetBandRate(world, command as unknown as LoansSetBandRateCommand);
+    case 'loans.set-band-cap':
+      if (!('band' in command) || !('capPence' in command)) return malformed(commandType);
+      return planLoansSetBandCap(world, command as unknown as LoansSetBandCapCommand);
     case 'loans.set-strictness':
       if (!('strictness' in command)) return malformed(commandType);
       return planLoansSetStrictness(command as unknown as LoansSetStrictnessCommand);
@@ -2221,6 +2270,9 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     world.currentAccountFeePence = plan.currentAccountFeePence;
   }
   if (plan.loanRatesBps !== undefined) world.loanRatesBps = { ...plan.loanRatesBps };
+  if (plan.loanBandCapsPence !== undefined) {
+    world.loanBandCapsPence = { ...plan.loanBandCapsPence };
+  }
   if (plan.loanStrictness !== undefined) world.loanStrictness = plan.loanStrictness;
   if (plan.loanMinimumReservePence !== undefined) {
     world.loanMinimumReservePence = plan.loanMinimumReservePence;

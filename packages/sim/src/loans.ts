@@ -7,6 +7,7 @@ import {
   noteAssessed,
   noteLoanDefaulted,
   noteLoanRepaid,
+  type Borrower,
 } from './borrowers.js';
 import {
   BORROWER_RATE_REFUSAL_COOLING_OFF_DAYS,
@@ -14,9 +15,12 @@ import {
   LOAN_AMOUNT_STEP_PENCE,
   LOAN_AMOUNT_STEPS,
   LOAN_APPLICATION_HISTORY_LIMIT,
+  LOAN_ASK_BASE_MAX_PENCE,
+  LOAN_ASK_MEANS_SPAN_PENCE,
   LOAN_DEFAULT_CHANCE_HIGH,
   LOAN_DEFAULT_CHANCE_LOW,
   LOAN_DEFAULT_CHANCE_MEDIUM,
+  LOAN_MAX_AMOUNT_PENCE,
   LOAN_MIN_AMOUNT_PENCE,
   LOAN_RECOVERY_COLLECTION_COST_SHARE,
   LOAN_RECOVERY_DELAY_MIN_DAYS,
@@ -28,7 +32,11 @@ import {
   LOAN_TERM_CHOICES_DAYS,
 } from './constants.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
-import { localEconomyRecoveryFactor, type LocalEconomyCondition } from './localEconomy.js';
+import {
+  localEconomyLoanAskFactor,
+  localEconomyRecoveryFactor,
+  type LocalEconomyCondition,
+} from './localEconomy.js';
 import { toMoney, type Money } from './money.js';
 import { nextPrng } from './prng.js';
 import { worldTimeAtTick } from './time.js';
@@ -55,19 +63,55 @@ function riskApprovedByStrictness(world: World, risk: LoanRisk): boolean {
 }
 
 /**
- * The single decision point for a loan application. Draws amount, term and
+ * The ask a population borrower walks in with: a uniform whole-step amount
+ * between the minimum and a per-borrower maximum. The maximum scales with the
+ * borrower's hidden means — wealthier borrowers ask for more — and with the
+ * local economy. One generator draw, exactly like the legacy flat formula.
+ */
+function populationAskPence(
+  borrower: Borrower,
+  condition: LocalEconomyCondition,
+  unit: number,
+): number {
+  const rawMaximum = Math.round(
+    (LOAN_ASK_BASE_MAX_PENCE + LOAN_ASK_MEANS_SPAN_PENCE * borrower.means) *
+      localEconomyLoanAskFactor(condition),
+  );
+  const maxPence = Math.min(LOAN_MAX_AMOUNT_PENCE, Math.max(LOAN_MIN_AMOUNT_PENCE, rawMaximum));
+  const numSteps = Math.floor((maxPence - LOAN_MIN_AMOUNT_PENCE) / LOAN_AMOUNT_STEP_PENCE) + 1;
+  return LOAN_MIN_AMOUNT_PENCE + LOAN_AMOUNT_STEP_PENCE * Math.floor(unit * numSteps);
+}
+
+/**
+ * The single decision point for a loan application. Draws the ask, term and
  * risk from the seeded generator, applies strictness then the minimum reserve
  * rule, and — when approved — creates the loan, moves reserves into the loans
  * asset account and draws default behaviour. Every application is recorded.
+ * The ask follows the borrower: population borrowers ask in proportion to
+ * their hidden means and the economy, while the legacy walk-in seam (no
+ * borrower record) keeps the retired flat £1,000–£15,000 formula and exactly
+ * its old draw order. The bank then offers at most the decision band's cap:
+ * the borrower always accepts the smaller amount, so the cap consumes no
+ * draws and everything downstream — reserve check, loan principal, figures —
+ * reads the offered amount.
  */
 export function decideLoanApplication(
   world: World,
   borrowerId: string | null = null,
   interviewerAccuracy = 50,
 ): LoanApplication {
-  const amount = toMoney(
-    LOAN_MIN_AMOUNT_PENCE +
-      LOAN_AMOUNT_STEP_PENCE * Math.floor(nextPrng(world.prng) * LOAN_AMOUNT_STEPS),
+  // The borrower lookup is draw-free and sits before the ask draw so the ask
+  // can follow the borrower. Draw order is unchanged: ask, term,
+  // creditworthiness (walk-in only), assessment, threshold, default/recovery.
+  const borrower =
+    borrowerId === null
+      ? undefined
+      : world.borrowers.find((candidate) => candidate.id === borrowerId);
+  const askUnit = nextPrng(world.prng);
+  const requestedAmount = toMoney(
+    borrower === undefined
+      ? LOAN_MIN_AMOUNT_PENCE + LOAN_AMOUNT_STEP_PENCE * Math.floor(askUnit * LOAN_AMOUNT_STEPS)
+      : populationAskPence(borrower, world.localEconomy.condition, askUnit),
   );
   const termDays =
     LOAN_TERM_CHOICES_DAYS[Math.floor(nextPrng(world.prng) * LOAN_TERM_CHOICES_DAYS.length)] ?? 28;
@@ -76,16 +120,16 @@ export function decideLoanApplication(
   // assessment — with exactly one exception: a prior defaulter is treated as
   // high risk regardless of the drawn assessment (fixed rule). The assessment
   // is still drawn, displayed and remembered honestly alongside the memory.
-  const borrower =
-    borrowerId === null
-      ? undefined
-      : world.borrowers.find((candidate) => candidate.id === borrowerId);
   const truth = borrower?.creditworthiness ?? drawCreditworthiness(world.prng);
   const assessment = drawAssessment(world.prng, truth, interviewerAccuracy);
   noteAssessed(world, borrowerId, assessment);
   const decisionRisk = borrower?.defaulted === true ? 'high' : assessment;
   const rateBps = world.loanRatesBps[decisionRisk];
   const day = worldTimeAtTick(world.tick).day;
+  // The offer never exceeds the decision band's cap. The borrower always
+  // accepts the smaller amount, so this consumes no draws and everything
+  // below — the reserve rule, the loan principal, the figures — reads it.
+  const amount = toMoney(Math.min(requestedAmount, world.loanBandCapsPence[decisionRisk]));
 
   let result: LoanApplication['result'] = 'approved';
   let reason: LoanApplication['reason'] = null;
@@ -123,6 +167,7 @@ export function decideLoanApplication(
     id: `loan-${world.nextLoanNumber}`,
     day,
     amount,
+    requestedAmount,
     termDays,
     assessment,
     rateBps,

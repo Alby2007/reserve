@@ -43,6 +43,7 @@ interface RunRecord {
   plotId: EconomyPlotId;
   seed: number;
   capHighPence: number;
+  capBand: string;
   asks: ApplicationRecord[];
   bandStats: World['loanBandStats'];
   activeLoansDay56: number;
@@ -109,17 +110,16 @@ function runTask(
   plotId: EconomyPlotId,
   styleName: (typeof STYLES)[number],
   capHighPence: number,
+  capBand: 'low' | 'medium' | 'high',
 ): RunRecord {
   const style = BASE_STYLES[styleName];
   const world = setupWorld(seed, plotId, style);
   if (capHighPence > 0) {
-    // loans.set-band-cap only exists after the sim change; the cast lets this
-    // harness compile against the pre-cap sim used for the BEFORE figures.
     send(world, {
       type: 'loans.set-band-cap',
-      band: 'high',
+      band: capBand,
       capPence: capHighPence,
-    } as never);
+    });
   }
 
   const finalTick = endOfDayTick(HORIZON_DAYS);
@@ -141,9 +141,7 @@ function runTask(
       asks.push({
         creditworthiness: borrower?.creditworthiness ?? 'walk-in',
         assessment: application.assessment,
-        requested:
-          (application as LoanApplication & { requestedAmount?: number }).requestedAmount ??
-          application.amount,
+        requested: application.requestedAmount,
         offered: application.amount,
         result: application.result,
       });
@@ -192,6 +190,7 @@ function runTask(
     plotId,
     seed,
     capHighPence,
+    capBand,
     asks,
     bandStats: JSON.parse(JSON.stringify(world.loanBandStats)) as World['loanBandStats'],
     activeLoansDay56: world.loans.length,
@@ -207,10 +206,11 @@ function runTask(
 const seedStart = Number(process.argv[2] ?? '1');
 const seedCount = Number(process.argv[3] ?? '12');
 const capHighPence = Number(process.argv[4] ?? '0');
+const capBand = (process.argv[5] ?? 'high') as 'low' | 'medium' | 'high';
 for (let seed = seedStart; seed < seedStart + seedCount; seed += 1) {
   for (const styleName of STYLES) {
     for (const plotId of PLOTS) {
-      console.log(JSON.stringify(runTask(seed, plotId, styleName, capHighPence)));
+      console.log(JSON.stringify(runTask(seed, plotId, styleName, capHighPence, capBand)));
     }
   }
 }

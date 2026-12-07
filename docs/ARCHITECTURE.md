@@ -463,7 +463,7 @@ tomorrow's weather draw, before trust, leaving and visit scheduling; that fixed 
 single daily transition draw. The transition matrix is deliberately persistent: strong/steady
 usually hold, soft usually holds but can improve or worsen, and slump usually persists but has no downward or direct-to-strong exit, so recovery passes
 back through soft or steady. The local economy currently changes no arrival or default
-probabilities; it is an input to recovery amounts and a plain HUD label.
+probabilities; it scales loan asks and recovery amounts and is otherwise a plain HUD label.
 
 Loan demand is population-driven rather than an aggregate rate: `world.borrowers` holds a latent
 pool seeded at creation (300 members, or drawn once at load for pre-population saves). Each member
@@ -485,8 +485,8 @@ Credit memory lives on the borrower: `creditworthiness` is the hidden persistent
 low/medium/high at creation, fixed for life, the sole driver of the default draw) and never reaches
 any UI-visible form. `means` is a second hidden persistent trait in [0,1], centred at
 0.68/0.45/0.22 for low/medium/high creditworthiness with triangular ±0.45 noise clamped to the
-unit interval. It is recoverable wealth, not credit truth: it affects only recovery amounts and
-is never visible to players. `assessments` and `creditOutcomes` are the permanent dated memory. The
+unit interval. It is recoverable wealth, not credit truth: it affects recovery amounts and the
+size of the borrower's loan ask, and is never visible to players. `assessments` and `creditOutcomes` are the permanent dated memory. The
 interview draws a noisy assessment using the interviewing officer's accuracy: correct probability
 is piecewise linear at 40%/60%/90% for ratings 0/50/100. Edge-truth misses split 75% neighbouring
 band and 25% far band; medium-truth misses split evenly. At rating 50 this is exactly the legacy
@@ -513,7 +513,11 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 25 adds each branch's standing cash policy record — an enabled flag plus the
+`SAVE_VERSION` 26 adds the bank-wide `loanBandCapsPence` per-risk-band loan caps (three whole-step
+money values inside the £1,000–£25,000 envelope) and the `requestedAmount` recorded on every loan
+application alongside the capped offered `amount`. There is no migration: version 25 and older
+saves and replay exports are rejected rather than inventing caps or asks for applications already
+decided. `SAVE_VERSION` 25 adds each branch's standing cash policy record — an enabled flag plus the
 minimum and maximum vault cash the rule defends — validated as a boolean flag, two non-negative
 integer pence bounds with min <= max; capacity is deliberately not checked in saves because a
 vault can shrink after the band is set. There is no migration: version 24 and older saves and
@@ -634,12 +638,27 @@ percentage point above the rival loan rate (700), plus 0.20 per point below, cla
 
 When a loan interview finishes, `decideLoanApplication` in `packages/sim/src/loans.ts` — the
 single decision point, so a later milestone can let the player override some outcomes — draws
-amount (£1,000–£15,000 in whole hundreds), term (28, 56 or 84 days) and risk (low 45%, medium
-30%, high 25%) from the seeded generator. Strictness is checked first (strict approves low only,
-normal low and medium, loose everything), then the reserve rule: central bank reserves minus any
-pending cash orders and committed shipment fees minus the loan amount must not fall below the minimum reserve. Approved loans
+the ask, term (28, 56 or 84 days) and risk (low 45%, medium 30%, high 25%) from the seeded
+generator. The ask follows the borrower: a population borrower asks a uniform whole-hundred
+amount between £1,000 and a per-borrower maximum that scales with their hidden means
+(£5,200 base plus £21,350 times means, before the economy factor) and with the local economy
+(`localEconomyLoanAskFactor`: strong 1.15, steady 1.0, soft 0.85, slump 0.7 — deliberately a
+gentler slope than the recovery factor), clamped to the £1,000–£25,000 envelope. Calibrated so
+the steady-economy mean ask lands near £10,000 for low, £8,000 for medium and £5,500 for high
+creditworthiness, each within 5% across seeds 1–5. The legacy walk-in seam — a null or unknown
+borrower id — keeps the retired flat £1,000–£15,000 formula and exactly its old draw order; both
+paths consume the single ask draw in the same position. The bank then offers at most the
+decision band's cap from `world.loanBandCapsPence` (each £1,000–£25,000 in whole hundreds,
+starting at the £25,000 maximum, set bank-wide by the free `loans.set-band-cap {band, capPence}`
+command with no ordering rule between bands). The borrower always accepts the smaller amount, so
+capping consumes no draws and everything downstream reads the offered amount. Strictness is
+checked first (strict approves low only, normal low and medium, loose everything), then the
+reserve rule against the offered amount: central bank reserves minus any pending cash orders and
+committed shipment fees minus the offered amount must not fall below the minimum reserve.
+Approved loans
 post a double-entry transfer from `central-bank-reserves` to the `loans` asset account at the
-current rate, fixed for that loan; the application is recorded (day, amount, term, risk, rate,
+current rate, fixed for that loan; the application is recorded (day, requested amount, offered
+amount, term, risk, rate,
 result, reason) in a log capped at the latest 200.
 
 Default behaviour is drawn at approval: low/medium/high loans default with 2%/8%/60% probability

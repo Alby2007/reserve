@@ -31,19 +31,25 @@ import { buildPaceBank } from '../scripts/paceBank.ts';
 // any standing-cash-rule change. The scenario never enables the rule, so with
 // each branch's cashPolicy field stripped the world must hash identically —
 // this pins the extraction and the new field as behaviour-neutral.
+// Pin history: the loan-size-by-means milestone intentionally changed lending
+// behaviour — population asks now scale with hidden means and the local
+// economy, the world carries loanBandCapsPence, and applications record
+// requestedAmount — so the values below are the post-loan-size captures, no
+// longer the original main parity values. The standing cash rule itself
+// remains behaviour-neutral within them.
 const MAIN_HASHES: Record<string, string> = {
-  'edge-of-town:day1': 'c251ca5112075aab',
-  'edge-of-town:day2': 'f54efef512036a38',
-  'edge-of-town:day3': '0943a606f15b5e8a',
-  'edge-of-town:day4': '65ff484d138f35ed',
-  'edge-of-town:day5': '2a133cb3dbc61f43',
-  'edge-of-town:day6': '567c943a6dd82045',
-  'high-street:day1': '84b6a9dff0d7e16f',
-  'high-street:day2': '347f169fa9c5deaf',
-  'high-street:day3': '9392d79ad661af62',
-  'high-street:day4': 'ea1a74a2034ac969',
-  'high-street:day5': 'fc19d7177c570b93',
-  'high-street:day6': 'd58d69e826456c5a',
+  'edge-of-town:day1': '821954cd09b10f44',
+  'edge-of-town:day2': '0d80ffd22f646116',
+  'edge-of-town:day3': 'd0044d3f637c2f28',
+  'edge-of-town:day4': 'b58e46702355ef7a',
+  'edge-of-town:day5': '89e85562bb4d93ea',
+  'edge-of-town:day6': 'cbd881ad41b49496',
+  'high-street:day1': '85b845104a7496bf',
+  'high-street:day2': '27f1270fc6c55470',
+  'high-street:day3': 'ed021f5a6fd8cf18',
+  'high-street:day4': 'bd328a16d551a594',
+  'high-street:day5': 'd8a3ad9d9e69f2fb',
+  'high-street:day6': '0463f90b0db2ce90',
 };
 
 function send(world: World, command: Command): SimEvent[] {

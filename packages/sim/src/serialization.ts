@@ -6,6 +6,9 @@ import {
   INTEREST_DENOMINATOR,
   LEDGER_TRANSACTION_HISTORY_LIMIT,
   LOAN_APPLICATION_HISTORY_LIMIT,
+  LOAN_AMOUNT_STEP_PENCE,
+  LOAN_MAX_AMOUNT_PENCE,
+  LOAN_MIN_AMOUNT_PENCE,
   LOAN_RATE_STEP_BPS,
   LOAN_RECOVERY_DELAY_MIN_DAYS,
   LOAN_RECOVERY_DELAY_SPAN_DAYS,
@@ -1541,6 +1544,24 @@ function normalizeWorld(value: unknown): World {
   if (!(loanRatesBps.low <= loanRatesBps.medium && loanRatesBps.medium <= loanRatesBps.high)) {
     invalid();
   }
+  const loanBandCapsValue = value['loanBandCapsPence'];
+  if (!isRecord(loanBandCapsValue)) invalid();
+  const loanBandCapsRecord = loanBandCapsValue as Record<string, unknown>;
+  const loanBandCapEntries = (['low', 'medium', 'high'] as const).map((band) => {
+    const cap = loanBandCapsRecord[band];
+    if (
+      !isMoneyValue(cap) ||
+      (cap as number) < LOAN_MIN_AMOUNT_PENCE ||
+      (cap as number) > LOAN_MAX_AMOUNT_PENCE ||
+      (cap as number) % LOAN_AMOUNT_STEP_PENCE !== 0
+    ) {
+      invalid();
+    }
+    return [band, cap as Money] as const;
+  });
+  const loanBandCapsPence = Object.fromEntries(
+    loanBandCapEntries,
+  ) as unknown as World['loanBandCapsPence'];
   const loanStrictness = value['loanStrictness'];
   if (loanStrictness !== 'strict' && loanStrictness !== 'normal' && loanStrictness !== 'loose')
     invalid();
@@ -1718,6 +1739,15 @@ function normalizeWorld(value: unknown): World {
     loanNumbers.push(Number((idMatch as RegExpExecArray)[1]));
     requireSafeInteger(record['day'], 'loan application day', 1);
     if (!isMoneyValue(record['amount']) || (record['amount'] as number) <= 0) invalid();
+    // The ask before capping: required, valid money, and never below the
+    // offered amount. No tighter equality is enforced — whether a cap bit is
+    // not reconstructable and must not need to be.
+    const requestedAmount = record['requestedAmount'];
+    if (
+      !isMoneyValue(requestedAmount) ||
+      (requestedAmount as number) < (record['amount'] as number)
+    )
+      invalid();
     if (
       !LOAN_TERM_CHOICES_DAYS.includes(
         record['termDays'] as (typeof LOAN_TERM_CHOICES_DAYS)[number],
@@ -1744,6 +1774,7 @@ function normalizeWorld(value: unknown): World {
       id: record['id'] as string,
       day: record['day'] as number,
       amount: record['amount'] as World['loanApplications'][number]['amount'],
+      requestedAmount: requestedAmount as World['loanApplications'][number]['requestedAmount'],
       termDays: record['termDays'] as number,
       assessment: assessment as World['loanApplications'][number]['assessment'],
       rateBps: rateBpsValue as number,
@@ -2013,6 +2044,7 @@ function normalizeWorld(value: unknown): World {
     loanFiguresYesterday,
     savingsRateBps: savingsRateBps as number,
     loanRatesBps,
+    loanBandCapsPence,
     loanStrictness: loanStrictness as World['loanStrictness'],
     loanMinimumReservePence: loanMinimumReservePence as World['loanMinimumReservePence'],
     loans,

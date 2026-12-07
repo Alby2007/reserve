@@ -74,6 +74,10 @@ export {
   BORROWER_RATE_TOLERANCE_HIGH_BPS,
   BORROWER_RATE_TOLERANCE_MEDIUM_BPS,
   LOAN_MIN_AMOUNT_PENCE,
+  LOAN_AMOUNT_STEP_PENCE,
+  LOAN_MAX_AMOUNT_PENCE,
+  LOAN_ASK_BASE_MAX_PENCE,
+  LOAN_ASK_MEANS_SPAN_PENCE,
   LOAN_RATE_STEP_BPS,
   LOAN_RECOVERY_COLLECTION_COST_SHARE,
   LOAN_RECOVERY_DELAY_MIN_DAYS,
@@ -155,6 +159,7 @@ export type {
   RoomAssignCommand,
   RoomClearCommand,
   CurrentSetFeeCommand,
+  LoansSetBandCapCommand,
   LoansSetBandRateCommand,
   LoansSetRateCommand,
   SavingsSetAccountLimitCommand,
@@ -273,7 +278,11 @@ export {
   processLoanRecoveriesMidnight,
   processLoansMidnight,
 } from './loans.js';
-export { localEconomyRecoveryFactor, processLocalEconomyMidnight } from './localEconomy.js';
+export {
+  localEconomyLoanAskFactor,
+  localEconomyRecoveryFactor,
+  processLocalEconomyMidnight,
+} from './localEconomy.js';
 export { step } from './step.js';
 export {
   distancesFromPositions,

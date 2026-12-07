@@ -34,14 +34,20 @@ import { createWorld, hashWorld, step } from '@reserve/sim';
 //   to 60 entries. Draw count and ordering are unchanged, but the chosen names
 //   are different world bytes, so only the name-dependent pins move.
 // - standing-cash-rule milestone: branches gain a disabled cashPolicy record; behaviour without the rule is unchanged (verified against main via stripped-field hashes in tests/cashPolicy.test.ts)
+// - loan-size-by-means milestone: population-borrower loan asks now scale with
+//   hidden means and the local economy, the world gains loanBandCapsPence, and
+//   applications record requestedAmount alongside the offered amount. The
+//   single amount draw per application is preserved, so legacy walk-in draws
+//   are unchanged, but population asks resolve to different amounts. Verified
+//   deterministic across runs; pins updated.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('3b3a47de1f7ef833');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('6bcf4174b855f50c');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('a25db34f48abc47e');
+    expect(hashWorld(world)).toBe('cae3db246d7315e7');
   });
 });
