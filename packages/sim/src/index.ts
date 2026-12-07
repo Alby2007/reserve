@@ -86,6 +86,14 @@ export {
   RIVAL_LOAN_RATE_BPS,
   STAFF_RARITY_MEAN_RATING_BANDS,
   STAFF_RARITY_WEIGHT_BPS,
+  STAFF_CANDIDATE_EXPIRY_DAYS,
+  STAFF_CANDIDATE_SLOTS_PER_ROLE,
+  STAFF_REFILL_AFTER_EXPIRY_DAYS,
+  STAFF_REFILL_AFTER_EXPIRY_JITTER_DAYS,
+  STAFF_REFILL_AFTER_HIRE_DAYS,
+  STAFF_REFILL_AFTER_HIRE_JITTER_DAYS,
+  STAFF_REFILL_AFTER_PASS_DAYS,
+  STAFF_REFILL_AFTER_PASS_JITTER_DAYS,
 } from './constants.js';
 export type { GameSpeed } from './constants.js';
 
@@ -119,6 +127,7 @@ export type {
   WorldTilesChangedEvent,
   WorldItemsChangedEvent,
   StaffUnpaidEvent,
+  StaffCandidatePoolEvent,
 } from './events.js';
 
 export { applyCommand, quoteCommand } from './commands.js';
@@ -146,6 +155,7 @@ export type {
   SavingsSetRateCommand,
   ServiceSetCommand,
   StaffHireCommand,
+  StaffPassCommand,
   StaffFireCommand,
   CounterSetCashBandCommand,
 } from './commands.js';
@@ -358,3 +368,4 @@ export { deserialise, serialise } from './serialization.js';
 
 export { replay } from './replay.js';
 export type { CommandLogEntry, ReplayResult } from './replay.js';
+export type { StaffCandidate, StaffCandidateSlot, StaffPoolState } from './staffPool.js';

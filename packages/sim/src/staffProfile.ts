@@ -29,6 +29,18 @@ export interface StaffProfile {
 
 const RARITIES: readonly StaffRarity[] = ['common', 'skilled', 'rare', 'legendary'];
 
+/** Shared deterministic staff-name pool used by hired staff and candidates. */
+export const STAFF_NAMES = [
+  'Alice',
+  'Beatrice',
+  'Clara',
+  'Dorothy',
+  'Edith',
+  'Florence',
+  'Grace',
+  'Hazel',
+] as const;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -119,16 +131,26 @@ export function drawStaffProfile(
   };
 }
 
-/** PROVISIONAL wage curve, deliberately not calibrated: average rating 50 is
- * the legacy wage exactly. Part 1 measures value; a later PR decides the real
- * curve. Hired staff store the resulting wage so retunes never rewrite pay. */
+/** PROVISIONAL and uncalibrated rarity/market wage curve. Part 1 showed the
+ * profit value of ratings is too noisy to price yet, so rarity carries most of
+ * the premium. Common 50/50 exactly preserves the legacy wage; hired staff
+ * store the resulting wage so later retunes never rewrite pay mid-game. */
 export function staffWagePence(role: StaffRole, profile: StaffProfile): Money {
-  const average =
+  const rarityMultiplierBps = {
+    common: 10_000,
+    skilled: 11_000,
+    rare: 12_500,
+    legendary: 15_000,
+  }[profile.rarity];
+  const ratingTotal =
     'accuracy' in profile.ratings
-      ? (profile.ratings.accuracy + profile.ratings.speed) / 2
-      : (profile.ratings.speed + profile.ratings.friendliness) / 2;
+      ? profile.ratings.accuracy + profile.ratings.speed
+      : profile.ratings.speed + profile.ratings.friendliness;
+  // stat factor: 1 + 0.004 x (average - 50). Using the two-stat total avoids
+  // fractional basis points: 20bps x (total - 100) is exactly the same curve.
+  const statFactorBps = 10_000 + 20 * (ratingTotal - 100);
   const base = role === 'teller' ? TELLER_DAILY_WAGE_PENCE : LOAN_OFFICER_DAILY_WAGE_PENCE;
-  return toMoney(Math.round((base * (50 + average)) / 100));
+  return toMoney(Math.round((base * rarityMultiplierBps * statFactorBps) / 100_000_000));
 }
 
 /** Piecewise-linear correct-assessment probability in integer basis points:

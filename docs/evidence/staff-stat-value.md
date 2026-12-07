@@ -1,6 +1,6 @@
 # Staff stat value measurement
 
-Part 1 staff-quality measurement. This is evidence for a later wage-curve decision only; the proportional wage curve in `staffWagePence` remains explicitly provisional and was not retuned.
+Part 1 staff-quality measurement. This is evidence for a later wage-curve decision only; the proportional wage curve in `staffWagePence` remains explicitly provisional and was not retuned. **Part 2 note:** the wage curve moved to a rarity-multiplier curve after this measurement, so this file's gross/net split refers to the old proportional curve only.
 
 ## Method
 
@@ -14,6 +14,8 @@ Part 1 staff-quality measurement. This is evidence for a later wage-curve decisi
 - Money values below are pounds. The harness stores integer pence; presentation is decimal.
 
 ## Gross versus net
+
+**Part 2 note:** the provisional wage curve moved to rarity multiplier x stat factor after this measurement; the gross/net split below used the old proportional curve.
 
 Measured operating profit is **net**: better staff are already paying their provisional wage premium, and worse staff are already saving wages. Because the wage curve itself is the thing being evaluated, the paired tables also show **gross-of-provisional-wage** deltas. This adds back the wage premium or subtracts the wage saving implied by the placeholder curve.
 

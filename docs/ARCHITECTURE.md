@@ -315,9 +315,10 @@ The result is never stored in the world. It is recomputed when rendering or vali
 
 ## Staff and movement
 
-The world stores plain-data staff, the next staff number, and a layout revision. A staff member has
+The world stores plain-data staff, the next staff number, a deterministic staff-candidate pool,
+and a layout revision. A staff member has
 an id, deterministic PRNG-chosen unique name (while unused names remain), role-specific quality
-ratings, rarity, hire-fixed daily wage, position (`-1,-1` when off plot), status, assigned counter
+ratings, rarity, hire-fixed daily wage, cosmetic look seed, position (`-1,-1` when off plot), status, assigned counter
 id, payment day, remaining path, path target/revision, leaving timestamp and fired flag. Storing
 the remaining path is deliberate so saving mid-walk and reloading continues exactly like an
 uninterrupted run. Staff fields are validated as part of the current save format; no migration exists.
@@ -331,7 +332,7 @@ repaths when the target or layout revision changes. Failed lookups are retried d
 in a `WeakMap` cache outside the world, keyed by the layout revision, so ticks without layout
 changes do not rederive rooms or reachability. Derived data remains outside `World`.
 
-At 08:30 each hired staff member is paid their hire-fixed wage through the `wages` expense account. The provisional quality curve is base wage × (50 + average rating) / 100, so baseline rating-50 staff cost exactly the legacy £80 for a teller and £120 for a loan officer; the curve is measurement scaffolding, not a balance decision.
+At 08:30 each hired staff member is paid their hire-fixed wage through the `wages` expense account. The provisional quality curve is base wage × rarity multiplier (100%/110%/125%/150%) × (1 + 0.004 × (average rating - 50)), using integer basis-point arithmetic and whole-pence rounding. Common rating-50 staff cost exactly the legacy £80 for a teller and £120 for a loan officer; the curve is measurement scaffolding, not a balance decision.
 If payment fails the staff member stays home unpaid and an event is emitted. Only tellers paid for the current day
 and not fired hold counters. A teller keeps a counter while it stays usable; only unassigned tellers receive free counters, in staff id order. A usable counter belongs to a valid banking
 hall, has a staff-side chair, and has both sides inside the room and reachable. Tellers enter
@@ -366,9 +367,25 @@ there is the standing overflow-to-reserves sweep, the physical counterpart of in
 armored-car deliveries running in reverse. An empty vault is different — the teller draws what little there is and comes back,
 because walking repeatedly to an empty vault would be farce rather than emergence.
 
+The candidate pool is bank-wide, not branch-specific: each role has exactly three stable slots,
+each either a candidate or an empty slot with a refill day. Candidates carry id, role, name,
+cosmetic look seed, rarity, role-specific ratings, generation-time wage, arrival day and expiry
+day. Generation and refill jitter use a dedicated serialized PRNG seeded from the world seed with
+an independent xor constant; the pool never draws from the customer/town or credit streams. New
+worlds start with all six slots filled. Candidate generation consumes the pool stream in the fixed
+order rarity, profile mean/split, cosmetic look, then name. Vacating a slot immediately draws its
+whole-day refill jitter. A candidate arriving on day D is available through day D + 7 and leaves at
+the midnight that begins day D + 8; a refill day R is filled at the midnight that begins day R.
+At midnight expiries are processed first, then due empty slots refill. Passing uses a longer placeholder delay than hiring or expiry so the
+player cannot cycle candidates instantly. `staff.hire` with `candidateId` copies the candidate's
+public fields exactly and starts the hire refill delay; `staff.pass` vacates the slot and emits an
+event. The role-only and explicit-profile forms of `staff.hire` remain deliberate dev/harness seams
+for pace, stress and statistics scripts, but are no longer offered by the HUD.
+
 The browser draws tellers as distinct circles, interpolating visually between tile positions
-without changing simulation state. The staff panel is closed by default and lists wage, names,
-statuses, and hire/fire controls. The status bar shows counters with seated tellers out of usable counters.
+without changing simulation state. The staff panel is closed by default and lists hired staff plus
+plain-text candidate slots with Hire/Pass controls; Part 3 replaces this deliberate placeholder
+with portraits and richer presentation. The status bar shows counters with seated tellers out of usable counters. The status bar shows counters with seated tellers out of usable counters.
 At 1x the browser advances 5 ticks per second (10 at 2x and 20 at 4x). Between 17:00 and 08:30,
 when nobody is on the plot, the loop multiplies the selected speed by eight, except before the first shift on Day 1; pause still pauses.
 
@@ -494,11 +511,14 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 23 adds staff `rarity`, role-specific `ratings` and hire-fixed `dailyWagePence`.
-There is no migration: version 22 and older saves and replay exports are rejected rather than
-inventing quality or pay data for staff already in flight. `staff.hire` accepts an optional validated
-profile for tests and measurement; omitting it hires a baseline Common rating-50 profile, so normal
-play is unchanged. `SAVE_VERSION` 22 replaces `loanRateBps` with ordered `loanRatesBps {low,medium,high}`, adds applicant-declined-terms outcomes and counters, per-band cumulative lending statistics, and pricing-band attribution on active loans and pending recoveries. There is no migration: version 21 and older saves are rejected rather than inventing band attribution for loans already in flight. Old exported replays are unsupported and would not verify even if replayed because world shape, acceptance decisions and hashes changed. `loans.set-rate` now sets all three bands; `loans.set-band-rate` changes one band subject to low <= medium <= high. Version 21 added hidden borrower `means`, the independent credit and local-economy PRNG
+`SAVE_VERSION` 24 adds the staff candidate pool and staff `look`; save validation checks exactly
+three slots per role, candidate ids/fields/ranges, refill days, unique ids, the next-candidate
+counter and the independent pool PRNG. There is no migration: version 23 and older saves and replay
+exports are rejected rather than inventing candidates or cosmetic identities in flight. Version 23
+added staff `rarity`, role-specific `ratings` and hire-fixed `dailyWagePence`; version 22 and older
+was already rejected. `staff.hire` accepts an optional validated candidate id or an explicit
+profile. The profile and role-only forms are dev/harness seams; omitting both hires a baseline
+Common rating-50 profile. `SAVE_VERSION` 22 replaces `loanRateBps` with ordered `loanRatesBps {low,medium,high}`, adds applicant-declined-terms outcomes and counters, per-band cumulative lending statistics, and pricing-band attribution on active loans and pending recoveries. There is no migration: version 21 and older saves are rejected rather than inventing band attribution for loans already in flight. Old exported replays are unsupported and would not verify even if replayed because world shape, acceptance decisions and hashes changed. `loans.set-rate` now sets all three bands; `loans.set-band-rate` changes one band subject to low <= medium <= high. Version 21 added hidden borrower `means`, the independent credit and local-economy PRNG
 states, the local-economy condition, loan recovery inputs, pending recoveries, the `recoveries`
 income account and the daily recovered figure. There is no migration: version 20 and every older
 save are rejected as unsupported rather than inventing hidden recovery inputs for loans already
@@ -650,7 +670,7 @@ The serialization validates every loan, application and pending-recovery field, 
 `loans` ledger balance to equal the sum of outstanding principal exactly, and forbids a pending
 recovery that duplicates or references an active loan id.
 
-Loan officers are hired with `staff.hire` role `loan-officer` at the placeholder £120 daily wage.
+Loan officers are hired from the candidate pool with `staff.hire` role `loan-officer`; baseline dev/harness hires still cost the placeholder £120 daily wage at common 50/50.
 Their pay, shift, walking, assignment, firing and layout-change behaviour matches tellers, with
 usable loan desks as their workstations. Staff `counterId` references the workstation item — a
 teller counter for tellers or a desk for loan officers.
@@ -766,7 +786,7 @@ zone values, zones on structure tiles, the premises/tile-book invariant, the
 equipment/item-book invariant, service shapes, savings-rate/limit shape, current-fee range,
 account products/ids/balances/opening days, account numbering, per-product deposit/account ledger
 equality, customer visit type/product/transaction type/amount,
-unserved applicant, holder and loan visit shapes, missing or negative daily money figures, loan daily figures, staff roles and role-correct workstation references, customer/account
+unserved applicant, holder and loan visit shapes, missing or negative daily money figures, loan daily figures, staff roles, looks and role-correct workstation references, candidate-pool slots/candidates/refills/counter/PRNG, customer/account
 reference uniqueness and existence, pending-order and remainder ranges, town product totals, and
 vault cash capacity.
 Loan applicants walking in or leaving may transiently stand on any chair (for example the applicant
@@ -774,7 +794,7 @@ chair of a desk that was just removed or whose officer was fired), but a queuing
 applicant may only ever be on the rear chair of the desk their `counterId` references; any other
 chair position is rejected as outside the allowed customer floor. Unsupported versions and
 malformed saves throw errors. No migration path exists: each version increase — most recently
-version 20's exact tile book-value validation — leaves older saves unsupported.
+version 24's staff-pool addition — leaves older saves unsupported.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object
 keys, then hashes it with 64-bit FNV-1a. The hash is stable across object key insertion order

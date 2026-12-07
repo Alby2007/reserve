@@ -32,6 +32,7 @@ import { validateStaffProfile } from './staffProfile.js';
 import { isPlotId } from './plots.js';
 import { worldTimeAtTick } from './time.js';
 import { itemTiles, vaultCashAccountId } from './world.js';
+import { validateStaffPoolState } from './staffPool.js';
 import type {
   Borrower,
   FloorKind,
@@ -586,10 +587,14 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     if (!isMoneyValue(staffValue['dailyWagePence']) || staffValue['dailyWagePence'] < 0) {
       fail(`staff ${index} daily wage must be a non-negative safe integer number of pence`);
     }
+    if (!Number.isSafeInteger(staffValue['look']) || (staffValue['look'] as number) < 0) {
+      fail(`staff ${index} look must be a non-negative safe integer`);
+    }
     return {
       rarity: profileValidation.profile.rarity,
       ratings: profileValidation.profile.ratings,
       dailyWagePence: staffValue['dailyWagePence'],
+      look: staffValue['look'] as number,
       id,
       role: staffValue['role'],
       name,
@@ -1956,6 +1961,9 @@ function normalizeWorld(value: unknown): World {
     nextBorrowerNumber = rawNext as number;
   }
 
+  const poolValidation = validateStaffPoolState(value['staffPool']);
+  if (!poolValidation.ok) invalid();
+
   const normalized: World = {
     seed,
     tick,
@@ -2000,6 +2008,7 @@ function normalizeWorld(value: unknown): World {
     savingsAccounts,
     nextSavingsAccountNumber: nextSavingsAccountNumber as number,
     reserveInterestRemainder: reserveInterestRemainder as number,
+    staffPool: poolValidation.ok ? poolValidation.pool : invalid(),
     ledger: {
       accounts: Object.fromEntries(accountEntries),
       balances: Object.fromEntries(balanceEntries),

@@ -84,8 +84,14 @@ at 100). Officer speed changes the 20–40 minute interview length and teller sp
 minute service length, from 140% duration at rating 0 through 100% at 50 to 60% at 100.
 Customers wait longer when friendlier tellers are on shift: teller patience scales from 80% at
 rating 0 through 100% at 50 to 130% at 100. Staff also carry a rarity label and a wage fixed
-at hire. The wage curve is deliberately provisional; the candidate pool, portraits and hiring
-UI are later work, and ordinary hiring still creates a baseline Common 50/50 employee.
+at hire. The wage curve is deliberately provisional and uncalibrated: base wage x rarity
+multiplier (100%/110%/125%/150% for common/skilled/rare/legendary) x a small stat factor,
+1 + 0.004 x (average rating - 50), rounded to whole pence. Common 50/50 staff still cost
+exactly £80 and £120 per day. Players choose from three deterministic candidates per role:
+candidates have names, cosmetic look seeds, rarity, ratings, wages and eight-day availability;
+they can be hired or passed, and empty slots refill after role-independent hire/pass/expiry
+delays. Direct anonymous/profile hiring remains only a dev and measurement-harness seam.
+Portraits and richer hiring UI are later work.
 
 At the end of each interview the bank decides the application. The amount (£1,000–£15,000 in
 whole hundreds), term (28, 56 or 84 days) and risk (low, medium or high) are drawn for each

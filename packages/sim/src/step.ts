@@ -4,6 +4,7 @@ import { processBorrowerPopulationMidnight } from './borrowers.js';
 import { processLoanRecoveriesMidnight, processLoansMidnight } from './loans.js';
 import { processCustomersTick, rollCustomerDailyFigures, spawnBankArrivals } from './customers.js';
 import { processStaffTick } from './staff.js';
+import { processStaffPoolMidnight } from './staffPool.js';
 import { processSafes, processVaultDoors } from './tellerCash.js';
 import { processTownMidnight } from './town.js';
 import { worldTimeAtTick } from './time.js';
@@ -31,6 +32,7 @@ export function step(world: World): SimEvent[] {
   if (worldTimeAtTick(world.tick).minuteOfDay === 0) {
     processTownMidnight(world);
     processLoanRecoveriesMidnight(world);
+    events.push(...processStaffPoolMidnight(world));
   }
   for (const branch of world.branches) {
     processCustomersTick(world, branch);

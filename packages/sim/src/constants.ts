@@ -13,7 +13,7 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 15_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 23;
+export const SAVE_VERSION = 24;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -77,6 +77,17 @@ export const STAFF_RARITY_WEIGHT_BPS = {
   rare: 1_000,
   legendary: 200,
 } as const;
+
+/** Uncalibrated staff-candidate timing placeholders. One game day is 288 real
+ * seconds at 1x and 72 seconds at 4x. Jitters are inclusive whole-day maxima. */
+export const STAFF_CANDIDATE_SLOTS_PER_ROLE = 3;
+export const STAFF_CANDIDATE_EXPIRY_DAYS = 8;
+export const STAFF_REFILL_AFTER_HIRE_DAYS = 2;
+export const STAFF_REFILL_AFTER_HIRE_JITTER_DAYS = 2;
+export const STAFF_REFILL_AFTER_PASS_DAYS = 3;
+export const STAFF_REFILL_AFTER_PASS_JITTER_DAYS = 3;
+export const STAFF_REFILL_AFTER_EXPIRY_DAYS = 2;
+export const STAFF_REFILL_AFTER_EXPIRY_JITTER_DAYS = 2;
 
 export const SHIFT_START_MINUTE = 8 * 60 + 30;
 export const SHIFT_END_MINUTE = 17 * 60;
