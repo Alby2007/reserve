@@ -230,6 +230,41 @@ function rollLeavers(world: World, product: DepositProduct): number {
   return leavers;
 }
 
+/**
+ * Nightly trust loss for a day with refused withdrawals, scaled to the share
+ * of attempts refused rather than the raw count: a handful of refusals in a
+ * busy bank barely registers, while refusing everyone is catastrophic. The
+ * loss is the refused percentage of all withdrawal attempts, ceiled, capped
+ * at 30, never zero when anyone was refused. Integer arithmetic throughout.
+ */
+export function refusalTrustLoss(served: number, refused: number): number {
+  if (refused <= 0) return 0;
+  const attempts = served + refused;
+  return Math.min(30, Math.ceil((100 * refused) / attempts));
+}
+
+/**
+ * Nightly trust gain for a clean day — no refusals — while the bank trades.
+ * The fast tiers (6 below the panic line at 30, then 3 up to 70, then 1) are
+ * for banks actually recovering from refusals: they apply only while a refusal
+ * is still recent — within the last 28 days — and the bank visibly pays out.
+ * Every other clean day keeps the original rule, 4 below 30 otherwise 1, so a
+ * healthy bank's early-game trust dynamics are unchanged.
+ */
+export function cleanDayTrustGain(
+  trust: number,
+  served: number,
+  daysSinceLastRefusal: number | null,
+): number {
+  const recovering = daysSinceLastRefusal !== null && daysSinceLastRefusal <= 28;
+  if (recovering && served > 0) {
+    if (trust < 30) return 6;
+    if (trust < 70) return 3;
+    return 1;
+  }
+  return trust < 30 ? 4 : 1;
+}
+
 /** Runs the nightly town switching rules after daily figures have rolled over. */
 export function processTownMidnight(world: World): void {
   world.weather.today = world.weather.tomorrow;
@@ -239,13 +274,21 @@ export function processTownMidnight(world: World): void {
   processLocalEconomyMidnight(world);
 
   const yesterday = world.customerFiguresYesterday;
+  const today = worldTimeAtTick(world.tick).day;
   if (yesterday.withdrawalsRefused > 0) {
     world.town.trust = Math.max(
       0,
-      world.town.trust - Math.min(30, yesterday.withdrawalsRefused * 3),
+      world.town.trust -
+        refusalTrustLoss(yesterday.withdrawalsServed, yesterday.withdrawalsRefused),
     );
+    world.town.lastRefusalDay = today;
   } else if (isBankTrading(world)) {
-    world.town.trust = Math.min(100, world.town.trust + (world.town.trust < 30 ? 4 : 1));
+    const daysSince = world.town.lastRefusalDay === null ? null : today - world.town.lastRefusalDay;
+    world.town.trust = Math.min(
+      100,
+      world.town.trust +
+        cleanDayTrustGain(world.town.trust, yesterday.withdrawalsServed, daysSince),
+    );
   }
 
   const counterVisits =

@@ -1079,6 +1079,7 @@ function normalizeWorld(value: unknown): World {
       'accountsClosed',
       'accountsLost',
       'withdrawalsRefused',
+      'withdrawalsServed',
     ] as const)
       requireSafeInteger(source[key], `${field} ${key}`);
     if (
@@ -1101,6 +1102,7 @@ function normalizeWorld(value: unknown): World {
       paidIn: requireNonNegativeMoney(source['paidIn'], `${field} paid in`),
       withdrawn: requireNonNegativeMoney(source['withdrawn'], `${field} withdrawn`),
       withdrawalsRefused: source['withdrawalsRefused'] as number,
+      withdrawalsServed: source['withdrawalsServed'] as number,
       interestPaid: requireNonNegativeMoney(source['interestPaid'], `${field} interest paid`),
       interestEarned: requireNonNegativeMoney(source['interestEarned'], `${field} interest earned`),
       feesCollected: requireNonNegativeMoney(source['feesCollected'], `${field} fees collected`),
@@ -1535,6 +1537,13 @@ function normalizeWorld(value: unknown): World {
   ) {
     invalid();
   }
+  if (
+    townRecord['lastRefusalDay'] !== null &&
+    (!Number.isSafeInteger(townRecord['lastRefusalDay']) ||
+      (townRecord['lastRefusalDay'] as number) < 0)
+  ) {
+    invalid();
+  }
   const town: TownState = {
     id: 'ashcombe',
     name: 'Ashcombe',
@@ -1542,6 +1551,7 @@ function normalizeWorld(value: unknown): World {
     rivalName: 'Castlegate Building Society',
     rivalSavingsRateBps: 200,
     trust: trust as number,
+    lastRefusalDay: (townRecord['lastRefusalDay'] as number | null) ?? null,
     serviceHistory,
     pendingVisits,
     lastNightJoiners: townRecord['lastNightJoiners'] as number,

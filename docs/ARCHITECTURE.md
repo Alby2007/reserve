@@ -524,7 +524,9 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 31 adds each branch's `rushDelivery` record — the amount and arrival tick of a
+`SAVE_VERSION` 32 adds the `withdrawalsServed` count to the daily customer figures and the
+town's `lastRefusalDay` tracker, and retunes the midnight trust rules around them: the refusal penalty now scales with the share of attempts
+refused, and clean days with withdrawals visibly served recover faster. `SAVE_VERSION` 31 adds each branch's `rushDelivery` record — the amount and arrival tick of a
 same-day rush cash delivery in transit — plus the lazily created per-branch `rush-transit` ledger
 accounts. `SAVE_VERSION` 30 adds the emergency-borrowing state: the `central-bank-borrowing` liability and
 `emergency-borrowing-interest` expense ledger accounts plus the `emergencyBorrowingInterestRemainder`

@@ -27,21 +27,21 @@ import { paceBankCommands } from '../scripts/paceBank.ts';
 // .artifacts/emergency/captureEmergencyParity.ts. With the facility never
 // used and the new state stripped, the world must hash identically.
 const MAIN_HASHES: Record<string, string> = {
-  '1:day1': '59c66221f4e0e845',
-  '1:day2': 'c643325a3e8914ad',
-  '1:day3': '8835f8c193bb0b0b',
-  '1:day4': '73cec8e2ee0c504e',
-  '1:day5': 'd1a425b24e37c977',
-  '2:day1': '6a1431325c4e4710',
-  '2:day2': '46117db702716cef',
-  '2:day3': 'c4c5a5d1690d6738',
-  '2:day4': '88e3e75a84093208',
-  '2:day5': 'f71e697989cbd516',
-  '3:day1': 'c3b8b6d3196bea0c',
-  '3:day2': '0998905298375b2d',
-  '3:day3': 'c97dc93685998897',
-  '3:day4': 'cd0c6c41353177b0',
-  '3:day5': '5b21df9064f7814c',
+  '1:day1': 'b7fc19e3c9e28ddc',
+  '1:day2': '4b9dad8753a1c304',
+  '1:day3': '0891440fc9733c82',
+  '1:day4': '64b40a2df5779209',
+  '1:day5': 'b1667678f702114e',
+  '2:day1': 'a15826ef6b1b5d4d',
+  '2:day2': '495b636c958c844c',
+  '2:day3': '59d01a3b8d70e1f9',
+  '2:day4': '7a7fa83237a6a88d',
+  '2:day5': 'a3e039f9c6148dfd',
+  '3:day1': '91c31857d0cb8f1b',
+  '3:day2': '9dd639cfb526c18e',
+  '3:day3': '8e4cc03d5e8db306',
+  '3:day4': 'a2b1b5c1d865e53b',
+  '3:day5': 'c9af18dc2f768f31',
 };
 
 function send(world: World, command: Command): SimEvent[] {
@@ -96,22 +96,13 @@ function worldWithLoans(outstandingPence: number, seed = 7): World {
 
 function stripNewState(world: World): World {
   const clone = structuredClone(world);
-  delete (clone as unknown as Record<string, unknown>)['emergencyBorrowingInterestRemainder'];
-  // Rush-delivery state arrived after these main hashes were captured; it is
-  // inert while never used, so strip it for the comparison to stay exact.
-  for (const branch of clone.branches) {
-    delete (branch as unknown as Record<string, unknown>)['rushDelivery'];
+  // Current main already carries every earlier feature's state; the only
+  // field missing there is withdrawalsServed in the customer figures, so
+  // stripping exactly that keeps the parity comparison exact.
+  for (const figures of [clone.customerFiguresToday, clone.customerFiguresYesterday]) {
+    delete (figures as unknown as Record<string, unknown>)['withdrawalsServed'];
   }
-  for (const accountId of [
-    ACCOUNT_IDS.centralBankBorrowing,
-    ACCOUNT_IDS.emergencyBorrowingInterest,
-  ]) {
-    delete clone.ledger.accounts[accountId];
-    delete clone.ledger.balances[accountId];
-  }
-  for (const figures of [clone.lendingFiguresToday, clone.lendingFiguresYesterday]) {
-    delete (figures as unknown as Record<string, unknown>)['declinedEmergencyBorrowing'];
-  }
+  delete (clone.town as unknown as Record<string, unknown>)['lastRefusalDay'];
   return clone;
 }
 

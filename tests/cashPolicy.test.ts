@@ -38,18 +38,18 @@ import { buildPaceBank } from '../scripts/paceBank.ts';
 // longer the original main parity values. The standing cash rule itself
 // remains behaviour-neutral within them.
 const MAIN_HASHES: Record<string, string> = {
-  'edge-of-town:day1': '821954cd09b10f44',
-  'edge-of-town:day2': '0d80ffd22f646116',
-  'edge-of-town:day3': 'd0044d3f637c2f28',
-  'edge-of-town:day4': 'b58e46702355ef7a',
-  'edge-of-town:day5': '89e85562bb4d93ea',
-  'edge-of-town:day6': 'cbd881ad41b49496',
-  'high-street:day1': '85b845104a7496bf',
-  'high-street:day2': '27f1270fc6c55470',
-  'high-street:day3': 'ed021f5a6fd8cf18',
-  'high-street:day4': 'bd328a16d551a594',
-  'high-street:day5': 'd8a3ad9d9e69f2fb',
-  'high-street:day6': '0463f90b0db2ce90',
+  'edge-of-town:day1': 'd37d7fcdfd1653bf',
+  'edge-of-town:day2': '450a9421b00522a1',
+  'edge-of-town:day3': 'f181408589447421',
+  'edge-of-town:day4': '819d31641920c19d',
+  'edge-of-town:day5': 'cd2b80fa06d87f00',
+  'edge-of-town:day6': 'd19a7692fbd9bdf5',
+  'high-street:day1': 'a0862efe37caff3e',
+  'high-street:day2': '70e2bd4601745e44',
+  'high-street:day3': '49124b7c15f89557',
+  'high-street:day4': 'df0784541462b259',
+  'high-street:day5': 'd50ed631a1ba1aeb',
+  'high-street:day6': '5ec3483d3c7b39ef',
 };
 
 function send(world: World, command: Command): SimEvent[] {
@@ -110,28 +110,13 @@ function createVaultedWorld(orderAmount = 500_000): World {
 
 function stripCashPolicy(world: World): World {
   const clone = structuredClone(world);
-  for (const branch of clone.branches) {
-    const record = branch as unknown as Record<string, unknown>;
-    delete record['cashPolicy'];
-    // Withdrawal-history bookkeeping is display-only state added after these
-    // main hashes were captured; stripping it keeps the parity comparison exact.
-    delete record['withdrawnTodayPence'];
-    delete record['withdrawnHistoryPence'];
-    delete record['rushDelivery'];
+  // Current main already carries every earlier feature's state; the only
+  // field missing there is withdrawalsServed in the customer figures, so
+  // stripping exactly that keeps the parity comparison exact.
+  for (const figures of [clone.customerFiguresToday, clone.customerFiguresYesterday]) {
+    delete (figures as unknown as Record<string, unknown>)['withdrawalsServed'];
   }
-  // Emergency-borrowing state is inert when the facility is never used; strip it
-  // so the parity comparison against pre-facility main hashes stays exact.
-  delete (clone as unknown as Record<string, unknown>)['emergencyBorrowingInterestRemainder'];
-  for (const accountId of [
-    ACCOUNT_IDS.centralBankBorrowing,
-    ACCOUNT_IDS.emergencyBorrowingInterest,
-  ]) {
-    delete clone.ledger.accounts[accountId];
-    delete clone.ledger.balances[accountId];
-  }
-  for (const figures of [clone.lendingFiguresToday, clone.lendingFiguresYesterday]) {
-    delete (figures as unknown as Record<string, unknown>)['declinedEmergencyBorrowing'];
-  }
+  delete (clone.town as unknown as Record<string, unknown>)['lastRefusalDay'];
   return clone;
 }
 

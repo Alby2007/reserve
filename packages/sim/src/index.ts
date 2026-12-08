@@ -397,6 +397,8 @@ export {
   personPricePart,
   productPricePart,
   savingsRateAppeal,
+  refusalTrustLoss,
+  cleanDayTrustGain,
   townServiceSummary,
   trustAppealFactor,
   visitDayMultiplier,

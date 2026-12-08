@@ -25,6 +25,7 @@ canonicalJson
 carriedCashAccountId
 CHAIR_COST_PENCE
 clampRepaymentCoolingOffDays
+cleanDayTrustGain
 collectionTransitAccountId
 compareTilePositions
 completeCustomerTransaction
@@ -203,6 +204,7 @@ productPricePart
 quoteCommand
 reachableMovementTiles
 reconcileAbortedTrip
+refusalTrustLoss
 REPAYMENT_COOLING_OFF_PERSONALITY_PERCENT
 repaymentCoolingOffDays
 replay

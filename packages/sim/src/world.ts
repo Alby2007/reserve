@@ -183,6 +183,10 @@ export interface TownState {
   rivalName: string;
   rivalSavingsRateBps: number;
   trust: number;
+  /** Sim day of the most recent midnight processing that saw refused
+   * withdrawals, or null if none ever. The faster recovery tiers apply only
+   * while a refusal is still recent — within the last 28 days. */
+  lastRefusalDay: number | null;
   serviceHistory: TownServiceHistoryDay[];
   pendingVisits: PendingTownVisit[];
   lastNightJoiners: number;
@@ -334,6 +338,10 @@ export interface CustomerDailyFigures {
   paidIn: Money;
   withdrawn: Money;
   withdrawalsRefused: number;
+  /** Withdrawal transactions completed at a counter this day. Counted with
+   * withdrawalsRefused it gives the day's withdrawal attempts, the base the
+   * nightly trust penalty scales against. */
+  withdrawalsServed: number;
   interestPaid: Money;
   interestEarned: Money;
   feesCollected: Money;
@@ -666,6 +674,7 @@ export function createWorld(config: WorldConfig): World {
       rivalName: RIVAL_NAME,
       rivalSavingsRateBps: RIVAL_SAVINGS_RATE_BPS_FIXED,
       trust: STARTING_TRUST,
+      lastRefusalDay: null,
       serviceHistory: [],
       pendingVisits: [],
       lastNightJoiners: 0,
@@ -772,6 +781,7 @@ export function emptyCustomerDailyFigures(): CustomerDailyFigures {
     paidIn: toMoney(0),
     withdrawn: toMoney(0),
     withdrawalsRefused: 0,
+    withdrawalsServed: 0,
     interestPaid: toMoney(0),
     interestEarned: toMoney(0),
     feesCollected: toMoney(0),
