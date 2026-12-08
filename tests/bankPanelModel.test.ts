@@ -438,7 +438,9 @@ describe('daily cash limit view-model', () => {
     expect(dailyLimitConfirmWord('slump')).toBe('severely');
     for (const condition of ['strong', 'steady', 'soft', 'slump'] as const) {
       const line = dailyLimitConfirmationLine(condition);
-      expect(line).toBe(`Turn on the daily limit? This will damage trust ${dailyLimitConfirmWord(condition)}.`);
+      expect(line).toBe(
+        `Turn on the daily limit? This will damage trust ${dailyLimitConfirmWord(condition)}.`,
+      );
       expect(line).not.toMatch(/\d/);
     }
   });
@@ -457,7 +459,13 @@ describe('daily cash limit view-model', () => {
 });
 
 describe('emergency borrowing stigma warning reworded', () => {
-  const base = { amountPounds: '', direction: 'borrow' as const, owedPence: 0, reservesPence: 1_000_000, limitPence: 500_000 };
+  const base = {
+    amountPounds: '',
+    direction: 'borrow' as const,
+    owedPence: 0,
+    reservesPence: 1_000_000,
+    limitPence: 500_000,
+  };
   it('uses words in a soft economy, never numbers', () => {
     const warning = emergencyStigmaWarning({ ...base, localEconomy: 'soft' });
     expect(warning).toBe('Borrowing now will damage trust (the economy is soft).');

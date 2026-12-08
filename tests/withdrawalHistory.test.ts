@@ -84,7 +84,7 @@ function stripDisplayOnlyFields(world: World): World {
     delete record['noticeThreshold'];
     delete record['withdrawalBookings'];
   }
-    for (const account of clone.savingsAccounts) {
+  for (const account of clone.savingsAccounts) {
     delete (account as unknown as Record<string, unknown>)['cashPaidTodayPence'];
   }
   return clone;
