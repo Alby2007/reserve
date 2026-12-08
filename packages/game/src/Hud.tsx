@@ -1202,6 +1202,11 @@ export function Hud({ controller }: HudProps) {
                       : cashPolicyStatus.text}
                   </p>
                 )}
+                {snapshot.cashRuleGuardActive && (
+                  <p className="fee-disclosure">
+                    Kept extra cash in the vault to cover a busy day.
+                  </p>
+                )}
                 <p className="fee-disclosure">
                   Idle vault cash costs about{' '}
                   {formatMoney(toMoney(idleVaultCashDailyCostPence(snapshot.vaultCashPence)))} per

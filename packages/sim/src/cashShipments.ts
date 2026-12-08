@@ -1,4 +1,5 @@
 import { RUSH_DELIVERY_FEE_PENCE, TRANSIT_FEE_PENCE } from './constants.js';
+import { busyDayWithdrawalsPence } from './banking.js';
 import type {
   CashDeliveredEvent,
   CashPolicyCollectEvent,
@@ -150,11 +151,33 @@ export function applyCashPolicy(world: World, branch: Branch): SimEvent[] {
   const bookingsDuePence = branch.withdrawalBookings
     .filter((booking) => booking.collectDay <= worldTimeAtTick(world.tick).day)
     .reduce((sum, booking) => sum + booking.amountPence, 0);
-  const target = toMoney(
-    Math.floor((policy.minVaultPence + policy.maxVaultPence) / 2) + bookingsDuePence,
-  );
+  const midpoint = Math.floor((policy.minVaultPence + policy.maxVaultPence) / 2);
+  // The busy-day guard: rushing cash in is pointless if the 08:00 sweep
+  // throws it straight back out. The floor is what a busy day plus today's
+  // booked collections would demand; the rule never collects below it and
+  // orders up against it. With no withdrawal history and no bookings the
+  // floor is zero and every formula below reduces to the unguarded rule.
+  const floor = busyDayWithdrawalsPence(branch) + bookingsDuePence;
+  const guardedBase = Math.max(midpoint, floor);
   if (vaultCash > policy.maxVaultPence) {
-    const amount = vaultCash - target;
+    const collectTarget = toMoney(guardedBase);
+    const amount = vaultCash - collectTarget;
+    const unguardedAmount = vaultCash - (midpoint + bookingsDuePence);
+    const guardKept = Math.max(0, Math.min(unguardedAmount, vaultCash) - Math.max(0, amount));
+    if (amount <= 0) {
+      if (guardKept <= 0) return [];
+      // The guard blocked the sweep entirely: say so, honestly, with a
+      // zero collection rather than silence.
+      const blocked: CashPolicyCollectEvent = {
+        type: 'cash.policy-collect',
+        tick: world.tick,
+        branchId: branch.id,
+        amountPence: toMoney(0),
+        targetPence: collectTarget,
+        guardKeptPence: toMoney(guardKept),
+      };
+      return [blocked];
+    }
     if (cashCollectionRejection(world, branch, amount) !== null) return [];
     branch.pendingCashCollectionPence = toMoney(amount);
     const taken = pickUpPendingCashCollection(world, branch);
@@ -163,11 +186,13 @@ export function applyCashPolicy(world: World, branch: Branch): SimEvent[] {
       tick: world.tick,
       branchId: branch.id,
       amountPence: taken,
-      targetPence: target,
+      targetPence: collectTarget,
+      guardKeptPence: toMoney(guardKept),
     };
     return [event];
   }
-  if (vaultCash < policy.minVaultPence && branch.pendingCashOrderPence === 0) {
+  if (vaultCash < Math.max(policy.minVaultPence, floor) && branch.pendingCashOrderPence === 0) {
+    const target = toMoney(guardedBase + bookingsDuePence);
     const need = target - vaultCash;
     const affordable = Math.max(0, getReservesBalance(world) - TRANSIT_FEE_PENCE);
     const amount = Math.min(need, affordable);
@@ -176,6 +201,7 @@ export function applyCashPolicy(world: World, branch: Branch): SimEvent[] {
       branch.pendingCashOrderPence = toMoney(amount);
       delivered = deliverPendingCashOrder(world, branch);
     }
+    const guardAdded = Math.max(0, guardedBase - midpoint);
     const event: CashPolicyOrderEvent = {
       type: 'cash.policy-order',
       tick: world.tick,
@@ -184,6 +210,7 @@ export function applyCashPolicy(world: World, branch: Branch): SimEvent[] {
       orderedPence: delivered,
       shortfallPence: toMoney(need - delivered),
       targetPence: target,
+      guardAddedPence: toMoney(guardAdded),
     };
     return [event];
   }

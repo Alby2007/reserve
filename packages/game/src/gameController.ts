@@ -181,6 +181,7 @@ export interface HudSnapshot {
   noticeThreshold: { enabled: boolean; thresholdPence: number };
   suggestedNoticeThresholdPence: number;
   bookingsDueTomorrow: { count: number; totalPence: number };
+  cashRuleGuardActive: boolean;
   rushArrivalClockText: string | null;
   staff: Array<
     Pick<StaffMember, 'id' | 'name' | 'status' | 'fired' | 'role' | 'rarity' | 'ratings' | 'look'>
@@ -690,6 +691,8 @@ export class GameController {
     };
   }
 
+  private cashRuleGuardActive = false;
+
   private noteCashPolicyEvent(events: readonly SimEvent[]): void {
     let event: Extract<SimEvent, { type: 'cash.policy-collect' | 'cash.policy-order' }> | undefined;
     for (let index = events.length - 1; index >= 0; index -= 1) {
@@ -700,6 +703,8 @@ export class GameController {
       }
     }
     if (event === undefined) return;
+    this.cashRuleGuardActive =
+      event.type === 'cash.policy-collect' ? event.guardKeptPence > 0 : event.guardAddedPence > 0;
     if (event.type === 'cash.policy-collect') {
       this.lastMessage = {
         text: `Standing cash rule: collected ${formatMoney(event.amountPence)} to reserves (vault target ${formatMoney(event.targetPence)})`,
@@ -873,6 +878,7 @@ export class GameController {
           totalPence: due.reduce((sum, booking) => sum + booking.amountPence, 0),
         };
       })(),
+      cashRuleGuardActive: this.cashRuleGuardActive,
       rushArrivalClockText:
         getActiveBranch(this.world).rushDelivery !== null
           ? formatClock(worldTimeAtTick(getActiveBranch(this.world).rushDelivery!.arrivesAtTick))
