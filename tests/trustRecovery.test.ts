@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   cleanDayTrustGain,
   createWorld,
+  deserialise,
+  serialise,
   hashWorld,
   refusalTrustLoss,
   replay,
@@ -33,8 +35,22 @@ describe('cleanDayTrustGain', () => {
       [100, 1],
     ];
     for (const [trust, gain] of expected) {
-      expect(cleanDayTrustGain(trust, 5), `trust ${trust} served`).toBe(gain);
+      // 3 days since the last refusal: squarely inside the 28-day window.
+      expect(cleanDayTrustGain(trust, 5, 3), `trust ${trust} served`).toBe(gain);
     }
+  });
+
+  it('applies the fast tiers only while a refusal is recent', () => {
+    // The 28-day boundary, inclusive: 28 is still recovering, 29 is not.
+    expect(cleanDayTrustGain(10, 5, 28)).toBe(6);
+    expect(cleanDayTrustGain(10, 5, 29)).toBe(4);
+    expect(cleanDayTrustGain(10, 5, 0)).toBe(6);
+    expect(cleanDayTrustGain(10, 5, null)).toBe(4);
+    expect(cleanDayTrustGain(50, 5, 28)).toBe(3);
+    expect(cleanDayTrustGain(50, 5, 29)).toBe(1);
+    // Without the recency window the old rule applies even on served days.
+    expect(cleanDayTrustGain(0, 5, null)).toBe(4);
+    expect(cleanDayTrustGain(30, 5, null)).toBe(1);
   });
 
   it('keeps the old rule on quiet days with no withdrawals served', () => {
@@ -48,7 +64,8 @@ describe('cleanDayTrustGain', () => {
       [100, 1],
     ];
     for (const [trust, gain] of expected) {
-      expect(cleanDayTrustGain(trust, 0), `trust ${trust} quiet`).toBe(gain);
+      expect(cleanDayTrustGain(trust, 0, 3), `trust ${trust} quiet`).toBe(gain);
+      expect(cleanDayTrustGain(trust, 0, null), `trust ${trust} quiet never`).toBe(gain);
     }
   });
 });
@@ -62,6 +79,19 @@ describe('withdrawalsServed figure', () => {
     while (world.tick % 1440 !== 960) step(world); // first midnight
     expect(world.customerFiguresYesterday.withdrawalsServed).toBe(7);
     expect(world.customerFiguresToday.withdrawalsServed).toBe(0);
+  });
+});
+
+describe('lastRefusalDay tracking', () => {
+  it('records the day of a refusal midnight and clears nothing when never refused', () => {
+    const world = createWorld({ seed: 5 });
+    expect(world.town.lastRefusalDay).toBeNull();
+    world.customerFiguresToday.withdrawalsRefused = 2;
+    world.customerFiguresToday.withdrawalsServed = 98;
+    while (world.tick % 1440 !== 960) step(world);
+    expect(world.town.lastRefusalDay).not.toBeNull();
+    // A save/load round-trip preserves it.
+    expect(deserialise(serialise(world)).town.lastRefusalDay).toBe(world.town.lastRefusalDay);
   });
 });
 

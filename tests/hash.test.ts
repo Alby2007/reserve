@@ -47,12 +47,12 @@ import { createWorld, hashWorld, step } from '@reserve/sim';
 //   byte-identical pace output. Pins updated for the shape change only.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('e8669320dcd3997c');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('bda3c20846d4ff45');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('c0ed0a40254a9a97');
+    expect(hashWorld(world)).toBe('cffe357763c9ce7e');
   });
 });

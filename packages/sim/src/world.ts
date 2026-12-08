@@ -183,6 +183,10 @@ export interface TownState {
   rivalName: string;
   rivalSavingsRateBps: number;
   trust: number;
+  /** Sim day of the most recent midnight processing that saw refused
+   * withdrawals, or null if none ever. The faster recovery tiers apply only
+   * while a refusal is still recent — within the last 28 days. */
+  lastRefusalDay: number | null;
   serviceHistory: TownServiceHistoryDay[];
   pendingVisits: PendingTownVisit[];
   lastNightJoiners: number;
@@ -670,6 +674,7 @@ export function createWorld(config: WorldConfig): World {
       rivalName: RIVAL_NAME,
       rivalSavingsRateBps: RIVAL_SAVINGS_RATE_BPS_FIXED,
       trust: STARTING_TRUST,
+      lastRefusalDay: null,
       serviceHistory: [],
       pendingVisits: [],
       lastNightJoiners: 0,

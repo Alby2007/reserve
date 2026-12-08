@@ -275,8 +275,9 @@ or any player-visible risk assessment.
 Each midnight, refused withdrawals cost trust in proportion to the share of withdrawal attempts
 refused — the refused percentage of all attempts, ceiled, capped at 30 — so a few refusals in a
 busy bank barely register while refusing everyone is catastrophic. On a clean day a trading bank
-that visibly pays out recovers quickly: 6 trust below 30, then 3 up to 70, then 1; a quiet day
-with no withdrawals served keeps the older, slower 4 below 30 otherwise 1. Service pools the last three days with counter visits: unhappiness
+that is visibly recovering — a refusal within the last 28 days, and withdrawals being served —
+recovers quickly: 6 trust below 30, then 3 up to 70, then 1. Every other clean day keeps the
+original rule, 4 below 30 otherwise 1, so a healthy bank's early-game trust dynamics are unchanged. Service pools the last three days with counter visits: unhappiness
 is the share who gave up, were turned away or were unserved, and average wait is total waiting
 time divided by served customers. Each product's appeal multiplies its price factor by shared
 service and trust. The price part is blended: 0.9 of the normal `1 + 0.4 x difference` plus 0.1

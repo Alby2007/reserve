@@ -26,21 +26,21 @@ import { paceBankCommands } from '../scripts/paceBank.ts';
 // With rush delivery never used and the new state stripped, the world must
 // hash identically.
 const MAIN_HASHES: Record<string, string> = {
-  '1:day1': '829a986e666664f5',
-  '1:day2': '48a6affba3d28ab0',
-  '1:day3': 'b7434a7aae77f35f',
-  '1:day4': '9e363bcf1a554009',
-  '1:day5': '8eafd8ec9048a004',
-  '2:day1': '19bd44f820d73686',
-  '2:day2': 'b473fd26bf9a6999',
-  '2:day3': 'bd63394c8d2e6b21',
-  '2:day4': 'da1b25db790d2e47',
-  '2:day5': 'f6aa2813c57c3065',
-  '3:day1': '70f3df37c1e79466',
-  '3:day2': '9423bb09746d2ec7',
-  '3:day3': 'a35116c034281317',
-  '3:day4': '13d04fd39c5449c0',
-  '3:day5': '2c6f1af53ce598bb',
+  '1:day1': 'b7fc19e3c9e28ddc',
+  '1:day2': '4b9dad8753a1c304',
+  '1:day3': '0891440fc9733c82',
+  '1:day4': '64b40a2df5779209',
+  '1:day5': 'b1667678f702114e',
+  '2:day1': 'a15826ef6b1b5d4d',
+  '2:day2': '495b636c958c844c',
+  '2:day3': '59d01a3b8d70e1f9',
+  '2:day4': '7a7fa83237a6a88d',
+  '2:day5': 'a3e039f9c6148dfd',
+  '3:day1': '91c31857d0cb8f1b',
+  '3:day2': '9dd639cfb526c18e',
+  '3:day3': '8e4cc03d5e8db306',
+  '3:day4': 'a2b1b5c1d865e53b',
+  '3:day5': 'c9af18dc2f768f31',
 };
 
 function send(world: World, command: Command): SimEvent[] {
@@ -91,6 +91,7 @@ function stripRushState(world: World): World {
   for (const figures of [clone.customerFiguresToday, clone.customerFiguresYesterday]) {
     delete (figures as unknown as Record<string, unknown>)['withdrawalsServed'];
   }
+  delete (clone.town as unknown as Record<string, unknown>)['lastRefusalDay'];
   return clone;
 }
 
@@ -333,8 +334,6 @@ describe('main parity with rush delivery never used', () => {
   it('hashes identically to main with the new state stripped, 3 seeds x 5 days', () => {
     for (const seed of [1, 2, 3]) {
       const world = createWorld({ seed, plotId: 'edge-of-town' });
-      // Trust pinned at 70 - see the cashPolicy parity test for why.
-      world.town.trust = 70;
       for (const command of [
         ...paceBankCommands(false, { tellerCount: 2, completeLoanDesk: true }),
         { type: 'staff.hire', role: 'loan-officer', branchId: 'branch-1' },

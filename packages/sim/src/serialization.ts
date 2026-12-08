@@ -1537,6 +1537,13 @@ function normalizeWorld(value: unknown): World {
   ) {
     invalid();
   }
+  if (
+    townRecord['lastRefusalDay'] !== null &&
+    (!Number.isSafeInteger(townRecord['lastRefusalDay']) ||
+      (townRecord['lastRefusalDay'] as number) < 0)
+  ) {
+    invalid();
+  }
   const town: TownState = {
     id: 'ashcombe',
     name: 'Ashcombe',
@@ -1544,6 +1551,7 @@ function normalizeWorld(value: unknown): World {
     rivalName: 'Castlegate Building Society',
     rivalSavingsRateBps: 200,
     trust: trust as number,
+    lastRefusalDay: (townRecord['lastRefusalDay'] as number | null) ?? null,
     serviceHistory,
     pendingVisits,
     lastNightJoiners: townRecord['lastNightJoiners'] as number,

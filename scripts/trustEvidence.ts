@@ -13,7 +13,11 @@
 
 import {
   ACCOUNT_IDS,
+  CUSTOMER_ARRIVAL_END_MINUTE,
+  CUSTOMER_ARRIVAL_START_MINUTE,
   applyCommand,
+  busyDayWithdrawalsPence,
+  getBranchVaultCashCapacity,
   createWorld,
   emergencyBorrowingLimitPence,
   getDepositsBalance,
@@ -22,6 +26,7 @@ import {
   getVaultCashBalance,
   getActiveBranch,
   step,
+  worldTimeAtTick,
   type Command,
   type World,
 } from '@reserve/sim';
@@ -143,7 +148,39 @@ function buildPreventionCrisis(seed: number): World {
   return world;
 }
 
-type ResponseKind = 'nothing' | 'order' | 'rush' | 'borrow-rush';
+/**
+ * The realistic responder: a player who sees the refusal alert mid-morning and
+ * acts at once. Checked every 30 game minutes during customer-arrival hours.
+ * When vault cash falls below the busy-day withdrawals figure and no rush is
+ * in transit: borrow when reserves cannot cover the refill, then rush as much
+ * as the vault can hold, capped by reserves after the fee, rounded down to the
+ * £100 multiple the command requires.
+ */
+function realisticResponse(world: World): void {
+  const b = branch(world);
+  if (b.rushDelivery !== null) return;
+  const minute = worldTimeAtTick(world.tick).minuteOfDay;
+  if (minute < CUSTOMER_ARRIVAL_START_MINUTE || minute >= CUSTOMER_ARRIVAL_END_MINUTE) return;
+  const vaultCash = getVaultCashBalance(world, b);
+  if (vaultCash >= busyDayWithdrawalsPence(b)) return;
+  const room = Math.max(0, getBranchVaultCashCapacity(b) - vaultCash);
+  if (room < 10_000) return;
+  let reserves = getReservesBalance(world);
+  const wanted = Math.floor(room / 10_000) * 10_000;
+  if (reserves < wanted + 50_000) {
+    const gap = wanted + 50_000 - reserves;
+    const borrowAmount = Math.min(
+      Math.floor(emergencyBorrowingLimitPence(world) / 10_000) * 10_000,
+      Math.ceil(gap / 10_000) * 10_000,
+    );
+    if (borrowAmount > 0) send(world, { type: 'reserves.borrow', amountPence: borrowAmount });
+    reserves = getReservesBalance(world);
+  }
+  const amount = Math.min(wanted, Math.floor((reserves - 50_000) / 10_000) * 10_000);
+  if (amount > 0) send(world, { type: 'cash.rush-order', amountPence: amount, branchId: b.id });
+}
+
+type ResponseKind = 'nothing' | 'order' | 'rush' | 'borrow-rush' | 'realistic';
 
 function runResponse(base: World, kind: ResponseKind, days: number): DayRow[] {
   const world = structuredClone<World>(base);
@@ -161,6 +198,7 @@ function runResponse(base: World, kind: ResponseKind, days: number): DayRow[] {
     while (world.tick < target) {
       step(world);
       if (kind === 'rush' || kind === 'borrow-rush') orderRushIfNeeded(world);
+      if (kind === 'realistic' && world.tick % 30 === 0) realisticResponse(world);
     }
     rows.push(row(world));
   }
@@ -175,7 +213,11 @@ for (const scenario of ['recovery', 'prevention'] as const) {
     for (const economy of ['natural', 'forced-slump'] as const) {
       const base = structuredClone<World>(crisis);
       if (economy === 'forced-slump') base.localEconomy.condition = 'slump';
-      for (const kind of ['nothing', 'order', 'rush', 'borrow-rush'] as const) {
+      const kinds =
+        scenario === 'prevention'
+          ? (['nothing', 'order', 'rush', 'borrow-rush', 'realistic'] as const)
+          : (['nothing', 'order', 'rush', 'borrow-rush'] as const);
+      for (const kind of kinds) {
         const rows = runResponse(base, kind, 30);
         console.log(JSON.stringify({ scenario, economy, seed, kind, trigger, rows }));
       }

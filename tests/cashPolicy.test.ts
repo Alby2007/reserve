@@ -38,18 +38,18 @@ import { buildPaceBank } from '../scripts/paceBank.ts';
 // longer the original main parity values. The standing cash rule itself
 // remains behaviour-neutral within them.
 const MAIN_HASHES: Record<string, string> = {
-  'edge-of-town:day1': '2737ab9df906e3e3',
-  'edge-of-town:day2': 'f5041e6d342d3ee5',
-  'edge-of-town:day3': '50717292925ef809',
-  'edge-of-town:day4': '703d85af21b09dde',
-  'edge-of-town:day5': 'e13b0a52555bfa7f',
-  'edge-of-town:day6': '1ecc13b333fbeeed',
-  'high-street:day1': '7416f4cf52528e0f',
-  'high-street:day2': '3c9cdf02128ac51d',
-  'high-street:day3': 'd40ac04bb626bd2c',
-  'high-street:day4': '771062e4a05db49a',
-  'high-street:day5': '123d35fdbcac1223',
-  'high-street:day6': '4c8b9b6bbf7d6caf',
+  'edge-of-town:day1': 'd37d7fcdfd1653bf',
+  'edge-of-town:day2': '450a9421b00522a1',
+  'edge-of-town:day3': 'f181408589447421',
+  'edge-of-town:day4': '819d31641920c19d',
+  'edge-of-town:day5': 'cd2b80fa06d87f00',
+  'edge-of-town:day6': 'd19a7692fbd9bdf5',
+  'high-street:day1': 'a0862efe37caff3e',
+  'high-street:day2': '70e2bd4601745e44',
+  'high-street:day3': '49124b7c15f89557',
+  'high-street:day4': 'df0784541462b259',
+  'high-street:day5': 'd50ed631a1ba1aeb',
+  'high-street:day6': '5ec3483d3c7b39ef',
 };
 
 function send(world: World, command: Command): SimEvent[] {
@@ -116,6 +116,7 @@ function stripCashPolicy(world: World): World {
   for (const figures of [clone.customerFiguresToday, clone.customerFiguresYesterday]) {
     delete (figures as unknown as Record<string, unknown>)['withdrawalsServed'];
   }
+  delete (clone.town as unknown as Record<string, unknown>)['lastRefusalDay'];
   return clone;
 }
 
@@ -129,10 +130,6 @@ describe('standing cash rule — main parity', () => {
   it('hashes identically to main once the inert cashPolicy field is stripped', () => {
     for (const plotId of ['edge-of-town', 'high-street'] as const) {
       const world = createWorld({ seed: 7, plotId });
-      // Trust pinned at 70: below 70 the retuned recovery rule intentionally
-      // diverges from main on served-withdrawal days; at 70+ both versions
-      // gain exactly +1 per clean day, so the parity comparison stays exact.
-      world.town.trust = 70;
       buildPaceBank(world, false, { tellerCount: 2, completeLoanDesk: true });
       send(world, { type: 'staff.hire', role: 'loan-officer', branchId: 'branch-1' });
       send(world, { type: 'service.set', service: 'current', enabled: true });

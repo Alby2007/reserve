@@ -26,21 +26,21 @@ import { buildPaceBank, paceBankCommands } from '../scripts/paceBank.ts';
 // identically - this pins the history as behaviour-neutral, PRNG state
 // included (the PRNG state is part of the world hash).
 const MAIN_HASHES: Record<string, string> = {
-  '1:day1': '3d8af43eecdbb404',
-  '1:day2': 'e5b1456a1410b359',
-  '1:day3': '0809dc136c437755',
-  '1:day4': 'c430860759f485a8',
-  '1:day5': '5533db67e9a56b02',
-  '2:day1': 'e684ff4858811fa9',
-  '2:day2': '210b3279070842f9',
-  '2:day3': '11e2c50d6d347968',
-  '2:day4': '18d169bc08d75e27',
-  '2:day5': '9e3f1e463dffee13',
-  '3:day1': '8e86f68cfebe700b',
-  '3:day2': 'baa1e1d50f31f8c8',
-  '3:day3': 'f42a4e76f9076104',
-  '3:day4': '7edf9b2b1e84477f',
-  '3:day5': '4f5c82fff406061e',
+  '1:day1': 'e37908942a2a0e92',
+  '1:day2': '1a585ba8f8412501',
+  '1:day3': '4c913187204e44fa',
+  '1:day4': 'cdc6719be18381a2',
+  '1:day5': '84e8e7dd33a6e766',
+  '2:day1': 'f1397b5f7791b13e',
+  '2:day2': '0627f03c3642c9c7',
+  '2:day3': '2154cd45028cfb2f',
+  '2:day4': '97bf9d825d28ad75',
+  '2:day5': '630901532bd04ed6',
+  '3:day1': 'd2dbb6e3ce2e862a',
+  '3:day2': '2ffa79545d7632b6',
+  '3:day3': 'dac15d34598e3dce',
+  '3:day4': 'fe21689b1a0339cf',
+  '3:day5': 'e1dc61b08f57b742',
 };
 
 function send(world: World, command: Command): SimEvent[] {
@@ -73,6 +73,7 @@ function stripDisplayOnlyFields(world: World): World {
   for (const figures of [clone.customerFiguresToday, clone.customerFiguresYesterday]) {
     delete (figures as unknown as Record<string, unknown>)['withdrawalsServed'];
   }
+  delete (clone.town as unknown as Record<string, unknown>)['lastRefusalDay'];
   return clone;
 }
 
@@ -191,8 +192,6 @@ describe('withdrawal history parity', () => {
   it('hashes identically to main with the display-only fields stripped, 3 seeds x 5 days', () => {
     for (const seed of [1, 2, 3]) {
       const world = createWorld({ seed, plotId: 'edge-of-town' });
-      // Trust pinned at 70 - see the cashPolicy parity test for why.
-      world.town.trust = 70;
       buildOperatingBank(world);
       for (let day = 1; day <= 5; day += 1) {
         stepToTick(world, world.tick + 1440);

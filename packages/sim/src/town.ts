@@ -245,13 +245,19 @@ export function refusalTrustLoss(served: number, refused: number): number {
 
 /**
  * Nightly trust gain for a clean day — no refusals — while the bank trades.
- * Serving withdrawals visibly is what rebuilds confidence: a bank watchers
- * can see paying out recovers quickly (6 below the panic line at 30, then 3
- * up to 70, then 1). A quiet day with no withdrawals at all keeps the older,
- * slower rule: the town simply hears nothing bad.
+ * The fast tiers (6 below the panic line at 30, then 3 up to 70, then 1) are
+ * for banks actually recovering from refusals: they apply only while a refusal
+ * is still recent — within the last 28 days — and the bank visibly pays out.
+ * Every other clean day keeps the original rule, 4 below 30 otherwise 1, so a
+ * healthy bank's early-game trust dynamics are unchanged.
  */
-export function cleanDayTrustGain(trust: number, served: number): number {
-  if (served > 0) {
+export function cleanDayTrustGain(
+  trust: number,
+  served: number,
+  daysSinceLastRefusal: number | null,
+): number {
+  const recovering = daysSinceLastRefusal !== null && daysSinceLastRefusal <= 28;
+  if (recovering && served > 0) {
     if (trust < 30) return 6;
     if (trust < 70) return 3;
     return 1;
@@ -268,16 +274,20 @@ export function processTownMidnight(world: World): void {
   processLocalEconomyMidnight(world);
 
   const yesterday = world.customerFiguresYesterday;
+  const today = worldTimeAtTick(world.tick).day;
   if (yesterday.withdrawalsRefused > 0) {
     world.town.trust = Math.max(
       0,
       world.town.trust -
         refusalTrustLoss(yesterday.withdrawalsServed, yesterday.withdrawalsRefused),
     );
+    world.town.lastRefusalDay = today;
   } else if (isBankTrading(world)) {
+    const daysSince = world.town.lastRefusalDay === null ? null : today - world.town.lastRefusalDay;
     world.town.trust = Math.min(
       100,
-      world.town.trust + cleanDayTrustGain(world.town.trust, yesterday.withdrawalsServed),
+      world.town.trust +
+        cleanDayTrustGain(world.town.trust, yesterday.withdrawalsServed, daysSince),
     );
   }
 
