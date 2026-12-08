@@ -36,7 +36,9 @@ import {
   cashPolicyFormDiffers,
   cashPolicyFormStatus,
   effectiveStoredBand,
+  cashShortfallWarning,
   idleVaultCashDailyCostPence,
+  withdrawalsSummaryLine,
   parseCashPolicyInputs,
   shouldSyncCashPolicyForm,
   STANDING_CASH_RULE_TOOLTIP,
@@ -525,6 +527,16 @@ export function Hud({ controller }: HudProps) {
     savingsAccountMaximum: snapshot.savingsAccountMaximum,
     filingCabinetCapacity: snapshot.savingsAccountCapacity,
   });
+  const withdrawalWarningInput = {
+    withdrawalDaysRecorded: snapshot.withdrawalDaysRecorded,
+    typicalDailyWithdrawalsPence: snapshot.typicalDailyWithdrawalsPence,
+    busyDayWithdrawalsPence: snapshot.busyDayWithdrawalsPence,
+    ruleEnabled: snapshot.cashPolicy.enabled,
+    ruleMinVaultPence: snapshot.cashPolicy.minVaultPence,
+    vaultCashPence: snapshot.vaultCashPence,
+  };
+  const withdrawalsLine = withdrawalsSummaryLine(withdrawalWarningInput);
+  const shortfallWarning = cashShortfallWarning(withdrawalWarningInput);
   const lowerRate = snapshot.savingsRateBps - SAVINGS_RATE_STEP_BPS;
   const higherRate = snapshot.savingsRateBps + SAVINGS_RATE_STEP_BPS;
   const lowerFee = snapshot.currentAccountFeePence - CURRENT_ACCOUNT_FEE_STEP_PENCE;
@@ -774,8 +786,13 @@ export function Hud({ controller }: HudProps) {
           ))}
         </div>
         {snapshot.lastMessage !== null && (
-          <span className="status-message" role="status">
-            {snapshot.lastMessage}
+          <span
+            className={
+              snapshot.lastMessage.tone === 'alert' ? 'status-message alert' : 'status-message'
+            }
+            role={snapshot.lastMessage.tone === 'alert' ? 'alert' : 'status'}
+          >
+            {snapshot.lastMessage.text}
           </span>
         )}
       </header>
@@ -1063,6 +1080,12 @@ export function Hud({ controller }: HudProps) {
                   {formatMoney(toMoney(idleVaultCashDailyCostPence(snapshot.vaultCashPence)))} per
                   day.
                 </p>
+                {withdrawalsLine !== null && <p className="fee-disclosure">{withdrawalsLine}</p>}
+                {shortfallWarning !== null && (
+                  <div className="bank-warnings" role="alert">
+                    <p>{shortfallWarning}</p>
+                  </div>
+                )}
               </section>
             </aside>
           )}

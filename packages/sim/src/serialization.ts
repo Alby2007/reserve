@@ -652,6 +652,23 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
   if (cashPolicyMin > cashPolicyMax) {
     fail('branch cash policy minimum must not exceed its maximum');
   }
+  const withdrawnTodayValue = branchValue['withdrawnTodayPence'];
+  if (!isMoneyValue(withdrawnTodayValue) || withdrawnTodayValue < 0) {
+    fail('branch withdrawn today must be a non-negative safe integer');
+  }
+  const withdrawnHistoryValue = branchValue['withdrawnHistoryPence'];
+  if (!Array.isArray(withdrawnHistoryValue)) {
+    fail('branch withdrawn history must be an array');
+  }
+  if (withdrawnHistoryValue.length > 7) {
+    fail('branch withdrawn history must hold at most 7 entries');
+  }
+  const withdrawnHistoryPence = withdrawnHistoryValue.map((entry, index) => {
+    if (!isMoneyValue(entry) || entry < 0) {
+      fail(`branch withdrawn history entry ${index} must be a non-negative safe integer`);
+    }
+    return entry;
+  });
 
   if (!Array.isArray(branchValue['customers'])) fail('world customers must be an array');
   const customerIds = new Set<string>();
@@ -917,6 +934,8 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       minVaultPence: cashPolicyMin,
       maxVaultPence: cashPolicyMax,
     },
+    withdrawnTodayPence: withdrawnTodayValue,
+    withdrawnHistoryPence,
     highestItemNumber,
     highestStaffNumber,
     highestCustomerNumber,

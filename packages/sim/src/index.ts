@@ -328,6 +328,7 @@ export {
 export type { UsableCounter, UsableLoanDesk } from './workstations.js';
 export {
   getAccountCapacity,
+  busyDayWithdrawalsPence,
   getBranchVaultCashCapacity,
   getTotalVaultCashCapacity,
   getSavingsAccountMaximum,
@@ -335,6 +336,7 @@ export {
   hasUsableVault,
   holderTransaction,
   completeCustomerTransaction,
+  typicalDailyWithdrawalsPence,
 } from './banking.js';
 
 export {

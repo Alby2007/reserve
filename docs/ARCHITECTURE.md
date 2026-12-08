@@ -524,7 +524,15 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 27 changes no state at all: the borrower-pool refresh chance is now derived from
+`SAVE_VERSION` 29 adds each branch's withdrawal-history bookkeeping — `withdrawnTodayPence`
+and the capped seven-entry `withdrawnHistoryPence` — validated as non-negative integer pence
+with at most seven entries. Both are display-only: nothing in the simulation reads them back
+into behaviour, and world state stripped of them hashes identically to version 28. There is no
+migration: version 28 and older saves and replay exports are rejected rather than inventing
+histories for branches already in flight. `SAVE_VERSION` 28 changed no state at all: the repayment
+cooling-off is now derived from borrower personality, repayment count and the local economy
+instead of a flat 90 days, so any replay recorded on version 27 with a repaid loan would
+re-simulate differently and fail verification. `SAVE_VERSION` 27 changes no state at all: the borrower-pool refresh chance is now derived from
 trust and the local economy instead of a flat constant, so any replay recorded on version 26
 whose trust or economy ever left its starting point would re-simulate differently and fail
 verification. Version 26 and older saves and replay exports are rejected rather than

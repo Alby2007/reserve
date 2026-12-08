@@ -111,7 +111,12 @@ function createVaultedWorld(orderAmount = 500_000): World {
 function stripCashPolicy(world: World): World {
   const clone = structuredClone(world);
   for (const branch of clone.branches) {
-    delete (branch as unknown as Record<string, unknown>)['cashPolicy'];
+    const record = branch as unknown as Record<string, unknown>;
+    delete record['cashPolicy'];
+    // Withdrawal-history bookkeeping is display-only state added after these
+    // main hashes were captured; stripping it keeps the parity comparison exact.
+    delete record['withdrawnTodayPence'];
+    delete record['withdrawnHistoryPence'];
   }
   return clone;
 }

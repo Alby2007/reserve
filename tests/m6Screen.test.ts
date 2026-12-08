@@ -21,7 +21,10 @@ describe('M6 game screen state', () => {
       if (command.type !== 'service.set') controller.sendCommand(command);
     }
     const snapshot = controller.getSnapshot();
-    expect(snapshot.lastMessage).toBe('Open. Customers can join from tomorrow.');
+    expect(snapshot.lastMessage).toEqual({
+      text: 'Open. Customers can join from tomorrow.',
+      tone: 'info',
+    });
     expect(snapshot.services).toEqual({
       savings: true,
       current: false,

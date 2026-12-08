@@ -368,6 +368,14 @@ export interface Branch {
    * world data so a future GUI slider is a UI-only change. */
   counterCashSettings?: Record<string, { capacityPence: number; floatPence: number }> | undefined;
   cashPolicy: CashPolicy;
+  /** Cash withdrawn at this branch's counters so far today, in integer pence.
+   * Display-only bookkeeping for the withdrawal-history warning lines: nothing
+   * in the simulation reads it back into behaviour. Rolled into
+   * withdrawnHistoryPence at the midnight figures rollover. */
+  withdrawnTodayPence: Money;
+  /** Completed-day counter withdrawals, most recent last, capped at 7 entries.
+   * Display-only like withdrawnTodayPence; selectors read it for the bank panel. */
+  withdrawnHistoryPence: Money[];
 }
 
 export function vaultCashAccountId(branch: Branch): string {
@@ -541,6 +549,8 @@ function createBranchState(id: string, width: number, height: number, plotId: Pl
     layoutRevision: 0,
     pendingCashOrderPence: toMoney(0),
     cashPolicy: { enabled: false, minVaultPence: toMoney(0), maxVaultPence: toMoney(0) },
+    withdrawnTodayPence: toMoney(0),
+    withdrawnHistoryPence: [],
   };
 }
 

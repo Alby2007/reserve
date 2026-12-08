@@ -121,6 +121,15 @@ button[aria-pressed='true'] {
   text-overflow: ellipsis;
 }
 
+.status-message.alert {
+  padding: 0 0.4rem;
+  border: 1px solid rgb(248 113 113 / 70%);
+  border-radius: 0.35rem;
+  background: rgb(127 29 29 / 42%);
+  color: #fecaca;
+  font-weight: 600;
+}
+
 .menu-bar {
   min-height: 2.5rem;
   order: 1;

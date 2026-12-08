@@ -40,14 +40,19 @@ import { createWorld, hashWorld, step } from '@reserve/sim';
 //   single amount draw per application is preserved, so legacy walk-in draws
 //   are unchanged, but population asks resolve to different amounts. Verified
 //   deterministic across runs; pins updated.
+// - cash-warnings milestone: branches gain the display-only withdrawal-history
+//   fields (withdrawnTodayPence and the seven-entry withdrawnHistoryPence), so
+//   the serialization bytes change while no behaviour does — verified against
+//   main via stripped-field hashes in tests/withdrawalHistory.test.ts and
+//   byte-identical pace output. Pins updated for the shape change only.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('6bcf4174b855f50c');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('10a3b2823456dd9d');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('cae3db246d7315e7');
+    expect(hashWorld(world)).toBe('ce2823d99ce9aa34');
   });
 });
