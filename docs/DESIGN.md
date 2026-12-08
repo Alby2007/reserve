@@ -306,6 +306,23 @@ refusing to pay. They count as turned away too, like every failed visit. The alt
 a service failure with no trust cost — would let a player fire every teller mid-run and trap
 deposits for free.
 
+The daily cash limit is a bank-wide crisis measure. While it is on, each account can receive
+at most the limit in cash per day across withdrawals, closures and booked collections; the
+allowance resets at midnight. A customer asking for more is paid up to what is left of their
+allowance and the visit ends served, never refused — counted separately as a limited
+withdrawal. Withdrawals drop the rest of the request; closures are paid in instalments over
+as many days as the balance needs, the account staying open and leaving until it reaches
+zero; a booked collection pays what the limit allows and rolls the rest without counting as
+refused. The limit applies before the notice threshold: the capped amount is what the notice
+decision is made on, so a request capped below the threshold is paid at the counter rather
+than booked. Tellers fetch only the capped amount from the vault. A staffed counter that
+cannot pay even the capped amount still refuses, and shut doors still count as refusing to
+pay. While the limit is on, joiners cannot open accounts — they count as lost joiners.
+Turning the limit on is a public announcement that costs trust at once, the more the worse
+the local economy already looks; changing the amount, and turning it off, cost nothing, and
+turning it back on pays again. It lives in the Bank panel's Crisis measures section beside
+emergency borrowing, because using it tells the town something is wrong.
+
 Joiners open the product carried by their visit. If they cannot open one, they stay with
 Castlegate and count as a lost joiner. Leavers close that product's account for its balance at
 arrival; if refused or unserved they keep the leaving flag and return the next day. Routine
