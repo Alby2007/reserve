@@ -1,5 +1,10 @@
 import { RUSH_DELIVERY_FEE_PENCE, TRANSIT_FEE_PENCE } from './constants.js';
-import type { CashDeliveredEvent, CashPolicyCollectEvent, CashPolicyOrderEvent, SimEvent } from './events.js';
+import type {
+  CashDeliveredEvent,
+  CashPolicyCollectEvent,
+  CashPolicyOrderEvent,
+  SimEvent,
+} from './events.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import { formatMoney, isMoneyValue, toMoney, type Money } from './money.js';
 import { getBranchVaultCashCapacity, paymentEntries } from './banking.js';
@@ -179,7 +184,11 @@ export function applyCashPolicy(world: World, branch: Branch): SimEvent[] {
 
 /** Validation for the rush-order command: whole pounds in £100 steps,
  * affordable alongside the fee from reserves alone, one delivery at a time. */
-export function cashRushOrderRejection(world: World, branch: Branch, amount: number): string | null {
+export function cashRushOrderRejection(
+  world: World,
+  branch: Branch,
+  amount: number,
+): string | null {
   if (!isMoneyValue(amount) || amount <= 0) {
     return 'rush delivery amount must be a positive integer number of pence';
   }

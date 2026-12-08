@@ -638,7 +638,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     if (!Number.isSafeInteger(arrivesAtTick) || (arrivesAtTick as number) < 0) {
       fail('branch rush delivery arrival tick must be a non-negative safe integer');
     }
-    rushDelivery = { amountPence: amountPence as Money, arrivesAtTick: arrivesAtTick as number };
+    rushDelivery = { amountPence, arrivesAtTick: arrivesAtTick as number };
   }
   const pendingCashCollectionValue = branchValue['pendingCashCollectionPence'];
   if (

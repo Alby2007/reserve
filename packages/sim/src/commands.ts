@@ -34,8 +34,11 @@ import {
   paymentEntries,
   paymentEntriesAcrossBranches,
 } from './banking.js';
-import { cashCollectionRejection, cashOrderRejection,
-  cashRushOrderRejection } from './cashShipments.js';
+import {
+  cashCollectionRejection,
+  cashOrderRejection,
+  cashRushOrderRejection,
+} from './cashShipments.js';
 import { localEconomyEmergencyStigmaTrustCost } from './localEconomy.js';
 import { emergencyBorrowRejection, emergencyRepayRejection } from './emergencyBorrowing.js';
 import { reconcileCustomersAfterLayoutChange } from './customers.js';
@@ -1712,7 +1715,11 @@ function planCashOrder(world: World, branch: Branch, command: CashOrderCommand):
   };
 }
 
-function planCashRushOrder(world: World, branch: Branch, command: CashRushOrderCommand): CommandPlan {
+function planCashRushOrder(
+  world: World,
+  branch: Branch,
+  command: CashRushOrderCommand,
+): CommandPlan {
   const reason = cashRushOrderRejection(world, branch, command.amountPence);
   if (reason !== null) {
     return {

@@ -97,6 +97,11 @@ function worldWithLoans(outstandingPence: number, seed = 7): World {
 function stripNewState(world: World): World {
   const clone = structuredClone(world);
   delete (clone as unknown as Record<string, unknown>)['emergencyBorrowingInterestRemainder'];
+  // Rush-delivery state arrived after these main hashes were captured; it is
+  // inert while never used, so strip it for the comparison to stay exact.
+  for (const branch of clone.branches) {
+    delete (branch as unknown as Record<string, unknown>)['rushDelivery'];
+  }
   for (const accountId of [
     ACCOUNT_IDS.centralBankBorrowing,
     ACCOUNT_IDS.emergencyBorrowingInterest,

@@ -291,9 +291,7 @@ describe('rush delivery view-model', () => {
 
   it('shows the in-transit line only while a delivery rides', () => {
     expect(rushInTransitLine(null, null)).toBeNull();
-    expect(rushInTransitLine(200_000, '14:30')).toBe(
-      'Rush delivery of £2,000 arriving at 14:30.',
-    );
+    expect(rushInTransitLine(200_000, '14:30')).toBe('Rush delivery of £2,000 arriving at 14:30.');
   });
 
   it('pins the hint and fee sentence text', () => {

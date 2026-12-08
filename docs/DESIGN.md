@@ -33,6 +33,11 @@ vault cash account, and each reachable safe in a valid vault in that branch hold
 above that branch's capacity moves back to reserves. Ordering cash uses reserves and is delivered
 at the next 08:00 in branch list order, subject to remaining reserves and free space in that
 branch's vault; one order per branch is pending at a time and can be replaced or cancelled.
+When the vault is needed sooner, a rush delivery moves cash from reserves to the vault in exactly
+two hours at any time of day for a flat £500 fee, charged up front alongside the amount; the cash
+rides in transit — still the bank's money — until it lands, and whatever the vault cannot hold
+returns to reserves. Rush deliveries are independent of the morning shipment and the standing
+cash rule, one in transit per branch at a time.
 A branch can also carry a standing cash rule — a minimum and maximum vault-cash band switched on
 from the Bank panel. Each morning at 08:00, after any shipment the player scheduled, the rule
 collects vault cash down to the band's midpoint when the vault sits above the maximum, or orders

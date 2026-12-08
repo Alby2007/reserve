@@ -496,7 +496,10 @@ export function Hud({ controller }: HudProps) {
       setCashOrderError(null);
     }
   };
-  const rushTransitLine = rushInTransitLine(snapshot.rushInTransitPence, snapshot.rushArrivalClockText);
+  const rushTransitLine = rushInTransitLine(
+    snapshot.rushInTransitPence,
+    snapshot.rushArrivalClockText,
+  );
 
   const cashPolicyBand = effectiveStoredBand(
     storedCashPolicy.minVaultPence,

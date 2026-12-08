@@ -15,7 +15,6 @@ import {
   RUSH_DELIVERY_MINUTES,
   rushTransitAccountId,
   step,
-  toMoney,
   TRANSIT_FEE_PENCE,
   type Command,
   type SimEvent,
@@ -111,9 +110,9 @@ describe('rush order validation', () => {
       rejectionReason(world, { type: 'cash.rush-order', amountPence: reserves + 10_000 }),
     ).toMatch(/plus the £500\.00 rush fee/);
     accept(send(world, { type: 'cash.rush-order', amountPence: 50_000 }));
-    expect(
-      rejectionReason(world, { type: 'cash.rush-order', amountPence: 10_000 }),
-    ).toMatch(/already in transit/);
+    expect(rejectionReason(world, { type: 'cash.rush-order', amountPence: 10_000 })).toMatch(
+      /already in transit/,
+    );
   });
 
   it('leaves the world untouched on rejection', () => {
@@ -160,7 +159,7 @@ describe('rush delivery movement and timing', () => {
     // Step to 23:00 (minuteOfDay 900 = tick 420 of day 1: day starts 08:00 at
     // tick 0, so tick 900 is 23:00). Order then; arrival lands at 01:00, deep
     // outside opening hours and across the midnight boundary.
-    while ((world.tick % 1440) !== 900) step(world);
+    while (world.tick % 1440 !== 900) step(world);
     accept(send(world, { type: 'cash.rush-order', amountPence: 50_000 }));
     const arrivalTick = world.tick + RUSH_DELIVERY_MINUTES;
     expect(arrivalTick % 1440).toBe((900 + 120) % 1440);
@@ -181,9 +180,7 @@ describe('rush delivery movement and timing', () => {
     const arrivalTick = world.tick + RUSH_DELIVERY_MINUTES;
     while (world.tick < arrivalTick) step(world);
     expect(getVaultCashBalance(world, branch(world))).toBe(capacity);
-    expect(getReservesBalance(world)).toBe(
-      reservesBefore - 20_000 - RUSH_DELIVERY_FEE_PENCE,
-    );
+    expect(getReservesBalance(world)).toBe(reservesBefore - 20_000 - RUSH_DELIVERY_FEE_PENCE);
     expect(world.ledger.balances[rushTransitAccountId(branch(world))] ?? 0).toBe(0);
   });
 
@@ -206,9 +203,9 @@ describe('rush delivery movement and timing', () => {
     );
     expect(deliveries.length).toBe(2);
     for (const transaction of deliveries) {
-      expect(transaction.entries.map((entry) => Math.abs(entry.amount)).sort()).toEqual(
-        [100_000, 100_000],
-      );
+      expect(transaction.entries.map((entry) => Math.abs(entry.amount)).sort()).toEqual([
+        100_000, 100_000,
+      ]);
     }
     const feesAfterRush = world.ledger.balances[ACCOUNT_IDS.transitFees] ?? 0;
     // The rush fee is the whole shipment cost: no separate transit fee rides along.
@@ -234,6 +231,35 @@ describe('independence and money accounting', () => {
     // Step through the next 08:00 (tick 1440): the normal order arrives on top.
     while (world.tick < 1441) step(world);
     expect(getVaultCashBalance(world, branch(world))).toBe(300_000);
+  });
+
+  it('neither blocks nor is blocked by the standing cash rule', () => {
+    const world = createVaultedWorld();
+    // Rule on with a wide band: it will order up to midpoint at 08:00.
+    accept(
+      send(world, {
+        type: 'cash.set-policy',
+        enabled: true,
+        minVaultPence: 200_000,
+        maxVaultPence: 400_000,
+      }),
+    );
+    // A rush in transit at the same time: the rule must still act at 08:00.
+    accept(send(world, { type: 'cash.rush-order', amountPence: 100_000 }));
+    while (world.tick < 1441) step(world);
+    // Rule midpoint is 300,000 pence; the rush added 100,000 first. At 08:00
+    // the rule tops the vault up to its target regardless of the rush having
+    // delivered independently hours earlier.
+    expect(getVaultCashBalance(world, branch(world))).toBeGreaterThanOrEqual(300_000);
+    // And a rush ordered the morning after still arrives two hours later even
+    // with a rule shipment pending for the following day.
+    accept(send(world, { type: 'cash.order', amount: 100_000 }));
+    accept(send(world, { type: 'cash.rush-order', amountPence: 50_000 }));
+    const vaultBefore = getVaultCashBalance(world, branch(world));
+    const arrivalTick = world.tick + RUSH_DELIVERY_MINUTES;
+    while (world.tick < arrivalTick) step(world);
+    expect(getVaultCashBalance(world, branch(world))).toBe(vaultBefore + 50_000);
+    expect(branch(world).pendingCashOrderPence).toBe(100_000);
   });
 
   it('keeps your money and net worth unchanged by the order except the fee', () => {
