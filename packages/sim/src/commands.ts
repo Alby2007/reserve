@@ -318,6 +318,7 @@ export type Command =
   | RoomClearCommand
   | CashOrderCommand
   | CashRushOrderCommand
+  | CashSetDailyLimitCommand
   | CashSetNoticeThresholdCommand
   | CashCollectCommand
   | CashSetPolicyCommand

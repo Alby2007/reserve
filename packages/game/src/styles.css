@@ -1345,3 +1345,23 @@ button:disabled {
 .info-tooltip p:last-child {
   margin-bottom: 0;
 }
+
+/* Crisis measures: visually distinct from the everyday cash controls — red
+   border, because using these tells the town something is wrong. */
+.crisis-measures-section {
+  border: 2px solid #b03030;
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin: 10px 0;
+}
+
+.crisis-measures-heading {
+  color: #b03030;
+}
+
+.crisis-measures-subtitle {
+  font-size: 0.85em;
+  font-style: italic;
+  margin: 2px 0 8px;
+  color: #8a4a4a;
+}

@@ -279,10 +279,15 @@ export function emergencyAmountError(
  * while nothing is owed: the first draw of an episode costs trust. */
 export function emergencyStigmaWarning(input: EmergencyBorrowingViewInput): string | null {
   if (input.owedPence > 0) return null;
-  const cost = localEconomyEmergencyStigmaTrustCost(input.localEconomy);
-  if (cost === 0) return null;
-  const economyText = input.localEconomy === 'slump' ? 'slumping' : 'soft';
-  return `Borrowing now will cost trust (economy is ${economyText}, cost ${cost}).`;
+  if (localEconomyEmergencyStigmaTrustCost(input.localEconomy) === 0) return null;
+  // Words, never numbers: the player should feel the stigma, not price it.
+  if (input.localEconomy === 'slump') {
+    return 'Borrowing now will badly damage trust (the economy is slumping).';
+  }
+  if (input.localEconomy === 'soft') {
+    return 'Borrowing now will damage trust (the economy is soft).';
+  }
+  return null;
 }
 
 /** The lending-freeze status line, shown whenever anything is owed. */
@@ -398,4 +403,59 @@ export function noticeThresholdInputError(
   if (pence < 200_000) return 'notice threshold must be at least £2,000';
   if (pence > 100_000_000) return 'notice threshold must be at most £1,000,000';
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Crisis measures: the daily cash limit
+// ---------------------------------------------------------------------------
+
+/** The pre-filled daily limit, labelled "Suggested" in the panel. */
+export const SUGGESTED_DAILY_LIMIT_PENCE = 50_000;
+
+export const DAILY_LIMIT_TOOLTIP =
+  "Caps how much cash each customer can take out per day. It slows a run, but everyone can see the bank is rationing cash: it damages trust when you turn it on, and nobody opens an account while it's on.";
+
+/** Input validation mirroring cash.set-daily-limit exactly. */
+export function dailyLimitInputError(input: string): string | null {
+  const trimmed = input.trim();
+  if (trimmed === '') return 'Enter an amount.';
+  const pounds = Number(trimmed);
+  if (!Number.isFinite(pounds) || pounds <= 0) return 'Enter an amount in pounds.';
+  const pence = Math.round(pounds * 100);
+  if (pence < 10_000) return 'The daily limit must be at least £100.';
+  if (pence > 1_000_000) return 'The daily limit must be at most £10,000.';
+  if (!Number.isSafeInteger(pence) || pence % 10_000 !== 0) {
+    return 'The daily limit must be a multiple of £100.';
+  }
+  return null;
+}
+
+/** Parses a pounds input string to pence, or null when invalid. */
+export function parseDailyLimitInput(input: string): number | null {
+  if (dailyLimitInputError(input) !== null) return null;
+  return Math.round(Number(input.trim()) * 100);
+}
+
+/** The confirmation word for the trust cost, by economy — never a number. */
+export function dailyLimitConfirmWord(condition: 'strong' | 'steady' | 'soft' | 'slump'): string {
+  switch (condition) {
+    case 'strong':
+      return 'a little';
+    case 'steady':
+      return 'noticeably';
+    case 'soft':
+      return 'badly';
+    case 'slump':
+      return 'severely';
+  }
+}
+
+/** The in-panel confirmation line revealed by the on-toggle. */
+export function dailyLimitConfirmationLine(condition: 'strong' | 'steady' | 'soft' | 'slump'): string {
+  return `Turn on the daily limit? This will damage trust ${dailyLimitConfirmWord(condition)}.`;
+}
+
+/** The status line while the limit is on. */
+export function dailyLimitStatusLine(limitPence: number): string {
+  return `Daily limit on: ${formatWholePounds(limitPence)} per customer per day. New accounts can't be opened while it's on.`;
 }

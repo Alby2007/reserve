@@ -13,6 +13,13 @@ import {
   STANDING_CASH_RULE_TOOLTIP,
   withdrawalsSummaryLine,
   type WithdrawalWarningInput,
+  DAILY_LIMIT_TOOLTIP,
+  SUGGESTED_DAILY_LIMIT_PENCE,
+  dailyLimitConfirmationLine,
+  dailyLimitConfirmWord,
+  dailyLimitInputError,
+  dailyLimitStatusLine,
+  parseDailyLimitInput,
 } from '../packages/game/src/bankPanelModel';
 import { withdrawalRefusedAlertText } from '../packages/game/src/refusalAlert';
 
@@ -261,10 +268,10 @@ describe('emergency borrowing view-model', () => {
     expect(emergencyStigmaWarning(base)).toBeNull();
     expect(emergencyStigmaWarning({ ...base, localEconomy: 'strong' })).toBeNull();
     expect(emergencyStigmaWarning({ ...base, localEconomy: 'soft' })).toBe(
-      'Borrowing now will cost trust (economy is soft, cost 5).',
+      'Borrowing now will damage trust (the economy is soft).',
     );
     expect(emergencyStigmaWarning({ ...base, localEconomy: 'slump' })).toBe(
-      'Borrowing now will cost trust (economy is slumping, cost 15).',
+      'Borrowing now will badly damage trust (the economy is slumping).',
     );
     expect(emergencyStigmaWarning({ ...base, localEconomy: 'slump', owedPence: 100 })).toBeNull();
   });
@@ -400,5 +407,68 @@ describe('withdrawalRefusedAlertText notice tip', () => {
     expect(withdrawalRefusedAlertText(true, false)).toContain(
       'Tip: turn on notice for large withdrawals.',
     );
+  });
+});
+
+describe('daily cash limit view-model', () => {
+  it('suggests £500', () => {
+    expect(SUGGESTED_DAILY_LIMIT_PENCE).toBe(50_000);
+  });
+
+  it('validates like the command: multiples of £100, £100 to £10,000', () => {
+    expect(dailyLimitInputError('500')).toBeNull();
+    expect(dailyLimitInputError('100')).toBeNull();
+    expect(dailyLimitInputError('10000')).toBeNull();
+    expect(dailyLimitInputError('450')).toBe('The daily limit must be a multiple of £100.');
+    expect(dailyLimitInputError('99')).toBe('The daily limit must be at least £100.');
+    expect(dailyLimitInputError('50')).toBe('The daily limit must be at least £100.');
+    expect(dailyLimitInputError('20000')).toBe('The daily limit must be at most £10,000.');
+    expect(dailyLimitInputError('')).toBe('Enter an amount.');
+  });
+
+  it('parses pounds to pence only when valid', () => {
+    expect(parseDailyLimitInput('500')).toBe(50_000);
+    expect(parseDailyLimitInput('450')).toBeNull();
+  });
+
+  it('confirmation words per condition, never a number', () => {
+    expect(dailyLimitConfirmWord('strong')).toBe('a little');
+    expect(dailyLimitConfirmWord('steady')).toBe('noticeably');
+    expect(dailyLimitConfirmWord('soft')).toBe('badly');
+    expect(dailyLimitConfirmWord('slump')).toBe('severely');
+    for (const condition of ['strong', 'steady', 'soft', 'slump'] as const) {
+      const line = dailyLimitConfirmationLine(condition);
+      expect(line).toBe(`Turn on the daily limit? This will damage trust ${dailyLimitConfirmWord(condition)}.`);
+      expect(line).not.toMatch(/\d/);
+    }
+  });
+
+  it('status line while on', () => {
+    expect(dailyLimitStatusLine(50_000)).toBe(
+      "Daily limit on: £500 per customer per day. New accounts can't be opened while it's on.",
+    );
+  });
+
+  it('tooltip text is exactly as specified', () => {
+    expect(DAILY_LIMIT_TOOLTIP).toBe(
+      "Caps how much cash each customer can take out per day. It slows a run, but everyone can see the bank is rationing cash: it damages trust when you turn it on, and nobody opens an account while it's on.",
+    );
+  });
+});
+
+describe('emergency borrowing stigma warning reworded', () => {
+  const base = { amountPounds: '', direction: 'borrow' as const, owedPence: 0, reservesPence: 1_000_000, limitPence: 500_000 };
+  it('uses words in a soft economy, never numbers', () => {
+    const warning = emergencyStigmaWarning({ ...base, localEconomy: 'soft' });
+    expect(warning).toBe('Borrowing now will damage trust (the economy is soft).');
+  });
+  it('warns badly in a slump', () => {
+    const warning = emergencyStigmaWarning({ ...base, localEconomy: 'slump' });
+    expect(warning).toBe('Borrowing now will badly damage trust (the economy is slumping).');
+  });
+  it('shows nothing in strong or steady, or while owed', () => {
+    expect(emergencyStigmaWarning({ ...base, localEconomy: 'strong' })).toBeNull();
+    expect(emergencyStigmaWarning({ ...base, localEconomy: 'steady' })).toBeNull();
+    expect(emergencyStigmaWarning({ ...base, localEconomy: 'slump', owedPence: 100 })).toBeNull();
   });
 });

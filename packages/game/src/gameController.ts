@@ -179,6 +179,7 @@ export interface HudSnapshot {
   emergencyBorrowingLimitPence: number;
   rushInTransitPence: number | null;
   noticeThreshold: { enabled: boolean; thresholdPence: number };
+  dailyCashLimit: { enabled: boolean; limitPence: number };
   suggestedNoticeThresholdPence: number;
   bookingsDueTomorrow: { count: number; totalPence: number };
   cashRuleGuardActive: boolean;
@@ -295,6 +296,8 @@ function commandLabel(command: Command): string {
       return 'Rush cash delivery';
     case 'cash.set-notice-threshold':
       return 'Notice for large withdrawals';
+    case 'cash.set-daily-limit':
+      return 'Daily cash limit';
     case 'reserves.borrow':
       return 'Emergency borrow';
     case 'reserves.repay':
@@ -505,6 +508,14 @@ export class GameController {
       type: 'cash.set-notice-threshold',
       enabled,
       thresholdPence,
+    });
+  }
+
+  public setDailyCashLimit(enabled: boolean, limitPence: number): SimEvent[] {
+    return this.sendCommand({
+      type: 'cash.set-daily-limit',
+      enabled,
+      limitPence,
     });
   }
 
@@ -867,6 +878,7 @@ export class GameController {
       emergencyBorrowingLimitPence: emergencyBorrowingLimitPence(this.world),
       rushInTransitPence: getActiveBranch(this.world).rushDelivery?.amountPence ?? null,
       noticeThreshold: { ...getActiveBranch(this.world).noticeThreshold },
+      dailyCashLimit: { ...this.world.dailyCashLimit },
       suggestedNoticeThresholdPence: suggestedNoticeThresholdPence(this.world),
       bookingsDueTomorrow: (() => {
         const tomorrow = worldTimeAtTick(this.world.tick).day + 1;
