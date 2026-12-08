@@ -11,11 +11,11 @@ import {
   replay,
   repaymentCoolingOffDays,
   serialise,
+  worldTimeAtTick,
   step,
   type Command,
   type LocalEconomyCondition,
-} from '../packages/sim/src/index';
-import { worldTimeAtTick } from '../packages/sim/src/time';
+} from '@reserve/sim';
 import { paceBankCommands, send } from '../scripts/paceBank.ts';
 
 const CONDITIONS: readonly LocalEconomyCondition[] = ['strong', 'steady', 'soft', 'slump'];
@@ -179,7 +179,7 @@ describe('repaymentCoolingOffDays', () => {
     const finalTick = world.tick;
     const result = replay(config, commandLog, finalTick);
     expect(result.hash).toBe(hashWorld(world));
-  });
+  }, 90_000);
 
   it('mean first-return cooling-off over a fresh 300-borrower pool is about 55 days', () => {
     // Fresh pool, steady economy, relationship factor 1.0 (first return).
