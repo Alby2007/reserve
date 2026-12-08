@@ -862,7 +862,7 @@ export class GameController {
       emergencyBorrowingLimitPence: emergencyBorrowingLimitPence(this.world),
       rushInTransitPence: getActiveBranch(this.world).rushDelivery?.amountPence ?? null,
       noticeThreshold: { ...getActiveBranch(this.world).noticeThreshold },
-      suggestedNoticeThresholdPence: suggestedNoticeThresholdPence(getActiveBranch(this.world)),
+      suggestedNoticeThresholdPence: suggestedNoticeThresholdPence(this.world),
       bookingsDueTomorrow: (() => {
         const tomorrow = worldTimeAtTick(this.world.tick).day + 1;
         const due = getActiveBranch(this.world).withdrawalBookings.filter(

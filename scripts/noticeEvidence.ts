@@ -160,7 +160,7 @@ function runConfig(base: World, kind: ConfigKind, days: number): DayRow[] {
     send(world, {
       type: 'cash.set-notice-threshold',
       enabled: true,
-      thresholdPence: suggestedNoticeThresholdPence(b),
+      thresholdPence: suggestedNoticeThresholdPence(world),
       branchId: b.id,
     });
   }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { testPerson } from './helpers/people.js';
 import {
   applyCommand,
   createWorld,
@@ -9,6 +10,7 @@ import {
   replay,
   step,
   suggestedNoticeThresholdPence,
+  toMoney,
   type Command,
   type World,
 } from '@reserve/sim';
@@ -88,20 +90,91 @@ describe('notice threshold validation', () => {
     });
   });
 
-  it('suggests 5 percent of vault capacity rounded down to £500, floored at £2,000', () => {
+  it('suggests the 90th-percentile balance, rounded down to £500', () => {
     const world = createWorld({ seed: 9 });
-    buildBank(world);
-    const branch = getActiveBranch(world);
-    // One safe: capacity £100,000 -> 5% is £5,000.
-    expect(suggestedNoticeThresholdPence(branch)).toBe(500_000);
+    // Ten accounts, balances £1,000..£10,000: nearest-rank ceil(0.9 x 10) = 9,
+    // the £9,000 entry — itself an exact £500 multiple.
+    for (let index = 0; index < 10; index += 1) {
+      world.savingsAccounts.push({
+        id: `acct-${index}`,
+        product: 'savings',
+        openedDay: 1,
+        person: testPerson(),
+        mood: 70,
+        balance: toMoney((index + 1) * 100_000),
+        interestRemainder: 0,
+        leaving: false,
+      });
+    }
+    expect(suggestedNoticeThresholdPence(world)).toBe(900_000);
   });
 
-  it('floors at £2,000 for tiny vaults', () => {
+  it('uses nearest-rank: ceil(90/100 x N), not interpolation', () => {
     const world = createWorld({ seed: 9 });
-    // No safes at all: capacity 0 -> floor £2,000.
-    const branch = world.branches[0];
-    expect(getBranchVaultCashCapacity(branch)).toBe(0);
-    expect(suggestedNoticeThresholdPence(branch)).toBe(200_000);
+    // 11 accounts, £1,000..£11,000: rank ceil(9.9) = 10 -> the £10,000
+    // entry, NOT the £11,000 maximum an interpolating method would reach.
+    for (let index = 0; index < 11; index += 1) {
+      world.savingsAccounts.push({
+        id: `acct-${index}`,
+        product: 'savings',
+        openedDay: 1,
+        person: testPerson(),
+        mood: 70,
+        balance: toMoney((index + 1) * 100_000),
+        interestRemainder: 0,
+        leaving: false,
+      });
+    }
+    expect(suggestedNoticeThresholdPence(world)).toBe(1_000_000);
+  });
+
+  it('rounds down to £500 and floors at £2,000', () => {
+    const world = createWorld({ seed: 9 });
+    // A single £934 balance is the 90th percentile: 93_400 pence rounds
+    // down to £900 (90_000), below the floor — so £2,000 applies.
+    world.savingsAccounts.push({
+      id: 'acct-1',
+      product: 'savings',
+      openedDay: 1,
+      person: testPerson(),
+      mood: 70,
+      balance: toMoney(93_400),
+      interestRemainder: 0,
+      leaving: false,
+    });
+    expect(suggestedNoticeThresholdPence(world)).toBe(200_000);
+  });
+
+  it('rounds a large percentile down to the £500 step without hitting the cap', () => {
+    const world = createWorld({ seed: 9 });
+    world.savingsAccounts.push({
+      id: 'acct-1',
+      product: 'savings',
+      openedDay: 1,
+      person: testPerson(),
+      mood: 70,
+      balance: toMoney(587_654),
+      interestRemainder: 0,
+      leaving: false,
+    });
+    // £5,876.54 -> £5,500.
+    expect(suggestedNoticeThresholdPence(world)).toBe(550_000);
+  });
+
+  it('caps at £1,000,000 and defaults to £2,000 with no accounts', () => {
+    const rich = createWorld({ seed: 9 });
+    rich.savingsAccounts.push({
+      id: 'acct-1',
+      product: 'savings',
+      openedDay: 1,
+      person: testPerson(),
+      mood: 70,
+      balance: toMoney(500_000_000),
+      interestRemainder: 0,
+      leaving: false,
+    });
+    expect(suggestedNoticeThresholdPence(rich)).toBe(100_000_000);
+    expect(suggestedNoticeThresholdPence(createWorld({ seed: 9 }))).toBe(200_000);
   });
 });
 

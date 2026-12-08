@@ -199,12 +199,21 @@ export function typicalDailyWithdrawalsPence(branch: Branch): Money {
   return toMoney(lower + Math.floor((upper - lower) / 2));
 }
 
-/** Suggested notice threshold: 5 percent of the branch's vault capacity,
- * rounded down to the £500 step the command requires, floored at £2,000. */
-export function suggestedNoticeThresholdPence(branch: Branch): Money {
-  const fivePercent = Math.floor(getBranchVaultCashCapacity(branch) / 20);
-  const rounded = Math.floor(fivePercent / 50_000) * 50_000;
-  return toMoney(Math.max(200_000, rounded));
+/** Suggested notice threshold: the 90th-percentile balance of the bank's open
+ * accounts — the balance only the largest tenth of customers exceed — using
+ * the nearest-rank method: sort ascending and take the entry at rank
+ * ceil(90/100 x N). Rounded down to the £500 step the command requires,
+ * floored at £2,000, capped at £1,000,000. With no accounts, £2,000. A
+ * threshold scaled to what customers actually hold engages the notice
+ * mechanism; one scaled to vault capacity does not. */
+export function suggestedNoticeThresholdPence(world: World): Money {
+  const balances = world.savingsAccounts.map((account) => account.balance as number);
+  if (balances.length === 0) return toMoney(200_000);
+  balances.sort((a, b) => a - b);
+  const rank = Math.ceil((90 * balances.length) / 100);
+  const percentile = balances[rank - 1] ?? 0;
+  const rounded = Math.floor(percentile / 50_000) * 50_000;
+  return toMoney(Math.min(100_000_000, Math.max(200_000, rounded)));
 }
 
 /** Largest recorded completed-day counter withdrawals, in pence. Display-only. */
