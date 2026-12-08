@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ACCOUNT_IDS,
   applyCommand,
   busyDayWithdrawalsPence,
   createWorld,
@@ -71,6 +72,19 @@ function stripDisplayOnlyFields(world: World): World {
     const record = branch as unknown as Record<string, unknown>;
     delete record['withdrawnTodayPence'];
     delete record['withdrawnHistoryPence'];
+  }
+  // Emergency-borrowing state is inert when the facility is never used; strip it
+  // so the parity comparison against pre-facility main hashes stays exact.
+  delete (clone as unknown as Record<string, unknown>)['emergencyBorrowingInterestRemainder'];
+  for (const accountId of [
+    ACCOUNT_IDS.centralBankBorrowing,
+    ACCOUNT_IDS.emergencyBorrowingInterest,
+  ]) {
+    delete clone.ledger.accounts[accountId];
+    delete clone.ledger.balances[accountId];
+  }
+  for (const figures of [clone.lendingFiguresToday, clone.lendingFiguresYesterday]) {
+    delete (figures as unknown as Record<string, unknown>)['declinedEmergencyBorrowing'];
   }
   return clone;
 }

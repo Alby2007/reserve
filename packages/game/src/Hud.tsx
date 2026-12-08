@@ -571,7 +571,11 @@ export function Hud({ controller }: HudProps) {
     amountPounds: emergencyPounds,
     localEconomy: snapshot.localEconomy,
   };
-  const emergencyBorrowError = emergencyAmountError(emergencyInput, 'borrow', snapshot.reservesPence);
+  const emergencyBorrowError = emergencyAmountError(
+    emergencyInput,
+    'borrow',
+    snapshot.reservesPence,
+  );
   const emergencyRepayError = emergencyAmountError(emergencyInput, 'repay', snapshot.reservesPence);
   const emergencyWarning = emergencyStigmaWarning(emergencyInput);
   const emergencyFreezeLine = emergencyFreezeStatusLine(snapshot.emergencyBorrowingOwedPence);
@@ -1071,7 +1075,9 @@ export function Hud({ controller }: HudProps) {
                     />
                     On
                   </label>
-                  {cashRuleTooltipOpen ? <InfoTooltip id="cash-rule-tooltip" text={STANDING_CASH_RULE_TOOLTIP} /> : null}
+                  {cashRuleTooltipOpen ? (
+                    <InfoTooltip id="cash-rule-tooltip" text={STANDING_CASH_RULE_TOOLTIP} />
+                  ) : null}
                 </div>
                 <div className="cash-rule-inputs">
                   <label>

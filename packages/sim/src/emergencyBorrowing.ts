@@ -5,10 +5,7 @@
  * and never a cheap way to fund lending. Amounts are integer pence; the
  * advance-rate arithmetic is integer basis points rounded down once.
  */
-import {
-  EMERGENCY_BORROWING_HAIRCUT_BPS,
-  EMERGENCY_BORROWING_STEP_PENCE,
-} from './constants.js';
+import { EMERGENCY_BORROWING_HAIRCUT_BPS, EMERGENCY_BORROWING_STEP_PENCE } from './constants.js';
 import { formatMoney, toMoney, type Money } from './money.js';
 import { getTotalOutstandingLoans } from './loans.js';
 import { getEmergencyBorrowingOwed, getReservesBalance, type World } from './world.js';

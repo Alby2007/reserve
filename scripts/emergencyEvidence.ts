@@ -18,6 +18,7 @@ import {
   applyCommand,
   createWorld,
   emergencyBorrowingLimitPence,
+  getActiveBranch,
   getDepositsBalance,
   getEmergencyBorrowingOwed,
   getNetWorthBalance,
@@ -35,7 +36,9 @@ function send(world: World, command: Command): void {
 }
 
 function tellerIds(world: World): string[] {
-  return world.staff.filter((member) => member.role === 'teller' && !member.fired).map((m) => m.id);
+  return getActiveBranch(world)
+    .staff.filter((member) => member.role === 'teller' && !member.fired)
+    .map((member) => member.id);
 }
 
 interface DayRow {
@@ -104,7 +107,7 @@ function buildCrisis(seed: number): World {
 type ResponseKind = 'nothing' | 'borrow' | 'borrow-repay';
 
 function runResponse(base: World, kind: ResponseKind, days: number): DayRow[] {
-  const world = structuredClone(base) as World;
+  const world = structuredClone<World>(base);
   const rows: DayRow[] = [];
   if (kind !== 'nothing') {
     const limit = emergencyBorrowingLimitPence(world);

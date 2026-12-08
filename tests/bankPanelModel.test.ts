@@ -248,7 +248,9 @@ describe('emergency borrowing view-model', () => {
 
   it('shows the freeze status line only while owed', () => {
     expect(emergencyFreezeStatusLine(0)).toBeNull();
-    expect(emergencyFreezeStatusLine(1)).toBe('New loans are paused while you owe the central bank.');
+    expect(emergencyFreezeStatusLine(1)).toBe(
+      'New loans are paused while you owe the central bank.',
+    );
   });
 
   it('shows the stigma warning in soft and slump only while nothing is owed', () => {
@@ -260,9 +262,7 @@ describe('emergency borrowing view-model', () => {
     expect(emergencyStigmaWarning({ ...base, localEconomy: 'slump' })).toBe(
       'Borrowing now will cost trust (economy is slumping, cost 15).',
     );
-    expect(
-      emergencyStigmaWarning({ ...base, localEconomy: 'slump', owedPence: 100 }),
-    ).toBeNull();
+    expect(emergencyStigmaWarning({ ...base, localEconomy: 'slump', owedPence: 100 })).toBeNull();
   });
 
   it('pins the exact tooltip text', () => {

@@ -97,7 +97,10 @@ function worldWithLoans(outstandingPence: number, seed = 7): World {
 function stripNewState(world: World): World {
   const clone = structuredClone(world);
   delete (clone as unknown as Record<string, unknown>)['emergencyBorrowingInterestRemainder'];
-  for (const accountId of [ACCOUNT_IDS.centralBankBorrowing, ACCOUNT_IDS.emergencyBorrowingInterest]) {
+  for (const accountId of [
+    ACCOUNT_IDS.centralBankBorrowing,
+    ACCOUNT_IDS.emergencyBorrowingInterest,
+  ]) {
     delete clone.ledger.accounts[accountId];
     delete clone.ledger.balances[accountId];
   }
@@ -345,6 +348,17 @@ describe('determinism and serialization', () => {
     expect(restored.ledger.balances[ACCOUNT_IDS.emergencyBorrowingInterest]).toBe(
       world.ledger.balances[ACCOUNT_IDS.emergencyBorrowingInterest],
     );
+  });
+
+  it('serialises applications declined with the emergency reason', () => {
+    const world = worldWithLoans(200_000);
+    accept(send(world, { type: 'reserves.borrow', amountPence: 20_000 }));
+    decideLoanApplication(world);
+    const application = world.loanApplications[world.loanApplications.length - 1];
+    expect(application?.reason).toBe('emergency-borrowing');
+    const restored = deserialise(serialise(world));
+    expect(restored.loanApplications.length).toBe(world.loanApplications.length);
+    expect(hashWorld(restored)).toBe(hashWorld(world));
   });
 
   it('same seed and same commands produce the same hash', () => {
