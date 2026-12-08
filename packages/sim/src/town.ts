@@ -336,7 +336,33 @@ export function processTownMidnight(world: World): void {
     }
   }
   for (const account of world.savingsAccounts) {
+    // Booked accounts arrive as collection visits on collectDay instead of
+    // their normal visit. Leavers keep exactly the arrival-minute draw they
+    // would have used — one per day as in main — so the draw sequence is
+    // unchanged for them whether booked or not. Holders have no midnight
+    // draw in main; their collection uses one minute draw per collection
+    // day here, the same arrival-time mechanism.
+    const today2 = worldTimeAtTick(world.tick).day;
+    const booking = world.branches
+      .flatMap((branch) => branch.withdrawalBookings)
+      .find((candidate) => candidate.accountId === account.id && candidate.collectDay <= today2);
+    if (booking !== undefined) {
+      world.town.pendingVisits.push({
+        kind: 'collection',
+        product: account.product,
+        accountId: account.id,
+        person: account.person,
+        minute: randomArrivalMinute(world),
+      });
+      continue;
+    }
     if (!account.leaving) continue;
+    if (
+      world.branches.some((branch) =>
+        branch.withdrawalBookings.some((candidate) => candidate.accountId === account.id),
+      )
+    )
+      continue;
     world.town.pendingVisits.push({
       kind: 'leaver',
       product: account.product,

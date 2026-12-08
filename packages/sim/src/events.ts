@@ -106,6 +106,23 @@ export interface CashDeliveredEvent {
   source: 'order' | 'rush';
 }
 
+export interface WithdrawalBookedEvent {
+  type: 'withdrawal.booked';
+  tick: number;
+  branchId: string;
+  accountId: string;
+  amountPence: number;
+  collectDay: number;
+}
+
+export interface WithdrawalCollectedEvent {
+  type: 'withdrawal.collected';
+  tick: number;
+  branchId: string;
+  accountId: string;
+  amountPence: number;
+}
+
 export type SimEvent =
   | CommandAcceptedEvent
   | CommandRejectedEvent
@@ -117,6 +134,8 @@ export type SimEvent =
   | CashPolicyCollectEvent
   | CashRushOrderedEvent
   | CashDeliveredEvent
+  | WithdrawalBookedEvent
+  | WithdrawalCollectedEvent
   | CashPolicyOrderEvent
   | ReservesBorrowedEvent
   | ReservesRepaidEvent;

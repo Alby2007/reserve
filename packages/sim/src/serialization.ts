@@ -684,6 +684,41 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     return entry;
   });
 
+  const noticeValue = branchValue['noticeThreshold'];
+  if (!isRecord(noticeValue)) fail('branch notice threshold must be an object');
+  const noticeRecord = noticeValue as Record<string, unknown>;
+  if (typeof noticeRecord['enabled'] !== 'boolean') fail('branch notice enabled must be boolean');
+  if (!isMoneyValue(noticeRecord['thresholdPence']) || (noticeRecord['thresholdPence'] as number) < 0) {
+    fail('branch notice threshold must be a non-negative safe integer');
+  }
+  const bookingsValue = branchValue['withdrawalBookings'];
+  if (!Array.isArray(bookingsValue)) fail('branch withdrawal bookings must be an array');
+  const withdrawalBookings = bookingsValue.map((entry, index) => {
+    if (!isRecord(entry)) fail(`booking ${index} must be an object`);
+    const record = entry as Record<string, unknown>;
+    for (const key of ['id', 'branchId', 'accountId'] as const) {
+      if (typeof record[key] !== 'string') fail(`booking ${index} ${key} must be a string`);
+    }
+    if (!isMoneyValue(record['amountPence']) || (record['amountPence'] as number) < 0) {
+      fail(`booking ${index} amount must be a non-negative safe integer`);
+    }
+    for (const key of ['bookedDay', 'collectDay'] as const) {
+      if (!Number.isSafeInteger(record[key]) || (record[key] as number) < 0) {
+        fail(`booking ${index} ${key} must be a non-negative safe integer`);
+      }
+    }
+    if (typeof record['close'] !== 'boolean') fail(`booking ${index} close must be boolean`);
+    return {
+      id: record['id'] as string,
+      branchId: record['branchId'] as string,
+      accountId: record['accountId'] as string,
+      amountPence: record['amountPence'] as Money,
+      bookedDay: record['bookedDay'] as number,
+      collectDay: record['collectDay'] as number,
+      close: record['close'] as boolean,
+    };
+  });
+
   if (!Array.isArray(branchValue['customers'])) fail('world customers must be an array');
   const customerIds = new Set<string>();
   const queueOrdinals = new Set<number>();
@@ -951,6 +986,11 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     },
     withdrawnTodayPence: withdrawnTodayValue,
     withdrawnHistoryPence,
+    noticeThreshold: {
+      enabled: noticeRecord['enabled'] as boolean,
+      thresholdPence: noticeRecord['thresholdPence'] as Money,
+    },
+    withdrawalBookings,
     highestItemNumber,
     highestStaffNumber,
     highestCustomerNumber,
@@ -1080,6 +1120,7 @@ function normalizeWorld(value: unknown): World {
       'accountsLost',
       'withdrawalsRefused',
       'withdrawalsServed',
+      'withdrawalsBooked',
     ] as const)
       requireSafeInteger(source[key], `${field} ${key}`);
     if (
@@ -1103,6 +1144,7 @@ function normalizeWorld(value: unknown): World {
       withdrawn: requireNonNegativeMoney(source['withdrawn'], `${field} withdrawn`),
       withdrawalsRefused: source['withdrawalsRefused'] as number,
       withdrawalsServed: source['withdrawalsServed'] as number,
+      withdrawalsBooked: source['withdrawalsBooked'] as number,
       interestPaid: requireNonNegativeMoney(source['interestPaid'], `${field} interest paid`),
       interestEarned: requireNonNegativeMoney(source['interestEarned'], `${field} interest earned`),
       feesCollected: requireNonNegativeMoney(source['feesCollected'], `${field} fees collected`),
@@ -1432,6 +1474,22 @@ function normalizeWorld(value: unknown): World {
   if (
     !Number.isSafeInteger(nextSavingsAccountNumber) ||
     (nextSavingsAccountNumber as number) <= highestSavingsAccountNumber
+  ) {
+    invalid();
+  }
+
+  const nextWithdrawalBookingNumber = value['nextWithdrawalBookingNumber'];
+  if (
+    !Number.isSafeInteger(nextWithdrawalBookingNumber) ||
+    (nextWithdrawalBookingNumber as number) < 1
+  ) {
+    invalid();
+  }
+  // The in-tick event buffer is transient and always empty between steps;
+  // accept an absent or empty array, reject anything else.
+  if (
+    value['pendingSimEvents'] !== undefined &&
+    (!Array.isArray(value['pendingSimEvents']) || value['pendingSimEvents'].length !== 0)
   ) {
     invalid();
   }
@@ -2124,6 +2182,8 @@ function normalizeWorld(value: unknown): World {
     currentAccountFeePence: currentAccountFeePence as World['currentAccountFeePence'],
     savingsAccounts,
     nextSavingsAccountNumber: nextSavingsAccountNumber as number,
+    nextWithdrawalBookingNumber: nextWithdrawalBookingNumber as number,
+    pendingSimEvents: [],
     reserveInterestRemainder: reserveInterestRemainder as number,
     emergencyBorrowingInterestRemainder: emergencyBorrowingInterestRemainder as number,
     staffPool: poolValidation.ok ? poolValidation.pool : invalid(),

@@ -144,7 +144,15 @@ export function pickUpPendingCashCollection(world: World, branch: Branch): Money
 export function applyCashPolicy(world: World, branch: Branch): SimEvent[] {
   const policy = branch.cashPolicy;
   const vaultCash = getVaultCashBalance(world, branch);
-  const target = toMoney(Math.floor((policy.minVaultPence + policy.maxVaultPence) / 2));
+  // Booked withdrawals due today are certain demand: the rule tops up to
+  // cover them on top of the band midpoint, still capped by vault capacity
+  // and reserves in the same shipment logic below.
+  const bookingsDuePence = branch.withdrawalBookings
+    .filter((booking) => booking.collectDay <= worldTimeAtTick(world.tick).day)
+    .reduce((sum, booking) => sum + booking.amountPence, 0);
+  const target = toMoney(
+    Math.floor((policy.minVaultPence + policy.maxVaultPence) / 2) + bookingsDuePence,
+  );
   if (vaultCash > policy.maxVaultPence) {
     const amount = vaultCash - target;
     if (cashCollectionRejection(world, branch, amount) !== null) return [];

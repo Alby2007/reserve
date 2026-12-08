@@ -159,6 +159,7 @@ export type {
   CashCollectCommand,
   CashOrderCommand,
   CashRushOrderCommand,
+  CashSetNoticeThresholdCommand,
   CashSetPolicyCommand,
   Command,
   CommandQuote,
@@ -338,6 +339,7 @@ export type { UsableCounter, UsableLoanDesk } from './workstations.js';
 export {
   getAccountCapacity,
   busyDayWithdrawalsPence,
+  suggestedNoticeThresholdPence,
   getBranchVaultCashCapacity,
   getTotalVaultCashCapacity,
   getSavingsAccountMaximum,

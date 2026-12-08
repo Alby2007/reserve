@@ -199,6 +199,14 @@ export function typicalDailyWithdrawalsPence(branch: Branch): Money {
   return toMoney(lower + Math.floor((upper - lower) / 2));
 }
 
+/** Suggested notice threshold: 5 percent of the branch's vault capacity,
+ * rounded down to the £500 step the command requires, floored at £2,000. */
+export function suggestedNoticeThresholdPence(branch: Branch): Money {
+  const fivePercent = Math.floor(getBranchVaultCashCapacity(branch) / 20);
+  const rounded = Math.floor(fivePercent / 50_000) * 50_000;
+  return toMoney(Math.max(200_000, rounded));
+}
+
 /** Largest recorded completed-day counter withdrawals, in pence. Display-only. */
 export function busyDayWithdrawalsPence(branch: Branch): Money {
   const recorded = branch.withdrawnHistoryPence;
@@ -419,6 +427,17 @@ export function completeCustomerTransaction(
 
   const account = world.savingsAccounts.find((candidate) => candidate.id === customer.accountId);
   if (account === undefined) return;
+  // Collection visits for closures pay the full balance at collection time,
+  // whatever the booking request was — interest keeps accruing overnight.
+  if (customer.visitType === 'collection') {
+    const booking = branch.withdrawalBookings.find(
+      (candidate) => candidate.accountId === account.id,
+    );
+    if (booking !== undefined && booking.close) {
+      customer.transactionType = 'close';
+      customer.transactionAmount = account.balance;
+    }
+  }
   const product = account.product;
   const productName = product === 'savings' ? 'Savings' : 'Current';
   if (customer.transactionType === 'deposit') {
@@ -432,10 +451,54 @@ export function completeCustomerTransaction(
     return;
   }
 
+  const isCollection = customer.visitType === 'collection';
+  const notice = branch.noticeThreshold;
+  if (
+    notice.enabled &&
+    !isCollection &&
+    amount >= notice.thresholdPence &&
+    amount > 0 &&
+    branch.withdrawalBookings.every((booking) => booking.accountId !== account.id)
+  ) {
+    // Large withdrawals need a day's notice: no cash moves today. The visit
+    // ends as served, the booking is collected tomorrow, and the town sees
+    // an orderly bank rather than a refusal.
+    const today = worldTimeAtTick(world.tick).day;
+    branch.withdrawalBookings.push({
+      id: `booking-${world.nextWithdrawalBookingNumber}`,
+      branchId: branch.id,
+      accountId: account.id,
+      amountPence: amount,
+      bookedDay: today,
+      collectDay: today + 1,
+      close: customer.transactionType === 'close',
+    });
+    world.nextWithdrawalBookingNumber += 1;
+    figures.withdrawalsBooked += 1;
+    world.pendingSimEvents.push({
+      type: 'withdrawal.booked',
+      tick: world.tick,
+      branchId: branch.id,
+      accountId: account.id,
+      amountPence: amount,
+      collectDay: today + 1,
+    });
+    customer.transactionAmount = toMoney(0);
+    return;
+  }
+
   const cashAccount = settlementCashAccount(world, branch, customer);
   const deskCash = world.ledger.balances[cashAccount] ?? toMoney(0);
   if (deskCash < amount) {
     figures.withdrawalsRefused += 1;
+    // A collection that cannot be paid rolls to the next day; the customer
+    // keeps coming back until the cash is there.
+    if (isCollection) {
+      const booking = branch.withdrawalBookings.find(
+        (candidate) => candidate.accountId === account.id,
+      );
+      if (booking !== undefined) booking.collectDay += 1;
+    }
     return;
   }
   if (amount > 0) {
@@ -453,6 +516,18 @@ export function completeCustomerTransaction(
     );
     figures.withdrawn = toMoney(figures.withdrawn + amount);
     figures.withdrawalsServed += 1;
+    if (isCollection) {
+      branch.withdrawalBookings = branch.withdrawalBookings.filter(
+        (booking) => booking.accountId !== account.id,
+      );
+      world.pendingSimEvents.push({
+        type: 'withdrawal.collected',
+        tick: world.tick,
+        branchId: branch.id,
+        accountId: account.id,
+        amountPence: amount,
+      });
+    }
     // Same money flow as the world-level figure above, attributed to the branch
     // whose counter served the withdrawal. Display-only history bookkeeping -
     // no simulation behaviour reads it. Rolled into the branch's 7-day history
