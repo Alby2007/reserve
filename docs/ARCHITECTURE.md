@@ -471,10 +471,12 @@ carries a hidden raw rate threshold — triangular over 550-850bps, centred on t
 effective acceptance threshold adds +100bps for hidden medium creditworthiness or +250bps for hidden
 high creditworthiness and clamps at 2,000bps, without consuming another PRNG draw. The borrower is in
 the market while the advertised low band rate is at or below that effective threshold, they hold no active loan, any post-repayment
-cooling-off (90 days) has elapsed, and they are not inside a rate-refusal, repayment or defaulter cooling-off. Each in-market
+cooling-off has elapsed (90 days scaled by personality, repayment count and the repayment-day economy, clamped to 21-120), and they are not inside a rate-refusal, repayment or defaulter cooling-off. Each in-market
 borrower rolls a small per-visit probability every tick of the arrival window, so demand is uncertain
 at fixed rates and finite under sustained lending. Active loans link back to their borrower
-(`loan.borrowerId`, null on migrated legacy loans); midnight repayment starts the cooling-off and
+(`loan.borrowerId`, null on migrated legacy loans); midnight repayment starts the cooling-off — sized by `repaymentCoolingOffDays` from the borrower's
+personality, their count of repaid outcomes including the one just recorded, and the local economy
+condition in force on the repayment day — and
 midnight write-off starts the 730-day defaulter
 cooling-off, after which defaulters return to the market. A slow midnight refresh keeps the long game alive well below sustainable lending throughput.
 The refresh chance is earned rather than flat: the base 0.3 entrants/day scaled by the trust

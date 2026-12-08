@@ -65,6 +65,17 @@ export function localEconomyBorrowerGrowthFactor(condition: LocalEconomyConditio
   return 0.5;
 }
 
+/** Repayment cooling-off multiplier for the condition in force on the day a
+ * loan repays, in integer percent: borrowers return sooner in a strong
+ * economy and stay away longer in a slump. Integer percent rather than a
+ * float so the cooling-off arithmetic rounds exactly once at the end. */
+export function localEconomyReturnFactor(condition: LocalEconomyCondition): number {
+  if (condition === 'strong') return 85;
+  if (condition === 'steady') return 100;
+  if (condition === 'soft') return 115;
+  return 140;
+}
+
 /** Ask-size multiplier for the condition in force on the application day:
  * borrowers ask for more in a strong economy and less in a slump. */
 export function localEconomyLoanAskFactor(condition: LocalEconomyCondition): number {

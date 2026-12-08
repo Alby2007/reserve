@@ -270,6 +270,9 @@ export {
   isBorrowerInMarket,
   noteLoanDefaulted,
   noteLoanRepaid,
+  clampRepaymentCoolingOffDays,
+  repaymentCoolingOffDays,
+  REPAYMENT_COOLING_OFF_PERSONALITY_PERCENT,
   borrowerRefreshChance,
   processBorrowerPopulationMidnight,
 } from './borrowers.js';
@@ -284,6 +287,7 @@ export {
 } from './loans.js';
 export {
   localEconomyBorrowerGrowthFactor,
+  localEconomyReturnFactor,
   localEconomyLoanAskFactor,
   localEconomyRecoveryFactor,
   processLocalEconomyMidnight,

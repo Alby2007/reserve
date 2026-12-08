@@ -4,7 +4,6 @@ import {
   applyCommand,
   worldTimeAtTick,
   BORROWER_POOL_SIZE,
-  BORROWER_REPAYMENT_COOLING_OFF_DAYS,
   countInMarketBorrowers,
   createWorld,
   deserialise,
@@ -13,6 +12,7 @@ import {
   isBorrowerInMarket,
   noteLoanDefaulted,
   noteLoanRepaid,
+  repaymentCoolingOffDays,
   postTransaction,
   serialise,
   toMoney,
@@ -112,7 +112,9 @@ describe('borrower population', () => {
     while (world.tick <= 960) step(world);
     noteLoanRepaid(world, borrower.id);
     const day = worldTimeAtTick(world.tick).day;
-    expect(borrower.coolingUntilDay).toBe(day + BORROWER_REPAYMENT_COOLING_OFF_DAYS);
+    expect(borrower.coolingUntilDay).toBe(
+      day + repaymentCoolingOffDays(borrower.person.personality, 1, world.localEconomy.condition),
+    );
     const ids = loanedIds(world);
     world.loanRatesBps.low = 100;
     expect(isBorrowerInMarket(world, borrower, ids)).toBe(false);

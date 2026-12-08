@@ -139,7 +139,10 @@ borrowers have fewer alternatives; this is a deterministic transform, not anothe
 A borrower is in the market while the advertised low rate is at or below their effective threshold, and
 each in-market borrower independently decides whether today is the day they apply — so demand
 is lumpy and uncertain even at a fixed rate. Taking a loan removes the borrower from the
-market; repaid borrowers return after a 90-day cooling-off; applicants who decline the quoted
+market; repaid borrowers return after a cooling-off that starts from 90 days scaled by
+personality (loyal borrowers return sooner), by relationship (each successive repaid loan shortens
+it) and by the town economy on the repayment day, rounded to whole days and bounded between
+21 and 120 days — the average first return is about 55 days in a steady economy; applicants who decline the quoted
 rate return after 14 days; defaulters return only after a 730-day cooling-off.
 New latent borrowers move to town at a rate the bank earns: a base trickle of 0.3 per day in
 expectation, scaled up by the trust the bank has built (no effect at the starting trust) and by

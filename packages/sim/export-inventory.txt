@@ -79,6 +79,7 @@ MIN_LOAN_RATE_BPS
 PERSONALITIES
 PLOT_DEFINITIONS
 PLOT_IDS
+REPAYMENT_COOLING_OFF_PERSONALITY_PERCENT
 RESERVE_ANNUAL_RATE_BPS
 RIVAL_CURRENT_ACCOUNT_FEE_PENCE
 RIVAL_LOAN_RATE_BPS
@@ -203,6 +204,7 @@ leaverChances
 loanDeskPlaceCount
 loanDeskStatus
 localEconomyBorrowerGrowthFactor
+localEconomyReturnFactor
 localEconomyLoanAskFactor
 localEconomyRecoveryFactor
 moodBand
@@ -211,6 +213,8 @@ nextPrng
 noteAssessed
 noteLoanDefaulted
 noteLoanRepaid
+clampRepaymentCoolingOffDays
+repaymentCoolingOffDays
 overflowTripAmount
 personPricePart
 postTransaction
