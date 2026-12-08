@@ -58,13 +58,10 @@ is winning, not in a cascade it is losing:
   because faster partial recoveries between bad days mean fewer panic-driven attempts.
 - End-of-month trust with borrow-rush is equal or higher everywhere (seed 11 natural 2 to 6,
   seed 23 forced-slump 4 to 6, recovery seed 23 0 to 8).
-- The pace harness (which never refuses a withdrawal but does sit below 70 trust while serving
-  them) shows the clean-room version of the same change: day-28 trust 68 to 88, day-56 trust
-  96 to 100, banks ending slightly larger. That output is intentionally **not** byte-identical —
-  the divergence is exactly the accelerated recovery, and it is the byte-level proof the new
-  recovery rule fires on real served-withdrawal days. Stated plainly per the parity requirement:
-  no baseline harness run ever refuses a withdrawal, but they do sit below 70 trust, so
-  byte-identity is impossible by design — the behaviour change is the point of the PR.
+- The pace harness output is byte-identical to main: with the fast tiers scoped to the 28 days
+  after a refusal (the PR amendment), refusal-free runs use the original recovery rule exactly.
+  The first version of this PR had sped up every early game — pace day-28 trust went 68 to 88 —
+  an unintended design change the amendment corrects.
 
 ## End-of-run summary (trust / total refusals / accounts / net worth £)
 
@@ -226,3 +223,50 @@ d78: 0/108/240/80528/116275/1740/0.0
    remaining accounts means few attempts. The share, not the count, is what the new penalty
    reads — the retune working as designed, and also why it cannot save a cascade: in a cascade
    the share is always high.
+
+## Amendment: the realistic responder (prevention scenario)
+
+_Added with the PR amendment. The realistic responder is checked every 30 game minutes during
+customer-arrival hours rather than only at midnight: the moment vault cash falls below the
+busy-day withdrawals figure and no rush is in transit, it borrows when reserves cannot cover the
+refill and rushes as much as the vault can hold (capacity minus vault cash, capped by reserves
+after the fee, rounded down to the £100 command multiple). This is the player who sees the
+refusal alert mid-morning and acts at once. The midnight responder is kept for comparison.
+Rows: first-day refusals / total refusals / min trust / day-30 trust / accounts lost / deposits
+lost £ / fees £ / emergency interest £._
+
+| seed | economy      | side   | first / total refused | min trust | d30 trust | accts lost | dep lost | fees  | interest |
+| ---- | ------------ | ------ | --------------------- | --------- | --------- | ---------- | -------- | ----- | -------- |
+| 11   | natural      | before | 0 / 37                | 0         | 0         | 263        | 229686   | 16680 | 5656.0   |
+| 11   | natural      | after  | 0 / 66                | 0         | 18        | 284        | 254129   | 16680 | 5652.6   |
+| 11   | forced-slump | before | 0 / 61                | 0         | 23        | 264        | 238961   | 16680 | 6004.5   |
+| 11   | forced-slump | after  | 0 / 61                | 0         | 0         | 297        | 266424   | 16680 | 6000.7   |
+| 23   | natural      | before | 6 / 59                | 0         | 6         | 279        | 251123   | 16620 | 8730.2   |
+| 23   | natural      | after  | 6 / 83                | 0         | 6         | 296        | 266810   | 16620 | 8745.4   |
+| 23   | forced-slump | before | 6 / 71                | 0         | 0         | 292        | 260872   | 16620 | 9272.5   |
+| 23   | forced-slump | after  | 6 / 63                | 0         | 23        | 273        | 255359   | 16620 | 8788.7   |
+
+### What the realistic responder shows
+
+**Does the realistic responder keep trust above the panic line? No.** Minimum trust is 0 in every
+cell, before and after. The responder acts fast — seed 11 sees zero first-day refusals, seed 23
+only 6 — and total refusals fall sharply compared with the midnight responder (37-83 versus
+101-102 over the month). But the physics still lose: one delivery every two hours cannot refill a
+vault draining at panic speed, each refusal day costs a share-scaled chunk of trust, and once
+below 30 the panic feeds itself. The cascade completes in about two weeks even under
+near-optimal play. Fees cluster around £16.6k (about 33 rush deliveries) and emergency interest
+runs to £5.6k-£9.3k — the player pays real money and still loses roughly 270-300 of 415 accounts.
+
+**Does this PR make a difference with the realistic responder? No reliable one.** Day-30 trust is
+higher after in two cells (seed 11 natural 0 to 18, seed 23 forced-slump 0 to 23), lower in one
+(seed 11 forced-slump 23 to 0), tied in one (6/6). Accounts and deposits lost are slightly worse
+in most after cells — but these are chaotic dynamics where small timing differences amplify, and
+the signs do not line up across seeds. The honest reading is noise, not systematic improvement or
+regression. The mechanism the retune was built for is visible where the fire goes out: in the
+cells where refusals finally stop, after-runs climb back toward 18-23 trust while before-runs are
+still near zero — but the depositors are already gone by then, which is the finding that matters.
+
+**Conclusion for the next design iteration:** the toolkit cannot defend a run once the first
+refusals land from high trust, even with instant response, because 2-hour delivery physics cannot
+match panic-speed withdrawal demand. Prevention must mean never letting the vault fall behind in
+the first place — or the delivery mechanics themselves need to change.
