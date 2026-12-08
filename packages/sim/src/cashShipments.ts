@@ -192,7 +192,9 @@ export function applyCashPolicy(world: World, branch: Branch): SimEvent[] {
     return [event];
   }
   if (vaultCash < Math.max(policy.minVaultPence, floor) && branch.pendingCashOrderPence === 0) {
-    const target = toMoney(guardedBase + bookingsDuePence);
+    // floor already contains the day's bookings: adding them again when the
+    // floor dominates double-counts certain demand.
+    const target = toMoney(Math.max(midpoint + bookingsDuePence, floor));
     const need = target - vaultCash;
     const affordable = Math.max(0, getReservesBalance(world) - TRANSIT_FEE_PENCE);
     const amount = Math.min(need, affordable);
