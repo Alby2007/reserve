@@ -15,11 +15,6 @@ import {
 import { buildOperatingBranch } from './helpers/m5Branches.js';
 import { testPerson } from './helpers/people.js';
 
-function stepDays(world: World, days: number): void {
-  const target = world.tick + days * 1440;
-  while (world.tick < target) step(world);
-}
-
 function stepToMinute(world: World, minuteOfDay: number): void {
   while (worldTimeAtTick(world.tick).minuteOfDay !== minuteOfDay) step(world);
 }
@@ -71,11 +66,7 @@ function injectLeaverVisit(world: World): void {
 }
 
 /** Steps until the booking appears, the account closes, or the tick budget ends. */
-function stepUntil(
-  world: World,
-  predicate: () => boolean,
-  maxTicks: number,
-): boolean {
+function stepUntil(world: World, predicate: () => boolean, maxTicks: number): boolean {
   const end = world.tick + maxTicks;
   while (world.tick < end) {
     step(world);
