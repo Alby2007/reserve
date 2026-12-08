@@ -51,6 +51,11 @@ import {
   RUSH_DELIVERY_HINT,
   rushInTransitLine,
   rushOrderInputError,
+  NOTICE_TOOLTIP,
+  cashTomorrowForecast,
+  formatWholePounds,
+  noticeThresholdInputError,
+  parseNoticeThresholdInput,
 } from './bankPanelModel';
 import { clampedHoverCardLeft } from './staffMenuModel';
 import type { GameController } from './gameController';
@@ -309,6 +314,11 @@ export function Hud({ controller }: HudProps) {
   const [cashPolicyMaxPounds, setCashPolicyMaxPounds] = useState('');
   const [cashPolicyError, setCashPolicyError] = useState<string | null>(null);
   const [cashPolicyEnabled, setCashPolicyEnabled] = useState(false);
+  const [noticeEnabled, setNoticeEnabled] = useState(false);
+  const [noticePounds, setNoticePounds] = useState('');
+  const [noticeError, setNoticeError] = useState<string | null>(null);
+  const [noticeTooltipOpen, setNoticeTooltipOpen] = useState(false);
+  const [noticeTouched, setNoticeTouched] = useState(false);
   const [emergencyPounds, setEmergencyPounds] = useState('');
   const [emergencyError, setEmergencyError] = useState<string | null>(null);
   const [emergencyTooltipOpen, setEmergencyTooltipOpen] = useState(false);
@@ -462,6 +472,32 @@ export function Hud({ controller }: HudProps) {
     sendCashPolicy(cashPolicyEnabled, parsed.minVaultPence, parsed.maxVaultPence);
   };
 
+  const onNoticeApply = (): void => {
+    const parsed = parseNoticeThresholdInput(noticePounds);
+    if (parsed === null) {
+      setNoticeError('Enter a whole number of pounds.');
+      return;
+    }
+    const events = controller.setNoticeThreshold(noticeEnabled, parsed);
+    const rejection = events.find((entry) => entry.type === 'command.rejected');
+    setNoticeError(
+      rejection !== undefined && rejection.type === 'command.rejected' ? rejection.reason : null,
+    );
+    setNoticeTouched(false);
+  };
+
+  // Pre-fill the threshold field with the suggestion until the player edits
+  // it, and keep it in step with the applied setting afterwards.
+  useEffect(() => {
+    if (noticeTouched) return;
+    setNoticeEnabled(snapshot.noticeThreshold.enabled);
+    setNoticePounds(
+      snapshot.noticeThreshold.enabled
+        ? String(snapshot.noticeThreshold.thresholdPence / 100)
+        : String(snapshot.suggestedNoticeThresholdPence / 100),
+    );
+  }, [noticeTouched, snapshot.noticeThreshold.enabled, snapshot.noticeThreshold.thresholdPence, snapshot.suggestedNoticeThresholdPence]);
+
   const sendEmergency = (direction: 'borrow' | 'repay'): void => {
     const error = direction === 'borrow' ? emergencyBorrowError : emergencyRepayError;
     if (error !== null) {
@@ -588,6 +624,15 @@ export function Hud({ controller }: HudProps) {
   };
   const withdrawalsLine = withdrawalsSummaryLine(withdrawalWarningInput);
   const shortfallWarning = cashShortfallWarning(withdrawalWarningInput);
+  const cashTomorrow = cashTomorrowForecast({
+    vaultCashPence: snapshot.vaultCashPence,
+    arrivingPence: snapshot.pendingCashOrderPence + (snapshot.rushInTransitPence ?? 0),
+    bookingsDueCount: snapshot.bookingsDueTomorrow.count,
+    bookingsDueTotalPence: snapshot.bookingsDueTomorrow.totalPence,
+    cashRuleEnabled: snapshot.cashPolicy.enabled,
+    busyDayWithdrawalsPence: snapshot.busyDayWithdrawalsPence,
+  });
+  const noticeInputError = noticeThresholdInputError(noticePounds, noticeEnabled);
   const emergencyInput = {
     owedPence: snapshot.emergencyBorrowingOwedPence,
     limitPence: snapshot.emergencyBorrowingLimitPence,
@@ -1163,6 +1208,78 @@ export function Hud({ controller }: HudProps) {
                     <p>{shortfallWarning}</p>
                   </div>
                 )}
+                <p className="pending-order">{cashTomorrow.text}</p>
+                {cashTomorrow.ruleLine !== null && (
+                  <p className="fee-disclosure">{cashTomorrow.ruleLine}</p>
+                )}
+                {cashTomorrow.warningText !== null && (
+                  <div className="bank-warnings" role="alert">
+                    <p>{cashTomorrow.warningText}</p>
+                  </div>
+                )}
+              </section>
+
+              <section>
+                <div
+                  className="cash-rule-heading-row"
+                  onMouseEnter={() => setNoticeTooltipOpen(true)}
+                  onMouseLeave={() => setNoticeTooltipOpen(false)}
+                  onFocus={() => setNoticeTooltipOpen(true)}
+                  onBlur={() => setNoticeTooltipOpen(false)}
+                >
+                  <p className="figures-heading cash-rule-heading">
+                    Notice for large withdrawals
+                    <span aria-hidden="true" className="info-icon">
+                      ?
+                    </span>
+                  </p>
+                  <label className="cash-rule-toggle">
+                    <input
+                      aria-describedby="notice-tooltip"
+                      checked={noticeEnabled}
+                      type="checkbox"
+                      onChange={(event) => {
+                        setNoticeEnabled(event.target.checked);
+                        setNoticeTouched(true);
+                      }}
+                    />
+                    On
+                  </label>
+                  {noticeTooltipOpen ? (
+                    <InfoTooltip id="notice-tooltip" text={NOTICE_TOOLTIP} />
+                  ) : null}
+                </div>
+                <div className="cash-rule-inputs">
+                  <label>
+                    Threshold (£)
+                    <input
+                      inputMode="numeric"
+                      min="0"
+                      step="1"
+                      type="number"
+                      value={noticePounds}
+                      onChange={(event) => {
+                        setNoticePounds(event.target.value);
+                        setNoticeTouched(true);
+                        setNoticeError(null);
+                      }}
+                    />
+                  </label>
+                </div>
+                <p className="fee-disclosure">
+                  Suggested: {formatWholePounds(snapshot.suggestedNoticeThresholdPence)}
+                </p>
+                {noticeInputError !== null && <p className="input-error">{noticeInputError}</p>}
+                {noticeError !== null && <p className="input-error">{noticeError}</p>}
+                <div className="form-buttons">
+                  <button
+                    disabled={noticeInputError !== null}
+                    type="button"
+                    onClick={onNoticeApply}
+                  >
+                    Apply notice setting
+                  </button>
+                </div>
               </section>
 
               <section>

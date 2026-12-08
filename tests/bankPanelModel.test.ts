@@ -5,12 +5,16 @@ import {
   cashPolicyFormDiffers,
   cashPolicyFormStatus,
   cashShortfallWarning,
+  cashTomorrowForecast,
   idleVaultCashDailyCostPence,
+  NOTICE_TOOLTIP,
+  noticeThresholdInputError,
   shouldSyncCashPolicyForm,
   STANDING_CASH_RULE_TOOLTIP,
   withdrawalsSummaryLine,
   type WithdrawalWarningInput,
 } from '../packages/game/src/bankPanelModel';
+import { withdrawalRefusedAlertText } from '../packages/game/src/refusalAlert';
 
 describe('idleVaultCashDailyCostPence', () => {
   it('prices idle vault cash at the forgone reserve rate', () => {
@@ -297,5 +301,83 @@ describe('rush delivery view-model', () => {
   it('pins the hint and fee sentence text', () => {
     expect(RUSH_DELIVERY_HINT).toBe('Arrives in 2 hours. £500 fee.');
     expect(RUSH_DELIVERY_FEE_SENTENCE).toBe('Rush delivery arrives the same day for a £500 fee.');
+  });
+});
+
+describe('cashTomorrowForecast', () => {
+  const base = {
+    vaultCashPence: 500_000,
+    arrivingPence: 300_000,
+    bookingsDueCount: 2,
+    bookingsDueTotalPence: 400_000,
+    cashRuleEnabled: false,
+    busyDayWithdrawalsPence: 200_000,
+  };
+
+  it('computes vault + arriving - bookings with the pinned display format', () => {
+    const forecast = cashTomorrowForecast(base);
+    expect(forecast.resultPence).toBe(400_000);
+    expect(forecast.text).toBe('Cash tomorrow: £5,000 in the vault, +£3,000 arriving, −£4,000 booked (2 customers) = £4,000.');
+    expect(forecast.ruleLine).toBeNull();
+    expect(forecast.warningText).toBeNull();
+  });
+
+  it('uses the singular for exactly one customer', () => {
+    const forecast = cashTomorrowForecast({ ...base, bookingsDueCount: 1 });
+    expect(forecast.text).toContain('(1 customer)');
+  });
+
+  it('adds the standing-rule line when the rule is on', () => {
+    const forecast = cashTomorrowForecast({ ...base, cashRuleEnabled: true });
+    expect(forecast.ruleLine).toBe('The standing cash rule will top up at 08:00 to cover bookings.');
+  });
+
+  it('warns when the result is below zero', () => {
+    const forecast = cashTomorrowForecast({ ...base, bookingsDueTotalPence: 900_000 });
+    expect(forecast.resultPence).toBeLessThan(0);
+    expect(forecast.warningText).toBe('Not enough cash is coming for tomorrow\u2019s booked withdrawals. Order or rush cash.'.replace('\u2019', "'"));
+  });
+
+  it('warns when the result is below a busy day, but not below zero', () => {
+    const forecast = cashTomorrowForecast({ ...base, bookingsDueTotalPence: 700_000 });
+    expect(forecast.resultPence).toBe(100_000);
+    expect(forecast.warningText).toBe("After bookings, tomorrow's vault is below a busy day's withdrawals.");
+  });
+
+  it('prefers the negative warning over the busy-day warning', () => {
+    const forecast = cashTomorrowForecast({ ...base, bookingsDueTotalPence: 900_000 });
+    expect(forecast.warningText).toContain('Not enough cash');
+  });
+
+  it('pins the tooltip text exactly', () => {
+    expect(NOTICE_TOOLTIP).toBe(
+      "Withdrawals at or above this amount need a day's notice. The customer books it, you get the cash in, and they collect it tomorrow. A booked withdrawal you can't pay tomorrow is refused, which costs trust.",
+    );
+  });
+});
+
+describe('noticeThresholdInputError', () => {
+  it('accepts a valid multiple of £500 at or above £2,000', () => {
+    expect(noticeThresholdInputError('2000', true)).toBeNull();
+    expect(noticeThresholdInputError('5000', true)).toBeNull();
+  });
+
+  it('rejects non-multiples of £500, small values, and huge values with the command messages', () => {
+    expect(noticeThresholdInputError('499', true)).toBe('notice threshold must be a multiple of £500');
+    expect(noticeThresholdInputError('1500', true)).toBe('notice threshold must be at least £2,000');
+    expect(noticeThresholdInputError('2000000', true)).toBe('notice threshold must be at most £1,000,000');
+  });
+
+  it('rejects non-numeric input and passes through when disabled', () => {
+    expect(noticeThresholdInputError('abc', true)).toBe('Enter a whole number of pounds.');
+    expect(noticeThresholdInputError('abc', false)).toBeNull();
+  });
+});
+
+describe('withdrawalRefusedAlertText notice tip', () => {
+  it('appends the tip when notice is off and omits it when on', () => {
+    expect(withdrawalRefusedAlertText(false, false)).toContain('Tip: turn on notice for large withdrawals.');
+    expect(withdrawalRefusedAlertText(false, true)).not.toContain('Tip:');
+    expect(withdrawalRefusedAlertText(true, false)).toContain('Tip: turn on notice for large withdrawals.');
   });
 });

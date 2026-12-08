@@ -21,10 +21,11 @@ export const WITHDRAWAL_REFUSED_ALERT =
 /** The alert text for the first refused withdrawal of a day. While no rush
  * delivery is riding to the vault it points at the same-day escape hatch;
  * once one is in transit the hint would be noise, so it is left off. */
-export function withdrawalRefusedAlertText(rushInTransit: boolean): string {
-  return rushInTransit
+export function withdrawalRefusedAlertText(rushInTransit: boolean, noticeEnabled = true): string {
+  const base = rushInTransit
     ? WITHDRAWAL_REFUSED_ALERT
     : `${WITHDRAWAL_REFUSED_ALERT} Rush delivery arrives in 2 hours.`;
+  return noticeEnabled ? base : `${base} Tip: turn on notice for large withdrawals.`;
 }
 
 /**
