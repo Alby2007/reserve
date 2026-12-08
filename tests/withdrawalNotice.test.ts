@@ -5,7 +5,6 @@ import {
   applyCommand,
   createWorld,
   getActiveBranch,
-  getBranchVaultCashCapacity,
   hashWorld,
   replay,
   step,
