@@ -117,6 +117,7 @@ function stripCashPolicy(world: World): World {
     // main hashes were captured; stripping it keeps the parity comparison exact.
     delete record['withdrawnTodayPence'];
     delete record['withdrawnHistoryPence'];
+    delete record['rushDelivery'];
   }
   // Emergency-borrowing state is inert when the facility is never used; strip it
   // so the parity comparison against pre-facility main hashes stays exact.

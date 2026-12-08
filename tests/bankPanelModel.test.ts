@@ -271,3 +271,31 @@ describe('emergency borrowing view-model', () => {
     );
   });
 });
+
+import {
+  RUSH_DELIVERY_FEE_SENTENCE,
+  RUSH_DELIVERY_HINT,
+  rushInTransitLine,
+  rushOrderInputError,
+} from '../packages/game/src/bankPanelModel';
+
+describe('rush delivery view-model', () => {
+  it('validates whole-pound multiples of £100', () => {
+    expect(rushOrderInputError('100')).toBeNull();
+    expect(rushOrderInputError('500')).toBeNull();
+    expect(rushOrderInputError('150')).toMatch(/multiples of £100/);
+    expect(rushOrderInputError('')).toMatch(/whole number/);
+    expect(rushOrderInputError('-100')).toMatch(/whole number/);
+    expect(rushOrderInputError('0')).toMatch(/whole number/);
+  });
+
+  it('shows the in-transit line only while a delivery rides', () => {
+    expect(rushInTransitLine(null, null)).toBeNull();
+    expect(rushInTransitLine(200_000, '14:30')).toBe('Rush delivery of £2,000 arriving at 14:30.');
+  });
+
+  it('pins the hint and fee sentence text', () => {
+    expect(RUSH_DELIVERY_HINT).toBe('Arrives in 2 hours. £500 fee.');
+    expect(RUSH_DELIVERY_FEE_SENTENCE).toBe('Rush delivery arrives the same day for a £500 fee.');
+  });
+});

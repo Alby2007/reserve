@@ -72,6 +72,7 @@ function stripDisplayOnlyFields(world: World): World {
     const record = branch as unknown as Record<string, unknown>;
     delete record['withdrawnTodayPence'];
     delete record['withdrawnHistoryPence'];
+    delete record['rushDelivery'];
   }
   // Emergency-borrowing state is inert when the facility is never used; strip it
   // so the parity comparison against pre-facility main hashes stays exact.

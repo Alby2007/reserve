@@ -18,6 +18,15 @@ export const initialRefusalWatch: RefusalWatch = { day: -1, seen: 0, alerted: fa
 export const WITHDRAWAL_REFUSED_ALERT =
   'Withdrawal refused: the vault is out of cash. Each refusal costs trust. Order cash now.';
 
+/** The alert text for the first refused withdrawal of a day. While no rush
+ * delivery is riding to the vault it points at the same-day escape hatch;
+ * once one is in transit the hint would be noise, so it is left off. */
+export function withdrawalRefusedAlertText(rushInTransit: boolean): string {
+  return rushInTransit
+    ? WITHDRAWAL_REFUSED_ALERT
+    : `${WITHDRAWAL_REFUSED_ALERT} Rush delivery arrives in 2 hours.`;
+}
+
 /**
  * Advance the watch with the latest figures. Fires when the count rises on a
  * day that has not been alerted yet. A day change re-arms the alert and treats

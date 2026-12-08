@@ -290,3 +290,30 @@ export function emergencyFreezeStatusLine(owedPence: number): string | null {
   if (owedPence <= 0) return null;
   return 'New loans are paused while you owe the central bank.';
 }
+
+/** The immutable rush-delivery facts line shown under the Order cash row. */
+export const RUSH_DELIVERY_HINT = 'Arrives in 2 hours. £500 fee.';
+
+/** One sentence added to the cash-order fee disclosure. */
+export const RUSH_DELIVERY_FEE_SENTENCE = 'Rush delivery arrives the same day for a £500 fee.';
+
+/** Validation for the rush delivery amount, mirroring cash.rush-order:
+ * positive, whole pounds in £100 steps. Reserves and in-transit checks stay
+ * with the command so the message matches what the sim would say. */
+export function rushOrderInputError(amountPounds: string): string | null {
+  const trimmed = amountPounds.trim();
+  if (!/^\d+$/.test(trimmed)) return 'Enter a whole number of pounds.';
+  const pounds = Number(trimmed);
+  if (!Number.isSafeInteger(pounds) || pounds <= 0) return 'Enter a whole number of pounds.';
+  if ((pounds * 100) % 10_000 !== 0) return 'Rush delivery amounts must be multiples of £100.';
+  return null;
+}
+
+/** The in-transit status line, or null when no rush delivery is riding. */
+export function rushInTransitLine(
+  rushInTransitPence: number | null,
+  arrivalClockText: string | null,
+): string | null {
+  if (rushInTransitPence === null || arrivalClockText === null) return null;
+  return `Rush delivery of ${formatWholePounds(rushInTransitPence)} arriving at ${arrivalClockText}.`;
+}

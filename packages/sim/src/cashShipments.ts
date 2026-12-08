@@ -1,5 +1,10 @@
-import { TRANSIT_FEE_PENCE } from './constants.js';
-import type { CashPolicyCollectEvent, CashPolicyOrderEvent, SimEvent } from './events.js';
+import { RUSH_DELIVERY_FEE_PENCE, TRANSIT_FEE_PENCE } from './constants.js';
+import type {
+  CashDeliveredEvent,
+  CashPolicyCollectEvent,
+  CashPolicyOrderEvent,
+  SimEvent,
+} from './events.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import { formatMoney, isMoneyValue, toMoney, type Money } from './money.js';
 import { getBranchVaultCashCapacity, paymentEntries } from './banking.js';
@@ -7,6 +12,7 @@ import { worldTimeAtTick } from './time.js';
 import {
   collectionTransitAccountId,
   ensureAssetAccount,
+  rushTransitAccountId,
   getReservesBalance,
   getVaultCashBalance,
   vaultCashAccountId,
@@ -53,22 +59,43 @@ export function cashCollectionRejection(
   return null;
 }
 
-/** Ships a scheduled cash order at 08:00; returns the amount actually delivered. */
-export function deliverPendingCashOrder(world: World, branch: Branch): Money {
-  if (branch.pendingCashOrderPence <= 0) return toMoney(0);
+/**
+ * The one way shipment cash enters a vault: the amount actually delivered is
+ * capped by the vault's free capacity and posted as a vault credit against
+ * whatever account funded the shipment (reserves for scheduled orders, the
+ * rush-transit account for same-day rush deliveries). Cash beyond the vault's
+ * capacity is never moved: for a scheduled order it simply stays where it
+ * was, for a rush delivery the caller sweeps it back to reserves - the net
+ * ledger effect is identical either way.
+ */
+export function deliverCashToVault(
+  world: World,
+  branch: Branch,
+  requestedPence: number,
+  sourceAccountId: string,
+): Money {
   const amount = Math.min(
-    branch.pendingCashOrderPence,
-    getReservesBalance(world),
+    requestedPence,
     Math.max(0, getBranchVaultCashCapacity(branch) - getVaultCashBalance(world, branch)),
   );
-  // The fee is charged when the truck actually ships cash. A delivery that
-  // moves nothing - empty reserves or a full vault - is no shipment and
-  // charges nothing, exactly mirroring the empty-pickup collection case.
   if (amount > 0) {
     postTransaction(world.ledger, world.tick, 'Cash order delivery', [
       { accountId: vaultCashAccountId(branch), amount: toMoney(amount) },
-      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(0 - amount) },
+      { accountId: sourceAccountId, amount: toMoney(0 - amount) },
     ]);
+  }
+  return toMoney(amount);
+}
+
+/** Ships a scheduled cash order at 08:00; returns the amount actually delivered. */
+export function deliverPendingCashOrder(world: World, branch: Branch): Money {
+  if (branch.pendingCashOrderPence <= 0) return toMoney(0);
+  const amount = Math.min(branch.pendingCashOrderPence, getReservesBalance(world));
+  const delivered = deliverCashToVault(world, branch, amount, ACCOUNT_IDS.reserves);
+  // The fee is charged when the truck actually ships cash. A delivery that
+  // moves nothing - empty reserves or a full vault - is no shipment and
+  // charges nothing, exactly mirroring the empty-pickup collection case.
+  if (delivered > 0) {
     postTransaction(
       world.ledger,
       world.tick,
@@ -77,7 +104,7 @@ export function deliverPendingCashOrder(world: World, branch: Branch): Money {
     );
   }
   branch.pendingCashOrderPence = toMoney(0);
-  return toMoney(amount);
+  return delivered;
 }
 
 /** Picks up a scheduled cash collection at 08:00; returns the amount actually taken. */
@@ -155,6 +182,66 @@ export function applyCashPolicy(world: World, branch: Branch): SimEvent[] {
   return [];
 }
 
+/** Validation for the rush-order command: whole pounds in £100 steps,
+ * affordable alongside the fee from reserves alone, one delivery at a time. */
+export function cashRushOrderRejection(
+  world: World,
+  branch: Branch,
+  amount: number,
+): string | null {
+  if (!isMoneyValue(amount) || amount <= 0) {
+    return 'rush delivery amount must be a positive integer number of pence';
+  }
+  if (amount % 10_000 !== 0) {
+    return `rush delivery amount must be a multiple of ${formatMoney(toMoney(10_000))}`;
+  }
+  if (amount + RUSH_DELIVERY_FEE_PENCE > getReservesBalance(world)) {
+    return `rush delivery exceeds reserves: ${formatMoney(toMoney(amount))} plus the ${formatMoney(toMoney(RUSH_DELIVERY_FEE_PENCE))} rush fee requested but only ${formatMoney(getReservesBalance(world))} is available`;
+  }
+  if (branch.rushDelivery !== null) {
+    return 'a rush delivery is already in transit for this branch';
+  }
+  return null;
+}
+
+/**
+ * Rush deliveries arriving this tick, at any time of day. The vault credit
+ * goes through the same deliverCashToVault path as the 08:00 shipments, so
+ * capacity is respected identically; whatever the vault cannot hold returns
+ * to reserves, matching the net effect of a scheduled order that simply
+ * leaves the undeliverable portion where it was. No fee here - the rush fee
+ * was charged when the delivery was ordered.
+ */
+export function processRushDeliveries(world: World): SimEvent[] {
+  const events: SimEvent[] = [];
+  for (const branch of world.branches) {
+    const delivery = branch.rushDelivery;
+    if (delivery === null || world.tick < delivery.arrivesAtTick) continue;
+    const transitId = rushTransitAccountId(branch);
+    const inTransit = world.ledger.balances[transitId] ?? toMoney(0);
+    const delivered = deliverCashToVault(world, branch, inTransit, transitId);
+    const returned = toMoney(inTransit - delivered);
+    if (returned > 0) {
+      postTransaction(world.ledger, world.tick, 'Rush delivery excess returned to reserves', [
+        { accountId: ACCOUNT_IDS.reserves, amount: returned },
+        { accountId: transitId, amount: toMoney(0 - returned) },
+      ]);
+    }
+    branch.rushDelivery = null;
+    if (delivered > 0) {
+      const event: CashDeliveredEvent = {
+        type: 'cash.delivered',
+        tick: world.tick,
+        branchId: branch.id,
+        amountPence: delivered,
+        source: 'rush',
+      };
+      events.push(event);
+    }
+  }
+  return events;
+}
+
 /**
  * The 08:00 cash cycle: each branch ships any manually scheduled order and
  * collection first; the standing rule then acts only when no manual shipment
@@ -166,7 +253,16 @@ export function processCashCycle(world: World): SimEvent[] {
   for (const branch of world.branches) {
     const manualShipmentDue =
       branch.pendingCashOrderPence > 0 || (branch.pendingCashCollectionPence ?? 0) > 0;
-    deliverPendingCashOrder(world, branch);
+    const delivered = deliverPendingCashOrder(world, branch);
+    if (delivered > 0) {
+      events.push({
+        type: 'cash.delivered',
+        tick: world.tick,
+        branchId: branch.id,
+        amountPence: delivered,
+        source: 'order',
+      });
+    }
     pickUpPendingCashCollection(world, branch);
     if (branch.cashPolicy.enabled && !manualShipmentDue) {
       events.push(...applyCashPolicy(world, branch));

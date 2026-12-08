@@ -524,7 +524,9 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 30 adds the emergency-borrowing state: the `central-bank-borrowing` liability and
+`SAVE_VERSION` 31 adds each branch's `rushDelivery` record — the amount and arrival tick of a
+same-day rush cash delivery in transit — plus the lazily created per-branch `rush-transit` ledger
+accounts. `SAVE_VERSION` 30 adds the emergency-borrowing state: the `central-bank-borrowing` liability and
 `emergency-borrowing-interest` expense ledger accounts plus the `emergencyBorrowingInterestRemainder`
 accrual carry, and the `declinedEmergencyBorrowing` count in the lending figures. Any replay recorded
 before the facility existed would re-simulate differently once a draw or repayment appears in its

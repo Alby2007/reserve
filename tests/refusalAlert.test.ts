@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  withdrawalRefusedAlertText,
   initialRefusalWatch,
   noteWithdrawalRefusals,
   WITHDRAWAL_REFUSED_ALERT,
@@ -66,5 +67,14 @@ describe('noteWithdrawalRefusals', () => {
     expect(WITHDRAWAL_REFUSED_ALERT).toBe(
       'Withdrawal refused: the vault is out of cash. Each refusal costs trust. Order cash now.',
     );
+  });
+});
+
+describe('withdrawalRefusedAlertText', () => {
+  it('appends the rush hint only while no rush delivery is in transit', () => {
+    expect(withdrawalRefusedAlertText(false)).toBe(
+      `${WITHDRAWAL_REFUSED_ALERT} Rush delivery arrives in 2 hours.`,
+    );
+    expect(withdrawalRefusedAlertText(true)).toBe(WITHDRAWAL_REFUSED_ALERT);
   });
 });
