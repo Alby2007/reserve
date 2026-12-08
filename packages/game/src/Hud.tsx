@@ -47,6 +47,10 @@ import {
   emergencyBorrowingDailyCostPence,
   emergencyFreezeStatusLine,
   emergencyStigmaWarning,
+  RUSH_DELIVERY_FEE_SENTENCE,
+  RUSH_DELIVERY_HINT,
+  rushInTransitLine,
+  rushOrderInputError,
 } from './bankPanelModel';
 import { clampedHoverCardLeft } from './staffMenuModel';
 import type { GameController } from './gameController';
@@ -477,6 +481,22 @@ export function Hud({ controller }: HudProps) {
       setEmergencyPounds('');
     }
   };
+
+  const onRushOrder = (): void => {
+    const inputError = rushOrderInputError(cashOrderPounds);
+    if (inputError !== null) {
+      setCashOrderError(inputError);
+      return;
+    }
+    const events = controller.rushOrderCash(Number(cashOrderPounds.trim()) * 100);
+    const rejection = events.find((event) => event.type === 'command.rejected');
+    if (rejection !== undefined && rejection.type === 'command.rejected') {
+      setCashOrderError(rejection.reason);
+    } else {
+      setCashOrderError(null);
+    }
+  };
+  const rushTransitLine = rushInTransitLine(snapshot.rushInTransitPence, snapshot.rushArrivalClockText);
 
   const cashPolicyBand = effectiveStoredBand(
     storedCashPolicy.minVaultPence,
@@ -1016,7 +1036,8 @@ export function Hud({ controller }: HudProps) {
                   : 'No cash collection pending'}
               </p>
               <p className="fee-disclosure">
-                A {formatMoney(toMoney(TRANSIT_FEE_PENCE))} transit fee applies per shipment.
+                A {formatMoney(toMoney(TRANSIT_FEE_PENCE))} transit fee applies per shipment.{' '}
+                {RUSH_DELIVERY_FEE_SENTENCE}
               </p>
 
               <form className="panel-form" onSubmit={submitCashOrder}>
@@ -1040,7 +1061,16 @@ export function Hud({ controller }: HudProps) {
                   >
                     Cancel order
                   </button>
+                  <button
+                    disabled={snapshot.rushInTransitPence !== null}
+                    type="button"
+                    onClick={onRushOrder}
+                  >
+                    Rush delivery
+                  </button>
                 </div>
+                <p className="fee-disclosure">{RUSH_DELIVERY_HINT}</p>
+                {rushTransitLine !== null && <p className="pending-order">{rushTransitLine}</p>}
                 {cashOrderError !== null && <p className="input-error">{cashOrderError}</p>}
               </form>
               <p className="pending-order">

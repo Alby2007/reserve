@@ -362,6 +362,10 @@ export interface Branch {
   customers: Customer[];
   layoutRevision: number;
   pendingCashOrderPence: Money;
+  /** Same-day rush delivery in transit, if any: the amount that left reserves
+   * at order time and the tick it arrives. One rush delivery per branch at a
+   * time; independent of the pending order and the standing cash rule. */
+  rushDelivery: { amountPence: Money; arrivesAtTick: number } | null;
   /** Scheduled cash collection amount; absent/undefined means none pending. */
   pendingCashCollectionPence?: Money;
   /** Per-counter desk cash capacity/float overrides, keyed by counter item id.
@@ -421,6 +425,16 @@ export function carriedCashAccountId(staffId: string): string {
  */
 export function collectionTransitAccountId(branch: Branch): string {
   return `collection-transit-${branch.id}`;
+}
+
+/**
+ * Ledger account holding rush-delivery cash while the van drives: debited at
+ * order time, credited into the vault exactly RUSH_DELIVERY_MINUTES later (or
+ * back to reserves when the vault cannot hold it). In transit the money is
+ * neither vault cash nor reserves but still the bank's.
+ */
+export function rushTransitAccountId(branch: Branch): string {
+  return `rush-transit-${branch.id}`;
 }
 
 /** Ensure a cash ledger account exists before posting; accounts are created lazily. */
@@ -550,6 +564,7 @@ function createBranchState(id: string, width: number, height: number, plotId: Pl
     customers: [],
     layoutRevision: 0,
     pendingCashOrderPence: toMoney(0),
+    rushDelivery: null,
     cashPolicy: { enabled: false, minVaultPence: toMoney(0), maxVaultPence: toMoney(0) },
     withdrawnTodayPence: toMoney(0),
     withdrawnHistoryPence: [],
@@ -860,6 +875,7 @@ export function getYourMoneyBalance(world: World): Money {
     getReservesBalance(world) +
       getTotalVaultCashBalance(world) +
       getTotalCollectionInTransit(world) +
+      sumLedgerBalancesWithPrefix(world, 'rush-transit-') +
       sumLedgerBalancesWithPrefix(world, deskCashAccountId('')) +
       sumLedgerBalancesWithPrefix(world, carriedCashAccountId('')) +
       outstanding -

@@ -626,6 +626,20 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
   if (!isMoneyValue(pendingCashOrderPence) || pendingCashOrderPence < 0) {
     fail('branch pending cash order must be a non-negative safe integer');
   }
+  const rushDeliveryValue = branchValue['rushDelivery'];
+  let rushDelivery: { amountPence: Money; arrivesAtTick: number } | null = null;
+  if (rushDeliveryValue !== null && rushDeliveryValue !== undefined) {
+    if (!isRecord(rushDeliveryValue)) fail('branch rush delivery must be an object or null');
+    const amountPence = rushDeliveryValue['amountPence'];
+    if (!isMoneyValue(amountPence) || (amountPence as number) <= 0) {
+      fail('branch rush delivery amount must be a positive money value');
+    }
+    const arrivesAtTick = rushDeliveryValue['arrivesAtTick'];
+    if (!Number.isSafeInteger(arrivesAtTick) || (arrivesAtTick as number) < 0) {
+      fail('branch rush delivery arrival tick must be a non-negative safe integer');
+    }
+    rushDelivery = { amountPence: amountPence as Money, arrivesAtTick: arrivesAtTick as number };
+  }
   const pendingCashCollectionValue = branchValue['pendingCashCollectionPence'];
   if (
     pendingCashCollectionValue !== undefined &&
@@ -925,6 +939,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     customers,
     layoutRevision,
     pendingCashOrderPence,
+    rushDelivery,
     ...(pendingCashCollectionValue !== undefined
       ? { pendingCashCollectionPence: pendingCashCollectionValue }
       : {}),

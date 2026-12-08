@@ -80,7 +80,7 @@ import { calculateTimestepAdvance, effectiveGameSpeed } from './fixedTimestep';
 import {
   initialRefusalWatch,
   noteWithdrawalRefusals,
-  WITHDRAWAL_REFUSED_ALERT,
+  withdrawalRefusedAlertText,
   type RefusalWatch,
 } from './refusalAlert';
 
@@ -176,6 +176,8 @@ export interface HudSnapshot {
   busyDayWithdrawalsPence: number;
   emergencyBorrowingOwedPence: number;
   emergencyBorrowingLimitPence: number;
+  rushInTransitPence: number | null;
+  rushArrivalClockText: string | null;
   staff: Array<
     Pick<StaffMember, 'id' | 'name' | 'status' | 'fired' | 'role' | 'rarity' | 'ratings' | 'look'>
   >;
@@ -284,6 +286,8 @@ function commandLabel(command: Command): string {
       return 'Cash collection';
     case 'cash.set-policy':
       return 'Standing cash rule';
+    case 'cash.rush-order':
+      return 'Rush cash delivery';
     case 'reserves.borrow':
       return 'Emergency borrow';
     case 'reserves.repay':
@@ -501,6 +505,10 @@ export class GameController {
     return this.sendCommand({ type: 'reserves.repay', amountPence });
   }
 
+  public rushOrderCash(amountPence: number): SimEvent[] {
+    return this.sendCommand({ type: 'cash.rush-order', amountPence });
+  }
+
   public setSavingsRate(rateBps: number): SimEvent[] {
     return this.sendCommand({ type: 'savings.set-rate', rateBps });
   }
@@ -621,7 +629,10 @@ export class GameController {
       if (refusalAlertFired) {
         // Written last so the alert is not overwritten by a routine message
         // from the same batch.
-        this.lastMessage = { text: WITHDRAWAL_REFUSED_ALERT, tone: 'alert' };
+        this.lastMessage = {
+          text: withdrawalRefusedAlertText(getActiveBranch(this.world).rushDelivery !== null),
+          tone: 'alert',
+        };
       }
       this.emitEvents(events);
       this.notify();
@@ -832,6 +843,11 @@ export class GameController {
       busyDayWithdrawalsPence: busyDayWithdrawalsPence(getActiveBranch(this.world)),
       emergencyBorrowingOwedPence: getEmergencyBorrowingOwed(this.world),
       emergencyBorrowingLimitPence: emergencyBorrowingLimitPence(this.world),
+      rushInTransitPence: getActiveBranch(this.world).rushDelivery?.amountPence ?? null,
+      rushArrivalClockText:
+        getActiveBranch(this.world).rushDelivery !== null
+          ? formatClock(worldTimeAtTick(getActiveBranch(this.world).rushDelivery!.arrivesAtTick))
+          : null,
       loanFiguresToday: { ...this.world.loanFiguresToday },
       loanRatesBps: { ...this.world.loanRatesBps },
       loanBandCapsPence: { ...this.world.loanBandCapsPence },

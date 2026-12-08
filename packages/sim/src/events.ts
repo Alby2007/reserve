@@ -86,6 +86,26 @@ export interface ReservesRepaidEvent {
   owedPence: Money;
 }
 
+export interface CashRushOrderedEvent {
+  type: 'cash.rush-ordered';
+  tick: number;
+  branchId: string;
+  amountPence: Money;
+  feePence: Money;
+  arrivesAtTick: number;
+}
+
+/** Cash physically landed in a vault from a shipment. Emitted for manual
+ * 08:00 order deliveries and same-day rush arrivals; the standing cash rule
+ * keeps its own policy events. */
+export interface CashDeliveredEvent {
+  type: 'cash.delivered';
+  tick: number;
+  branchId: string;
+  amountPence: Money;
+  source: 'order' | 'rush';
+}
+
 export type SimEvent =
   | CommandAcceptedEvent
   | CommandRejectedEvent
@@ -95,6 +115,8 @@ export type SimEvent =
   | StaffUnpaidEvent
   | StaffCandidatePoolEvent
   | CashPolicyCollectEvent
+  | CashRushOrderedEvent
+  | CashDeliveredEvent
   | CashPolicyOrderEvent
   | ReservesBorrowedEvent
   | ReservesRepaidEvent;

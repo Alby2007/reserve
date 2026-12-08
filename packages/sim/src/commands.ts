@@ -1,4 +1,6 @@
 import {
+  RUSH_DELIVERY_FEE_PENCE,
+  RUSH_DELIVERY_MINUTES,
   LOAN_RATE_STEP_BPS,
   MAX_LOAN_RATE_BPS,
   MIN_LOAN_RATE_BPS,
@@ -32,7 +34,8 @@ import {
   paymentEntries,
   paymentEntriesAcrossBranches,
 } from './banking.js';
-import { cashCollectionRejection, cashOrderRejection } from './cashShipments.js';
+import { cashCollectionRejection, cashOrderRejection,
+  cashRushOrderRejection } from './cashShipments.js';
 import { localEconomyEmergencyStigmaTrustCost } from './localEconomy.js';
 import { emergencyBorrowRejection, emergencyRepayRejection } from './emergencyBorrowing.js';
 import { reconcileCustomersAfterLayoutChange } from './customers.js';
@@ -46,6 +49,8 @@ import { validateStaffProfile, type StaffProfile } from './staffProfile.js';
 import { candidateExpired, findStaffCandidate, vacateStaffCandidate } from './staffPool.js';
 import { worldTimeAtTick } from './time.js';
 import {
+  ensureAssetAccount,
+  rushTransitAccountId,
   deskCashAccountId,
   getBranchCashBalance,
   getCashBalance,
@@ -166,6 +171,12 @@ export interface RoomClearCommand {
 export interface CashOrderCommand {
   type: 'cash.order';
   amount: number;
+  branchId?: string;
+}
+
+export interface CashRushOrderCommand {
+  type: 'cash.rush-order';
+  amountPence: number;
   branchId?: string;
 }
 
@@ -290,6 +301,7 @@ export type Command =
   | RoomAssignCommand
   | RoomClearCommand
   | CashOrderCommand
+  | CashRushOrderCommand
   | CashCollectCommand
   | CashSetPolicyCommand
   | BranchOpenCommand
@@ -347,6 +359,7 @@ type CommandPlan =
       staffPassCandidateId?: string;
       staffFireId?: string;
       cashOrderPence?: Money;
+      rushOrderPence?: Money;
       cashCollectionPence?: Money;
       cashPolicy?: CashPolicy;
       savingsRateBps?: number;
@@ -394,6 +407,7 @@ const BRANCH_COMMAND_TYPES = new Set([
   'staff.hire',
   'staff.fire',
   'cash.order',
+  'cash.rush-order',
   'cash.collect',
   'cash.set-policy',
   'branch.open',
@@ -1698,6 +1712,30 @@ function planCashOrder(world: World, branch: Branch, command: CashOrderCommand):
   };
 }
 
+function planCashRushOrder(world: World, branch: Branch, command: CashRushOrderCommand): CommandPlan {
+  const reason = cashRushOrderRejection(world, branch, command.amountPence);
+  if (reason !== null) {
+    return {
+      ok: false,
+      commandType: command.type,
+      reason,
+    };
+  }
+  return {
+    ok: true,
+    commandType: command.type,
+    description: 'Rush cash delivery',
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: [],
+    mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [],
+    entries: [],
+    rushOrderPence: toMoney(command.amountPence),
+  };
+}
+
 function planCashCollect(world: World, branch: Branch, command: CashCollectCommand): CommandPlan {
   const reason = cashCollectionRejection(world, branch, command.amount);
   if (reason !== null) {
@@ -2024,6 +2062,16 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
         const planned = planCashOrder(world, branch!, command as unknown as CashOrderCommand);
         return planned.ok ? { ...planned, branch: branch! } : planned;
       }
+    case 'cash.rush-order':
+      if (!('amountPence' in command)) return malformed(commandType);
+      {
+        const planned = planCashRushOrder(
+          world,
+          branch!,
+          command as unknown as CashRushOrderCommand,
+        );
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
     case 'cash.collect':
       if (!('amount' in command)) return malformed(commandType);
       {
@@ -2227,6 +2275,39 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   if (plan.branchOpen === true) {
     plan.branch!.opened = true;
     return [{ type: 'command.accepted', tick: world.tick, commandType: plan.commandType }];
+  }
+  if (plan.rushOrderPence !== undefined && plan.branch !== undefined) {
+    const amount = plan.rushOrderPence;
+    const branch = plan.branch;
+    const transitId = rushTransitAccountId(branch);
+    ensureAssetAccount(world, transitId);
+    // The principal leaves reserves the moment the order is placed and rides
+    // the rush-transit account until arrival; the fee is charged up front
+    // alongside it, buying the same-day service whether or not the vault can
+    // hold everything when the truck arrives.
+    postTransaction(world.ledger, world.tick, 'Rush cash delivery ordered', [
+      { accountId: transitId, amount },
+      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(0 - amount) },
+    ]);
+    postTransaction(
+      world.ledger,
+      world.tick,
+      'Rush delivery fee',
+      paymentEntries(world, branch, ACCOUNT_IDS.transitFees, RUSH_DELIVERY_FEE_PENCE),
+    );
+    const arrivesAtTick = world.tick + RUSH_DELIVERY_MINUTES;
+    branch.rushDelivery = { amountPence: amount, arrivesAtTick };
+    return [
+      {
+        type: 'cash.rush-ordered',
+        tick: world.tick,
+        branchId: branch.id,
+        amountPence: amount,
+        feePence: toMoney(RUSH_DELIVERY_FEE_PENCE),
+        arrivesAtTick,
+      },
+      { type: 'command.accepted', tick: world.tick, commandType: plan.commandType },
+    ];
   }
   if (plan.reservesBorrowPence !== undefined) {
     const amount = plan.reservesBorrowPence;
