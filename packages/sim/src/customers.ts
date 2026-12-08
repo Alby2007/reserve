@@ -37,6 +37,7 @@ import {
   type MovementOptions,
 } from './movement.js';
 import { isBorrowerInMarket } from './borrowers.js';
+import { toMoney } from './money.js';
 import { decideLoanApplication } from './loans.js';
 import { visitDayMultiplier } from './town.js';
 import {
@@ -572,6 +573,13 @@ export function rollCustomerDailyFigures(world: World): void {
   if (minute !== 0) return;
   world.customerFiguresYesterday = { ...world.customerFiguresToday };
   world.customerFiguresToday = emptyCustomerDailyFigures();
+  for (const branch of world.branches) {
+    branch.withdrawnHistoryPence.push(branch.withdrawnTodayPence);
+    if (branch.withdrawnHistoryPence.length > 7) {
+      branch.withdrawnHistoryPence.shift();
+    }
+    branch.withdrawnTodayPence = toMoney(0);
+  }
   world.loanFiguresYesterday = { ...world.loanFiguresToday };
   world.loanFiguresToday = emptyLoanDailyFigures();
   world.lendingFiguresYesterday = { ...world.lendingFiguresToday };

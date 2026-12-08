@@ -117,6 +117,7 @@ addTestBranch
 applyCommand
 baselineStaffProfile
 borrowerRefreshChance
+busyDayWithdrawalsPence
 calculateNetRecovery
 canonicalJson
 carriedCashAccountId
@@ -365,6 +366,7 @@ type WorldConfig
 type WorldItemsChangedEvent
 type WorldTilesChangedEvent
 type WorldTime
+typicalDailyWithdrawalsPence
 vaultCashAccountId
 vaultRemainingCapacity
 visitDayMultiplier

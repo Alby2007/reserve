@@ -137,6 +137,49 @@ export function shouldSyncCashPolicyForm(
   return storedPolicyChanged || !formDirty;
 }
 
+export interface WithdrawalWarningInput {
+  /** Number of completed days in the branch's withdrawal history (0-7). */
+  withdrawalDaysRecorded: number;
+  /** Median completed-day counter withdrawals, pence. */
+  typicalDailyWithdrawalsPence: number;
+  /** Largest completed-day counter withdrawals, pence. */
+  busyDayWithdrawalsPence: number;
+  /** Standing cash rule state and minimum as the sim holds them, never form state. */
+  ruleEnabled: boolean;
+  ruleMinVaultPence: number;
+  /** Physical cash in the vault right now, pence. */
+  vaultCashPence: number;
+}
+
+/**
+ * The withdrawals summary line under the idle-cost line. Hidden until at least
+ * one completed day is recorded, because a median of nothing would read as a
+ * false zero.
+ */
+export function withdrawalsSummaryLine(input: WithdrawalWarningInput): string | null {
+  if (input.withdrawalDaysRecorded === 0) return null;
+  return `Withdrawals: about ${formatWholePounds(input.typicalDailyWithdrawalsPence)} a day, up to ${formatWholePounds(input.busyDayWithdrawalsPence)} on busy days.`;
+}
+
+/**
+ * The cash-shortfall warning, or null when the vault can cover a busy day.
+ * Reads the policy the sim actually holds: with the rule on, what matters is
+ * where the vault gets refilled to (the minimum); with it off, what matters is
+ * what is physically in the vault right now.
+ */
+export function cashShortfallWarning(input: WithdrawalWarningInput): string | null {
+  if (input.ruleEnabled) {
+    if (input.ruleMinVaultPence < input.busyDayWithdrawalsPence) {
+      return "Your vault minimum is below a busy day's withdrawals. The vault could run dry before the next delivery.";
+    }
+    return null;
+  }
+  if (input.vaultCashPence < input.busyDayWithdrawalsPence) {
+    return "Vault cash is below a busy day's withdrawals.";
+  }
+  return null;
+}
+
 export type CashPolicyFormStatus =
   | { kind: 'error'; message: string }
   | { kind: 'not-applied' }

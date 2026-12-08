@@ -1,6 +1,7 @@
 import {
   ACCOUNT_IDS,
   applyCommand,
+  busyDayWithdrawalsPence,
   createWorld,
   dayKind,
   DEFAULT_PLOT_HEIGHT,
@@ -37,6 +38,7 @@ import {
   SAVE_VERSION,
   step,
   toMoney,
+  typicalDailyWithdrawalsPence,
   worldTimeAtTick,
   type Command,
   type CommandLogEntry,
@@ -73,6 +75,12 @@ import {
 import type { DeepReadonly } from './deepReadonly';
 import { plotJoinerEffectText } from './plotText';
 import { calculateTimestepAdvance, effectiveGameSpeed } from './fixedTimestep';
+import {
+  initialRefusalWatch,
+  noteWithdrawalRefusals,
+  WITHDRAWAL_REFUSED_ALERT,
+  type RefusalWatch,
+} from './refusalAlert';
 
 export type BuildTool =
   | 'foundation'
@@ -160,7 +168,10 @@ export interface HudSnapshot {
   itemFacing: ItemFacing;
   openPanel: HudPanelId | null;
   openBuildCategory: string | null;
-  lastMessage: string | null;
+  lastMessage: { text: string; tone: 'info' | 'alert' } | null;
+  withdrawalDaysRecorded: number;
+  typicalDailyWithdrawalsPence: number;
+  busyDayWithdrawalsPence: number;
   staff: Array<
     Pick<StaffMember, 'id' | 'name' | 'status' | 'fired' | 'role' | 'rarity' | 'ratings' | 'look'>
   >;
@@ -316,7 +327,8 @@ export class GameController {
   private itemFacing: ItemFacing = 'north';
   private openPanel: HudPanelId | null = null;
   private openBuildCategory: string | null = null;
-  private lastMessage: string | null = null;
+  private lastMessage: { text: string; tone: 'info' | 'alert' } | null = null;
+  private refusalWatch: RefusalWatch = initialRefusalWatch;
   private roomEvaluations: readonly RoomEvaluation[] | null = null;
   private snapshot: HudSnapshot;
 
@@ -525,12 +537,15 @@ export class GameController {
       (event): event is CommandRejectedEvent => event.type === 'command.rejected',
     );
 
-    this.lastMessage =
-      rejection === undefined
-        ? command.type === 'branch.open'
-          ? 'Open. Customers can join from tomorrow.'
-          : `${commandLabel(command)} accepted`
-        : `Rejected: ${rejection.reason}`;
+    this.lastMessage = {
+      text:
+        rejection === undefined
+          ? command.type === 'branch.open'
+            ? 'Open. Customers can join from tomorrow.'
+            : `${commandLabel(command)} accepted`
+          : `Rejected: ${rejection.reason}`,
+      tone: 'info',
+    };
     this.noteStaffPoolEvent(events);
     this.noteCashPolicyEvent(events);
     this.emitEvents(events);
@@ -576,13 +591,22 @@ export class GameController {
 
     if (advance.ticks > 0) {
       const events: SimEvent[] = [];
+      let refusalAlertFired = false;
       for (let index = 0; index < advance.ticks; index += 1) {
         events.push(...step(this.world));
+        // Per tick, not per frame: a fast batch can cross midnight, which
+        // resets the figure, so a frame-level check could miss a refusal.
+        if (this.noteWithdrawalRefusalAlert()) refusalAlertFired = true;
       }
 
       this.invalidateDerivedWorldState(events);
       this.noteStaffPoolEvent(events);
       this.noteCashPolicyEvent(events);
+      if (refusalAlertFired) {
+        // Written last so the alert is not overwritten by a routine message
+        // from the same batch.
+        this.lastMessage = { text: WITHDRAWAL_REFUSED_ALERT, tone: 'alert' };
+      }
       this.emitEvents(events);
       this.notify();
     }
@@ -611,12 +635,15 @@ export class GameController {
       }
     }
     if (event === undefined) return;
-    this.lastMessage =
-      event.type === 'staff.candidate-arrived'
-        ? `${event.name} is available for interview`
-        : event.type === 'staff.candidate-passed'
-          ? `${event.name} passed over`
-          : `${event.name} left for a rival`;
+    this.lastMessage = {
+      text:
+        event.type === 'staff.candidate-arrived'
+          ? `${event.name} is available for interview`
+          : event.type === 'staff.candidate-passed'
+            ? `${event.name} passed over`
+            : `${event.name} left for a rival`,
+      tone: 'info',
+    };
   }
 
   private noteCashPolicyEvent(events: readonly SimEvent[]): void {
@@ -630,13 +657,32 @@ export class GameController {
     }
     if (event === undefined) return;
     if (event.type === 'cash.policy-collect') {
-      this.lastMessage = `Standing cash rule: collected ${formatMoney(event.amountPence)} to reserves (vault target ${formatMoney(event.targetPence)})`;
+      this.lastMessage = {
+        text: `Standing cash rule: collected ${formatMoney(event.amountPence)} to reserves (vault target ${formatMoney(event.targetPence)})`,
+        tone: 'info',
+      };
       return;
     }
-    this.lastMessage =
-      event.shortfallPence > 0
-        ? `Standing cash rule: reserves could only cover ${formatMoney(event.orderedPence)} of the ${formatMoney(event.requestedPence)} needed`
-        : `Standing cash rule: ordered ${formatMoney(event.orderedPence)} (vault target ${formatMoney(event.targetPence)})`;
+    this.lastMessage = {
+      text:
+        event.shortfallPence > 0
+          ? `Standing cash rule: reserves could only cover ${formatMoney(event.orderedPence)} of the ${formatMoney(event.requestedPence)} needed`
+          : `Standing cash rule: ordered ${formatMoney(event.orderedPence)} (vault target ${formatMoney(event.targetPence)})`,
+      tone: 'info',
+    };
+  }
+
+  /**
+   * The sim has no per-refusal event, so the once-per-day alert is driven off
+   * the customer figures: the running count rising means at least one new
+   * refusal happened. Pure decision logic lives in refusalAlert.ts.
+   */
+  private noteWithdrawalRefusalAlert(): boolean {
+    const day = worldTimeAtTick(this.world.tick).day;
+    const refusals = this.world.customerFiguresToday.withdrawalsRefused;
+    const result = noteWithdrawalRefusals(this.refusalWatch, day, refusals);
+    this.refusalWatch = result.watch;
+    return result.fire;
   }
 
   private invalidateDerivedWorldState(events: readonly SimEvent[]): void {
@@ -765,6 +811,9 @@ export class GameController {
       openPanel: this.openPanel,
       openBuildCategory: this.openBuildCategory,
       lastMessage: this.lastMessage,
+      withdrawalDaysRecorded: getActiveBranch(this.world).withdrawnHistoryPence.length,
+      typicalDailyWithdrawalsPence: typicalDailyWithdrawalsPence(getActiveBranch(this.world)),
+      busyDayWithdrawalsPence: busyDayWithdrawalsPence(getActiveBranch(this.world)),
       loanFiguresToday: { ...this.world.loanFiguresToday },
       loanRatesBps: { ...this.world.loanRatesBps },
       loanBandCapsPence: { ...this.world.loanBandCapsPence },

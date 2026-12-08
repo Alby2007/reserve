@@ -37,7 +37,11 @@ A branch can also carry a standing cash rule — a minimum and maximum vault-cas
 from the Bank panel. Each morning at 08:00, after any shipment the player scheduled, the rule
 collects vault cash down to the band's midpoint when the vault sits above the maximum, or orders
 cash up to the midpoint when it sits below the minimum, on the same delivery rail and transit
-fee; idle vault cash is shown as what it costs per day in forgone reserve interest.
+fee; idle vault cash is shown as what it costs per day in forgone reserve interest. The panel
+also shows what a typical day and a busy day withdraw — the median and maximum of the branch's
+last seven completed days — and warns when the rule's minimum (or, with the rule off, the vault
+cash itself) sits below a busy day, so a cash shortfall is visible before the first refusal.
+The first refused withdrawal of a day raises a strong alert in the header.
 Deposits enter the serving counter's desk cash, not the vault directly: each teller counter
 holds real money in its own ledger account, and withdrawals and closures are paid out of that
 drawer. The drawer's band — capacity and float — is player-tunable per counter in stepped

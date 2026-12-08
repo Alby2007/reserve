@@ -180,6 +180,30 @@ export function getVaultCashCapacity(world: World): Money {
   return deriveBanking(world).vaultCapacity;
 }
 
+/**
+ * Median of the branch's recorded completed-day counter withdrawals, in pence.
+ * Uses the days available when fewer than seven are recorded; zero with none.
+ * Even counts take the lower midpoint, a + floor((b - a) / 2), which is exact
+ * integer arithmetic for sorted safe-integer pence. Display-only.
+ */
+export function typicalDailyWithdrawalsPence(branch: Branch): Money {
+  const recorded = branch.withdrawnHistoryPence;
+  if (recorded.length === 0) return toMoney(0);
+  const sorted = [...recorded].sort((left, right) => left - right);
+  const middle = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return toMoney(sorted[middle] ?? 0);
+  const lower = sorted[middle - 1] ?? 0;
+  const upper = sorted[middle] ?? 0;
+  return toMoney(lower + Math.floor((upper - lower) / 2));
+}
+
+/** Largest recorded completed-day counter withdrawals, in pence. Display-only. */
+export function busyDayWithdrawalsPence(branch: Branch): Money {
+  const recorded = branch.withdrawnHistoryPence;
+  if (recorded.length === 0) return toMoney(0);
+  return toMoney(Math.max(...recorded));
+}
+
 export function getSavingsAccountMaximum(world: World): number {
   const playerLimit = world.savingsAccountLimit ?? Number.MAX_SAFE_INTEGER;
   return Math.min(getAccountCapacity(world), playerLimit, world.town.population);
@@ -393,6 +417,11 @@ export function completeCustomerTransaction(
       ],
     );
     figures.withdrawn = toMoney(figures.withdrawn + amount);
+    // Same money flow as the world-level figure above, attributed to the branch
+    // whose counter served the withdrawal. Display-only history bookkeeping -
+    // no simulation behaviour reads it. Rolled into the branch's 7-day history
+    // at the midnight figures rollover.
+    branch.withdrawnTodayPence = toMoney(branch.withdrawnTodayPence + amount);
   }
   if (customer.transactionType === 'close') {
     world.savingsAccounts = world.savingsAccounts.filter(

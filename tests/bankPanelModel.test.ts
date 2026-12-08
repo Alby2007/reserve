@@ -4,9 +4,12 @@ import {
   cashPolicyApplyEnabled,
   cashPolicyFormDiffers,
   cashPolicyFormStatus,
+  cashShortfallWarning,
   idleVaultCashDailyCostPence,
   shouldSyncCashPolicyForm,
   STANDING_CASH_RULE_TOOLTIP,
+  withdrawalsSummaryLine,
+  type WithdrawalWarningInput,
 } from '../packages/game/src/bankPanelModel';
 
 describe('idleVaultCashDailyCostPence', () => {
@@ -101,5 +104,97 @@ describe('STANDING_CASH_RULE_TOOLTIP', () => {
     expect(STANDING_CASH_RULE_TOOLTIP).toContain('above the maximum');
     expect(STANDING_CASH_RULE_TOOLTIP).toContain('below the minimum');
     expect(STANDING_CASH_RULE_TOOLTIP).toContain('£30');
+  });
+});
+
+function withdrawalInput(overrides: Partial<WithdrawalWarningInput>): WithdrawalWarningInput {
+  return {
+    withdrawalDaysRecorded: 5,
+    typicalDailyWithdrawalsPence: 3_500_000,
+    busyDayWithdrawalsPence: 7_500_000,
+    ruleEnabled: false,
+    ruleMinVaultPence: 0,
+    vaultCashPence: 9_000_000,
+    ...overrides,
+  };
+}
+
+describe('withdrawalsSummaryLine', () => {
+  it('is hidden until at least one day is recorded', () => {
+    expect(withdrawalsSummaryLine(withdrawalInput({ withdrawalDaysRecorded: 0 }))).toBeNull();
+  });
+
+  it('formats the median and busy-day figures in whole pounds', () => {
+    expect(withdrawalsSummaryLine(withdrawalInput({}))).toBe(
+      'Withdrawals: about £35,000 a day, up to £75,000 on busy days.',
+    );
+  });
+
+  it('shows partial-history figures when fewer than seven days are recorded', () => {
+    expect(
+      withdrawalsSummaryLine(
+        withdrawalInput({
+          withdrawalDaysRecorded: 1,
+          typicalDailyWithdrawalsPence: 42_000,
+          busyDayWithdrawalsPence: 42_000,
+        }),
+      ),
+    ).toBe('Withdrawals: about £420 a day, up to £420 on busy days.');
+  });
+});
+
+describe('cashShortfallWarning', () => {
+  it('warns when the rule is on and its minimum is below the busy-day figure', () => {
+    expect(
+      cashShortfallWarning(withdrawalInput({ ruleEnabled: true, ruleMinVaultPence: 2_800_000 })),
+    ).toBe(
+      "Your vault minimum is below a busy day's withdrawals. The vault could run dry before the next delivery.",
+    );
+  });
+
+  it('stays quiet when the rule is on with a safe minimum', () => {
+    expect(
+      cashShortfallWarning(withdrawalInput({ ruleEnabled: true, ruleMinVaultPence: 7_500_000 })),
+    ).toBeNull();
+    expect(
+      cashShortfallWarning(withdrawalInput({ ruleEnabled: true, ruleMinVaultPence: 9_000_000 })),
+    ).toBeNull();
+  });
+
+  it('warns when the rule is off and vault cash is below the busy-day figure', () => {
+    expect(cashShortfallWarning(withdrawalInput({ vaultCashPence: 4_000_000 }))).toBe(
+      "Vault cash is below a busy day's withdrawals.",
+    );
+  });
+
+  it('stays quiet when the rule is off and vault cash covers a busy day', () => {
+    expect(cashShortfallWarning(withdrawalInput({ vaultCashPence: 7_500_000 }))).toBeNull();
+  });
+
+  it('never warns before any history exists, whatever the vault holds', () => {
+    expect(
+      cashShortfallWarning(
+        withdrawalInput({
+          withdrawalDaysRecorded: 0,
+          typicalDailyWithdrawalsPence: 0,
+          busyDayWithdrawalsPence: 0,
+          vaultCashPence: 0,
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it('reads the sim policy minimum, not form state, when the rule is on', () => {
+    // A vault physically full of cash still warns if the rule would refill
+    // only to a minimum below a busy day.
+    expect(
+      cashShortfallWarning(
+        withdrawalInput({
+          ruleEnabled: true,
+          ruleMinVaultPence: 100_000,
+          vaultCashPence: 9_900_000,
+        }),
+      ),
+    ).not.toBeNull();
   });
 });
