@@ -66,6 +66,26 @@ export interface CashPolicyOrderEvent {
   targetPence: Money;
 }
 
+export interface ReservesBorrowedEvent {
+  type: 'reserves.borrowed';
+  tick: number;
+  amountPence: Money;
+  /** Total owed after this draw, including it. */
+  owedPence: Money;
+  /** Trust actually removed by stigma on this draw (first draw of an episode
+   * only, clamped at zero trust); zero on later draws and in strong/steady
+   * economies. */
+  trustCostApplied: number;
+}
+
+export interface ReservesRepaidEvent {
+  type: 'reserves.repaid';
+  tick: number;
+  amountPence: Money;
+  /** Total still owed after this repayment. */
+  owedPence: Money;
+}
+
 export type SimEvent =
   | CommandAcceptedEvent
   | CommandRejectedEvent
@@ -75,4 +95,6 @@ export type SimEvent =
   | StaffUnpaidEvent
   | StaffCandidatePoolEvent
   | CashPolicyCollectEvent
-  | CashPolicyOrderEvent;
+  | CashPolicyOrderEvent
+  | ReservesBorrowedEvent
+  | ReservesRepaidEvent;

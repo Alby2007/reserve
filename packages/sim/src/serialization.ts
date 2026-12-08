@@ -1544,6 +1544,15 @@ function normalizeWorld(value: unknown): World {
     invalid();
   }
 
+  const emergencyBorrowingInterestRemainder = value['emergencyBorrowingInterestRemainder'];
+  if (
+    !Number.isSafeInteger(emergencyBorrowingInterestRemainder) ||
+    (emergencyBorrowingInterestRemainder as number) < 0 ||
+    (emergencyBorrowingInterestRemainder as number) >= INTEREST_DENOMINATOR
+  ) {
+    invalid();
+  }
+
   const loanRatesValue = value['loanRatesBps'];
   if (!isRecord(loanRatesValue)) invalid();
   const loanRatesRecord = loanRatesValue as Record<string, unknown>;
@@ -1787,7 +1796,13 @@ function normalizeWorld(value: unknown): World {
     if (result !== 'approved' && result !== 'declined' && result !== 'declined-terms') invalid();
     const reason = record['reason'];
     if (result === 'approved' && reason !== null) invalid();
-    if (result === 'declined' && reason !== 'risk' && reason !== 'reserves') invalid();
+    if (
+      result === 'declined' &&
+      reason !== 'risk' &&
+      reason !== 'reserves' &&
+      reason !== 'emergency-borrowing'
+    )
+      invalid();
     if (result === 'declined-terms' && reason !== 'rate') invalid();
     return {
       id: record['id'] as string,
@@ -1817,6 +1832,7 @@ function normalizeWorld(value: unknown): World {
       'declinedRisk',
       'declinedReserves',
       'declinedTerms',
+      'declinedEmergencyBorrowing',
       'defaults',
     ] as const) {
       requireSafeInteger(figuresRecord[key], `${field} ${key}`, 0);
@@ -1835,6 +1851,7 @@ function normalizeWorld(value: unknown): World {
       declinedRisk: figuresRecord['declinedRisk'] as number,
       declinedReserves: figuresRecord['declinedReserves'] as number,
       declinedTerms: figuresRecord['declinedTerms'] as number,
+      declinedEmergencyBorrowing: figuresRecord['declinedEmergencyBorrowing'] as number,
       amountLent: figuresRecord['amountLent'] as World['lendingFiguresToday']['amountLent'],
       principalRepaid: figuresRecord[
         'principalRepaid'
@@ -2083,6 +2100,7 @@ function normalizeWorld(value: unknown): World {
     savingsAccounts,
     nextSavingsAccountNumber: nextSavingsAccountNumber as number,
     reserveInterestRemainder: reserveInterestRemainder as number,
+    emergencyBorrowingInterestRemainder: emergencyBorrowingInterestRemainder as number,
     staffPool: poolValidation.ok ? poolValidation.pool : invalid(),
     ledger: {
       accounts: Object.fromEntries(accountEntries),

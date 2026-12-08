@@ -40,6 +40,9 @@ DESK_CASH_CAPACITY_PENCE
 DESK_CASH_FLOAT_PENCE
 DESK_COST_PENCE
 DOOR_COST_PREMIUM_PENCE
+EMERGENCY_BORROWING_HAIRCUT_BPS
+EMERGENCY_BORROWING_PENALTY_BPS
+EMERGENCY_BORROWING_STEP_PENCE
 FILING_CABINET_COST_PENCE
 FIXED_TIMESTEP_MS
 FLOOR_COST_PENCE
@@ -145,6 +148,9 @@ drawRateThresholdBps
 drawStaffProfile
 drawStaffRarity
 effectiveRateThresholdBps
+emergencyBorrowRejection
+emergencyBorrowingLimitPence
+emergencyRepayRejection
 expectedJoiners
 expectedLeavers
 fetchTripAmount
@@ -167,6 +173,7 @@ getCarriedCashBalance
 getCashBalance
 getDepositsBalance
 getDeskCashBalance
+getEmergencyBorrowingOwed
 getEnclosedAreas
 getInMarketBorrowers
 getNetWorthBalance
@@ -205,6 +212,7 @@ leaverChances
 loanDeskPlaceCount
 loanDeskStatus
 localEconomyBorrowerGrowthFactor
+localEconomyEmergencyStigmaTrustCost
 localEconomyReturnFactor
 localEconomyLoanAskFactor
 localEconomyRecoveryFactor

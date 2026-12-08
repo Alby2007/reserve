@@ -33,6 +33,8 @@ import {
   paymentEntriesAcrossBranches,
 } from './banking.js';
 import { cashCollectionRejection, cashOrderRejection } from './cashShipments.js';
+import { localEconomyEmergencyStigmaTrustCost } from './localEconomy.js';
+import { emergencyBorrowRejection, emergencyRepayRejection } from './emergencyBorrowing.js';
 import { reconcileCustomersAfterLayoutChange } from './customers.js';
 import type { CommandRejectedEvent, SimEvent } from './events.js';
 import { getEnclosedAreas, isInBounds, tileIndex, type TilePosition } from './grid.js';
@@ -63,6 +65,7 @@ import {
   type Branch,
   type CashPolicy,
   getDeskCashBalance,
+  getEmergencyBorrowingOwed,
 } from './world.js';
 
 export interface DebugSpendCommand {
@@ -180,6 +183,16 @@ export interface CashSetPolicyCommand {
   branchId?: string;
 }
 
+export interface ReservesBorrowCommand {
+  type: 'reserves.borrow';
+  amountPence: number;
+}
+
+export interface ReservesRepayCommand {
+  type: 'reserves.repay';
+  amountPence: number;
+}
+
 export interface BranchOpenCommand {
   type: 'branch.open';
   branchId?: string;
@@ -292,7 +305,9 @@ export type Command =
   | StaffHireCommand
   | StaffPassCommand
   | StaffFireCommand
-  | CounterSetCashBandCommand;
+  | CounterSetCashBandCommand
+  | ReservesBorrowCommand
+  | ReservesRepayCommand;
 
 export type CommandQuote =
   | {
@@ -344,6 +359,8 @@ type CommandPlan =
       loanStrictness?: 'strict' | 'normal' | 'loose';
       loanMinimumReservePence?: Money;
       branchOpen?: boolean;
+      reservesBorrowPence?: Money;
+      reservesRepayPence?: Money;
       counterCashBand?: { counterId: string; capacityPence: number; floatPence: number };
       branch?: Branch;
     }
@@ -1382,6 +1399,8 @@ function freeBankingPlan(
     loanBandCapsPence?: Record<LoanRisk, Money>;
     loanStrictness?: 'strict' | 'normal' | 'loose';
     loanMinimumReservePence?: Money;
+    reservesBorrowPence?: Money;
+    reservesRepayPence?: Money;
   },
 ): CommandPlan {
   return {
@@ -1457,6 +1476,18 @@ function planCounterSetCashBand(branch: Branch, command: CounterSetCashBandComma
       floatPence: command.floatPence,
     },
   };
+}
+
+function planReservesBorrow(world: World, command: ReservesBorrowCommand): CommandPlan {
+  const reason = emergencyBorrowRejection(world, command.amountPence);
+  if (reason !== null) return { ok: false, commandType: command.type, reason };
+  return freeBankingPlan(command.type, { reservesBorrowPence: toMoney(command.amountPence) });
+}
+
+function planReservesRepay(world: World, command: ReservesRepayCommand): CommandPlan {
+  const reason = emergencyRepayRejection(world, command.amountPence);
+  if (reason !== null) return { ok: false, commandType: command.type, reason };
+  return freeBankingPlan(command.type, { reservesRepayPence: toMoney(command.amountPence) });
 }
 
 function planSavingsSetRate(command: SavingsSetRateCommand): CommandPlan {
@@ -2014,6 +2045,12 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
       const planned = planBranchOpen(world, branch!, command as unknown as BranchOpenCommand);
       return planned.ok ? { ...planned, branch: branch! } : planned;
     }
+    case 'reserves.borrow':
+      if (!('amountPence' in command)) return malformed(commandType);
+      return planReservesBorrow(world, command as unknown as ReservesBorrowCommand);
+    case 'reserves.repay':
+      if (!('amountPence' in command)) return malformed(commandType);
+      return planReservesRepay(world, command as unknown as ReservesRepayCommand);
     case 'savings.set-rate':
       if (!('rateBps' in command)) return malformed(commandType);
       return planSavingsSetRate(command as unknown as SavingsSetRateCommand);
@@ -2190,6 +2227,51 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   if (plan.branchOpen === true) {
     plan.branch!.opened = true;
     return [{ type: 'command.accepted', tick: world.tick, commandType: plan.commandType }];
+  }
+  if (plan.reservesBorrowPence !== undefined) {
+    const amount = plan.reservesBorrowPence;
+    const owedBefore = getEmergencyBorrowingOwed(world);
+    postTransaction(world.ledger, world.tick, 'Central bank emergency borrowing draw', [
+      { accountId: ACCOUNT_IDS.reserves, amount },
+      { accountId: ACCOUNT_IDS.centralBankBorrowing, amount: toMoney(0 - amount) },
+    ]);
+    // Stigma attaches only to the draw that opens an episode - the move from
+    // owing nothing to owing something. Later top-ups in the same episode are
+    // already visible to the town, so they cost nothing further.
+    let trustCostApplied = 0;
+    if (owedBefore === 0) {
+      const cost = localEconomyEmergencyStigmaTrustCost(world.localEconomy.condition);
+      trustCostApplied = Math.min(world.town.trust, cost);
+      if (trustCostApplied > 0) {
+        world.town.trust -= trustCostApplied;
+      }
+    }
+    return [
+      {
+        type: 'reserves.borrowed',
+        tick: world.tick,
+        amountPence: amount,
+        owedPence: getEmergencyBorrowingOwed(world),
+        trustCostApplied,
+      },
+      { type: 'command.accepted', tick: world.tick, commandType: plan.commandType },
+    ];
+  }
+  if (plan.reservesRepayPence !== undefined) {
+    const amount = plan.reservesRepayPence;
+    postTransaction(world.ledger, world.tick, 'Central bank emergency borrowing repayment', [
+      { accountId: ACCOUNT_IDS.centralBankBorrowing, amount },
+      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(0 - amount) },
+    ]);
+    return [
+      {
+        type: 'reserves.repaid',
+        tick: world.tick,
+        amountPence: amount,
+        owedPence: getEmergencyBorrowingOwed(world),
+      },
+      { type: 'command.accepted', tick: world.tick, commandType: plan.commandType },
+    ];
   }
 
   const result =

@@ -42,6 +42,13 @@ also shows what a typical day and a busy day withdraw — the median and maximum
 last seven completed days — and warns when the rule's minimum (or, with the rule off, the vault
 cash itself) sits below a busy day, so a cash shortfall is visible before the first refusal.
 The first refused withdrawal of a day raises a strong alert in the header.
+When reserves still cannot cover the book, the bank can borrow from the central bank against its
+loan book: up to half the outstanding loan principal, credited straight into reserves at a penalty
+rate six points above the reserve rate, interest charged daily and capitalised into the debt when
+reserves cannot cover it. While anything is owed no new loans are approved, and the first draw of
+an episode costs trust in a soft or slumping economy — needing help is visible. The Bank panel
+shows the available limit, the amount owed and its daily cost, and warns before a draw that would
+carry stigma.
 Deposits enter the serving counter's desk cash, not the vault directly: each teller counter
 holds real money in its own ledger account, and withdrawals and closures are paid out of that
 drawer. The drawer's band — capacity and float — is player-tunable per counter in stepped

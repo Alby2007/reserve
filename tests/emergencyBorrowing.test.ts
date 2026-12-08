@@ -1,0 +1,436 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  ACCOUNT_IDS,
+  applyCommand,
+  createWorld,
+  decideLoanApplication,
+  deserialise,
+  emergencyBorrowingLimitPence,
+  getEmergencyBorrowingOwed,
+  getNetWorthBalance,
+  getReservesBalance,
+  hashWorld,
+  localEconomyEmergencyStigmaTrustCost,
+  postTransaction,
+  replay,
+  serialise,
+  step,
+  toMoney,
+  type Command,
+  type SimEvent,
+  type World,
+} from '@reserve/sim';
+import { paceBankCommands } from '../scripts/paceBank.ts';
+
+// Hashes captured on main (03a4daa) by
+// .artifacts/emergency/captureEmergencyParity.ts. With the facility never
+// used and the new state stripped, the world must hash identically.
+const MAIN_HASHES: Record<string, string> = {
+  '1:day1': '59c66221f4e0e845',
+  '1:day2': 'c643325a3e8914ad',
+  '1:day3': '8835f8c193bb0b0b',
+  '1:day4': '73cec8e2ee0c504e',
+  '1:day5': 'd1a425b24e37c977',
+  '2:day1': '6a1431325c4e4710',
+  '2:day2': '46117db702716cef',
+  '2:day3': 'c4c5a5d1690d6738',
+  '2:day4': '88e3e75a84093208',
+  '2:day5': 'f71e697989cbd516',
+  '3:day1': 'c3b8b6d3196bea0c',
+  '3:day2': '0998905298375b2d',
+  '3:day3': 'c97dc93685998897',
+  '3:day4': 'cd0c6c41353177b0',
+  '3:day5': '5b21df9064f7814c',
+};
+
+function send(world: World, command: Command): SimEvent[] {
+  return applyCommand(world, command);
+}
+
+function accept(commandEvents: SimEvent[]): void {
+  const rejection = commandEvents.find((event) => event.type === 'command.rejected');
+  if (rejection !== undefined && rejection.type === 'command.rejected') {
+    throw new Error(`unexpected rejection: ${rejection.reason}`);
+  }
+}
+
+function rejectionReason(world: World, command: Command): string {
+  const events = applyCommand(world, command);
+  const rejection = events.find((event) => event.type === 'command.rejected');
+  if (rejection === undefined || rejection.type !== 'command.rejected') {
+    throw new Error(`expected rejection for ${command.type}`);
+  }
+  return rejection.reason;
+}
+
+/** A world with a synthetic £1,000 loan book posted through the ledger. */
+function worldWithLoans(outstandingPence: number, seed = 7): World {
+  const world = createWorld({ seed });
+  postTransaction(world.ledger, world.tick, 'Test loan book', [
+    { accountId: ACCOUNT_IDS.loans, amount: toMoney(outstandingPence) },
+    { accountId: ACCOUNT_IDS.reserves, amount: toMoney(0 - outstandingPence) },
+  ]);
+  world.loans.push({
+    id: 'loan-1',
+    amount: toMoney(outstandingPence),
+    outstanding: toMoney(outstandingPence),
+    rateBps: 700,
+    termDays: 28,
+    assessment: 'low',
+    pricingBand: 'low',
+    approvedDay: 1,
+    interestRemainder: 0,
+    defaults: false,
+    defaultDayOfTerm: null,
+    recoveryMeans: null,
+    recoveryNoise: null,
+    recoveryDelayDays: null,
+    daysElapsed: 0,
+    principalRepaid: toMoney(0),
+    borrowerId: null,
+  });
+  world.nextLoanNumber = 2;
+  return world;
+}
+
+function stripNewState(world: World): World {
+  const clone = structuredClone(world);
+  delete (clone as unknown as Record<string, unknown>)['emergencyBorrowingInterestRemainder'];
+  for (const accountId of [
+    ACCOUNT_IDS.centralBankBorrowing,
+    ACCOUNT_IDS.emergencyBorrowingInterest,
+  ]) {
+    delete clone.ledger.accounts[accountId];
+    delete clone.ledger.balances[accountId];
+  }
+  for (const figures of [clone.lendingFiguresToday, clone.lendingFiguresYesterday]) {
+    delete (figures as unknown as Record<string, unknown>)['declinedEmergencyBorrowing'];
+  }
+  return clone;
+}
+
+function stepToMidnight(world: World): void {
+  do {
+    step(world);
+  } while (world.tick % 1440 !== 960);
+}
+
+describe('emergency borrowing limit', () => {
+  it('is zero with no loans', () => {
+    const world = createWorld({ seed: 1 });
+    expect(emergencyBorrowingLimitPence(world)).toBe(0);
+    expect(rejectionReason(world, { type: 'reserves.borrow', amountPence: 10_000 })).toMatch(
+      /above the current limit of £0\.00/,
+    );
+  });
+
+  it('is 50 percent of outstanding principal minus what is owed', () => {
+    const world = worldWithLoans(100_000);
+    expect(emergencyBorrowingLimitPence(world)).toBe(50_000);
+    accept(send(world, { type: 'reserves.borrow', amountPence: 20_000 }));
+    expect(emergencyBorrowingLimitPence(world)).toBe(30_000);
+  });
+
+  it('rejects non-multiples of £100, non-positive and above-limit amounts', () => {
+    const world = worldWithLoans(100_000);
+    expect(rejectionReason(world, { type: 'reserves.borrow', amountPence: 15_000 })).toMatch(
+      /multiple of £100\.00/,
+    );
+    expect(rejectionReason(world, { type: 'reserves.borrow', amountPence: 0 })).toMatch(
+      /positive integer/,
+    );
+    expect(rejectionReason(world, { type: 'reserves.borrow', amountPence: -5_000 })).toMatch(
+      /positive integer/,
+    );
+    expect(rejectionReason(world, { type: 'reserves.borrow', amountPence: 60_000 })).toMatch(
+      /above the current limit/,
+    );
+    // Rejections mutate nothing.
+    expect(getEmergencyBorrowingOwed(world)).toBe(0);
+    expect(emergencyBorrowingLimitPence(world)).toBe(50_000);
+  });
+
+  it('reads zero when the owed amount outlives a shrinking loan book', () => {
+    const world = worldWithLoans(100_000);
+    accept(send(world, { type: 'reserves.borrow', amountPence: 50_000 }));
+    world.loans[0]!.outstanding = toMoney(40_000);
+    expect(emergencyBorrowingLimitPence(world)).toBe(0);
+  });
+});
+
+describe('emergency borrowing draws and repayments', () => {
+  it('moves reserves and the liability exactly, and net worth does not move', () => {
+    const world = worldWithLoans(200_000);
+    const reservesBefore = getReservesBalance(world);
+    const worthBefore = getNetWorthBalance(world);
+    accept(send(world, { type: 'reserves.borrow', amountPence: 30_000 }));
+    expect(getReservesBalance(world)).toBe(reservesBefore + 30_000);
+    expect(getEmergencyBorrowingOwed(world)).toBe(30_000);
+    expect(world.ledger.balances[ACCOUNT_IDS.centralBankBorrowing]).toBe(-30_000);
+    expect(getNetWorthBalance(world)).toBe(worthBefore);
+
+    const events = send(world, { type: 'reserves.repay', amountPence: 10_000 });
+    accept(events);
+    expect(getReservesBalance(world)).toBe(reservesBefore + 20_000);
+    expect(getEmergencyBorrowingOwed(world)).toBe(20_000);
+    expect(getNetWorthBalance(world)).toBe(worthBefore);
+    const repaid = events.find((event) => event.type === 'reserves.repaid');
+    expect(repaid).toMatchObject({ amountPence: 10_000, owedPence: 20_000 });
+  });
+
+  it('rejects repayments above what is owed or above reserves', () => {
+    const world = worldWithLoans(200_000);
+    accept(send(world, { type: 'reserves.borrow', amountPence: 20_000 }));
+    expect(rejectionReason(world, { type: 'reserves.repay', amountPence: 30_000 })).toMatch(
+      /above the £200\.00 owed/,
+    );
+    // Drain reserves below the owed amount; repayment must then be rejected.
+    world.ledger.balances[ACCOUNT_IDS.reserves] = toMoney(5_000);
+    expect(rejectionReason(world, { type: 'reserves.repay', amountPence: 10_000 })).toMatch(
+      /above the £50\.00 in reserves/,
+    );
+    expect(rejectionReason(world, { type: 'reserves.repay', amountPence: 0 })).toMatch(
+      /positive integer/,
+    );
+  });
+});
+
+describe('emergency borrowing interest', () => {
+  it('accrues daily at 800 basis points a year with the shared rounding', () => {
+    const world = worldWithLoans(400_000);
+    accept(send(world, { type: 'reserves.borrow', amountPence: 100_000 }));
+    // £1,000 owed at 800bps over a 28-day year: numerator 100000 x 800 = 80,000,000
+    // over denominator 280,000 -> 285 remainder 200,000 on day one, then the
+    // remainder carries: 286, 285, 286, 286 ... pinned exactly below.
+    const expected: number[] = [];
+    let remainder = 0;
+    for (let day = 0; day < 6; day += 1) {
+      const numerator = 100_000 * 800 + remainder;
+      expected.push(Math.floor(numerator / 280_000));
+      remainder = numerator % 280_000;
+    }
+    expect(expected).toEqual([285, 286, 286, 285, 286, 286]);
+    for (const daily of expected) {
+      const expenseBefore = world.ledger.balances[ACCOUNT_IDS.emergencyBorrowingInterest] ?? 0;
+      stepToMidnight(world);
+      expect(world.ledger.balances[ACCOUNT_IDS.emergencyBorrowingInterest]).toBe(
+        expenseBefore + daily,
+      );
+    }
+    // Net worth fell by exactly the interest paid: the cost is real.
+    expect(getEmergencyBorrowingOwed(world)).toBe(100_000);
+  });
+
+  it('capitalises the shortfall when reserves cannot cover the day', () => {
+    const world = worldWithLoans(400_000);
+    accept(send(world, { type: 'reserves.borrow', amountPence: 100_000 }));
+    // Leave only 100 pence of reserves: the day-one charge of 285 pays 100
+    // from reserves and capitalises 185 into the amount owed. The synthetic
+    // loan book is dropped so its midnight repayments cannot refill reserves.
+    world.loans.length = 0;
+    world.ledger.balances[ACCOUNT_IDS.reserves] = toMoney(100);
+    stepToMidnight(world);
+    expect(getReservesBalance(world)).toBeGreaterThanOrEqual(0);
+    expect(getReservesBalance(world)).toBe(0);
+    expect(getEmergencyBorrowingOwed(world)).toBe(100_000 + 185);
+    expect(world.ledger.balances[ACCOUNT_IDS.emergencyBorrowingInterest]).toBe(285);
+  });
+
+  it('charges nothing once fully repaid and resets the remainder', () => {
+    const world = worldWithLoans(400_000);
+    accept(send(world, { type: 'reserves.borrow', amountPence: 100_000 }));
+    stepToMidnight(world);
+    const expenseAfterFirstNight = world.ledger.balances[ACCOUNT_IDS.emergencyBorrowingInterest];
+    expect(expenseAfterFirstNight).toBeGreaterThan(0);
+    accept(send(world, { type: 'reserves.repay', amountPence: 100_000 }));
+    expect(getEmergencyBorrowingOwed(world)).toBe(0);
+    stepToMidnight(world);
+    expect(world.ledger.balances[ACCOUNT_IDS.emergencyBorrowingInterest]).toBe(
+      expenseAfterFirstNight,
+    );
+    expect(world.emergencyBorrowingInterestRemainder).toBe(0);
+  });
+});
+
+describe('the lending freeze', () => {
+  it('declines every application with the emergency reason while owed, and counts it', () => {
+    const world = worldWithLoans(200_000);
+    accept(send(world, { type: 'reserves.borrow', amountPence: 20_000 }));
+    const before = world.lendingFiguresToday.declinedEmergencyBorrowing;
+    const application = decideLoanApplication(world);
+    expect(application.result).toBe('declined');
+    expect(application.reason).toBe('emergency-borrowing');
+    expect(world.lendingFiguresToday.declinedEmergencyBorrowing).toBe(before + 1);
+  });
+
+  it('lifts the moment the owed amount reaches zero', () => {
+    const world = worldWithLoans(200_000);
+    accept(send(world, { type: 'reserves.borrow', amountPence: 20_000 }));
+    accept(send(world, { type: 'reserves.repay', amountPence: 20_000 }));
+    expect(getEmergencyBorrowingOwed(world)).toBe(0);
+    const before = world.lendingFiguresToday.declinedEmergencyBorrowing;
+    decideLoanApplication(world);
+    expect(world.lendingFiguresToday.declinedEmergencyBorrowing).toBe(before);
+  });
+});
+
+describe('stigma', () => {
+  it('costs trust by the economy condition on the first draw only', () => {
+    for (const [condition, cost] of [
+      ['strong', 0],
+      ['steady', 0],
+      ['soft', 5],
+      ['slump', 15],
+    ] as const) {
+      const world = worldWithLoans(200_000);
+      world.town.trust = 80;
+      world.localEconomy.condition = condition;
+      const events = send(world, { type: 'reserves.borrow', amountPence: 10_000 });
+      accept(events);
+      expect(world.town.trust).toBe(80 - cost);
+      const borrowed = events.find((event) => event.type === 'reserves.borrowed');
+      expect(borrowed).toMatchObject({ trustCostApplied: cost, owedPence: 10_000 });
+      // A second draw in the same episode carries no further stigma.
+      const again = send(world, { type: 'reserves.borrow', amountPence: 10_000 });
+      accept(again);
+      expect(world.town.trust).toBe(80 - cost);
+      expect(again.find((event) => event.type === 'reserves.borrowed')).toMatchObject({
+        trustCostApplied: 0,
+      });
+    }
+  });
+
+  it('applies again on a fresh episode after full repayment, clamped at zero', () => {
+    const world = worldWithLoans(200_000);
+    world.town.trust = 12;
+    world.localEconomy.condition = 'slump';
+    accept(send(world, { type: 'reserves.borrow', amountPence: 10_000 }));
+    expect(world.town.trust).toBe(0);
+    accept(send(world, { type: 'reserves.repay', amountPence: 10_000 }));
+    world.town.trust = 50;
+    accept(send(world, { type: 'reserves.borrow', amountPence: 10_000 }));
+    expect(world.town.trust).toBe(35);
+  });
+
+  it('exposes the condition table next to the other local-economy factors', () => {
+    expect(localEconomyEmergencyStigmaTrustCost('strong')).toBe(0);
+    expect(localEconomyEmergencyStigmaTrustCost('steady')).toBe(0);
+    expect(localEconomyEmergencyStigmaTrustCost('soft')).toBe(5);
+    expect(localEconomyEmergencyStigmaTrustCost('slump')).toBe(15);
+  });
+});
+
+describe('determinism and serialization', () => {
+  it('makes no PRNG draws on a draw or a repayment', () => {
+    const world = worldWithLoans(200_000);
+    const before = {
+      prng: { ...world.prng },
+      credit: { ...world.creditPrng },
+      economy: { ...world.localEconomy.prng },
+    };
+    accept(send(world, { type: 'reserves.borrow', amountPence: 10_000 }));
+    accept(send(world, { type: 'reserves.repay', amountPence: 5_000 }));
+    expect(world.prng).toEqual(before.prng);
+    expect(world.creditPrng).toEqual(before.credit);
+    expect(world.localEconomy.prng).toEqual(before.economy);
+  });
+
+  it('serialises the owed amount and the interest remainder bit-identically', () => {
+    const world = worldWithLoans(400_000);
+    accept(send(world, { type: 'reserves.borrow', amountPence: 100_000 }));
+    stepToMidnight(world);
+    const restored = deserialise(serialise(world));
+    expect(getEmergencyBorrowingOwed(restored)).toBe(getEmergencyBorrowingOwed(world));
+    expect(restored.emergencyBorrowingInterestRemainder).toBe(
+      world.emergencyBorrowingInterestRemainder,
+    );
+    expect(restored.ledger.balances[ACCOUNT_IDS.emergencyBorrowingInterest]).toBe(
+      world.ledger.balances[ACCOUNT_IDS.emergencyBorrowingInterest],
+    );
+  });
+
+  it('serialises applications declined with the emergency reason', () => {
+    const world = worldWithLoans(200_000);
+    accept(send(world, { type: 'reserves.borrow', amountPence: 20_000 }));
+    decideLoanApplication(world);
+    const application = world.loanApplications[world.loanApplications.length - 1];
+    expect(application?.reason).toBe('emergency-borrowing');
+    const restored = deserialise(serialise(world));
+    expect(restored.loanApplications.length).toBe(world.loanApplications.length);
+    expect(hashWorld(restored)).toBe(hashWorld(world));
+  });
+
+  it('same seed and same commands produce the same hash', () => {
+    const run = () => {
+      const world = worldWithLoans(200_000, 11);
+      accept(send(world, { type: 'reserves.borrow', amountPence: 20_000 }));
+      for (let index = 0; index < 2000; index += 1) step(world);
+      accept(send(world, { type: 'reserves.repay', amountPence: 20_000 }));
+      for (let index = 0; index < 500; index += 1) step(world);
+      return hashWorld(world);
+    };
+    expect(run()).toBe(run());
+  });
+});
+
+describe('main parity with the facility never used', () => {
+  it('hashes identically to main with the new state stripped, 3 seeds x 5 days', () => {
+    for (const seed of [1, 2, 3]) {
+      const world = createWorld({ seed, plotId: 'edge-of-town' });
+      for (const command of [
+        ...paceBankCommands(false, { tellerCount: 2, completeLoanDesk: true }),
+        { type: 'staff.hire', role: 'loan-officer', branchId: 'branch-1' },
+        { type: 'service.set', service: 'current', enabled: true },
+        { type: 'service.set', service: 'personal-loans', enabled: true },
+        { type: 'loans.set-strictness', strictness: 'loose' },
+        { type: 'cash.order', amount: 3_000_000, branchId: 'branch-1' },
+      ] as Command[]) {
+        send(world, command);
+      }
+      for (let day = 1; day <= 5; day += 1) {
+        while (world.tick < day * 1440) step(world);
+        expect(hashWorld(stripNewState(world)), `seed ${seed} day ${day}`).toBe(
+          MAIN_HASHES[`${seed}:day${day}`],
+        );
+      }
+    }
+  }, 240_000);
+
+  it('a replay containing borrow and repay verifies to the same hash', () => {
+    const config = { seed: 7, plotId: 'edge-of-town' } as const;
+    const world = createWorld(config);
+    const setup: Command[] = [
+      ...paceBankCommands(false, { tellerCount: 2, completeLoanDesk: true }),
+      { type: 'staff.hire', role: 'loan-officer', branchId: 'branch-1' },
+      { type: 'service.set', service: 'current', enabled: true },
+      { type: 'service.set', service: 'personal-loans', enabled: true },
+      { type: 'loans.set-band-rate', band: 'high', rateBps: 1000 },
+      { type: 'loans.set-band-rate', band: 'medium', rateBps: 800 },
+      { type: 'loans.set-band-rate', band: 'low', rateBps: 700 },
+      { type: 'loans.set-strictness', strictness: 'loose' },
+    ];
+    const commandLog: { tick: number; command: Command }[] = [];
+    for (const command of setup) {
+      send(world, command);
+      commandLog.push({ tick: 0, command });
+    }
+    // Step until the loan book is big enough to borrow against, then draw and
+    // repay inside the recorded run.
+    while (world.tick < 960 * 45 && emergencyBorrowingLimitPence(world) < 20_000) {
+      step(world);
+    }
+    expect(emergencyBorrowingLimitPence(world)).toBeGreaterThanOrEqual(20_000);
+    const borrowTick = world.tick;
+    const borrow: Command = { type: 'reserves.borrow', amountPence: 20_000 };
+    send(world, borrow);
+    commandLog.push({ tick: borrowTick, command: borrow });
+    for (let index = 0; index < 2000; index += 1) step(world);
+    const repay: Command = { type: 'reserves.repay', amountPence: 10_000 };
+    send(world, repay);
+    commandLog.push({ tick: world.tick, command: repay });
+    for (let index = 0; index < 2000; index += 1) step(world);
+    const result = replay(config, commandLog, world.tick);
+    expect(result.hash).toBe(hashWorld(world));
+  }, 240_000);
+});

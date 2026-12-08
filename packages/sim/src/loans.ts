@@ -41,6 +41,7 @@ import { toMoney, type Money } from './money.js';
 import { nextPrng } from './prng.js';
 import { worldTimeAtTick } from './time.js';
 import {
+  getEmergencyBorrowingOwed,
   getReservesBalance,
   getTotalPendingCashOrders,
   getTotalPendingShipmentFees,
@@ -133,7 +134,16 @@ export function decideLoanApplication(
 
   let result: LoanApplication['result'] = 'approved';
   let reason: LoanApplication['reason'] = null;
-  if (!riskApprovedByStrictness(world, decisionRisk)) {
+  // The lending freeze sits ahead of every other gate: while the central bank
+  // is owed money no new lending happens at all, whatever the applicant
+  // quality or the bank's reserves. The freeze lifts the moment the owed
+  // amount reaches zero. Draw order is untouched - the ask, term,
+  // creditworthiness and assessment draws above still happen, so a frozen
+  // application consumes exactly what an evaluated one does.
+  if (getEmergencyBorrowingOwed(world) > 0) {
+    result = 'declined';
+    reason = 'emergency-borrowing';
+  } else if (!riskApprovedByStrictness(world, decisionRisk)) {
     result = 'declined';
     reason = 'risk';
   } else if (
@@ -184,6 +194,7 @@ export function decideLoanApplication(
   if (result !== 'approved') {
     if (reason === 'risk') figures.declinedRisk += 1;
     else if (reason === 'reserves') figures.declinedReserves += 1;
+    else if (reason === 'emergency-borrowing') figures.declinedEmergencyBorrowing += 1;
     else {
       figures.declinedTerms += 1;
       world.loanBandStats[decisionRisk].declinedTerms += 1;

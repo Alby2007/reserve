@@ -198,3 +198,76 @@ describe('cashShortfallWarning', () => {
     ).not.toBeNull();
   });
 });
+
+import {
+  EMERGENCY_BORROWING_TOOLTIP,
+  emergencyAmountError,
+  emergencyBorrowingDailyCostPence,
+  emergencyFreezeStatusLine,
+  emergencyStigmaWarning,
+} from '../packages/game/src/bankPanelModel';
+
+describe('emergency borrowing view-model', () => {
+  const base = {
+    owedPence: 0,
+    limitPence: 50_000,
+    amountPounds: '100',
+    localEconomy: 'steady' as const,
+  };
+
+  it('validates the borrow amount against multiples and the limit', () => {
+    expect(emergencyAmountError(base, 'borrow', 999_999)).toBeNull();
+    expect(emergencyAmountError({ ...base, amountPounds: '150' }, 'borrow', 999_999)).toMatch(
+      /multiples/,
+    );
+    expect(emergencyAmountError({ ...base, amountPounds: '600' }, 'borrow', 999_999)).toMatch(
+      /^Above the current limit/,
+    );
+    expect(emergencyAmountError({ ...base, amountPounds: '' }, 'borrow', 999_999)).toMatch(
+      /whole number/,
+    );
+    expect(emergencyAmountError({ ...base, amountPounds: '-5' }, 'borrow', 999_999)).toMatch(
+      /whole number/,
+    );
+  });
+
+  it('validates the repay amount against owed and reserves', () => {
+    const owing = { ...base, owedPence: 20_000, amountPounds: '100' };
+    expect(emergencyAmountError(owing, 'repay', 999_999)).toBeNull();
+    expect(emergencyAmountError({ ...owing, amountPounds: '300' }, 'repay', 999_999)).toMatch(
+      /^Above the £200 owed\.$/,
+    );
+    expect(emergencyAmountError(owing, 'repay', 5_000)).toMatch(/^Above the £50 in reserves\.$/);
+  });
+
+  it('computes the daily cost at the penalty-inclusive rate', () => {
+    // £1,000 owed at 800bps over a 28-day year floors to 285 pence.
+    expect(emergencyBorrowingDailyCostPence(100_000)).toBe(285);
+    expect(emergencyBorrowingDailyCostPence(0)).toBe(0);
+  });
+
+  it('shows the freeze status line only while owed', () => {
+    expect(emergencyFreezeStatusLine(0)).toBeNull();
+    expect(emergencyFreezeStatusLine(1)).toBe(
+      'New loans are paused while you owe the central bank.',
+    );
+  });
+
+  it('shows the stigma warning in soft and slump only while nothing is owed', () => {
+    expect(emergencyStigmaWarning(base)).toBeNull();
+    expect(emergencyStigmaWarning({ ...base, localEconomy: 'strong' })).toBeNull();
+    expect(emergencyStigmaWarning({ ...base, localEconomy: 'soft' })).toBe(
+      'Borrowing now will cost trust (economy is soft, cost 5).',
+    );
+    expect(emergencyStigmaWarning({ ...base, localEconomy: 'slump' })).toBe(
+      'Borrowing now will cost trust (economy is slumping, cost 15).',
+    );
+    expect(emergencyStigmaWarning({ ...base, localEconomy: 'slump', owedPence: 100 })).toBeNull();
+  });
+
+  it('pins the exact tooltip text', () => {
+    expect(EMERGENCY_BORROWING_TOOLTIP).toBe(
+      'Borrow up to half your loan book from the central bank, paid straight into reserves. It costs 6 points above the reserve rate and no new loans are approved until you repay. In a soft or slumping economy, needing help costs trust.',
+    );
+  });
+});

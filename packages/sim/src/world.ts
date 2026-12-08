@@ -288,7 +288,7 @@ export interface LoanApplication {
   assessment: LoanRisk;
   rateBps: number;
   result: 'approved' | 'declined' | 'declined-terms';
-  reason: 'risk' | 'reserves' | 'rate' | null;
+  reason: 'risk' | 'reserves' | 'rate' | 'emergency-borrowing' | null;
   borrowerId: string | null;
 }
 
@@ -297,6 +297,7 @@ export interface LendingDailyFigures {
   declinedRisk: number;
   declinedReserves: number;
   declinedTerms: number;
+  declinedEmergencyBorrowing: number;
   amountLent: Money;
   principalRepaid: Money;
   interestReceived: Money;
@@ -506,6 +507,7 @@ export interface World {
   savingsAccounts: SavingsAccount[];
   nextSavingsAccountNumber: number;
   reserveInterestRemainder: number;
+  emergencyBorrowingInterestRemainder: number;
   /** Independent deterministic hiring market. Hidden internals stay out of HUD snapshots. */
   staffPool: StaffPoolState;
   ledger: LedgerState;
@@ -694,6 +696,7 @@ export function createWorld(config: WorldConfig): World {
     savingsAccounts: [],
     nextSavingsAccountNumber: 1,
     reserveInterestRemainder: 0,
+    emergencyBorrowingInterestRemainder: 0,
     staffPool: createStaffPoolState(config.seed),
     ledger,
   };
@@ -705,6 +708,7 @@ export function emptyLendingDailyFigures(): LendingDailyFigures {
     declinedRisk: 0,
     declinedReserves: 0,
     declinedTerms: 0,
+    declinedEmergencyBorrowing: 0,
     amountLent: toMoney(0),
     principalRepaid: toMoney(0),
     interestReceived: toMoney(0),
@@ -815,6 +819,13 @@ export function getReservesBalance(world: World): Money {
   return world.ledger.balances[ACCOUNT_IDS.reserves] ?? toMoney(0);
 }
 
+/** Amount owed to the central bank under the emergency facility, in pence.
+ * The liability ledger account is the single source of truth: credits there
+ * are negative, so the owed amount is the negated balance. */
+export function getEmergencyBorrowingOwed(world: World): Money {
+  return toMoney(0 - (world.ledger.balances[ACCOUNT_IDS.centralBankBorrowing] ?? toMoney(0)));
+}
+
 export function getProductDepositsBalance(world: World, product: DepositProduct): Money {
   const accountId = product === 'savings' ? ACCOUNT_IDS.deposits : ACCOUNT_IDS.currentDeposits;
   return toMoney(0 - (world.ledger.balances[accountId] ?? toMoney(0)));
@@ -852,7 +863,8 @@ export function getYourMoneyBalance(world: World): Money {
       sumLedgerBalancesWithPrefix(world, deskCashAccountId('')) +
       sumLedgerBalancesWithPrefix(world, carriedCashAccountId('')) +
       outstanding -
-      getDepositsBalance(world),
+      getDepositsBalance(world) -
+      getEmergencyBorrowingOwed(world),
   );
 }
 

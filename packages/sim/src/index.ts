@@ -92,6 +92,9 @@ export {
   MAX_LOAN_RATE_BPS,
   MIN_LOAN_RATE_BPS,
   RESERVE_ANNUAL_RATE_BPS,
+  EMERGENCY_BORROWING_HAIRCUT_BPS,
+  EMERGENCY_BORROWING_PENALTY_BPS,
+  EMERGENCY_BORROWING_STEP_PENCE,
   RIVAL_LOAN_RATE_BPS,
   STAFF_RARITY_MEAN_RATING_BANDS,
   STAFF_RARITY_WEIGHT_BPS,
@@ -191,6 +194,7 @@ export {
   getDepositsBalance,
   getProductDepositsBalance,
   getReservesBalance,
+  getEmergencyBorrowingOwed,
   getTotalPendingCashOrders,
   getTotalVaultCashBalance,
   vaultCashAccountId,
@@ -286,6 +290,7 @@ export {
   processLoansMidnight,
 } from './loans.js';
 export {
+  localEconomyEmergencyStigmaTrustCost,
   localEconomyBorrowerGrowthFactor,
   localEconomyReturnFactor,
   localEconomyLoanAskFactor,
@@ -338,6 +343,12 @@ export {
   completeCustomerTransaction,
   typicalDailyWithdrawalsPence,
 } from './banking.js';
+
+export {
+  emergencyBorrowingLimitPence,
+  emergencyBorrowRejection,
+  emergencyRepayRejection,
+} from './emergencyBorrowing.js';
 
 export {
   counterCashCapacity,
