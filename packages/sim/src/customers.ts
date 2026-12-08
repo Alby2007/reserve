@@ -780,11 +780,16 @@ function failedCounterVisit(
 ): void {
   if (failure === null) return;
   if (visit.visitType === 'joiner') world.customerFiguresToday.accountsLost += 1;
-  // A withdrawal visit that never reaches a staffed counter is a service
-  // failure, not a refusal: nobody counted out the customer's cash and had
-  // to turn them down. It is already counted as turned away by the spawn
-  // pipeline like every other failed visit; the refusal figure is only for
-  // a staffed counter that cannot pay, counted in banking.ts.
+  // Shut doors are refusing to pay: a withdrawal visit that cannot reach a
+  // staffed counter counts as refused (and turned away, like every failed
+  // visit). Otherwise a bank could fire every teller mid-run and trap
+  // deposits at no trust cost.
+  if (
+    (visit.transactionType === 'withdraw' || visit.transactionType === 'close') &&
+    failure !== 'no-place'
+  ) {
+    world.customerFiguresToday.withdrawalsRefused += 1;
+  }
 }
 
 function spawnCounterVisit(world: World, branch: Branch, visit: VisitSpec): void {

@@ -298,8 +298,10 @@ cash rule tops up at 08:00 to cover the day's bookings. A collection the vault c
 refused like any other and rolls to the next day. The Bank panel shows a cash-tomorrow
 forecast — vault cash plus inbound deliveries minus tomorrow's bookings — with warnings when
 tomorrow's cash falls short, and the notice threshold setting beside the standing cash rule.
-Unstaffed counters no longer count as refused withdrawals at all — a customer who never reaches
-a staffed counter is turned away, a service failure rather than a refusal.
+Unstaffed-counter failures count as refused withdrawals: shut doors are treated as
+refusing to pay. They count as turned away too, like every failed visit. The alternative —
+a service failure with no trust cost — would let a player fire every teller mid-run and trap
+deposits for free.
 
 Joiners open the product carried by their visit. If they cannot open one, they stay with
 Castlegate and count as a lost joiner. Leavers close that product's account for its balance at

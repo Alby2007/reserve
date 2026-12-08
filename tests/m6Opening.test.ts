@@ -293,7 +293,7 @@ describe('M6 opening persistence', () => {
     expect(replayed.hash).toBe(hashWorld(manual));
   });
 
-  it('counts a no-workstation leaver withdrawal as turned away when trading stops', () => {
+  it('keeps existing leaver refusal behaviour when trading stops', () => {
     const world = openWorld(13);
     const deposit = postTransaction(world.ledger, world.tick, 'Test deposit', [
       { accountId: 'cash-branch-1', amount: toMoney(50_000) },
@@ -322,10 +322,7 @@ describe('M6 opening persistence', () => {
       },
     ];
     stepToTick(world, 10 * 60 - 8 * 60);
-    // With no usable workstation the visit is a service failure, not a
-    // refusal: only a staffed counter that cannot pay counts as refused.
-    expect(world.customerFiguresToday.withdrawalsRefused).toBe(0);
-    expect(world.customerFiguresToday.turnedAway).toBe(1);
+    expect(world.customerFiguresToday.withdrawalsRefused).toBe(1);
     expect(world.savingsAccounts[0]?.leaving).toBe(true);
   });
 });

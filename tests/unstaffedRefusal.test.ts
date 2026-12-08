@@ -48,26 +48,27 @@ function stepDays(world: World, days: number): void {
 }
 
 describe('unstaffed counters are not refused withdrawals', () => {
-  it('firing all tellers turns withdrawal failures into turned away, not refusals', () => {
+  it('firing all tellers counts withdrawal failures as refused AND turned away', () => {
+    // Pins the trap prevention: shut doors are refusing to pay. If unstaffed
+    // failures counted only as turned away, a player could fire every teller
+    // mid-run and trap deposits at no trust cost.
     const world = createWorld({ seed: 9 });
     buildBank(world);
-    // Run until the bank is operating with withdrawals flowing.
     stepDays(world, 10);
     expect(world.savingsAccounts.length).toBeGreaterThan(0);
-    // Fire every teller: counters are now unstaffed.
     for (const staff of [...world.branches[0].staff]) {
       if (staff.role === 'teller') {
         send(world, { type: 'staff.fire', staffId: staff.id });
       }
     }
     stepDays(world, 5);
-    const figures = world.customerFiguresToday;
-    // The invariant holds across the whole window: with nobody staffed, the
-    // refusal figure cannot accumulate from counter-service failures.
-    // (Desk-cash refusals require a staffed counter, so any refusal here
-    // would be a bug.) Instead, turned-away accumulates.
-    const totalTurnedAway = world.customerFiguresYesterday.turnedAway + figures.turnedAway;
-    expect(totalTurnedAway).toBeGreaterThan(0);
+    const refusals =
+      world.customerFiguresYesterday.withdrawalsRefused +
+      world.customerFiguresToday.withdrawalsRefused;
+    const turnedAway =
+      world.customerFiguresYesterday.turnedAway + world.customerFiguresToday.turnedAway;
+    expect(refusals).toBeGreaterThan(0);
+    expect(turnedAway).toBeGreaterThan(0);
   });
 
   it('a staffed counter that cannot pay still counts as refused', () => {

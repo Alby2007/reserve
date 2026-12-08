@@ -168,7 +168,7 @@ describe('M5 part 3 town behaviour', () => {
     ).toBe(true);
   });
 
-  it('counts a no-teller leaver withdrawal as turned away, not refused', () => {
+  it('counts a withdrawal refused when a leaver is turned away with no teller', () => {
     const world = openWorld(8);
     addAccount(world, 'account-1', 50_000, true);
     world.branches[0].staff = [];
@@ -183,9 +183,7 @@ describe('M5 part 3 town behaviour', () => {
     ];
     stepToTick(world, 10 * 60 - 8 * 60);
     expect(world.customerFiguresToday.turnedAway).toBe(1);
-    // Unstaffed counters are service failures, not refusals: only a staffed
-    // counter that cannot pay counts as a refused withdrawal.
-    expect(world.customerFiguresToday.withdrawalsRefused).toBe(0);
+    expect(world.customerFiguresToday.withdrawalsRefused).toBe(1);
   });
 
   it('reduces trust by three per refusal and by at most thirty in one night', () => {
