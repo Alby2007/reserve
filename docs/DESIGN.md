@@ -295,9 +295,11 @@ arrival window, with peak minutes twice as likely.
 Large withdrawals can require a day's notice, per branch. A withdrawal at or above the threshold
 is not paid at the counter: the customer books it and collects the next day, and the standing
 cash rule tops up at 08:00 to cover the day's bookings. A collection the vault cannot pay is
-refused like any other and rolls to the next day. Unstaffed counters no longer count as refused
-withdrawals at all — a customer who never reaches a staffed counter is turned away, a service
-failure rather than a refusal.
+refused like any other and rolls to the next day. The Bank panel shows a cash-tomorrow
+forecast — vault cash plus inbound deliveries minus tomorrow's bookings — with warnings when
+tomorrow's cash falls short, and the notice threshold setting beside the standing cash rule.
+Unstaffed counters no longer count as refused withdrawals at all — a customer who never reaches
+a staffed counter is turned away, a service failure rather than a refusal.
 
 Joiners open the product carried by their visit. If they cannot open one, they stay with
 Castlegate and count as a lost joiner. Leavers close that product's account for its balance at

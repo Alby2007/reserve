@@ -22,6 +22,7 @@ import {
   getActiveBranch,
   getBranchVaultCashCapacity,
   getDepositsBalance,
+  getEmergencyBorrowingOwed,
   getNetWorthBalance,
   getReservesBalance,
   getVaultCashBalance,
@@ -69,7 +70,7 @@ function row(world: World, booked: number, collected: number): DayRow {
     refused: world.customerFiguresYesterday.withdrawalsRefused,
     booked,
     collected,
-    owed: world.ledger.balances[ACCOUNT_IDS.emergencyBorrowing] ?? 0,
+    owed: getEmergencyBorrowingOwed(world),
     fees: world.ledger.balances[ACCOUNT_IDS.transitFees] ?? 0,
     interest: world.ledger.balances[ACCOUNT_IDS.emergencyBorrowingInterest] ?? 0,
   };
