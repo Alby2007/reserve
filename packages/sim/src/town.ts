@@ -271,7 +271,8 @@ export function processTownMidnight(world: World): void {
   if (yesterday.withdrawalsRefused > 0) {
     world.town.trust = Math.max(
       0,
-      world.town.trust - refusalTrustLoss(yesterday.withdrawalsServed, yesterday.withdrawalsRefused),
+      world.town.trust -
+        refusalTrustLoss(yesterday.withdrawalsServed, yesterday.withdrawalsRefused),
     );
   } else if (isBankTrading(world)) {
     world.town.trust = Math.min(

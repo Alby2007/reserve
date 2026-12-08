@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  applyCommand,
   cleanDayTrustGain,
   createWorld,
   hashWorld,
@@ -9,13 +8,7 @@ import {
   replay,
   step,
   type Command,
-  type SimEvent,
-  type World,
 } from '@reserve/sim';
-
-function send(world: World, command: Command): SimEvent[] {
-  return applyCommand(world, command);
-}
 
 describe('refusalTrustLoss', () => {
   it('scales the penalty to the share of attempts refused', () => {

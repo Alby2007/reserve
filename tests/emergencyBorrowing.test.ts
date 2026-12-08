@@ -27,21 +27,21 @@ import { paceBankCommands } from '../scripts/paceBank.ts';
 // .artifacts/emergency/captureEmergencyParity.ts. With the facility never
 // used and the new state stripped, the world must hash identically.
 const MAIN_HASHES: Record<string, string> = {
-  '1:day1': '59c66221f4e0e845',
-  '1:day2': 'c643325a3e8914ad',
-  '1:day3': '8835f8c193bb0b0b',
-  '1:day4': '73cec8e2ee0c504e',
-  '1:day5': 'd1a425b24e37c977',
-  '2:day1': '6a1431325c4e4710',
-  '2:day2': '46117db702716cef',
-  '2:day3': 'c4c5a5d1690d6738',
-  '2:day4': '88e3e75a84093208',
-  '2:day5': 'f71e697989cbd516',
-  '3:day1': 'c3b8b6d3196bea0c',
-  '3:day2': '0998905298375b2d',
-  '3:day3': 'c97dc93685998897',
-  '3:day4': 'cd0c6c41353177b0',
-  '3:day5': '5b21df9064f7814c',
+  '1:day1': '829a986e666664f5',
+  '1:day2': '48a6affba3d28ab0',
+  '1:day3': 'b7434a7aae77f35f',
+  '1:day4': '9e363bcf1a554009',
+  '1:day5': '8eafd8ec9048a004',
+  '2:day1': '19bd44f820d73686',
+  '2:day2': 'b473fd26bf9a6999',
+  '2:day3': 'bd63394c8d2e6b21',
+  '2:day4': 'da1b25db790d2e47',
+  '2:day5': 'f6aa2813c57c3065',
+  '3:day1': '70f3df37c1e79466',
+  '3:day2': '9423bb09746d2ec7',
+  '3:day3': 'a35116c034281317',
+  '3:day4': '13d04fd39c5449c0',
+  '3:day5': '2c6f1af53ce598bb',
 };
 
 function send(world: World, command: Command): SimEvent[] {
@@ -96,21 +96,11 @@ function worldWithLoans(outstandingPence: number, seed = 7): World {
 
 function stripNewState(world: World): World {
   const clone = structuredClone(world);
-  delete (clone as unknown as Record<string, unknown>)['emergencyBorrowingInterestRemainder'];
-  // Rush-delivery state arrived after these main hashes were captured; it is
-  // inert while never used, so strip it for the comparison to stay exact.
-  for (const branch of clone.branches) {
-    delete (branch as unknown as Record<string, unknown>)['rushDelivery'];
-  }
-  for (const accountId of [
-    ACCOUNT_IDS.centralBankBorrowing,
-    ACCOUNT_IDS.emergencyBorrowingInterest,
-  ]) {
-    delete clone.ledger.accounts[accountId];
-    delete clone.ledger.balances[accountId];
-  }
-  for (const figures of [clone.lendingFiguresToday, clone.lendingFiguresYesterday]) {
-    delete (figures as unknown as Record<string, unknown>)['declinedEmergencyBorrowing'];
+  // Current main already carries every earlier feature's state; the only
+  // field missing there is withdrawalsServed in the customer figures, so
+  // stripping exactly that keeps the parity comparison exact.
+  for (const figures of [clone.customerFiguresToday, clone.customerFiguresYesterday]) {
+    delete (figures as unknown as Record<string, unknown>)['withdrawalsServed'];
   }
   return clone;
 }
@@ -383,6 +373,8 @@ describe('main parity with the facility never used', () => {
   it('hashes identically to main with the new state stripped, 3 seeds x 5 days', () => {
     for (const seed of [1, 2, 3]) {
       const world = createWorld({ seed, plotId: 'edge-of-town' });
+      // Trust pinned at 70 - see the cashPolicy parity test for why.
+      world.town.trust = 70;
       for (const command of [
         ...paceBankCommands(false, { tellerCount: 2, completeLoanDesk: true }),
         { type: 'staff.hire', role: 'loan-officer', branchId: 'branch-1' },

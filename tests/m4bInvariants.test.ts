@@ -169,14 +169,19 @@ describe('M4b mixed random commands and ticks', () => {
 
   it('keeps product reconciliation exact through closure-heavy play', () => {
     const world = createLoanBankWorld();
-    applyCommand(world, { type: 'savings.set-rate', rateBps: 300 });
+    // Rate at the floor: after the trust-recovery retune, a mid-rate bank's
+    // trust climbs too fast for unhappiness-driven leavers to appear in both
+    // products within twenty days. A rock-bottom rate keeps appeal-driven
+    // leaver closures plentiful regardless of where trust sits, so the
+    // scenario stays honestly closure-heavy.
+    applyCommand(world, { type: 'savings.set-rate', rateBps: 0 });
     applyCommand(world, { type: 'service.set', service: 'current', enabled: true });
     applyCommand(world, { type: 'cash.order', amount: 500_000 });
     const opened = applyCommand(world, { type: 'branch.open' });
     expect(opened.some((event) => event.type === 'command.accepted')).toBe(true);
     const closedByProduct = { savings: 0, current: 0 };
     let sawClosureTick = false;
-    // Twenty in-game days at natural appeal is enough for opening, interest,
+    // Twenty in-game days at floor-rate appeal is enough for opening, interest,
     // fees and - crucially - organic leaver closures of both products. The
     // count assertions below make the scenario honestly closure-heavy rather
     // than hoping.
