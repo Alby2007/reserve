@@ -1,4 +1,11 @@
-import { DAYS_PER_YEAR, RESERVE_ANNUAL_RATE_BPS } from '@reserve/sim';
+import {
+  DAYS_PER_YEAR,
+  RESERVE_ANNUAL_RATE_BPS,
+  EMERGENCY_BORROWING_PENALTY_BPS,
+  EMERGENCY_BORROWING_STEP_PENCE,
+  localEconomyEmergencyStigmaTrustCost,
+  type LocalEconomyCondition,
+} from '@reserve/sim';
 
 /**
  * What idle vault cash costs per day: vault cash earns no interest, so every
@@ -215,4 +222,71 @@ export function cashPolicyFormStatus(
     kind: 'on',
     text: `On. Keeps the vault between ${formatWholePounds(storedMinVaultPence)} and ${formatWholePounds(storedMaxVaultPence)}.`,
   };
+}
+
+/**
+ * Plain-language explanation of the emergency borrowing facility, shown in the
+ * Bank panel tooltip. Kept here so the key facts can be pinned by tests.
+ */
+export const EMERGENCY_BORROWING_TOOLTIP =
+  'Borrow up to half your loan book from the central bank, paid straight into reserves. It costs 6 points above the reserve rate and no new loans are approved until you repay. In a soft or slumping economy, needing help costs trust.';
+
+/** Daily interest cost of the amount owed, before remainder carry: owed x
+ * penalty-inclusive rate over the 28-day year, floored to whole pence. */
+export function emergencyBorrowingDailyCostPence(owedPence: number): number {
+  return Math.floor(
+    (owedPence * (RESERVE_ANNUAL_RATE_BPS + EMERGENCY_BORROWING_PENALTY_BPS)) /
+      (10_000 * DAYS_PER_YEAR),
+  );
+}
+
+export interface EmergencyBorrowingViewInput {
+  owedPence: number;
+  limitPence: number;
+  amountPounds: string;
+  localEconomy: LocalEconomyCondition;
+}
+
+/** Client-side validation mirroring the reserves.borrow/reserves.repay checks. */
+export function emergencyAmountError(
+  input: EmergencyBorrowingViewInput,
+  direction: 'borrow' | 'repay',
+  reservesPence: number,
+): string | null {
+  const trimmed = input.amountPounds.trim();
+  if (!/^\d+$/.test(trimmed)) return 'Enter a whole number of pounds.';
+  const amount = Number(trimmed) * 100;
+  if (!Number.isSafeInteger(amount) || amount <= 0) return 'Enter a whole number of pounds.';
+  if (direction === 'borrow') {
+    if (amount % EMERGENCY_BORROWING_STEP_PENCE !== 0) {
+      return `Borrow in multiples of ${formatWholePounds(EMERGENCY_BORROWING_STEP_PENCE)}.`;
+    }
+    if (amount > input.limitPence) {
+      return `Above the current limit of ${formatWholePounds(input.limitPence)}.`;
+    }
+    return null;
+  }
+  if (amount > input.owedPence) {
+    return `Above the ${formatWholePounds(input.owedPence)} owed.`;
+  }
+  if (amount > reservesPence) {
+    return `Above the ${formatWholePounds(reservesPence)} in reserves.`;
+  }
+  return null;
+}
+
+/** One-line trust warning shown under the Borrow button in a weak economy
+ * while nothing is owed: the first draw of an episode costs trust. */
+export function emergencyStigmaWarning(input: EmergencyBorrowingViewInput): string | null {
+  if (input.owedPence > 0) return null;
+  const cost = localEconomyEmergencyStigmaTrustCost(input.localEconomy);
+  if (cost === 0) return null;
+  const economyText = input.localEconomy === 'slump' ? 'slumping' : 'soft';
+  return `Borrowing now will cost trust (economy is ${economyText}, cost ${cost}).`;
+}
+
+/** The lending-freeze status line, shown whenever anything is owed. */
+export function emergencyFreezeStatusLine(owedPence: number): string | null {
+  if (owedPence <= 0) return null;
+  return 'New loans are paused while you owe the central bank.';
 }

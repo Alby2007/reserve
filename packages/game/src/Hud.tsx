@@ -42,6 +42,11 @@ import {
   parseCashPolicyInputs,
   shouldSyncCashPolicyForm,
   STANDING_CASH_RULE_TOOLTIP,
+  EMERGENCY_BORROWING_TOOLTIP,
+  emergencyAmountError,
+  emergencyBorrowingDailyCostPence,
+  emergencyFreezeStatusLine,
+  emergencyStigmaWarning,
 } from './bankPanelModel';
 import { clampedHoverCardLeft } from './staffMenuModel';
 import type { GameController } from './gameController';
@@ -253,7 +258,7 @@ function MenuIcon({ id }: { id: string }) {
   );
 }
 
-function CashRuleTooltip(): ReactElement {
+function InfoTooltip({ id, text }: { id: string; text: string }): ReactElement {
   const cardRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     const card = cardRef.current;
@@ -270,8 +275,8 @@ function CashRuleTooltip(): ReactElement {
   }, []);
 
   return (
-    <div className="info-tooltip" id="cash-rule-tooltip" ref={cardRef} role="tooltip">
-      {STANDING_CASH_RULE_TOOLTIP.split('\n').map((line) => (
+    <div className="info-tooltip" id={id} ref={cardRef} role="tooltip">
+      {text.split('\n').map((line) => (
         <p key={line}>{line}</p>
       ))}
     </div>
@@ -300,6 +305,9 @@ export function Hud({ controller }: HudProps) {
   const [cashPolicyMaxPounds, setCashPolicyMaxPounds] = useState('');
   const [cashPolicyError, setCashPolicyError] = useState<string | null>(null);
   const [cashPolicyEnabled, setCashPolicyEnabled] = useState(false);
+  const [emergencyPounds, setEmergencyPounds] = useState('');
+  const [emergencyError, setEmergencyError] = useState<string | null>(null);
+  const [emergencyTooltipOpen, setEmergencyTooltipOpen] = useState(false);
   const [cashRuleTooltipOpen, setCashRuleTooltipOpen] = useState(false);
   const [accountLimitInput, setAccountLimitInput] = useState('');
   const [minimumReserveInput, setMinimumReserveInput] = useState('');
@@ -450,6 +458,26 @@ export function Hud({ controller }: HudProps) {
     sendCashPolicy(cashPolicyEnabled, parsed.minVaultPence, parsed.maxVaultPence);
   };
 
+  const sendEmergency = (direction: 'borrow' | 'repay'): void => {
+    const error = direction === 'borrow' ? emergencyBorrowError : emergencyRepayError;
+    if (error !== null) {
+      setEmergencyError(error);
+      return;
+    }
+    const amountPence = Number(emergencyPounds.trim()) * 100;
+    const events =
+      direction === 'borrow'
+        ? controller.borrowEmergency(amountPence)
+        : controller.repayEmergency(amountPence);
+    const rejection = events.find((event) => event.type === 'command.rejected');
+    if (rejection !== undefined && rejection.type === 'command.rejected') {
+      setEmergencyError(rejection.reason);
+    } else {
+      setEmergencyError(null);
+      setEmergencyPounds('');
+    }
+  };
+
   const cashPolicyBand = effectiveStoredBand(
     storedCashPolicy.minVaultPence,
     storedCashPolicy.maxVaultPence,
@@ -537,6 +565,16 @@ export function Hud({ controller }: HudProps) {
   };
   const withdrawalsLine = withdrawalsSummaryLine(withdrawalWarningInput);
   const shortfallWarning = cashShortfallWarning(withdrawalWarningInput);
+  const emergencyInput = {
+    owedPence: snapshot.emergencyBorrowingOwedPence,
+    limitPence: snapshot.emergencyBorrowingLimitPence,
+    amountPounds: emergencyPounds,
+    localEconomy: snapshot.localEconomy,
+  };
+  const emergencyBorrowError = emergencyAmountError(emergencyInput, 'borrow', snapshot.reservesPence);
+  const emergencyRepayError = emergencyAmountError(emergencyInput, 'repay', snapshot.reservesPence);
+  const emergencyWarning = emergencyStigmaWarning(emergencyInput);
+  const emergencyFreezeLine = emergencyFreezeStatusLine(snapshot.emergencyBorrowingOwedPence);
   const lowerRate = snapshot.savingsRateBps - SAVINGS_RATE_STEP_BPS;
   const higherRate = snapshot.savingsRateBps + SAVINGS_RATE_STEP_BPS;
   const lowerFee = snapshot.currentAccountFeePence - CURRENT_ACCOUNT_FEE_STEP_PENCE;
@@ -1033,7 +1071,7 @@ export function Hud({ controller }: HudProps) {
                     />
                     On
                   </label>
-                  {cashRuleTooltipOpen ? <CashRuleTooltip /> : null}
+                  {cashRuleTooltipOpen ? <InfoTooltip id="cash-rule-tooltip" text={STANDING_CASH_RULE_TOOLTIP} /> : null}
                 </div>
                 <div className="cash-rule-inputs">
                   <label>
@@ -1084,6 +1122,83 @@ export function Hud({ controller }: HudProps) {
                 {shortfallWarning !== null && (
                   <div className="bank-warnings" role="alert">
                     <p>{shortfallWarning}</p>
+                  </div>
+                )}
+              </section>
+
+              <section>
+                <div
+                  className="cash-rule-heading-row"
+                  onMouseEnter={() => setEmergencyTooltipOpen(true)}
+                  onMouseLeave={() => setEmergencyTooltipOpen(false)}
+                  onFocus={() => setEmergencyTooltipOpen(true)}
+                  onBlur={() => setEmergencyTooltipOpen(false)}
+                >
+                  <p className="figures-heading cash-rule-heading">
+                    Emergency borrowing
+                    <span aria-hidden="true" className="info-icon">
+                      ?
+                    </span>
+                  </p>
+                  {emergencyTooltipOpen ? (
+                    <InfoTooltip id="emergency-tooltip" text={EMERGENCY_BORROWING_TOOLTIP} />
+                  ) : null}
+                </div>
+                <p className="pending-order">
+                  Available {formatMoney(toMoney(snapshot.emergencyBorrowingLimitPence))} — owed{' '}
+                  {formatMoney(toMoney(snapshot.emergencyBorrowingOwedPence))}
+                </p>
+                {snapshot.emergencyBorrowingOwedPence > 0 && (
+                  <p className="fee-disclosure">
+                    Costing about{' '}
+                    {formatMoney(
+                      toMoney(
+                        emergencyBorrowingDailyCostPence(snapshot.emergencyBorrowingOwedPence),
+                      ),
+                    )}{' '}
+                    per day.
+                  </p>
+                )}
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    sendEmergency('borrow');
+                  }}
+                >
+                  <div className="cash-rule-inputs">
+                    <label>
+                      Amount (£)
+                      <input
+                        inputMode="numeric"
+                        min="0"
+                        step="1"
+                        type="number"
+                        value={emergencyPounds}
+                        onChange={(event) => {
+                          setEmergencyPounds(event.target.value);
+                          setEmergencyError(null);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {emergencyError !== null && <p className="input-error">{emergencyError}</p>}
+                  <div className="form-buttons">
+                    <button disabled={emergencyBorrowError !== null} type="submit">
+                      Borrow
+                    </button>
+                    <button
+                      disabled={emergencyRepayError !== null}
+                      type="button"
+                      onClick={() => sendEmergency('repay')}
+                    >
+                      Repay
+                    </button>
+                  </div>
+                </form>
+                {emergencyWarning !== null && <p className="input-error">{emergencyWarning}</p>}
+                {emergencyFreezeLine !== null && (
+                  <div className="bank-warnings" role="alert">
+                    <p>{emergencyFreezeLine}</p>
                   </div>
                 )}
               </section>

@@ -10,6 +10,7 @@ import {
   MIN_CURRENT_HOLDER_TRANSACTION_PENCE,
   CURRENT_HOLDER_TRANSACTION_SPAN_PENCE,
   RESERVE_ANNUAL_RATE_BPS,
+  EMERGENCY_BORROWING_PENALTY_BPS,
   VAULT_CAPACITY_PER_SAFE_PENCE,
 } from './constants.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
@@ -21,6 +22,7 @@ import { getRooms, itemReachable } from './rooms.js';
 import { worldTimeAtTick } from './time.js';
 import {
   collectionTransitAccountId,
+  getEmergencyBorrowingOwed,
   getReservesBalance,
   getVaultCashBalance,
   vaultCashAccountId,
@@ -274,6 +276,39 @@ function postInterest(world: World): void {
   for (const credit of credits) {
     credit.account.balance = toMoney(credit.account.balance + credit.accrual.interest);
     credit.account.interestRemainder = credit.accrual.remainder;
+  }
+
+  // Emergency borrowing penalty interest: same accrual shape as reserve and
+  // saver interest, charged on whatever is owed at midnight. Reserves pay
+  // what they can; the uncovered shortfall is capitalised into the amount
+  // owed instead of failing or driving reserves negative. The remainder
+  // resets while nothing is owed so a repaid episode carries no fractions.
+  const emergencyOwed = getEmergencyBorrowingOwed(world);
+  if (emergencyOwed === 0) {
+    world.emergencyBorrowingInterestRemainder = 0;
+  } else {
+    const accrual = interestAccrual(
+      emergencyOwed,
+      RESERVE_ANNUAL_RATE_BPS + EMERGENCY_BORROWING_PENALTY_BPS,
+      world.emergencyBorrowingInterestRemainder,
+    );
+    world.emergencyBorrowingInterestRemainder = accrual.remainder;
+    if (accrual.interest > 0) {
+      const paid = toMoney(Math.min(getReservesBalance(world), accrual.interest));
+      if (paid > 0) {
+        postTransaction(world.ledger, world.tick, 'Emergency borrowing interest', [
+          { accountId: ACCOUNT_IDS.emergencyBorrowingInterest, amount: paid },
+          { accountId: ACCOUNT_IDS.reserves, amount: toMoney(0 - paid) },
+        ]);
+      }
+      const shortfall = toMoney(accrual.interest - paid);
+      if (shortfall > 0) {
+        postTransaction(world.ledger, world.tick, 'Capitalised emergency borrowing interest', [
+          { accountId: ACCOUNT_IDS.emergencyBorrowingInterest, amount: shortfall },
+          { accountId: ACCOUNT_IDS.centralBankBorrowing, amount: toMoney(0 - shortfall) },
+        ]);
+      }
+    }
   }
 }
 

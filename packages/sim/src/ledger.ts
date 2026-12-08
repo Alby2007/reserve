@@ -20,6 +20,8 @@ export const ACCOUNT_IDS = {
   loanLosses: 'loan-losses',
   recoveries: 'recoveries',
   transitFees: 'transit-fees',
+  centralBankBorrowing: 'central-bank-borrowing',
+  emergencyBorrowingInterest: 'emergency-borrowing-interest',
 } as const;
 
 export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
@@ -76,6 +78,8 @@ export function createInitialLedger(): LedgerState {
       [ACCOUNT_IDS.loanLosses]: { type: 'expense' },
       [ACCOUNT_IDS.recoveries]: { type: 'income' },
       [ACCOUNT_IDS.transitFees]: { type: 'expense' },
+      [ACCOUNT_IDS.centralBankBorrowing]: { type: 'liability' },
+      [ACCOUNT_IDS.emergencyBorrowingInterest]: { type: 'expense' },
     },
     balances: {
       [ACCOUNT_IDS.shareCapital]: ZERO_PENCE,
@@ -96,6 +100,8 @@ export function createInitialLedger(): LedgerState {
       [ACCOUNT_IDS.loanLosses]: ZERO_PENCE,
       [ACCOUNT_IDS.recoveries]: ZERO_PENCE,
       [ACCOUNT_IDS.transitFees]: ZERO_PENCE,
+      [ACCOUNT_IDS.centralBankBorrowing]: ZERO_PENCE,
+      [ACCOUNT_IDS.emergencyBorrowingInterest]: ZERO_PENCE,
     },
     transactions: [],
     nextTransactionNumber: 1,

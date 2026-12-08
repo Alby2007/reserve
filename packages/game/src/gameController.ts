@@ -2,6 +2,8 @@ import {
   ACCOUNT_IDS,
   applyCommand,
   busyDayWithdrawalsPence,
+  emergencyBorrowingLimitPence,
+  getEmergencyBorrowingOwed,
   createWorld,
   dayKind,
   DEFAULT_PLOT_HEIGHT,
@@ -172,6 +174,8 @@ export interface HudSnapshot {
   withdrawalDaysRecorded: number;
   typicalDailyWithdrawalsPence: number;
   busyDayWithdrawalsPence: number;
+  emergencyBorrowingOwedPence: number;
+  emergencyBorrowingLimitPence: number;
   staff: Array<
     Pick<StaffMember, 'id' | 'name' | 'status' | 'fired' | 'role' | 'rarity' | 'ratings' | 'look'>
   >;
@@ -280,6 +284,10 @@ function commandLabel(command: Command): string {
       return 'Cash collection';
     case 'cash.set-policy':
       return 'Standing cash rule';
+    case 'reserves.borrow':
+      return 'Emergency borrow';
+    case 'reserves.repay':
+      return 'Emergency repay';
     case 'branch.open':
       return 'Open for business';
     case 'loans.set-rate':
@@ -483,6 +491,14 @@ export class GameController {
 
   public cancelCashCollection(): SimEvent[] {
     return this.collectCash(0);
+  }
+
+  public borrowEmergency(amountPence: number): SimEvent[] {
+    return this.sendCommand({ type: 'reserves.borrow', amountPence });
+  }
+
+  public repayEmergency(amountPence: number): SimEvent[] {
+    return this.sendCommand({ type: 'reserves.repay', amountPence });
   }
 
   public setSavingsRate(rateBps: number): SimEvent[] {
@@ -814,6 +830,8 @@ export class GameController {
       withdrawalDaysRecorded: getActiveBranch(this.world).withdrawnHistoryPence.length,
       typicalDailyWithdrawalsPence: typicalDailyWithdrawalsPence(getActiveBranch(this.world)),
       busyDayWithdrawalsPence: busyDayWithdrawalsPence(getActiveBranch(this.world)),
+      emergencyBorrowingOwedPence: getEmergencyBorrowingOwed(this.world),
+      emergencyBorrowingLimitPence: emergencyBorrowingLimitPence(this.world),
       loanFiguresToday: { ...this.world.loanFiguresToday },
       loanRatesBps: { ...this.world.loanRatesBps },
       loanBandCapsPence: { ...this.world.loanBandCapsPence },

@@ -76,6 +76,16 @@ export function localEconomyReturnFactor(condition: LocalEconomyCondition): numb
   return 140;
 }
 
+/** Trust cost of the first emergency-borrowing draw of an episode, by the
+ * condition in force at that moment: needing the central bank is read as
+ * weakness exactly when the town is already nervous. Integer trust points. */
+export function localEconomyEmergencyStigmaTrustCost(condition: LocalEconomyCondition): number {
+  if (condition === 'strong') return 0;
+  if (condition === 'steady') return 0;
+  if (condition === 'soft') return 5;
+  return 15;
+}
+
 /** Ask-size multiplier for the condition in force on the application day:
  * borrowers ask for more in a strong economy and less in a slump. */
 export function localEconomyLoanAskFactor(condition: LocalEconomyCondition): number {
