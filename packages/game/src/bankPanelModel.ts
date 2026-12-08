@@ -317,3 +317,85 @@ export function rushInTransitLine(
   if (rushInTransitPence === null || arrivalClockText === null) return null;
   return `Rush delivery of ${formatWholePounds(rushInTransitPence)} arriving at ${arrivalClockText}.`;
 }
+
+/** Exact tooltip copy for the notice-for-large-withdrawals setting. */
+export const NOTICE_TOOLTIP =
+  "Withdrawals at or above this amount need a day's notice. The customer books it, you get the cash in, and they collect it tomorrow. A booked withdrawal you can't pay tomorrow is refused, which costs trust.";
+
+export const NOTICE_NEGATIVE_WARNING =
+  "Not enough cash is coming for tomorrow's booked withdrawals. Order or rush cash.";
+export const NOTICE_BUSY_WARNING =
+  "After bookings, tomorrow's vault is below a busy day's withdrawals.";
+
+export interface CashTomorrowInput {
+  vaultCashPence: number;
+  /** Pending 08:00 order plus any rush delivery in transit, in pence. */
+  arrivingPence: number;
+  bookingsDueCount: number;
+  bookingsDueTotalPence: number;
+  cashRuleEnabled: boolean;
+  busyDayWithdrawalsPence: number;
+}
+
+export interface CashTomorrowForecast {
+  resultPence: number;
+  /** The one-line forecast in the pinned display format. */
+  text: string;
+  /** Extra line shown when the standing cash rule is on; null otherwise. */
+  ruleLine: string | null;
+  warningText: string | null;
+}
+
+/**
+ * The Bank panel's "cash tomorrow" forecast: what the vault will hold once
+ * today's inbound cash lands and tomorrow's booked withdrawals are paid.
+ * Pure arithmetic over snapshot inputs so the panel stays a read-only view.
+ */
+export function cashTomorrowForecast(input: CashTomorrowInput): CashTomorrowForecast {
+  const resultPence = input.vaultCashPence + input.arrivingPence - input.bookingsDueTotalPence;
+  const customersWord = input.bookingsDueCount === 1 ? 'customer' : 'customers';
+  const text =
+    `Cash tomorrow: ${formatWholePounds(input.vaultCashPence)} in the vault, ` +
+    `+${formatWholePounds(input.arrivingPence)} arriving, ` +
+    `−${formatWholePounds(input.bookingsDueTotalPence)} booked ` +
+    `(${input.bookingsDueCount} ${customersWord}) = ${formatWholePounds(resultPence)}.`;
+  const ruleLine = input.cashRuleEnabled
+    ? 'The standing cash rule will top up at 08:00 to cover bookings.'
+    : null;
+  let warningText: string | null = null;
+  if (resultPence < 0) {
+    warningText = NOTICE_NEGATIVE_WARNING;
+  } else if (resultPence < input.busyDayWithdrawalsPence) {
+    warningText = NOTICE_BUSY_WARNING;
+  }
+  return { resultPence, text, ruleLine, warningText };
+}
+
+/** Parse a whole-pound threshold input into pence; null when not a whole number. */
+export function parseNoticeThresholdInput(thresholdPounds: string): number | null {
+  const trimmed = thresholdPounds.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const pounds = Number(trimmed);
+  if (!Number.isSafeInteger(pounds) || !Number.isSafeInteger(pounds * 100)) return null;
+  return pounds * 100;
+}
+
+/**
+ * Client-side validation mirroring the cash.set-notice-threshold command, so
+ * the player sees the problem before the command round-trip. Messages are the
+ * command's own rejection reasons.
+ */
+export function noticeThresholdInputError(
+  thresholdPounds: string,
+  enabled: boolean,
+): string | null {
+  if (!enabled) return null;
+  const pence = parseNoticeThresholdInput(thresholdPounds);
+  if (pence === null) {
+    return 'Enter a whole number of pounds.';
+  }
+  if (pence % 50_000 !== 0) return 'notice threshold must be a multiple of £500';
+  if (pence < 200_000) return 'notice threshold must be at least £2,000';
+  if (pence > 100_000_000) return 'notice threshold must be at most £1,000,000';
+  return null;
+}

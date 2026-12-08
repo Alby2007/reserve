@@ -2,6 +2,7 @@ import {
   ACCOUNT_IDS,
   applyCommand,
   busyDayWithdrawalsPence,
+  suggestedNoticeThresholdPence,
   emergencyBorrowingLimitPence,
   getEmergencyBorrowingOwed,
   createWorld,
@@ -177,6 +178,10 @@ export interface HudSnapshot {
   emergencyBorrowingOwedPence: number;
   emergencyBorrowingLimitPence: number;
   rushInTransitPence: number | null;
+  noticeThreshold: { enabled: boolean; thresholdPence: number };
+  suggestedNoticeThresholdPence: number;
+  bookingsDueTomorrow: { count: number; totalPence: number };
+  cashRuleGuardActive: boolean;
   rushArrivalClockText: string | null;
   staff: Array<
     Pick<StaffMember, 'id' | 'name' | 'status' | 'fired' | 'role' | 'rarity' | 'ratings' | 'look'>
@@ -288,6 +293,8 @@ function commandLabel(command: Command): string {
       return 'Standing cash rule';
     case 'cash.rush-order':
       return 'Rush cash delivery';
+    case 'cash.set-notice-threshold':
+      return 'Notice for large withdrawals';
     case 'reserves.borrow':
       return 'Emergency borrow';
     case 'reserves.repay':
@@ -493,6 +500,14 @@ export class GameController {
     });
   }
 
+  public setNoticeThreshold(enabled: boolean, thresholdPence: number): SimEvent[] {
+    return this.sendCommand({
+      type: 'cash.set-notice-threshold',
+      enabled,
+      thresholdPence,
+    });
+  }
+
   public cancelCashCollection(): SimEvent[] {
     return this.collectCash(0);
   }
@@ -630,7 +645,10 @@ export class GameController {
         // Written last so the alert is not overwritten by a routine message
         // from the same batch.
         this.lastMessage = {
-          text: withdrawalRefusedAlertText(getActiveBranch(this.world).rushDelivery !== null),
+          text: withdrawalRefusedAlertText(
+            getActiveBranch(this.world).rushDelivery !== null,
+            getActiveBranch(this.world).noticeThreshold.enabled,
+          ),
           tone: 'alert',
         };
       }
@@ -673,6 +691,8 @@ export class GameController {
     };
   }
 
+  private cashRuleGuardActive = false;
+
   private noteCashPolicyEvent(events: readonly SimEvent[]): void {
     let event: Extract<SimEvent, { type: 'cash.policy-collect' | 'cash.policy-order' }> | undefined;
     for (let index = events.length - 1; index >= 0; index -= 1) {
@@ -683,6 +703,8 @@ export class GameController {
       }
     }
     if (event === undefined) return;
+    this.cashRuleGuardActive =
+      event.type === 'cash.policy-collect' ? event.guardKeptPence > 0 : event.guardAddedPence > 0;
     if (event.type === 'cash.policy-collect') {
       this.lastMessage = {
         text: `Standing cash rule: collected ${formatMoney(event.amountPence)} to reserves (vault target ${formatMoney(event.targetPence)})`,
@@ -844,6 +866,19 @@ export class GameController {
       emergencyBorrowingOwedPence: getEmergencyBorrowingOwed(this.world),
       emergencyBorrowingLimitPence: emergencyBorrowingLimitPence(this.world),
       rushInTransitPence: getActiveBranch(this.world).rushDelivery?.amountPence ?? null,
+      noticeThreshold: { ...getActiveBranch(this.world).noticeThreshold },
+      suggestedNoticeThresholdPence: suggestedNoticeThresholdPence(this.world),
+      bookingsDueTomorrow: (() => {
+        const tomorrow = worldTimeAtTick(this.world.tick).day + 1;
+        const due = getActiveBranch(this.world).withdrawalBookings.filter(
+          (booking) => booking.collectDay === tomorrow,
+        );
+        return {
+          count: due.length,
+          totalPence: due.reduce((sum, booking) => sum + booking.amountPence, 0),
+        };
+      })(),
+      cashRuleGuardActive: this.cashRuleGuardActive,
       rushArrivalClockText:
         getActiveBranch(this.world).rushDelivery !== null
           ? formatClock(worldTimeAtTick(getActiveBranch(this.world).rushDelivery!.arrivesAtTick))

@@ -101,8 +101,16 @@ function stripNewState(world: World): World {
   // stripping exactly that keeps the parity comparison exact.
   for (const figures of [clone.customerFiguresToday, clone.customerFiguresYesterday]) {
     delete (figures as unknown as Record<string, unknown>)['withdrawalsServed'];
+    delete (figures as unknown as Record<string, unknown>)['withdrawalsBooked'];
   }
   delete (clone.town as unknown as Record<string, unknown>)['lastRefusalDay'];
+  delete (clone as unknown as Record<string, unknown>)['nextWithdrawalBookingNumber'];
+  delete (clone as unknown as Record<string, unknown>)['pendingSimEvents'];
+  for (const branch of clone.branches) {
+    const record = branch as unknown as Record<string, unknown>;
+    delete record['noticeThreshold'];
+    delete record['withdrawalBookings'];
+  }
   return clone;
 }
 

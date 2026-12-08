@@ -54,6 +54,8 @@ export interface CashPolicyCollectEvent {
   branchId: string;
   amountPence: Money;
   targetPence: Money;
+  /** Cash the busy-day guard stopped from being swept out of the vault. */
+  guardKeptPence: Money;
 }
 
 export interface CashPolicyOrderEvent {
@@ -64,6 +66,8 @@ export interface CashPolicyOrderEvent {
   orderedPence: Money;
   shortfallPence: Money;
   targetPence: Money;
+  /** Extra cash ordered because the busy-day guard raised the target. */
+  guardAddedPence: Money;
 }
 
 export interface ReservesBorrowedEvent {
@@ -106,6 +110,23 @@ export interface CashDeliveredEvent {
   source: 'order' | 'rush';
 }
 
+export interface WithdrawalBookedEvent {
+  type: 'withdrawal.booked';
+  tick: number;
+  branchId: string;
+  accountId: string;
+  amountPence: number;
+  collectDay: number;
+}
+
+export interface WithdrawalCollectedEvent {
+  type: 'withdrawal.collected';
+  tick: number;
+  branchId: string;
+  accountId: string;
+  amountPence: number;
+}
+
 export type SimEvent =
   | CommandAcceptedEvent
   | CommandRejectedEvent
@@ -117,6 +138,8 @@ export type SimEvent =
   | CashPolicyCollectEvent
   | CashRushOrderedEvent
   | CashDeliveredEvent
+  | WithdrawalBookedEvent
+  | WithdrawalCollectedEvent
   | CashPolicyOrderEvent
   | ReservesBorrowedEvent
   | ReservesRepaidEvent;

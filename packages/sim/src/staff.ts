@@ -467,11 +467,22 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
         const servedCustomer = branch.customers.find(
           (customer) => customer.counterId === counterId && customer.status === 'being-served',
         );
+        const notice = branch.noticeThreshold;
+        const willBeBooked =
+          servedCustomer !== undefined &&
+          notice.enabled &&
+          servedCustomer.visitType !== 'collection' &&
+          servedCustomer.transactionAmount >= notice.thresholdPence &&
+          servedCustomer.accountId !== null &&
+          branch.withdrawalBookings.every(
+            (booking) => booking.accountId !== servedCustomer.accountId,
+          );
         if (
           servedCustomer !== undefined &&
           (servedCustomer.transactionType === 'withdraw' ||
             servedCustomer.transactionType === 'close') &&
           servedCustomer.transactionAmount > deskCash &&
+          !willBeBooked &&
           getVaultCashBalance(world, branch) > 0
         ) {
           // Fetching only makes sense while the vault holds anything at all:

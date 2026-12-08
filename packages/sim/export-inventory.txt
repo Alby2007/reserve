@@ -23,6 +23,7 @@ busyDayWithdrawalsPence
 calculateNetRecovery
 canonicalJson
 carriedCashAccountId
+type CashSetNoticeThresholdCommand
 CHAIR_COST_PENCE
 clampRepaymentCoolingOffDays
 cleanDayTrustGain
@@ -244,6 +245,7 @@ START_OF_DAY_MINUTES
 startCashTrip
 STARTING_TRUST
 step
+suggestedNoticeThresholdPence
 TELLER_COUNTER_COST_PENCE
 TELLER_DAILY_WAGE_PENCE
 tellerCounterStatus

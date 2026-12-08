@@ -123,7 +123,7 @@ export function peopleFrameForFacing(
 export function personBadgeColour(
   kind: 'staff' | 'customer',
   staffRole: 'teller' | 'loan-officer' | null,
-  visitType: 'joiner' | 'leaver' | 'holder' | 'loan' | null,
+  visitType: 'joiner' | 'leaver' | 'holder' | 'loan' | 'collection' | null,
 ): number {
   if (kind === 'staff') return staffRole === 'loan-officer' ? 0x7c3aed : 0x2563eb;
   return visitType === 'loan' ? 0x10b981 : 0xf97316;

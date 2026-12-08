@@ -292,6 +292,20 @@ by
 seeded chance. Joiners and leaving accounts receive product-tagged visits in the 09:00-16:30
 arrival window, with peak minutes twice as likely.
 
+Large withdrawals can require a day's notice, per branch. A withdrawal at or above the threshold
+is not paid at the counter: the customer books it and collects the next day. The suggested
+threshold is the 90th-percentile account balance — the amount only the largest tenth of
+customers exceed — so it scales with what customers actually hold. The standing cash rule tops
+up at 08:00 to cover the day's bookings, and never sweeps the vault below what a busy day plus
+the day's bookings would demand: emergency cash rushed in stays in the vault. A collection the vault cannot pay is
+refused like any other and rolls to the next day. The Bank panel shows a cash-tomorrow
+forecast — vault cash plus inbound deliveries minus tomorrow's bookings — with warnings when
+tomorrow's cash falls short, and the notice threshold setting beside the standing cash rule.
+Unstaffed-counter failures count as refused withdrawals: shut doors are treated as
+refusing to pay. They count as turned away too, like every failed visit. The alternative —
+a service failure with no trust cost — would let a player fire every teller mid-run and trap
+deposits for free.
+
 Joiners open the product carried by their visit. If they cannot open one, they stay with
 Castlegate and count as a lost joiner. Leavers close that product's account for its balance at
 arrival; if refused or unserved they keep the leaving flag and return the next day. Routine

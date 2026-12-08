@@ -115,8 +115,16 @@ function stripCashPolicy(world: World): World {
   // stripping exactly that keeps the parity comparison exact.
   for (const figures of [clone.customerFiguresToday, clone.customerFiguresYesterday]) {
     delete (figures as unknown as Record<string, unknown>)['withdrawalsServed'];
+    delete (figures as unknown as Record<string, unknown>)['withdrawalsBooked'];
   }
   delete (clone.town as unknown as Record<string, unknown>)['lastRefusalDay'];
+  delete (clone as unknown as Record<string, unknown>)['nextWithdrawalBookingNumber'];
+  delete (clone as unknown as Record<string, unknown>)['pendingSimEvents'];
+  for (const branch of clone.branches) {
+    const record = branch as unknown as Record<string, unknown>;
+    delete record['noticeThreshold'];
+    delete record['withdrawalBookings'];
+  }
   return clone;
 }
 
@@ -519,5 +527,137 @@ describe('cashPolicy save validation', () => {
       maxVaultPence: 100,
     };
     expect(() => deserialise(JSON.stringify(nonBoolean))).toThrow('Invalid save');
+  });
+});
+
+describe('busy-day guard', () => {
+  function withHistory(world: World, pence: number): void {
+    // Direct fixture mutation: a recorded busy day, as if the bank had
+    // already served one. busyDayWithdrawalsPence reads this history.
+    world.branches[0].withdrawnHistoryPence = [toMoney(pence)];
+  }
+
+  it('never collects the vault below the busy-day floor', () => {
+    const world = createVaultedWorld(800_000);
+    const branch = world.branches[0];
+    withHistory(world, 600_000);
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 200_000,
+      maxVaultPence: 400_000,
+    });
+    const events = stepToTick(world, 2880);
+    const collects = events.filter((event) => event.type === 'cash.policy-collect');
+    expect(collects).toHaveLength(1);
+    // Unguarded the rule would sweep 500,000 down to the 300,000 midpoint;
+    // the floor of 600,000 keeps all but 200,000 in the vault.
+    expect(collects[0]).toMatchObject({
+      amountPence: 200_000,
+      targetPence: 600_000,
+    });
+    if (collects[0]?.type === 'cash.policy-collect') {
+      expect(collects[0].guardKeptPence).toBe(300_000);
+    }
+    expect(getVaultCashBalance(world, branch)).toBe(600_000);
+  });
+
+  it('blocks the sweep entirely when the vault already sits at the floor', () => {
+    const world = createVaultedWorld(600_000);
+    const branch = world.branches[0];
+    withHistory(world, 600_000);
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 200_000,
+      maxVaultPence: 400_000,
+    });
+    const events = stepToTick(world, 2880);
+    const collects = events.filter((event) => event.type === 'cash.policy-collect');
+    // Vault 600,000 is above the 400,000 maximum, so the unguarded rule
+    // would collect; the guard holds everything. The event says so with a
+    // zero collection rather than silence.
+    expect(collects).toHaveLength(1);
+    expect(collects[0]).toMatchObject({ amountPence: 0, targetPence: 600_000 });
+    if (collects[0]?.type === 'cash.policy-collect') {
+      expect(collects[0].guardKeptPence).toBe(300_000);
+    }
+    expect(getVaultCashBalance(world, branch)).toBe(600_000);
+  });
+
+  it('orders up against the floor even when the vault is above the band minimum', () => {
+    const world = createVaultedWorld(300_000);
+    const branch = world.branches[0];
+    withHistory(world, 600_000);
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 200_000,
+      maxVaultPence: 400_000,
+    });
+    const events = stepToTick(world, 2880);
+    const orders = events.filter((event) => event.type === 'cash.policy-order');
+    expect(orders).toHaveLength(1);
+    // Vault 300,000 is inside the 200k-400k band, but the floor is 600,000:
+    // the rule orders up to it.
+    expect(orders[0]).toMatchObject({
+      requestedPence: 300_000,
+      targetPence: 600_000,
+    });
+    if (orders[0]?.type === 'cash.policy-order') {
+      expect(orders[0].guardAddedPence).toBe(300_000);
+    }
+    expect(getVaultCashBalance(world, branch)).toBe(600_000);
+  });
+
+  it('adds bookings due on top of the guarded order target', () => {
+    const world = createVaultedWorld(300_000);
+    const branch = world.branches[0];
+    withHistory(world, 600_000);
+    const today = Math.floor(world.tick / 1440) + 1;
+    branch.withdrawalBookings.push({
+      id: 'booking-x',
+      branchId: branch.id,
+      accountId: 'acct-x',
+      amountPence: toMoney(100_000),
+      bookedDay: today,
+      collectDay: today + 1,
+      close: false,
+    });
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 200_000,
+      maxVaultPence: 400_000,
+    });
+    // The booking is due tomorrow, so tonight's floor does not include it;
+    // once due, floor rises by the booking amount. This run steps into the
+    // day the booking is due.
+    const events = stepToTick(world, 2880 + 1440);
+    const orders = events.filter((event) => event.type === 'cash.policy-order');
+    expect(orders.length).toBeGreaterThanOrEqual(1);
+    const last = orders[orders.length - 1];
+    if (last?.type === 'cash.policy-order') {
+      // Floor 700,000 (600k busy + 100k booking) plus the booking on top.
+      expect(last.targetPence).toBe(800_000);
+    }
+  });
+
+  it('with no history the guard changes nothing', () => {
+    // Same scenario as the unguarded pin above: no history, no bookings.
+    const world = createVaultedWorld(800_000);
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 200_000,
+      maxVaultPence: 400_000,
+    });
+    const events = stepToTick(world, 2880);
+    const collects = events.filter((event) => event.type === 'cash.policy-collect');
+    expect(collects).toHaveLength(1);
+    expect(collects[0]).toMatchObject({ amountPence: 500_000, targetPence: 300_000 });
+    if (collects[0]?.type === 'cash.policy-collect') {
+      expect(collects[0].guardKeptPence).toBe(0);
+    }
   });
 });

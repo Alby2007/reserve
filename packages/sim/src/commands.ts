@@ -183,6 +183,13 @@ export interface CashRushOrderCommand {
   branchId?: string;
 }
 
+export interface CashSetNoticeThresholdCommand {
+  type: 'cash.set-notice-threshold';
+  enabled: boolean;
+  thresholdPence: number;
+  branchId?: string;
+}
+
 export interface CashCollectCommand {
   type: 'cash.collect';
   amount: number;
@@ -305,6 +312,7 @@ export type Command =
   | RoomClearCommand
   | CashOrderCommand
   | CashRushOrderCommand
+  | CashSetNoticeThresholdCommand
   | CashCollectCommand
   | CashSetPolicyCommand
   | BranchOpenCommand
@@ -365,6 +373,7 @@ type CommandPlan =
       rushOrderPence?: Money;
       cashCollectionPence?: Money;
       cashPolicy?: CashPolicy;
+      noticeThreshold?: { enabled: boolean; thresholdPence: Money };
       savingsRateBps?: number;
       savingsAccountLimit?: number | null;
       serviceId?: ServiceId;
@@ -411,6 +420,7 @@ const BRANCH_COMMAND_TYPES = new Set([
   'staff.fire',
   'cash.order',
   'cash.rush-order',
+  'cash.set-notice-threshold',
   'cash.collect',
   'cash.set-policy',
   'branch.open',
@@ -1767,6 +1777,51 @@ function planCashCollect(world: World, branch: Branch, command: CashCollectComma
   };
 }
 
+function planCashSetNoticeThreshold(
+  world: World,
+  branch: Branch,
+  command: CashSetNoticeThresholdCommand,
+): CommandPlan {
+  const commandType = command.type;
+  void world;
+  void branch;
+  if (typeof command.enabled !== 'boolean') {
+    return { ok: false, commandType, reason: 'notice threshold enabled must be true or false' };
+  }
+  if (!Number.isSafeInteger(command.thresholdPence) || command.thresholdPence < 0) {
+    return {
+      ok: false,
+      commandType,
+      reason: 'notice threshold must be a non-negative integer number of pence',
+    };
+  }
+  if (command.thresholdPence % 50_000 !== 0) {
+    return { ok: false, commandType, reason: 'notice threshold must be a multiple of £500' };
+  }
+  if (command.thresholdPence < 200_000) {
+    return { ok: false, commandType, reason: 'notice threshold must be at least £2,000' };
+  }
+  if (command.thresholdPence > 100_000_000) {
+    return { ok: false, commandType, reason: 'notice threshold must be at most £1,000,000' };
+  }
+  return {
+    ok: true,
+    commandType,
+    description: commandType,
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: [],
+    mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [],
+    entries: [],
+    noticeThreshold: {
+      enabled: command.enabled,
+      thresholdPence: toMoney(command.thresholdPence),
+    },
+  };
+}
+
 function planCashSetPolicy(
   world: World,
   branch: Branch,
@@ -2093,6 +2148,16 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
           world,
           branch!,
           command as unknown as CashSetPolicyCommand,
+        );
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
+    case 'cash.set-notice-threshold':
+      if (!('enabled' in command) || !('thresholdPence' in command)) return malformed(commandType);
+      {
+        const planned = planCashSetNoticeThreshold(
+          world,
+          branch!,
+          command as unknown as CashSetNoticeThresholdCommand,
         );
         return planned.ok ? { ...planned, branch: branch! } : planned;
       }
@@ -2427,6 +2492,9 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   }
   if (plan.cashCollectionPence !== undefined && branch !== undefined) {
     branch.pendingCashCollectionPence = plan.cashCollectionPence;
+  }
+  if (plan.noticeThreshold !== undefined && branch !== undefined) {
+    branch.noticeThreshold = plan.noticeThreshold;
   }
   if (plan.cashPolicy !== undefined && branch !== undefined) {
     branch.cashPolicy = plan.cashPolicy;

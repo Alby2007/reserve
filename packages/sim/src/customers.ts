@@ -780,6 +780,10 @@ function failedCounterVisit(
 ): void {
   if (failure === null) return;
   if (visit.visitType === 'joiner') world.customerFiguresToday.accountsLost += 1;
+  // Shut doors are refusing to pay: a withdrawal visit that cannot reach a
+  // staffed counter counts as refused (and turned away, like every failed
+  // visit). Otherwise a bank could fire every teller mid-run and trap
+  // deposits at no trust cost.
   if (
     (visit.transactionType === 'withdraw' || visit.transactionType === 'close') &&
     failure !== 'no-place'
@@ -814,23 +818,33 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
     return;
   }
 
-  const account = world.savingsAccounts.find(
-    (candidate) => candidate.id === pending.accountId && candidate.leaving,
-  );
+  const account = world.savingsAccounts.find((candidate) => candidate.id === pending.accountId);
   if (account === undefined) return;
-  const branch = randomBranch(
-    world,
-    world.branches.filter((candidate) => candidate.opened),
-  );
-  if (branch === null) return;
+  if (pending.kind === 'leaver' && !account.leaving) return;
+  const isCollection = pending.kind === 'collection';
+  const booking = isCollection
+    ? world.branches
+        .flatMap((candidate) => candidate.withdrawalBookings)
+        .find((candidate) => candidate.accountId === account.id)
+    : undefined;
+  const branch = isCollection
+    ? world.branches.find((candidate) => candidate.id === booking?.branchId && candidate.opened)
+    : randomBranch(
+        world,
+        world.branches.filter((candidate) => candidate.opened),
+      );
+  if (branch === null || branch === undefined) return;
   spawnCounterVisit(world, branch, {
-    visitType: 'leaver',
+    visitType: isCollection ? 'collection' : 'leaver',
     product: account.product,
     accountId: account.id,
     borrowerId: null,
     person: account.person,
-    transactionType: 'close',
-    transactionAmount: account.balance,
+    transactionType: isCollection && booking !== undefined && !booking.close ? 'withdraw' : 'close',
+    transactionAmount:
+      isCollection && booking !== undefined && !booking.close
+        ? booking.amountPence
+        : account.balance,
   });
 }
 
@@ -887,6 +901,14 @@ export function spawnBankArrivals(world: World): void {
 
   for (const account of [...world.savingsAccounts]) {
     if (account.leaving) continue;
+    // Booked holders do not pay their normal visits: they come back for the
+    // collection on collectDay instead.
+    if (
+      world.branches.some((branch) =>
+        branch.withdrawalBookings.some((booking) => booking.accountId === account.id),
+      )
+    )
+      continue;
     if (
       world.branches.some((branch) =>
         branch.customers.some((customer) => customer.accountId === account.id),

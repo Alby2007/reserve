@@ -25,6 +25,8 @@ export function step(world: World): SimEvent[] {
     events.push(...processStaffTick(world, branch));
   }
   processBankingTick(world);
+  events.push(...(world.pendingSimEvents as SimEvent[]));
+  world.pendingSimEvents = [];
   events.push(...processCashCycle(world));
   events.push(...processRushDeliveries(world));
   if (worldTimeAtTick(world.tick).minuteOfDay === 0) {

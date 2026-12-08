@@ -169,7 +169,7 @@ export interface TownServiceHistoryDay {
 }
 
 export interface PendingTownVisit {
-  kind: 'joiner' | 'leaver';
+  kind: 'joiner' | 'leaver' | 'collection';
   product: DepositProduct;
   accountId: string | null;
   person: Person;
@@ -211,7 +211,7 @@ export interface Customer {
   serviceDurationTicks: number | null;
   served: boolean;
   joinerLossCounted: boolean;
-  visitType: 'joiner' | 'leaver' | 'holder' | 'loan';
+  visitType: 'joiner' | 'leaver' | 'holder' | 'loan' | 'collection';
   product: DepositProduct | null;
   accountId: string | null;
   /** The population member visiting; set for loan applicants, null otherwise. */
@@ -342,6 +342,9 @@ export interface CustomerDailyFigures {
    * withdrawalsRefused it gives the day's withdrawal attempts, the base the
    * nightly trust penalty scales against. */
   withdrawalsServed: number;
+  /** Withdrawal visits booked for next-day collection under the notice
+   * threshold instead of being paid at the counter. */
+  withdrawalsBooked: number;
   interestPaid: Money;
   interestEarned: Money;
   feesCollected: Money;
@@ -374,6 +377,12 @@ export interface Branch {
    * at order time and the tick it arrives. One rush delivery per branch at a
    * time; independent of the pending order and the standing cash rule. */
   rushDelivery: { amountPence: Money; arrivesAtTick: number } | null;
+  /** Notice-for-large-withdrawals setting. Disabled by default; when enabled,
+   * withdrawals at or above the threshold are booked for next-day collection
+   * instead of paid at the counter. */
+  noticeThreshold: { enabled: boolean; thresholdPence: Money };
+  /** Outstanding booked withdrawals awaiting collection, oldest first. */
+  withdrawalBookings: WithdrawalBooking[];
   /** Scheduled cash collection amount; absent/undefined means none pending. */
   pendingCashCollectionPence?: Money;
   /** Per-counter desk cash capacity/float overrides, keyed by counter item id.
@@ -389,6 +398,18 @@ export interface Branch {
   /** Completed-day counter withdrawals, most recent last, capped at 7 entries.
    * Display-only like withdrawnTodayPence; selectors read it for the bank panel. */
   withdrawnHistoryPence: Money[];
+}
+
+export interface WithdrawalBooking {
+  id: string;
+  branchId: string;
+  accountId: string;
+  amountPence: Money;
+  bookedDay: number;
+  collectDay: number;
+  /** True when the original visit was a closure: the collection then pays the
+   * account's full balance at collection time, whatever interest has accrued. */
+  close: boolean;
 }
 
 export function vaultCashAccountId(branch: Branch): string {
@@ -528,6 +549,14 @@ export interface World {
   currentAccountFeePence: Money;
   savingsAccounts: SavingsAccount[];
   nextSavingsAccountNumber: number;
+  nextWithdrawalBookingNumber: number;
+  /** Transient in-tick event buffer: banking service deep inside a tick cannot
+   * return events through the customer pipeline, so it stages them here and
+   * step() drains the buffer into its event list before returning. Always
+   * empty between steps. Typed loosely because typing it as SimEvent[] would
+   * close a module cycle through events -> grid -> world; the push and drain
+   * sites in banking.ts/step.ts carry the real types. */
+  pendingSimEvents: unknown[];
   reserveInterestRemainder: number;
   emergencyBorrowingInterestRemainder: number;
   /** Independent deterministic hiring market. Hidden internals stay out of HUD snapshots. */
@@ -573,6 +602,8 @@ function createBranchState(id: string, width: number, height: number, plotId: Pl
     layoutRevision: 0,
     pendingCashOrderPence: toMoney(0),
     rushDelivery: null,
+    noticeThreshold: { enabled: false, thresholdPence: toMoney(2_000) },
+    withdrawalBookings: [],
     cashPolicy: { enabled: false, minVaultPence: toMoney(0), maxVaultPence: toMoney(0) },
     withdrawnTodayPence: toMoney(0),
     withdrawnHistoryPence: [],
@@ -719,6 +750,8 @@ export function createWorld(config: WorldConfig): World {
     currentAccountFeePence: toMoney(DEFAULT_CURRENT_ACCOUNT_FEE_PENCE),
     savingsAccounts: [],
     nextSavingsAccountNumber: 1,
+    nextWithdrawalBookingNumber: 1,
+    pendingSimEvents: [],
     reserveInterestRemainder: 0,
     emergencyBorrowingInterestRemainder: 0,
     staffPool: createStaffPoolState(config.seed),
@@ -782,6 +815,7 @@ export function emptyCustomerDailyFigures(): CustomerDailyFigures {
     withdrawn: toMoney(0),
     withdrawalsRefused: 0,
     withdrawalsServed: 0,
+    withdrawalsBooked: 0,
     interestPaid: toMoney(0),
     interestEarned: toMoney(0),
     feesCollected: toMoney(0),

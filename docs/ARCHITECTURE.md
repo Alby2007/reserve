@@ -524,7 +524,12 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 32 adds the `withdrawalsServed` count to the daily customer figures and the
+`SAVE_VERSION` 33 adds per-branch notice-for-large-withdrawals state (`noticeThreshold`,
+`withdrawalBookings`), the `nextWithdrawalBookingNumber` counter, a transient in-tick event
+buffer, and the `withdrawalsBooked` daily figure. Withdrawals at or above an enabled threshold
+are booked for next-day collection instead of paid at the counter; collections arrive as a new
+`collection` visit kind through the midnight pending-visits scheduling. The standing cash rule's
+08:00 target includes bookings due that day. `SAVE_VERSION` 32 adds the `withdrawalsServed` count to the daily customer figures and the
 town's `lastRefusalDay` tracker, and retunes the midnight trust rules around them: the refusal penalty now scales with the share of attempts
 refused, and clean days with withdrawals visibly served recover faster. `SAVE_VERSION` 31 adds each branch's `rushDelivery` record — the amount and arrival tick of a
 same-day rush cash delivery in transit — plus the lazily created per-branch `rush-transit` ledger
@@ -819,7 +824,11 @@ cycle lives in `cashShipments.ts`: each branch first ships any manually schedule
 collection, and only when no manual shipment was due does an enabled rule act — collecting vault
 cash above the maximum down to the band midpoint, or ordering up to the midpoint when below the
 minimum, capped by reserves net of the transit fee and reported through `cash.policy-collect`
-and `cash.policy-order` events. Policy shipments write the same pending fields and ride the same
+and `cash.policy-order` events. Both directions are guarded by a floor of the branch's busiest
+recorded withdrawal day plus the day's bookings due: collect-down never takes the vault below
+max(midpoint, floor) — so cash rushed in during a crisis is not swept straight back out — and
+order-up triggers against max(minimum, floor) with target max(midpoint, floor) plus bookings.
+The events carry `guardKeptPence`/`guardAddedPence` so the panel can say when the guard acted. Policy shipments write the same pending fields and ride the same
 transit account, fee and midnight credit as manual ones. After every command and at the end of
 every step, vault cash above capacity is transferred back to reserves.
 
