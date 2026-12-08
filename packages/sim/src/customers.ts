@@ -784,7 +784,12 @@ function failedCounterVisit(
     (visit.transactionType === 'withdraw' || visit.transactionType === 'close') &&
     failure !== 'no-place'
   ) {
-    world.customerFiguresToday.withdrawalsRefused += 1;
+    // A withdrawal visit that never reaches a staffed counter is a service
+    // failure, not a refusal: nobody counted out the customer's cash and had
+    // to turn them down. Those count as turned away. The genuine refusal —
+    // a staffed counter that cannot pay — is counted in banking.ts and is
+    // the only kind that costs trust.
+    world.customerFiguresToday.turnedAway += 1;
   }
 }
 
