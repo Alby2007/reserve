@@ -619,7 +619,7 @@ describe('busy-day guard', () => {
       id: 'booking-x',
       branchId: branch.id,
       accountId: 'acct-x',
-      amountPence: 100_000,
+      amountPence: toMoney(100_000),
       bookedDay: today,
       collectDay: today + 1,
       close: false,
