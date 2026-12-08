@@ -17,11 +17,9 @@ export interface PaceBankOptions {
   tellerProfile?: StaffProfile | undefined;
 }
 
-export function buildPaceBank(
-  world: World,
-  withCurrent: boolean,
-  options: PaceBankOptions = {},
-): void {
+/** The full command list for a working pace bank, in application order.
+ *  Extracted so replay tests can record exactly what the harness applies. */
+export function paceBankCommands(withCurrent: boolean, options: PaceBankOptions = {}): Command[] {
   const branchId = 'branch-1';
   const commands: Command[] = [
     { type: 'build.foundation', x: 1, y: 1, width: 7, height: 9, branchId },
@@ -97,5 +95,13 @@ export function buildPaceBank(
     );
   }
   commands.push({ type: 'branch.open', branchId });
-  for (const command of commands) send(world, command);
+  return commands;
+}
+
+export function buildPaceBank(
+  world: World,
+  withCurrent: boolean,
+  options: PaceBankOptions = {},
+): void {
+  for (const command of paceBankCommands(withCurrent, options)) send(world, command);
 }

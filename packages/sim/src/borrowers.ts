@@ -12,9 +12,13 @@ import {
   MAX_LOAN_RATE_BPS,
   STARTING_TRUST,
 } from './constants.js';
-import { localEconomyBorrowerGrowthFactor, type LocalEconomyCondition } from './localEconomy.js';
+import {
+  localEconomyBorrowerGrowthFactor,
+  localEconomyReturnFactor,
+  type LocalEconomyCondition,
+} from './localEconomy.js';
 import { trustAppealFactor } from './trust.js';
-import { drawPerson, type Person } from './people.js';
+import { drawPerson, type Person, type Personality } from './people.js';
 import { nextPrng, type PrngState } from './prng.js';
 import { assessmentCorrectBps } from './staffProfile.js';
 import { worldTimeAtTick } from './time.js';
@@ -265,10 +269,69 @@ export function noteAssessed(
   borrower.assessments.push({ day: worldTimeAtTick(world.tick).day, risk });
 }
 
+/**
+ * Personality scaling of the repayment cooling-off, in integer percent of the
+ * 90-day base. The ratios are the design weights (loyal 55 : ordinary and
+ * impatient 75 : bargain and worrier 100) scaled uniformly so the mean
+ * first-return cooling-off over a fresh 300-borrower pool at a steady economy
+ * is about 55 days; rounding to integer percent is what remains of the exact
+ * scale factor (~0.783).
+ */
+export const REPAYMENT_COOLING_OFF_PERSONALITY_PERCENT = {
+  loyal: 43,
+  ordinary: 59,
+  impatient: 59,
+  bargain: 78,
+  worrier: 78,
+} as const;
+
+/**
+ * Cooling-off days after a repaid loan. Pure and draw-free.
+ *
+ * Reads: the borrower's personality (fixed at generation), the number of
+ * 'repaid' outcomes in credit memory INCLUDING the one being recorded now,
+ * and the local economy condition in force on the repayment day itself —
+ * the caller passes the condition read at the repayment tick, never a later
+ * one. All arithmetic is integer percent with a single rounding at the end,
+ * so there is no floating-point drift across platforms. Result is clamped to
+ * [21, 120] days.
+ */
+/**
+ * The hard bounds on the repayment cooling-off, [21, 120] days. With the
+ * calibrated factor table the reachable range is actually 26–98 days, so
+ * these endpoints are defensive rather than operative; exported so the clamp
+ * itself is testable.
+ */
+export function clampRepaymentCoolingOffDays(days: number): number {
+  return Math.min(120, Math.max(21, days));
+}
+
+export function repaymentCoolingOffDays(
+  personality: Personality,
+  repaidCount: number,
+  condition: LocalEconomyCondition,
+): number {
+  const personalityPercent = REPAYMENT_COOLING_OFF_PERSONALITY_PERCENT[personality];
+  const relationshipPercent = repaidCount >= 3 ? 80 : repaidCount === 2 ? 90 : 100;
+  const economyPercent = localEconomyReturnFactor(condition);
+  const scaled = Math.round(
+    (BORROWER_REPAYMENT_COOLING_OFF_DAYS *
+      personalityPercent *
+      relationshipPercent *
+      economyPercent) /
+      1_000_000,
+  );
+  return clampRepaymentCoolingOffDays(scaled);
+}
+
 /** Release bookkeeping when a loan repays: the outcome enters credit memory
  *  and the borrower cools off, then returns to the market. */
 export function noteLoanRepaid(
-  world: { tick: number; borrowers: Borrower[] },
+  world: {
+    tick: number;
+    borrowers: Borrower[];
+    localEconomy: { condition: LocalEconomyCondition };
+  },
   borrowerId: string | null,
 ): void {
   if (borrowerId === null) return;
@@ -276,7 +339,12 @@ export function noteLoanRepaid(
   if (borrower === undefined) return;
   const day = worldTimeAtTick(world.tick).day;
   borrower.creditOutcomes.push({ day, outcome: 'repaid' });
-  borrower.coolingUntilDay = day + BORROWER_REPAYMENT_COOLING_OFF_DAYS;
+  // The count includes the outcome pushed just above; the economy condition is
+  // the one in force on this repayment day.
+  const repaidCount = borrower.creditOutcomes.filter((entry) => entry.outcome === 'repaid').length;
+  borrower.coolingUntilDay =
+    day +
+    repaymentCoolingOffDays(borrower.person.personality, repaidCount, world.localEconomy.condition);
 }
 
 /** Default is a long absence, not an exit: the outcome enters credit memory,
