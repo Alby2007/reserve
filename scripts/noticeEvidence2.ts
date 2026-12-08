@@ -188,7 +188,16 @@ for (const seed of [11, 23]) {
     if (economy === 'forced-slump') base.localEconomy.condition = 'slump';
     for (const kind of ['notice-off', 'notice-on'] as const) {
       const rows = runConfig(base, kind, 30);
-      console.log(JSON.stringify({ economy, seed, kind, threshold: kind === 'notice-on' ? suggestedNoticeThresholdPence(crisis) : null, trigger, rows }));
+      console.log(
+        JSON.stringify({
+          economy,
+          seed,
+          kind,
+          threshold: kind === 'notice-on' ? suggestedNoticeThresholdPence(crisis) : null,
+          trigger,
+          rows,
+        }),
+      );
     }
   }
 }
