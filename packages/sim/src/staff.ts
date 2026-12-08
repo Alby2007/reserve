@@ -468,11 +468,30 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
           (customer) => customer.counterId === counterId && customer.status === 'being-served',
         );
         const notice = branch.noticeThreshold;
+        // The daily cash limit caps what the counter will actually hand over,
+        // and it applies before notice: the fetch decision must use the capped
+        // amount, or the teller walks off for cash the customer cannot take
+        // (or for a withdrawal that will only be booked).
+        const servedAccount =
+          servedCustomer?.accountId != null
+            ? world.savingsAccounts.find((account) => account.id === servedCustomer.accountId)
+            : undefined;
+        const cappedAmount =
+          servedCustomer !== undefined &&
+          world.dailyCashLimit.enabled &&
+          servedAccount !== undefined &&
+          (servedCustomer.transactionType === 'withdraw' ||
+            servedCustomer.transactionType === 'close')
+            ? Math.min(
+                servedCustomer.transactionAmount,
+                Math.max(0, world.dailyCashLimit.limitPence - servedAccount.cashPaidTodayPence),
+              )
+            : (servedCustomer?.transactionAmount ?? 0);
         const willBeBooked =
           servedCustomer !== undefined &&
           notice.enabled &&
           servedCustomer.visitType !== 'collection' &&
-          servedCustomer.transactionAmount >= notice.thresholdPence &&
+          cappedAmount >= notice.thresholdPence &&
           servedCustomer.accountId !== null &&
           branch.withdrawalBookings.every(
             (booking) => booking.accountId !== servedCustomer.accountId,
@@ -481,7 +500,7 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
           servedCustomer !== undefined &&
           (servedCustomer.transactionType === 'withdraw' ||
             servedCustomer.transactionType === 'close') &&
-          servedCustomer.transactionAmount > deskCash &&
+          cappedAmount > deskCash &&
           !willBeBooked &&
           getVaultCashBalance(world, branch) > 0
         ) {
@@ -490,7 +509,7 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
           // teller walking back and forth for nothing is not emergence, it is
           // farce — the refusal completes honestly instead. Partial draws
           // still make progress, so this never softens the real deadlocks.
-          const fetchAmount = fetchTripAmount(servedCustomer.transactionAmount, deskCash, midBand);
+          const fetchAmount = fetchTripAmount(cappedAmount, deskCash, midBand);
           startCashTrip(world, branch, staff, 'fetch', fetchAmount);
         } else if (deskCash >= capacity) {
           startCashTrip(world, branch, staff, 'overflow', overflowTripAmount(deskCash, midBand));

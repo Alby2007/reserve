@@ -573,6 +573,8 @@ export function rollCustomerDailyFigures(world: World): void {
   if (minute !== 0) return;
   world.customerFiguresYesterday = { ...world.customerFiguresToday };
   world.customerFiguresToday = emptyCustomerDailyFigures();
+  // The daily cash limit is per account per day: midnight starts a clean slate.
+  for (const account of world.savingsAccounts) account.cashPaidTodayPence = 0;
   for (const branch of world.branches) {
     branch.withdrawnHistoryPence.push(branch.withdrawnTodayPence);
     if (branch.withdrawnHistoryPence.length > 7) {

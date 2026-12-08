@@ -29,7 +29,7 @@ import {
   type LedgerEntry,
   type LedgerTransaction,
 } from './ledger.js';
-import { isMoneyValue, type Money } from './money.js';
+import { isMoneyValue, toMoney, type Money } from './money.js';
 import { customerTileWalkable } from './movement.js';
 import { validateStaffProfile } from './staffProfile.js';
 import { isPlotId } from './plots.js';
@@ -1124,6 +1124,7 @@ function normalizeWorld(value: unknown): World {
       'withdrawalsRefused',
       'withdrawalsServed',
       'withdrawalsBooked',
+      'withdrawalsLimited',
     ] as const)
       requireSafeInteger(source[key], `${field} ${key}`);
     if (
@@ -1148,6 +1149,7 @@ function normalizeWorld(value: unknown): World {
       withdrawalsRefused: source['withdrawalsRefused'] as number,
       withdrawalsServed: source['withdrawalsServed'] as number,
       withdrawalsBooked: source['withdrawalsBooked'] as number,
+      withdrawalsLimited: source['withdrawalsLimited'] as number,
       interestPaid: requireNonNegativeMoney(source['interestPaid'], `${field} interest paid`),
       interestEarned: requireNonNegativeMoney(source['interestEarned'], `${field} interest earned`),
       feesCollected: requireNonNegativeMoney(source['feesCollected'], `${field} fees collected`),
@@ -1428,6 +1430,7 @@ function normalizeWorld(value: unknown): World {
       balance: unknown;
       interestRemainder: unknown;
       leaving: unknown;
+      cashPaidTodayPence: unknown;
     };
     const match = /^account-([1-9]\d*)$/.exec(record.id);
     if (match === null || savingsAccountIds.has(record.id)) invalid();
@@ -1462,6 +1465,12 @@ function normalizeWorld(value: unknown): World {
       invalid();
     }
     if (record.product === 'current' && record.interestRemainder !== 0) invalid();
+    if (
+      !Number.isSafeInteger(record.cashPaidTodayPence) ||
+      (record.cashPaidTodayPence as number) < 0
+    ) {
+      invalid();
+    }
     return {
       id: record.id,
       product: record.product as DepositProduct,
@@ -1471,6 +1480,7 @@ function normalizeWorld(value: unknown): World {
       balance: record.balance as World['savingsAccounts'][number]['balance'],
       interestRemainder: record.interestRemainder as number,
       leaving: record.leaving as boolean,
+      cashPaidTodayPence: record.cashPaidTodayPence as number,
     };
   });
   const nextSavingsAccountNumber = value['nextSavingsAccountNumber'];
@@ -1480,6 +1490,20 @@ function normalizeWorld(value: unknown): World {
   ) {
     invalid();
   }
+
+  const dailyCashLimitValue = value['dailyCashLimit'];
+  if (
+    typeof dailyCashLimitValue !== 'object' ||
+    dailyCashLimitValue === null ||
+    typeof (dailyCashLimitValue as { enabled?: unknown }).enabled !== 'boolean' ||
+    !isMoneyValue((dailyCashLimitValue as { limitPence?: unknown }).limitPence)
+  ) {
+    invalid();
+  }
+  const dailyCashLimit = {
+    enabled: (dailyCashLimitValue as { enabled: boolean }).enabled,
+    limitPence: toMoney((dailyCashLimitValue as { limitPence: number }).limitPence),
+  };
 
   const nextWithdrawalBookingNumber = value['nextWithdrawalBookingNumber'];
   if (
@@ -2183,6 +2207,7 @@ function normalizeWorld(value: unknown): World {
     localEconomy,
     savingsAccountLimit: savingsAccountLimit as number | null,
     currentAccountFeePence: currentAccountFeePence as World['currentAccountFeePence'],
+    dailyCashLimit,
     savingsAccounts,
     nextSavingsAccountNumber: nextSavingsAccountNumber as number,
     nextWithdrawalBookingNumber: nextWithdrawalBookingNumber as number,

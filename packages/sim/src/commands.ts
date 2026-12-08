@@ -39,7 +39,7 @@ import {
   cashOrderRejection,
   cashRushOrderRejection,
 } from './cashShipments.js';
-import { localEconomyEmergencyStigmaTrustCost } from './localEconomy.js';
+import { dailyLimitTrustCost, localEconomyEmergencyStigmaTrustCost } from './localEconomy.js';
 import { emergencyBorrowRejection, emergencyRepayRejection } from './emergencyBorrowing.js';
 import { reconcileCustomersAfterLayoutChange } from './customers.js';
 import type { CommandRejectedEvent, SimEvent } from './events.js';
@@ -188,6 +188,12 @@ export interface CashSetNoticeThresholdCommand {
   enabled: boolean;
   thresholdPence: number;
   branchId?: string;
+}
+
+export interface CashSetDailyLimitCommand {
+  type: 'cash.set-daily-limit';
+  enabled: boolean;
+  limitPence: number;
 }
 
 export interface CashCollectCommand {
@@ -374,6 +380,8 @@ type CommandPlan =
       cashCollectionPence?: Money;
       cashPolicy?: CashPolicy;
       noticeThreshold?: { enabled: boolean; thresholdPence: Money };
+      dailyCashLimit?: { enabled: boolean; limitPence: Money };
+      dailyLimitTrustCostApplied?: boolean;
       savingsRateBps?: number;
       savingsAccountLimit?: number | null;
       serviceId?: ServiceId;
@@ -421,6 +429,7 @@ const BRANCH_COMMAND_TYPES = new Set([
   'cash.order',
   'cash.rush-order',
   'cash.set-notice-threshold',
+  'cash.set-daily-limit',
   'cash.collect',
   'cash.set-policy',
   'branch.open',
@@ -1822,6 +1831,49 @@ function planCashSetNoticeThreshold(
   };
 }
 
+function planCashSetDailyLimit(world: World, command: CashSetDailyLimitCommand): CommandPlan {
+  const commandType = command.type;
+  if (typeof command.enabled !== 'boolean') {
+    return { ok: false, commandType, reason: 'daily limit enabled must be true or false' };
+  }
+  if (!Number.isSafeInteger(command.limitPence) || command.limitPence < 0) {
+    return {
+      ok: false,
+      commandType,
+      reason: 'daily limit must be a non-negative integer number of pence',
+    };
+  }
+  if (command.limitPence % 10_000 !== 0) {
+    return { ok: false, commandType, reason: 'daily limit must be a multiple of £100' };
+  }
+  if (command.limitPence < 10_000) {
+    return { ok: false, commandType, reason: 'daily limit must be at least £100' };
+  }
+  if (command.limitPence > 1_000_000) {
+    return { ok: false, commandType, reason: 'daily limit must be at most £10,000' };
+  }
+  return {
+    ok: true,
+    commandType,
+    description: commandType,
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: [],
+    mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [],
+    entries: [],
+    dailyCashLimit: {
+      enabled: command.enabled,
+      limitPence: toMoney(command.limitPence),
+    },
+    // Turning the limit ON from off is the public announcement that costs
+    // trust; changing the amount while it is already on, and turning it off,
+    // cost nothing.
+    dailyLimitTrustCostApplied: command.enabled && !world.dailyCashLimit.enabled,
+  };
+}
+
 function planCashSetPolicy(
   world: World,
   branch: Branch,
@@ -2161,6 +2213,9 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
         );
         return planned.ok ? { ...planned, branch: branch! } : planned;
       }
+    case 'cash.set-daily-limit':
+      if (!('enabled' in command) || !('limitPence' in command)) return malformed(commandType);
+      return planCashSetDailyLimit(world, command as unknown as CashSetDailyLimitCommand);
     case 'branch.open': {
       const planned = planBranchOpen(world, branch!, command as unknown as BranchOpenCommand);
       return planned.ok ? { ...planned, branch: branch! } : planned;
@@ -2496,6 +2551,13 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   if (plan.noticeThreshold !== undefined && branch !== undefined) {
     branch.noticeThreshold = plan.noticeThreshold;
   }
+  if (plan.dailyCashLimit !== undefined) {
+    world.dailyCashLimit = plan.dailyCashLimit;
+    if (plan.dailyLimitTrustCostApplied === true) {
+      const cost = dailyLimitTrustCost(world.localEconomy.condition);
+      world.town.trust = Math.max(0, world.town.trust - cost);
+    }
+  }
   if (plan.cashPolicy !== undefined && branch !== undefined) {
     branch.cashPolicy = plan.cashPolicy;
   }
@@ -2552,6 +2614,15 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     });
   }
 
+  if (plan.dailyCashLimit !== undefined) {
+    events.push({
+      type: 'cash.daily-limit-set',
+      tick: world.tick,
+      enabled: plan.dailyCashLimit.enabled,
+      limitPence: plan.dailyCashLimit.limitPence,
+      trustCostApplied: plan.dailyLimitTrustCostApplied === true,
+    });
+  }
   events.push({ type: 'command.accepted', tick: world.tick, commandType: plan.commandType });
   return events;
 }

@@ -320,6 +320,7 @@ describe('M5 part 2 multi-branch cash', () => {
       mood: 70,
       balance: toMoney(20_000),
       interestRemainder: 0,
+      cashPaidTodayPence: 0,
       leaving: false,
     });
     world.nextSavingsAccountNumber = 2;

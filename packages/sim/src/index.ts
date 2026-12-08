@@ -159,6 +159,7 @@ export type {
   CashCollectCommand,
   CashOrderCommand,
   CashRushOrderCommand,
+  CashSetDailyLimitCommand,
   CashSetNoticeThresholdCommand,
   CashSetPolicyCommand,
   Command,
@@ -295,6 +296,7 @@ export {
   processLoansMidnight,
 } from './loans.js';
 export {
+  dailyLimitTrustCost,
   localEconomyEmergencyStigmaTrustCost,
   localEconomyBorrowerGrowthFactor,
   localEconomyReturnFactor,

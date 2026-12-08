@@ -401,6 +401,7 @@ export function completeCustomerTransaction(
     if (amount === 0) return;
     if (
       !hasUsableVault(branch) ||
+      world.dailyCashLimit.enabled ||
       world.savingsAccounts.length >= getSavingsAccountMaximum(world)
     ) {
       figures.accountsLost += 1;
@@ -417,6 +418,7 @@ export function completeCustomerTransaction(
       mood: 70,
       balance: amount,
       interestRemainder: 0,
+      cashPaidTodayPence: 0,
       leaving: false,
     });
     customer.accountId = id;
@@ -461,12 +463,29 @@ export function completeCustomerTransaction(
   }
 
   const isCollection = customer.visitType === 'collection';
+  // The daily cash limit applies first, before the notice threshold: the
+  // capped amount is what the counter can hand over today, so it is the
+  // amount the notice decision is made on. Cash already paid to this account
+  // today counts against the limit — it is per account, not per visit.
+  const dailyLimit = world.dailyCashLimit;
+  const limitApplies =
+    dailyLimit.enabled &&
+    (customer.transactionType === 'withdraw' || customer.transactionType === 'close');
+  let servedAmount = amount;
+  let limitBit = false;
+  if (limitApplies && amount > 0) {
+    const remaining = Math.max(0, dailyLimit.limitPence - account.cashPaidTodayPence);
+    if (amount > remaining) {
+      servedAmount = toMoney(Math.max(0, remaining));
+      limitBit = true;
+    }
+  }
   const notice = branch.noticeThreshold;
   if (
     notice.enabled &&
     !isCollection &&
-    amount >= notice.thresholdPence &&
-    amount > 0 &&
+    servedAmount >= notice.thresholdPence &&
+    servedAmount > 0 &&
     branch.withdrawalBookings.every((booking) => booking.accountId !== account.id)
   ) {
     // Large withdrawals need a day's notice: no cash moves today. The visit
@@ -477,7 +496,7 @@ export function completeCustomerTransaction(
       id: `booking-${world.nextWithdrawalBookingNumber}`,
       branchId: branch.id,
       accountId: account.id,
-      amountPence: amount,
+      amountPence: servedAmount,
       bookedDay: today,
       collectDay: today + 1,
       close: customer.transactionType === 'close',
@@ -489,7 +508,7 @@ export function completeCustomerTransaction(
       tick: world.tick,
       branchId: branch.id,
       accountId: account.id,
-      amountPence: amount,
+      amountPence: servedAmount,
       collectDay: today + 1,
     });
     customer.transactionAmount = toMoney(0);
@@ -498,7 +517,7 @@ export function completeCustomerTransaction(
 
   const cashAccount = settlementCashAccount(world, branch, customer);
   const deskCash = world.ledger.balances[cashAccount] ?? toMoney(0);
-  if (deskCash < amount) {
+  if (deskCash < servedAmount) {
     figures.withdrawalsRefused += 1;
     // A collection that cannot be paid rolls to the next day; the customer
     // keeps coming back until the cash is there.
@@ -510,8 +529,8 @@ export function completeCustomerTransaction(
     }
     return;
   }
-  if (amount > 0) {
-    account.balance = toMoney(account.balance - amount);
+  if (servedAmount > 0) {
+    account.balance = toMoney(account.balance - servedAmount);
     postTransaction(
       world.ledger,
       world.tick,
@@ -519,23 +538,36 @@ export function completeCustomerTransaction(
         ? `${productName} account closure`
         : `${productName} withdrawal`,
       [
-        { accountId: depositLedgerAccount(product), amount },
-        { accountId: cashAccount, amount: toMoney(0 - amount) },
+        { accountId: depositLedgerAccount(product), amount: servedAmount },
+        { accountId: cashAccount, amount: toMoney(0 - servedAmount) },
       ],
     );
-    figures.withdrawn = toMoney(figures.withdrawn + amount);
+    figures.withdrawn = toMoney(figures.withdrawn + servedAmount);
     figures.withdrawalsServed += 1;
+    account.cashPaidTodayPence += servedAmount;
     if (isCollection) {
-      branch.withdrawalBookings = branch.withdrawalBookings.filter(
-        (booking) => booking.accountId !== account.id,
-      );
-      (world.pendingSimEvents as object[]).push({
-        type: 'withdrawal.collected',
-        tick: world.tick,
-        branchId: branch.id,
-        accountId: account.id,
-        amountPence: amount,
-      });
+      if (limitBit) {
+        // The capped collection pays what the limit allows; the booking
+        // keeps the rest and rolls to tomorrow without counting as refused.
+        const booking = branch.withdrawalBookings.find(
+          (candidate) => candidate.accountId === account.id,
+        );
+        if (booking !== undefined) {
+          booking.amountPence = toMoney(Math.max(0, booking.amountPence - servedAmount));
+          booking.collectDay += 1;
+        }
+      } else {
+        branch.withdrawalBookings = branch.withdrawalBookings.filter(
+          (booking) => booking.accountId !== account.id,
+        );
+        (world.pendingSimEvents as object[]).push({
+          type: 'withdrawal.collected',
+          tick: world.tick,
+          branchId: branch.id,
+          accountId: account.id,
+          amountPence: servedAmount,
+        });
+      }
     }
     // Same money flow as the world-level figure above, attributed to the branch
     // whose counter served the withdrawal. Display-only history bookkeeping -
@@ -543,7 +575,13 @@ export function completeCustomerTransaction(
     // at the midnight figures rollover.
     branch.withdrawnTodayPence = toMoney(branch.withdrawnTodayPence + amount);
   }
-  if (customer.transactionType === 'close') {
+  if (limitBit) {
+    // Capped, paid, and served — never a refusal. The rest of the request is
+    // dropped for a withdrawal; a closure stays open and leaving and its
+    // holder comes back on the normal next-day leaver visit for more.
+    figures.withdrawalsLimited += 1;
+  }
+  if (customer.transactionType === 'close' && !(limitBit && account.balance > 0)) {
     world.savingsAccounts = world.savingsAccounts.filter(
       (candidate) => candidate.id !== account.id,
     );

@@ -44,6 +44,7 @@ function addAccount(world: World, id: string, balance: number, leaving = false):
     mood: 70,
     balance: toMoney(balance),
     interestRemainder: 0,
+    cashPaidTodayPence: 0,
     leaving,
   });
 }
@@ -84,6 +85,7 @@ describe('M5 part 3 town formulas', () => {
         mood: 70,
         balance: toMoney(1),
         interestRemainder: 0,
+        cashPaidTodayPence: 0,
         leaving: false,
       });
     }

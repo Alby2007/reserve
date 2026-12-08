@@ -35,6 +35,7 @@ function addAccounts(world: World, count: number): void {
       mood: 70,
       balance: toMoney(10_000),
       interestRemainder: 0,
+      cashPaidTodayPence: 0,
       leaving: false,
     });
   }
