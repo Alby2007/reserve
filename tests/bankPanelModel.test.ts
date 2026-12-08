@@ -317,7 +317,9 @@ describe('cashTomorrowForecast', () => {
   it('computes vault + arriving - bookings with the pinned display format', () => {
     const forecast = cashTomorrowForecast(base);
     expect(forecast.resultPence).toBe(400_000);
-    expect(forecast.text).toBe('Cash tomorrow: £5,000 in the vault, +£3,000 arriving, −£4,000 booked (2 customers) = £4,000.');
+    expect(forecast.text).toBe(
+      'Cash tomorrow: £5,000 in the vault, +£3,000 arriving, −£4,000 booked (2 customers) = £4,000.',
+    );
     expect(forecast.ruleLine).toBeNull();
     expect(forecast.warningText).toBeNull();
   });
@@ -329,19 +331,28 @@ describe('cashTomorrowForecast', () => {
 
   it('adds the standing-rule line when the rule is on', () => {
     const forecast = cashTomorrowForecast({ ...base, cashRuleEnabled: true });
-    expect(forecast.ruleLine).toBe('The standing cash rule will top up at 08:00 to cover bookings.');
+    expect(forecast.ruleLine).toBe(
+      'The standing cash rule will top up at 08:00 to cover bookings.',
+    );
   });
 
   it('warns when the result is below zero', () => {
     const forecast = cashTomorrowForecast({ ...base, bookingsDueTotalPence: 900_000 });
     expect(forecast.resultPence).toBeLessThan(0);
-    expect(forecast.warningText).toBe('Not enough cash is coming for tomorrow\u2019s booked withdrawals. Order or rush cash.'.replace('\u2019', "'"));
+    expect(forecast.warningText).toBe(
+      'Not enough cash is coming for tomorrow\u2019s booked withdrawals. Order or rush cash.'.replace(
+        '\u2019',
+        "'",
+      ),
+    );
   });
 
   it('warns when the result is below a busy day, but not below zero', () => {
     const forecast = cashTomorrowForecast({ ...base, bookingsDueTotalPence: 700_000 });
     expect(forecast.resultPence).toBe(100_000);
-    expect(forecast.warningText).toBe("After bookings, tomorrow's vault is below a busy day's withdrawals.");
+    expect(forecast.warningText).toBe(
+      "After bookings, tomorrow's vault is below a busy day's withdrawals.",
+    );
   });
 
   it('prefers the negative warning over the busy-day warning', () => {
@@ -363,9 +374,15 @@ describe('noticeThresholdInputError', () => {
   });
 
   it('rejects non-multiples of £500, small values, and huge values with the command messages', () => {
-    expect(noticeThresholdInputError('499', true)).toBe('notice threshold must be a multiple of £500');
-    expect(noticeThresholdInputError('1500', true)).toBe('notice threshold must be at least £2,000');
-    expect(noticeThresholdInputError('2000000', true)).toBe('notice threshold must be at most £1,000,000');
+    expect(noticeThresholdInputError('499', true)).toBe(
+      'notice threshold must be a multiple of £500',
+    );
+    expect(noticeThresholdInputError('1500', true)).toBe(
+      'notice threshold must be at least £2,000',
+    );
+    expect(noticeThresholdInputError('2000000', true)).toBe(
+      'notice threshold must be at most £1,000,000',
+    );
   });
 
   it('rejects non-numeric input and passes through when disabled', () => {
@@ -376,8 +393,12 @@ describe('noticeThresholdInputError', () => {
 
 describe('withdrawalRefusedAlertText notice tip', () => {
   it('appends the tip when notice is off and omits it when on', () => {
-    expect(withdrawalRefusedAlertText(false, false)).toContain('Tip: turn on notice for large withdrawals.');
+    expect(withdrawalRefusedAlertText(false, false)).toContain(
+      'Tip: turn on notice for large withdrawals.',
+    );
     expect(withdrawalRefusedAlertText(false, true)).not.toContain('Tip:');
-    expect(withdrawalRefusedAlertText(true, false)).toContain('Tip: turn on notice for large withdrawals.');
+    expect(withdrawalRefusedAlertText(true, false)).toContain(
+      'Tip: turn on notice for large withdrawals.',
+    );
   });
 });

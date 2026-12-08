@@ -496,7 +496,12 @@ export function Hud({ controller }: HudProps) {
         ? String(snapshot.noticeThreshold.thresholdPence / 100)
         : String(snapshot.suggestedNoticeThresholdPence / 100),
     );
-  }, [noticeTouched, snapshot.noticeThreshold.enabled, snapshot.noticeThreshold.thresholdPence, snapshot.suggestedNoticeThresholdPence]);
+  }, [
+    noticeTouched,
+    snapshot.noticeThreshold.enabled,
+    snapshot.noticeThreshold.thresholdPence,
+    snapshot.suggestedNoticeThresholdPence,
+  ]);
 
   const sendEmergency = (direction: 'borrow' | 'repay'): void => {
     const error = direction === 'borrow' ? emergencyBorrowError : emergencyRepayError;

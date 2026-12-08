@@ -1,8 +1,13 @@
 import { it, expect } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import {
-  applyCommand, createWorld, getActiveBranch, step, worldTimeAtTick,
-  type Command, type World,
+  applyCommand,
+  createWorld,
+  getActiveBranch,
+  step,
+  worldTimeAtTick,
+  type Command,
+  type World,
 } from '@reserve/sim';
 
 function buildBank(world: World): void {
@@ -60,7 +65,9 @@ it('probe leaver arrival timing', () => {
       const pv = world.town.pendingVisits.filter((v) => v.accountId === accountId);
       const bk = branch.withdrawalBookings.find((b) => b.accountId === accountId);
       const inBank = branch.customers.some((c) => c.accountId === accountId);
-      lines.push(`day ${day}: pending ${pv.map((v) => `${v.kind}@${v.minute}`).join('/') || 'none'} booking ${bk ? 'yes' : 'no'} inBank ${inBank} leaving ${account.leaving}`);
+      lines.push(
+        `day ${day}: pending ${pv.map((v) => `${v.kind}@${v.minute}`).join('/') || 'none'} booking ${bk ? 'yes' : 'no'} inBank ${inBank} leaving ${account.leaving}`,
+      );
       lastDay = day;
       if (bk) break;
     }
