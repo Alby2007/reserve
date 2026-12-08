@@ -451,7 +451,9 @@ export function dailyLimitConfirmWord(condition: 'strong' | 'steady' | 'soft' | 
 }
 
 /** The in-panel confirmation line revealed by the on-toggle. */
-export function dailyLimitConfirmationLine(condition: 'strong' | 'steady' | 'soft' | 'slump'): string {
+export function dailyLimitConfirmationLine(
+  condition: 'strong' | 'steady' | 'soft' | 'slump',
+): string {
   return `Turn on the daily limit? This will damage trust ${dailyLimitConfirmWord(condition)}.`;
 }
 

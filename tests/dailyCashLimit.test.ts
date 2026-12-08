@@ -111,7 +111,11 @@ describe('cash.set-daily-limit validation', () => {
 
   it('accepts £500 and emits the event', () => {
     const world = fixtureWorld({ balancePence: 100_000 });
-    const events = applyCommand(world, { type: 'cash.set-daily-limit', enabled: true, limitPence: 50_000 });
+    const events = applyCommand(world, {
+      type: 'cash.set-daily-limit',
+      enabled: true,
+      limitPence: 50_000,
+    });
     expect(world.dailyCashLimit).toEqual({ enabled: true, limitPence: 50_000 });
     const event = events.find((e) => e.type === 'cash.daily-limit-set');
     expect(event).toMatchObject({ enabled: true, limitPence: 50_000, trustCostApplied: true });
@@ -143,7 +147,9 @@ describe('the limit at the counter', () => {
     injectLeaverVisit(world);
     const served = stepUntil(
       world,
-      () => world.customerFiguresToday.withdrawalsServed > 0 || world.customerFiguresToday.withdrawalsRefused > 0,
+      () =>
+        world.customerFiguresToday.withdrawalsServed > 0 ||
+        world.customerFiguresToday.withdrawalsRefused > 0,
       2 * 1440,
     );
     expect(served).toBe(true);
@@ -163,7 +169,11 @@ describe('the limit at the counter', () => {
     stepToMinute(world, 8 * 60);
     enableLimit(world, 50_000);
     injectLeaverVisit(world, 9 * 60 + 5);
-    const first = stepUntil(world, () => world.customerFiguresToday.withdrawalsServed > 0, 2 * 1440);
+    const first = stepUntil(
+      world,
+      () => world.customerFiguresToday.withdrawalsServed > 0,
+      2 * 1440,
+    );
     expect(first).toBe(true);
     const account = world.savingsAccounts.find((a) => a.id === 'account-1')!;
     expect(account.cashPaidTodayPence).toBe(50_000);
@@ -189,7 +199,11 @@ describe('the limit at the counter', () => {
     injectLeaverVisit(world);
     // £500 a day against £1,200: paid down over at least three visit-days,
     // then the balance reaches zero and the account closes.
-    const closed = stepUntil(world, () => !world.savingsAccounts.some((a) => a.id === 'account-1'), 8 * 1440);
+    const closed = stepUntil(
+      world,
+      () => !world.savingsAccounts.some((a) => a.id === 'account-1'),
+      8 * 1440,
+    );
     expect(closed).toBe(true);
   });
 
@@ -223,7 +237,9 @@ describe('the limit at the counter', () => {
     const branch = getActiveBranch(world);
     const served = stepUntil(
       world,
-      () => world.customerFiguresToday.withdrawalsServed > 0 || world.customerFiguresToday.withdrawalsBooked > 0,
+      () =>
+        world.customerFiguresToday.withdrawalsServed > 0 ||
+        world.customerFiguresToday.withdrawalsBooked > 0,
       2 * 1440,
     );
     expect(served).toBe(true);
@@ -247,7 +263,11 @@ describe('the limit at the counter', () => {
     const startingRefusals = world.customerFiguresToday.withdrawalsRefused;
     // The collection pays at most £500 a day and rolls the rest without ever
     // counting a refusal; the account closes once the instalments reach zero.
-    const closed = stepUntil(world, () => !world.savingsAccounts.some((a) => a.id === 'account-1'), 12 * 1440);
+    const closed = stepUntil(
+      world,
+      () => !world.savingsAccounts.some((a) => a.id === 'account-1'),
+      12 * 1440,
+    );
     expect(closed).toBe(true);
     expect(world.customerFiguresToday.withdrawalsRefused).toBe(startingRefusals);
   });
@@ -262,13 +282,17 @@ describe('the limit at the counter', () => {
       if (key.includes('cash') && balance > 0) {
         postTransaction(world.ledger, world.tick, 'Test drain', [
           { accountId: ACCOUNT_IDS.reserves, amount: toMoney(balance) },
-          { accountId: key, amount: toMoney(-balance) },
+          { accountId: key, amount: toMoney(0 - balance) },
         ]);
       }
     }
     expect(getVaultCashBalance(world, getActiveBranch(world))).toBe(0);
     injectLeaverVisit(world);
-    const refused = stepUntil(world, () => world.customerFiguresToday.withdrawalsRefused > 0, 2 * 1440);
+    const refused = stepUntil(
+      world,
+      () => world.customerFiguresToday.withdrawalsRefused > 0,
+      2 * 1440,
+    );
     expect(refused).toBe(true);
     expect(world.customerFiguresToday.withdrawalsLimited).toBe(0);
   });
@@ -346,17 +370,36 @@ describe('trust cost', () => {
     applyCommand(world, { type: 'cash.set-daily-limit', enabled: true, limitPence: 50_000 });
     expect(world.town.trust).toBe(70);
     // Amount change while on: no cost, and the event reports no trust cost.
-    let events = applyCommand(world, { type: 'cash.set-daily-limit', enabled: true, limitPence: 30_000 });
+    let events = applyCommand(world, {
+      type: 'cash.set-daily-limit',
+      enabled: true,
+      limitPence: 30_000,
+    });
     expect(world.town.trust).toBe(70);
-    expect(events.find((e) => e.type === 'cash.daily-limit-set')).toMatchObject({ trustCostApplied: false });
+    expect(events.find((e) => e.type === 'cash.daily-limit-set')).toMatchObject({
+      trustCostApplied: false,
+    });
     // Off: no cost.
-    events = applyCommand(world, { type: 'cash.set-daily-limit', enabled: false, limitPence: 30_000 });
+    events = applyCommand(world, {
+      type: 'cash.set-daily-limit',
+      enabled: false,
+      limitPence: 30_000,
+    });
     expect(world.town.trust).toBe(70);
-    expect(events.find((e) => e.type === 'cash.daily-limit-set')).toMatchObject({ enabled: false, trustCostApplied: false });
+    expect(events.find((e) => e.type === 'cash.daily-limit-set')).toMatchObject({
+      enabled: false,
+      trustCostApplied: false,
+    });
     // On again: pays again.
-    events = applyCommand(world, { type: 'cash.set-daily-limit', enabled: true, limitPence: 30_000 });
+    events = applyCommand(world, {
+      type: 'cash.set-daily-limit',
+      enabled: true,
+      limitPence: 30_000,
+    });
     expect(world.town.trust).toBe(60);
-    expect(events.find((e) => e.type === 'cash.daily-limit-set')).toMatchObject({ trustCostApplied: true });
+    expect(events.find((e) => e.type === 'cash.daily-limit-set')).toMatchObject({
+      trustCostApplied: true,
+    });
   });
 });
 
@@ -372,7 +415,7 @@ describe('determinism', () => {
       let w = world;
       for (let index = 0; index < 2 * 1440; index += 1) {
         if (withRoundTrip && index === 500) {
-          w = deserialise(serialise(w)) as World;
+          w = deserialise(serialise(w));
         }
         step(w);
       }

@@ -502,7 +502,9 @@ export function Hud({ controller }: HudProps) {
   const sendDailyLimit = (enabled: boolean): void => {
     const parsed = parseDailyLimitInput(dailyLimitPounds);
     if (parsed === null) {
-      setDailyLimitError(dailyLimitInputError(dailyLimitPounds) ?? 'Enter a whole number of pounds.');
+      setDailyLimitError(
+        dailyLimitInputError(dailyLimitPounds) ?? 'Enter a whole number of pounds.',
+      );
       return;
     }
     const events = controller.setDailyCashLimit(enabled, parsed);
@@ -1429,82 +1431,82 @@ export function Hud({ controller }: HudProps) {
                   ) : null}
                 </section>
 
-              <section>
-                <div
-                  className="cash-rule-heading-row"
-                  onMouseEnter={() => setEmergencyTooltipOpen(true)}
-                  onMouseLeave={() => setEmergencyTooltipOpen(false)}
-                  onFocus={() => setEmergencyTooltipOpen(true)}
-                  onBlur={() => setEmergencyTooltipOpen(false)}
-                >
-                  <p className="figures-heading cash-rule-heading">
-                    Emergency borrowing
-                    <span aria-hidden="true" className="info-icon">
-                      ?
-                    </span>
+                <section>
+                  <div
+                    className="cash-rule-heading-row"
+                    onMouseEnter={() => setEmergencyTooltipOpen(true)}
+                    onMouseLeave={() => setEmergencyTooltipOpen(false)}
+                    onFocus={() => setEmergencyTooltipOpen(true)}
+                    onBlur={() => setEmergencyTooltipOpen(false)}
+                  >
+                    <p className="figures-heading cash-rule-heading">
+                      Emergency borrowing
+                      <span aria-hidden="true" className="info-icon">
+                        ?
+                      </span>
+                    </p>
+                    {emergencyTooltipOpen ? (
+                      <InfoTooltip id="emergency-tooltip" text={EMERGENCY_BORROWING_TOOLTIP} />
+                    ) : null}
+                  </div>
+                  <p className="pending-order">
+                    Available {formatMoney(toMoney(snapshot.emergencyBorrowingLimitPence))} — owed{' '}
+                    {formatMoney(toMoney(snapshot.emergencyBorrowingOwedPence))}
                   </p>
-                  {emergencyTooltipOpen ? (
-                    <InfoTooltip id="emergency-tooltip" text={EMERGENCY_BORROWING_TOOLTIP} />
-                  ) : null}
-                </div>
-                <p className="pending-order">
-                  Available {formatMoney(toMoney(snapshot.emergencyBorrowingLimitPence))} — owed{' '}
-                  {formatMoney(toMoney(snapshot.emergencyBorrowingOwedPence))}
-                </p>
-                {snapshot.emergencyBorrowingOwedPence > 0 && (
-                  <p className="fee-disclosure">
-                    Costing about{' '}
-                    {formatMoney(
-                      toMoney(
-                        emergencyBorrowingDailyCostPence(snapshot.emergencyBorrowingOwedPence),
-                      ),
-                    )}{' '}
-                    per day.
-                  </p>
-                )}
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    sendEmergency('borrow');
-                  }}
-                >
-                  <div className="cash-rule-inputs">
-                    <label>
-                      Amount (£)
-                      <input
-                        inputMode="numeric"
-                        min="0"
-                        step="1"
-                        type="number"
-                        value={emergencyPounds}
-                        onChange={(event) => {
-                          setEmergencyPounds(event.target.value);
-                          setEmergencyError(null);
-                        }}
-                      />
-                    </label>
-                  </div>
-                  {emergencyError !== null && <p className="input-error">{emergencyError}</p>}
-                  <div className="form-buttons">
-                    <button disabled={emergencyBorrowError !== null} type="submit">
-                      Borrow
-                    </button>
-                    <button
-                      disabled={emergencyRepayError !== null}
-                      type="button"
-                      onClick={() => sendEmergency('repay')}
-                    >
-                      Repay
-                    </button>
-                  </div>
-                </form>
-                {emergencyWarning !== null && <p className="input-error">{emergencyWarning}</p>}
-                {emergencyFreezeLine !== null && (
-                  <div className="bank-warnings" role="alert">
-                    <p>{emergencyFreezeLine}</p>
-                  </div>
-                )}
-              </section>
+                  {snapshot.emergencyBorrowingOwedPence > 0 && (
+                    <p className="fee-disclosure">
+                      Costing about{' '}
+                      {formatMoney(
+                        toMoney(
+                          emergencyBorrowingDailyCostPence(snapshot.emergencyBorrowingOwedPence),
+                        ),
+                      )}{' '}
+                      per day.
+                    </p>
+                  )}
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      sendEmergency('borrow');
+                    }}
+                  >
+                    <div className="cash-rule-inputs">
+                      <label>
+                        Amount (£)
+                        <input
+                          inputMode="numeric"
+                          min="0"
+                          step="1"
+                          type="number"
+                          value={emergencyPounds}
+                          onChange={(event) => {
+                            setEmergencyPounds(event.target.value);
+                            setEmergencyError(null);
+                          }}
+                        />
+                      </label>
+                    </div>
+                    {emergencyError !== null && <p className="input-error">{emergencyError}</p>}
+                    <div className="form-buttons">
+                      <button disabled={emergencyBorrowError !== null} type="submit">
+                        Borrow
+                      </button>
+                      <button
+                        disabled={emergencyRepayError !== null}
+                        type="button"
+                        onClick={() => sendEmergency('repay')}
+                      >
+                        Repay
+                      </button>
+                    </div>
+                  </form>
+                  {emergencyWarning !== null && <p className="input-error">{emergencyWarning}</p>}
+                  {emergencyFreezeLine !== null && (
+                    <div className="bank-warnings" role="alert">
+                      <p>{emergencyFreezeLine}</p>
+                    </div>
+                  )}
+                </section>
               </section>
             </aside>
           )}
