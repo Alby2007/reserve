@@ -23,7 +23,7 @@ busyDayWithdrawalsPence
 calculateNetRecovery
 canonicalJson
 carriedCashAccountId
-CashSetNoticeThresholdCommand
+type CashSetNoticeThresholdCommand
 CHAIR_COST_PENCE
 clampRepaymentCoolingOffDays
 cleanDayTrustGain

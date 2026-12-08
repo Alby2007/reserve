@@ -292,6 +292,13 @@ by
 seeded chance. Joiners and leaving accounts receive product-tagged visits in the 09:00-16:30
 arrival window, with peak minutes twice as likely.
 
+Large withdrawals can require a day's notice, per branch. A withdrawal at or above the threshold
+is not paid at the counter: the customer books it and collects the next day, and the standing
+cash rule tops up at 08:00 to cover the day's bookings. A collection the vault cannot pay is
+refused like any other and rolls to the next day. Unstaffed counters no longer count as refused
+withdrawals at all — a customer who never reaches a staffed counter is turned away, a service
+failure rather than a refusal.
+
 Joiners open the product carried by their visit. If they cannot open one, they stay with
 Castlegate and count as a lost joiner. Leavers close that product's account for its balance at
 arrival; if refused or unserved they keep the leaving flag and return the next day. Routine

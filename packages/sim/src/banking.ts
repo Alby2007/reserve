@@ -475,7 +475,7 @@ export function completeCustomerTransaction(
     });
     world.nextWithdrawalBookingNumber += 1;
     figures.withdrawalsBooked += 1;
-    world.pendingSimEvents.push({
+    (world.pendingSimEvents as object[]).push({
       type: 'withdrawal.booked',
       tick: world.tick,
       branchId: branch.id,
@@ -520,7 +520,7 @@ export function completeCustomerTransaction(
       branch.withdrawalBookings = branch.withdrawalBookings.filter(
         (booking) => booking.accountId !== account.id,
       );
-      world.pendingSimEvents.push({
+      (world.pendingSimEvents as object[]).push({
         type: 'withdrawal.collected',
         tick: world.tick,
         branchId: branch.id,

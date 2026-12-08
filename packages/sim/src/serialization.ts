@@ -686,16 +686,19 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
 
   const noticeValue = branchValue['noticeThreshold'];
   if (!isRecord(noticeValue)) fail('branch notice threshold must be an object');
-  const noticeRecord = noticeValue as Record<string, unknown>;
+  const noticeRecord = noticeValue;
   if (typeof noticeRecord['enabled'] !== 'boolean') fail('branch notice enabled must be boolean');
-  if (!isMoneyValue(noticeRecord['thresholdPence']) || (noticeRecord['thresholdPence'] as number) < 0) {
+  if (
+    !isMoneyValue(noticeRecord['thresholdPence']) ||
+    (noticeRecord['thresholdPence'] as number) < 0
+  ) {
     fail('branch notice threshold must be a non-negative safe integer');
   }
   const bookingsValue = branchValue['withdrawalBookings'];
   if (!Array.isArray(bookingsValue)) fail('branch withdrawal bookings must be an array');
   const withdrawalBookings = bookingsValue.map((entry, index) => {
     if (!isRecord(entry)) fail(`booking ${index} must be an object`);
-    const record = entry as Record<string, unknown>;
+    const record = entry;
     for (const key of ['id', 'branchId', 'accountId'] as const) {
       if (typeof record[key] !== 'string') fail(`booking ${index} ${key} must be a string`);
     }
@@ -712,10 +715,10 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       id: record['id'] as string,
       branchId: record['branchId'] as string,
       accountId: record['accountId'] as string,
-      amountPence: record['amountPence'] as Money,
+      amountPence: record['amountPence'],
       bookedDay: record['bookedDay'] as number,
       collectDay: record['collectDay'] as number,
-      close: record['close'] as boolean,
+      close: record['close'],
     };
   });
 
@@ -987,8 +990,8 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     withdrawnTodayPence: withdrawnTodayValue,
     withdrawnHistoryPence,
     noticeThreshold: {
-      enabled: noticeRecord['enabled'] as boolean,
-      thresholdPence: noticeRecord['thresholdPence'] as Money,
+      enabled: noticeRecord['enabled'],
+      thresholdPence: noticeRecord['thresholdPence'],
     },
     withdrawalBookings,
     highestItemNumber,

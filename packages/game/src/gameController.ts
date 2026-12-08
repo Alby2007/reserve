@@ -288,6 +288,8 @@ function commandLabel(command: Command): string {
       return 'Standing cash rule';
     case 'cash.rush-order':
       return 'Rush cash delivery';
+    case 'cash.set-notice-threshold':
+      return 'Notice for large withdrawals';
     case 'reserves.borrow':
       return 'Emergency borrow';
     case 'reserves.repay':

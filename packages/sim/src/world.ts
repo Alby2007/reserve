@@ -553,8 +553,10 @@ export interface World {
   /** Transient in-tick event buffer: banking service deep inside a tick cannot
    * return events through the customer pipeline, so it stages them here and
    * step() drains the buffer into its event list before returning. Always
-   * empty between steps. */
-  pendingSimEvents: import('./events.js').SimEvent[];
+   * empty between steps. Typed loosely because typing it as SimEvent[] would
+   * close a module cycle through events -> grid -> world; the push and drain
+   * sites in banking.ts/step.ts carry the real types. */
+  pendingSimEvents: unknown[];
   reserveInterestRemainder: number;
   emergencyBorrowingInterestRemainder: number;
   /** Independent deterministic hiring market. Hidden internals stay out of HUD snapshots. */

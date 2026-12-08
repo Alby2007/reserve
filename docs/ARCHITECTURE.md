@@ -524,7 +524,12 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 32 adds the `withdrawalsServed` count to the daily customer figures and the
+`SAVE_VERSION` 33 adds per-branch notice-for-large-withdrawals state (`noticeThreshold`,
+`withdrawalBookings`), the `nextWithdrawalBookingNumber` counter, a transient in-tick event
+buffer, and the `withdrawalsBooked` daily figure. Withdrawals at or above an enabled threshold
+are booked for next-day collection instead of paid at the counter; collections arrive as a new
+`collection` visit kind through the midnight pending-visits scheduling. The standing cash rule's
+08:00 target includes bookings due that day. `SAVE_VERSION` 32 adds the `withdrawalsServed` count to the daily customer figures and the
 town's `lastRefusalDay` tracker, and retunes the midnight trust rules around them: the refusal penalty now scales with the share of attempts
 refused, and clean days with withdrawals visibly served recover faster. `SAVE_VERSION` 31 adds each branch's `rushDelivery` record — the amount and arrival tick of a
 same-day rush cash delivery in transit — plus the lazily created per-branch `rush-transit` ledger

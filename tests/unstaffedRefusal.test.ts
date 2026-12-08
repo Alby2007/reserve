@@ -8,7 +8,6 @@ import {
   type Command,
   type World,
 } from '@reserve/sim';
-import { paceBankCommands } from '../scripts/paceBank.ts';
 
 function send(world: World, command: Command): void {
   applyCommand(world, command);
@@ -56,7 +55,7 @@ describe('unstaffed counters are not refused withdrawals', () => {
     stepDays(world, 10);
     expect(world.savingsAccounts.length).toBeGreaterThan(0);
     // Fire every teller: counters are now unstaffed.
-    for (const staff of [...world.branches[0]!.staff]) {
+    for (const staff of [...world.branches[0].staff]) {
       if (staff.role === 'teller') {
         send(world, { type: 'staff.fire', staffId: staff.id });
       }
@@ -76,7 +75,7 @@ describe('unstaffed counters are not refused withdrawals', () => {
     buildBank(world);
     stepDays(world, 10);
     // Drain the vault so staffed counters cannot pay.
-    const branch = world.branches[0]!;
+    const branch = world.branches[0];
     const vaultCash = getVaultCashBalance(world, branch);
     if (vaultCash > 0) {
       send(world, { type: 'cash.collect', amount: vaultCash, branchId: branch.id });

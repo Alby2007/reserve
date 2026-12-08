@@ -2152,8 +2152,7 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
         return planned.ok ? { ...planned, branch: branch! } : planned;
       }
     case 'cash.set-notice-threshold':
-      if (!('enabled' in command) || !('thresholdPence' in command))
-        return malformed(commandType);
+      if (!('enabled' in command) || !('thresholdPence' in command)) return malformed(commandType);
       {
         const planned = planCashSetNoticeThreshold(
           world,

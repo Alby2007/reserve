@@ -780,17 +780,11 @@ function failedCounterVisit(
 ): void {
   if (failure === null) return;
   if (visit.visitType === 'joiner') world.customerFiguresToday.accountsLost += 1;
-  if (
-    (visit.transactionType === 'withdraw' || visit.transactionType === 'close') &&
-    failure !== 'no-place'
-  ) {
-    // A withdrawal visit that never reaches a staffed counter is a service
-    // failure, not a refusal: nobody counted out the customer's cash and had
-    // to turn them down. Those count as turned away. The genuine refusal —
-    // a staffed counter that cannot pay — is counted in banking.ts and is
-    // the only kind that costs trust.
-    world.customerFiguresToday.turnedAway += 1;
-  }
+  // A withdrawal visit that never reaches a staffed counter is a service
+  // failure, not a refusal: nobody counted out the customer's cash and had
+  // to turn them down. It is already counted as turned away by the spawn
+  // pipeline like every other failed visit; the refusal figure is only for
+  // a staffed counter that cannot pay, counted in banking.ts.
 }
 
 function spawnCounterVisit(world: World, branch: Branch, visit: VisitSpec): void {
@@ -819,9 +813,7 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
     return;
   }
 
-  const account = world.savingsAccounts.find(
-    (candidate) => candidate.id === pending.accountId,
-  );
+  const account = world.savingsAccounts.find((candidate) => candidate.id === pending.accountId);
   if (account === undefined) return;
   if (pending.kind === 'leaver' && !account.leaving) return;
   const isCollection = pending.kind === 'collection';
