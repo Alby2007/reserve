@@ -1310,11 +1310,6 @@ button:disabled {
   font: inherit;
 }
 
-.cash-rule-hint {
-  margin: 0.4rem 0 0;
-  color: #aab7ad;
-}
-
 .info-tooltip {
   position: fixed;
   z-index: 8;

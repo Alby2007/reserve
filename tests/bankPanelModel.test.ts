@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  cashPolicyHintText,
-  cashPolicyInputError,
-  cashPolicyInputsDirty,
-  cashPolicyMidpointPence,
-  cashPolicyStatusText,
-  cashPolicyToggleOn,
+  cashPolicyApplyEnabled,
+  cashPolicyFormDiffers,
+  cashPolicyFormStatus,
   idleVaultCashDailyCostPence,
+  shouldSyncCashPolicyForm,
   STANDING_CASH_RULE_TOOLTIP,
 } from '../packages/game/src/bankPanelModel';
 
@@ -24,86 +22,84 @@ describe('idleVaultCashDailyCostPence', () => {
   });
 });
 
-describe('cashPolicyMidpointPence', () => {
-  it('is the floor of the band midpoint, including odd pence', () => {
-    expect(cashPolicyMidpointPence(0, 10_000_000)).toBe(5_000_000);
-    expect(cashPolicyMidpointPence(1, 10_000_000)).toBe(5_000_000);
-    expect(cashPolicyMidpointPence(0, 999_999)).toBe(499_999);
+// Vault capacity £100,000 throughout; stored band min £0, max £100,000.
+const CAPACITY = 10_000_000;
+
+describe('cashPolicyFormStatus', () => {
+  it('reads off when the rule is off in the sim and the form is unchanged', () => {
+    expect(cashPolicyFormStatus(false, '0', '100000', false, 0, CAPACITY, CAPACITY)).toEqual({
+      kind: 'off',
+      text: 'Rule is off.',
+    });
   });
 
-  it('equals the band edge when minimum equals maximum', () => {
-    expect(cashPolicyMidpointPence(400_000, 400_000)).toBe(400_000);
+  it('states the sim band when the rule is on and the form is unchanged', () => {
+    expect(
+      cashPolicyFormStatus(true, '10000', '80000', true, 1_000_000, 8_000_000, CAPACITY),
+    ).toEqual({ kind: 'on', text: 'On. Keeps the vault between £10,000 and £80,000.' });
+  });
+
+  it('says not applied when the form differs from the sim, in either direction', () => {
+    expect(cashPolicyFormStatus(true, '0', '100000', false, 0, CAPACITY, CAPACITY).kind).toBe(
+      'not-applied',
+    );
+    expect(cashPolicyFormStatus(false, '0', '90000', false, 0, CAPACITY, CAPACITY).kind).toBe(
+      'not-applied',
+    );
+  });
+
+  it('surfaces invalid input as an error message', () => {
+    const status = cashPolicyFormStatus(false, 'abc', '100000', false, 0, CAPACITY, CAPACITY);
+    expect(status).toEqual({ kind: 'error', message: 'Enter whole numbers of pounds.' });
+    const inverted = cashPolicyFormStatus(false, '90000', '10000', false, 0, CAPACITY, CAPACITY);
+    expect(inverted).toEqual({ kind: 'error', message: 'Minimum must not be above the maximum.' });
   });
 });
 
-describe('cashPolicyHintText', () => {
-  it('formats capacity and midpoint with thousands separators', () => {
-    expect(cashPolicyHintText(0, 10_000_000, 10_000_000)).toBe(
-      'Vault holds up to £100,000. After a shipment the vault lands on £50,000.',
+describe('cashPolicyApplyEnabled', () => {
+  it('is enabled only when the inputs are valid and differ from the sim', () => {
+    // Unchanged form: disabled.
+    expect(cashPolicyApplyEnabled(false, '0', '100000', false, 0, CAPACITY, CAPACITY)).toBe(false);
+    // Valid change: enabled.
+    expect(cashPolicyApplyEnabled(true, '0', '100000', false, 0, CAPACITY, CAPACITY)).toBe(true);
+    expect(cashPolicyApplyEnabled(false, '0', '90000', false, 0, CAPACITY, CAPACITY)).toBe(true);
+    // Invalid input: disabled even though it differs.
+    expect(cashPolicyApplyEnabled(false, 'abc', '100000', false, 0, CAPACITY, CAPACITY)).toBe(
+      false,
     );
-  });
-
-  it('tracks the midpoint as the inputs change', () => {
-    expect(cashPolicyHintText(200_000, 800_000, 10_000_000)).toBe(
-      'Vault holds up to £100,000. After a shipment the vault lands on £5,000.',
+    expect(cashPolicyApplyEnabled(false, '90000', '10000', false, 0, CAPACITY, CAPACITY)).toBe(
+      false,
     );
-    expect(cashPolicyHintText(400_000, 400_000, 10_000_000)).toContain('lands on £4,000.');
+    // Enabling above capacity: disabled.
+    expect(cashPolicyApplyEnabled(true, '0', '200000', false, 0, CAPACITY, CAPACITY)).toBe(false);
   });
 });
 
-describe('cashPolicyStatusText', () => {
-  it('reads off when disabled regardless of the band', () => {
-    expect(cashPolicyStatusText(false, 0, 10_000_000)).toBe('Rule is off.');
+describe('shouldSyncCashPolicyForm', () => {
+  it('re-syncs when clean and keeps unapplied edits on a plain refresh', () => {
+    expect(shouldSyncCashPolicyForm(false, false)).toBe(true);
+    expect(shouldSyncCashPolicyForm(false, true)).toBe(false);
   });
 
-  it('states the band when enabled', () => {
-    expect(cashPolicyStatusText(true, 0, 10_000_000)).toBe(
-      'On. Keeps the vault between £0 and £100,000.',
-    );
-  });
-});
-
-describe('cashPolicyInputError', () => {
-  it('rejects non-numeric input, min above max, and max above capacity when enabling', () => {
-    expect(cashPolicyInputError('abc', '100', 10_000_000, true)).toBe(
-      'Enter whole numbers of pounds.',
-    );
-    expect(cashPolicyInputError('200', '100', 10_000_000, true)).toBe(
-      'Minimum must not be above the maximum.',
-    );
-    expect(cashPolicyInputError('0', '200000', 10_000_000, true)).toBe(
-      'Maximum is above the vault capacity of £100,000.',
-    );
-  });
-
-  it('ignores capacity while the rule is off and accepts valid input', () => {
-    expect(cashPolicyInputError('0', '200000', 10_000_000, false)).toBeNull();
-    expect(cashPolicyInputError('0', '100000', 10_000_000, true)).toBeNull();
+  it('always re-syncs when the stored policy itself changed', () => {
+    expect(shouldSyncCashPolicyForm(true, false)).toBe(true);
+    expect(shouldSyncCashPolicyForm(true, true)).toBe(true);
   });
 });
 
-describe('cashPolicyInputsDirty', () => {
-  it('is dirty only when valid and changed from the stored band', () => {
-    expect(cashPolicyInputsDirty('0', '100000', 0, 10_000_000)).toBe(false);
-    expect(cashPolicyInputsDirty('0', '90000', 0, 10_000_000)).toBe(true);
-    expect(cashPolicyInputsDirty('1000', '100000', 0, 10_000_000)).toBe(true);
-    expect(cashPolicyInputsDirty('abc', '100000', 0, 10_000_000)).toBe(false);
-  });
-});
-
-describe('cashPolicyToggleOn', () => {
-  it('follows the snapshot policy, not local form state', () => {
-    expect(cashPolicyToggleOn(true)).toBe(true);
-    expect(cashPolicyToggleOn(false)).toBe(false);
+describe('cashPolicyFormDiffers', () => {
+  it('compares the form against the effective band, treating invalid input as dirty', () => {
+    expect(cashPolicyFormDiffers(false, '0', '100000', false, 0, CAPACITY)).toBe(false);
+    expect(cashPolicyFormDiffers(true, '0', '100000', false, 0, CAPACITY)).toBe(true);
+    expect(cashPolicyFormDiffers(false, '', '100000', false, 0, CAPACITY)).toBe(true);
   });
 });
 
 describe('STANDING_CASH_RULE_TOOLTIP', () => {
   it('contains the key facts', () => {
     expect(STANDING_CASH_RULE_TOOLTIP).toContain('08:00');
-    expect(STANDING_CASH_RULE_TOOLTIP).toContain('midpoint');
+    expect(STANDING_CASH_RULE_TOOLTIP).toContain('above the maximum');
+    expect(STANDING_CASH_RULE_TOOLTIP).toContain('below the minimum');
     expect(STANDING_CASH_RULE_TOOLTIP).toContain('£30');
-    expect(STANDING_CASH_RULE_TOOLTIP).toContain('yours goes first');
-    expect(STANDING_CASH_RULE_TOOLTIP).toContain('reserves below your lending minimum');
   });
 });

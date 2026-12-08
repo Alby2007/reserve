@@ -32,12 +32,13 @@ import {
   wholePoundsToPence,
 } from './bankingPanel';
 import {
-  cashPolicyHintText,
-  cashPolicyInputError,
-  cashPolicyInputsDirty,
-  cashPolicyStatusText,
+  cashPolicyApplyEnabled,
+  cashPolicyFormDiffers,
+  cashPolicyFormStatus,
+  effectiveStoredBand,
   idleVaultCashDailyCostPence,
   parseCashPolicyInputs,
+  shouldSyncCashPolicyForm,
   STANDING_CASH_RULE_TOOLTIP,
 } from './bankPanelModel';
 import { clampedHoverCardLeft } from './staffMenuModel';
@@ -296,6 +297,7 @@ export function Hud({ controller }: HudProps) {
   const [cashPolicyMinPounds, setCashPolicyMinPounds] = useState('');
   const [cashPolicyMaxPounds, setCashPolicyMaxPounds] = useState('');
   const [cashPolicyError, setCashPolicyError] = useState<string | null>(null);
+  const [cashPolicyEnabled, setCashPolicyEnabled] = useState(false);
   const [cashRuleTooltipOpen, setCashRuleTooltipOpen] = useState(false);
   const [accountLimitInput, setAccountLimitInput] = useState('');
   const [minimumReserveInput, setMinimumReserveInput] = useState('');
@@ -345,16 +347,37 @@ export function Hud({ controller }: HudProps) {
     storedCashPolicy.minVaultPence === 0 &&
     storedCashPolicy.maxVaultPence === 0;
 
-  // Re-sync the rule inputs only when the stored policy itself changes —
-  // snapshot refreshes every frame must not clobber what the player is typing.
+  // Re-sync the rule inputs when the stored policy itself changes (Apply,
+  // save or replay load). Snapshot refreshes alone must not clobber unapplied
+  // edits, so a dirty form is left untouched unless the stored policy moved.
+  const cashPolicyStoredKey = `${storedCashPolicy.enabled}:${storedCashPolicy.minVaultPence}:${storedCashPolicy.maxVaultPence}:${cashPolicyIsDefault}`;
+  const lastCashPolicyKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    setCashPolicyMinPounds(String(storedCashPolicy.minVaultPence / 100));
-    setCashPolicyMaxPounds(
-      String(
-        (cashPolicyIsDefault ? snapshot.vaultCapacityPence : storedCashPolicy.maxVaultPence) / 100,
-      ),
+    const storedChanged = lastCashPolicyKeyRef.current !== cashPolicyStoredKey;
+    lastCashPolicyKeyRef.current = cashPolicyStoredKey;
+    const band = effectiveStoredBand(
+      storedCashPolicy.minVaultPence,
+      storedCashPolicy.maxVaultPence,
+      cashPolicyIsDefault,
+      snapshot.vaultCapacityPence,
     );
+    const dirty = cashPolicyFormDiffers(
+      cashPolicyEnabled,
+      cashPolicyMinPounds,
+      cashPolicyMaxPounds,
+      storedCashPolicy.enabled,
+      band.minVaultPence,
+      band.maxVaultPence,
+    );
+    if (!shouldSyncCashPolicyForm(storedChanged, dirty)) return;
+    setCashPolicyEnabled(storedCashPolicy.enabled);
+    setCashPolicyMinPounds(String(storedCashPolicy.minVaultPence / 100));
+    setCashPolicyMaxPounds(String(band.maxVaultPence / 100));
   }, [
+    cashPolicyStoredKey,
+    cashPolicyEnabled,
+    cashPolicyMinPounds,
+    cashPolicyMaxPounds,
     storedCashPolicy.enabled,
     storedCashPolicy.minVaultPence,
     storedCashPolicy.maxVaultPence,
@@ -416,45 +439,39 @@ export function Hud({ controller }: HudProps) {
     );
   };
 
-  // The toggle commands the sim immediately; it reads the snapshot, so a
-  // rejected command leaves it in the real state with no form/sim mismatch.
-  const onCashPolicyToggle = (nextEnabled: boolean): void => {
+  const onCashPolicyApply = (): void => {
     const parsed = parseCashPolicyInputs(cashPolicyMinPounds, cashPolicyMaxPounds);
-    if (!nextEnabled) {
-      const minPence = parsed?.minVaultPence ?? storedCashPolicy.minVaultPence;
-      const maxPence =
-        parsed?.maxVaultPence ??
-        (cashPolicyIsDefault ? snapshot.vaultCapacityPence : storedCashPolicy.maxVaultPence);
-      sendCashPolicy(false, minPence, maxPence);
+    if (parsed === null) {
+      setCashPolicyError('Enter whole numbers of pounds.');
       return;
     }
-    const error = cashPolicyInputError(
-      cashPolicyMinPounds,
-      cashPolicyMaxPounds,
-      snapshot.vaultCapacityPence,
-      true,
-    );
-    if (error !== null || parsed === null) {
-      setCashPolicyError(error ?? 'Enter whole numbers of pounds.');
-      return;
-    }
-    sendCashPolicy(true, parsed.minVaultPence, parsed.maxVaultPence);
+    sendCashPolicy(cashPolicyEnabled, parsed.minVaultPence, parsed.maxVaultPence);
   };
 
-  const onCashPolicyUpdate = (): void => {
-    const parsed = parseCashPolicyInputs(cashPolicyMinPounds, cashPolicyMaxPounds);
-    const error = cashPolicyInputError(
-      cashPolicyMinPounds,
-      cashPolicyMaxPounds,
-      snapshot.vaultCapacityPence,
-      true,
-    );
-    if (error !== null || parsed === null) {
-      setCashPolicyError(error ?? 'Enter whole numbers of pounds.');
-      return;
-    }
-    sendCashPolicy(true, parsed.minVaultPence, parsed.maxVaultPence);
-  };
+  const cashPolicyBand = effectiveStoredBand(
+    storedCashPolicy.minVaultPence,
+    storedCashPolicy.maxVaultPence,
+    cashPolicyIsDefault,
+    snapshot.vaultCapacityPence,
+  );
+  const cashPolicyStatus = cashPolicyFormStatus(
+    cashPolicyEnabled,
+    cashPolicyMinPounds,
+    cashPolicyMaxPounds,
+    storedCashPolicy.enabled,
+    cashPolicyBand.minVaultPence,
+    cashPolicyBand.maxVaultPence,
+    snapshot.vaultCapacityPence,
+  );
+  const cashPolicyApplyOn = cashPolicyApplyEnabled(
+    cashPolicyEnabled,
+    cashPolicyMinPounds,
+    cashPolicyMaxPounds,
+    storedCashPolicy.enabled,
+    cashPolicyBand.minVaultPence,
+    cashPolicyBand.maxVaultPence,
+    snapshot.vaultCapacityPence,
+  );
 
   const submitAccountLimit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -993,9 +1010,9 @@ export function Hud({ controller }: HudProps) {
                   <label className="cash-rule-toggle">
                     <input
                       aria-describedby="cash-rule-tooltip"
-                      checked={snapshot.cashPolicy.enabled}
+                      checked={cashPolicyEnabled}
                       type="checkbox"
-                      onChange={(event) => onCashPolicyToggle(event.target.checked)}
+                      onChange={(event) => setCashPolicyEnabled(event.target.checked)}
                     />
                     On
                   </label>
@@ -1025,40 +1042,22 @@ export function Hud({ controller }: HudProps) {
                     />
                   </label>
                 </div>
+                {cashPolicyStatus.kind === 'error' && (
+                  <p className="input-error">{cashPolicyStatus.message}</p>
+                )}
                 {cashPolicyError !== null && <p className="input-error">{cashPolicyError}</p>}
-                {(() => {
-                  const parsed = parseCashPolicyInputs(cashPolicyMinPounds, cashPolicyMaxPounds);
-                  if (parsed === null) return null;
-                  return (
-                    <p className="cash-rule-hint">
-                      {cashPolicyHintText(
-                        parsed.minVaultPence,
-                        parsed.maxVaultPence,
-                        snapshot.vaultCapacityPence,
-                      )}
-                    </p>
-                  );
-                })()}
-                {snapshot.cashPolicy.enabled &&
-                cashPolicyInputsDirty(
-                  cashPolicyMinPounds,
-                  cashPolicyMaxPounds,
-                  storedCashPolicy.minVaultPence,
-                  storedCashPolicy.maxVaultPence,
-                ) ? (
-                  <div className="form-buttons">
-                    <button type="button" onClick={onCashPolicyUpdate}>
-                      Update rule
-                    </button>
-                  </div>
-                ) : null}
-                <p className="pending-order">
-                  {cashPolicyStatusText(
-                    snapshot.cashPolicy.enabled,
-                    snapshot.cashPolicy.minVaultPence,
-                    snapshot.cashPolicy.maxVaultPence,
-                  )}
-                </p>
+                <div className="form-buttons">
+                  <button disabled={!cashPolicyApplyOn} type="button" onClick={onCashPolicyApply}>
+                    Apply rule
+                  </button>
+                </div>
+                {cashPolicyStatus.kind !== 'error' && (
+                  <p className="pending-order">
+                    {cashPolicyStatus.kind === 'not-applied'
+                      ? 'Not applied yet.'
+                      : cashPolicyStatus.text}
+                  </p>
+                )}
                 <p className="fee-disclosure">
                   Idle vault cash costs about{' '}
                   {formatMoney(toMoney(idleVaultCashDailyCostPence(snapshot.vaultCashPence)))} per
