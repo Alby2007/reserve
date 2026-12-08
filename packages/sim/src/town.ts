@@ -230,6 +230,35 @@ function rollLeavers(world: World, product: DepositProduct): number {
   return leavers;
 }
 
+/**
+ * Nightly trust loss for a day with refused withdrawals, scaled to the share
+ * of attempts refused rather than the raw count: a handful of refusals in a
+ * busy bank barely registers, while refusing everyone is catastrophic. The
+ * loss is the refused percentage of all withdrawal attempts, ceiled, capped
+ * at 30, never zero when anyone was refused. Integer arithmetic throughout.
+ */
+export function refusalTrustLoss(served: number, refused: number): number {
+  if (refused <= 0) return 0;
+  const attempts = served + refused;
+  return Math.min(30, Math.ceil((100 * refused) / attempts));
+}
+
+/**
+ * Nightly trust gain for a clean day — no refusals — while the bank trades.
+ * Serving withdrawals visibly is what rebuilds confidence: a bank watchers
+ * can see paying out recovers quickly (6 below the panic line at 30, then 3
+ * up to 70, then 1). A quiet day with no withdrawals at all keeps the older,
+ * slower rule: the town simply hears nothing bad.
+ */
+export function cleanDayTrustGain(trust: number, served: number): number {
+  if (served > 0) {
+    if (trust < 30) return 6;
+    if (trust < 70) return 3;
+    return 1;
+  }
+  return trust < 30 ? 4 : 1;
+}
+
 /** Runs the nightly town switching rules after daily figures have rolled over. */
 export function processTownMidnight(world: World): void {
   world.weather.today = world.weather.tomorrow;
@@ -242,10 +271,13 @@ export function processTownMidnight(world: World): void {
   if (yesterday.withdrawalsRefused > 0) {
     world.town.trust = Math.max(
       0,
-      world.town.trust - Math.min(30, yesterday.withdrawalsRefused * 3),
+      world.town.trust - refusalTrustLoss(yesterday.withdrawalsServed, yesterday.withdrawalsRefused),
     );
   } else if (isBankTrading(world)) {
-    world.town.trust = Math.min(100, world.town.trust + (world.town.trust < 30 ? 4 : 1));
+    world.town.trust = Math.min(
+      100,
+      world.town.trust + cleanDayTrustGain(world.town.trust, yesterday.withdrawalsServed),
+    );
   }
 
   const counterVisits =

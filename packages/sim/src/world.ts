@@ -334,6 +334,10 @@ export interface CustomerDailyFigures {
   paidIn: Money;
   withdrawn: Money;
   withdrawalsRefused: number;
+  /** Withdrawal transactions completed at a counter this day. Counted with
+   * withdrawalsRefused it gives the day's withdrawal attempts, the base the
+   * nightly trust penalty scales against. */
+  withdrawalsServed: number;
   interestPaid: Money;
   interestEarned: Money;
   feesCollected: Money;
@@ -772,6 +776,7 @@ export function emptyCustomerDailyFigures(): CustomerDailyFigures {
     paidIn: toMoney(0),
     withdrawn: toMoney(0),
     withdrawalsRefused: 0,
+    withdrawalsServed: 0,
     interestPaid: toMoney(0),
     interestEarned: toMoney(0),
     feesCollected: toMoney(0),

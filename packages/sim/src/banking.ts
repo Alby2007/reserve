@@ -452,6 +452,7 @@ export function completeCustomerTransaction(
       ],
     );
     figures.withdrawn = toMoney(figures.withdrawn + amount);
+    figures.withdrawalsServed += 1;
     // Same money flow as the world-level figure above, attributed to the branch
     // whose counter served the withdrawal. Display-only history bookkeeping -
     // no simulation behaviour reads it. Rolled into the branch's 7-day history
