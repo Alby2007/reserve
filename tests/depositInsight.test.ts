@@ -192,12 +192,20 @@ describe('closure payouts in the movement history', () => {
     return world;
   }
 
-  function movementTotals(world: World): { withdrawn: number; closedPence: number; closed: number } {
-    const entries = world.town.depositMovementHistory.filter((entry) => entry.product === 'savings');
+  function movementTotals(world: World): {
+    withdrawn: number;
+    closedPence: number;
+    closed: number;
+  } {
+    const entries = world.town.depositMovementHistory.filter(
+      (entry) => entry.product === 'savings',
+    );
     const today = world.town.depositMovementToday.savings;
     return {
-      withdrawn: entries.reduce((total, entry) => total + entry.withdrawnPence, 0) + today.withdrawnPence,
-      closedPence: entries.reduce((total, entry) => total + entry.closedPence, 0) + today.closedPence,
+      withdrawn:
+        entries.reduce((total, entry) => total + entry.withdrawnPence, 0) + today.withdrawnPence,
+      closedPence:
+        entries.reduce((total, entry) => total + entry.closedPence, 0) + today.closedPence,
       closed: entries.reduce((total, entry) => total + entry.closed, 0) + today.closed,
     };
   }

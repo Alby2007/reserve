@@ -526,7 +526,6 @@ describe('deposit cost view', () => {
     expect(view.carryLine).toBe('Unlent deposits roughly break even.');
     expect(view.carryIsWarning).toBe(false);
   });
-
 });
 
 describe('deposit movement view', () => {

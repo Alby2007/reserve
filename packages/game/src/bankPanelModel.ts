@@ -569,7 +569,9 @@ export function depositMovementView(input: {
   const trstWord = trustWord(input.trust);
   const unhappyPct = Math.round(input.unhappyShare * 100);
   const closureClause =
-    input.closedPence > 0 ? `, including ${formatWholePounds(input.closedPence)} from closed accounts` : '';
+    input.closedPence > 0
+      ? `, including ${formatWholePounds(input.closedPence)} from closed accounts`
+      : '';
   const summaryLine = `Savings: +${input.savingsOpened} opened, −${input.savingsClosed} closed. Current: +${input.currentOpened} opened, −${input.currentClosed} closed. Customers paid in ${formatWholePounds(input.paidInPence)} and took out ${formatWholePounds(input.withdrawnPence)}${closureClause}.`;
   const rateLine = `Your savings rate is ${rateWord === 'level' ? 'level with' : rateWord} Castlegate's.`;
   const serviceLine = `Service is ${svcWord}: ${unhappyPct}% of customers gave up or were turned away in the last 3 days.`;
