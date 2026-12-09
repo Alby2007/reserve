@@ -8,7 +8,7 @@ describe('loan snapshot hygiene', () => {
   it('u, d and the recovery inputs never reach the snapshot', () => {
     const controller = new GameController(11);
     // Approve a real loan through the sim, then read the controller snapshot.
-    const world = controller.world;
+    const world = (controller as unknown as { world: import('@reserve/sim').World }).world;
     for (let index = 0; index < 30 && world.loans.length === 0; index += 1) {
       decideLoanApplication(world, null, 85);
     }
@@ -35,7 +35,7 @@ describe('loan snapshot hygiene', () => {
 
   it('the snapshot still carries everything the panel reads', () => {
     const controller = new GameController(11);
-    const world = controller.world;
+    const world = (controller as unknown as { world: import('@reserve/sim').World }).world;
     for (let index = 0; index < 30 && world.loans.length === 0; index += 1) {
       decideLoanApplication(world, null, 85);
     }

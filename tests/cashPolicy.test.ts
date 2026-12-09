@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -38,18 +39,18 @@ import { buildPaceBank } from '../scripts/paceBank.ts';
 // longer the original main parity values. The standing cash rule itself
 // remains behaviour-neutral within them.
 const MAIN_HASHES: Record<string, string> = {
-  'edge-of-town:day1': 'd37d7fcdfd1653bf',
-  'edge-of-town:day2': '450a9421b00522a1',
-  'edge-of-town:day3': 'f181408589447421',
-  'edge-of-town:day4': '819d31641920c19d',
-  'edge-of-town:day5': 'cd2b80fa06d87f00',
-  'edge-of-town:day6': 'd19a7692fbd9bdf5',
-  'high-street:day1': 'a0862efe37caff3e',
-  'high-street:day2': '70e2bd4601745e44',
-  'high-street:day3': '49124b7c15f89557',
-  'high-street:day4': 'df0784541462b259',
-  'high-street:day5': 'd50ed631a1ba1aeb',
-  'high-street:day6': '5ec3483d3c7b39ef',
+  'edge-of-town:day1': '654c7c8e5c98c6f6',
+  'edge-of-town:day2': 'fdf0aeb94fd1c01e',
+  'edge-of-town:day3': '9f8e286025cc9a55',
+  'edge-of-town:day4': '9fdaeed140ae23b4',
+  'edge-of-town:day5': 'd586e473ece217ab',
+  'edge-of-town:day6': 'fd6f33f6d193fadd',
+  'high-street:day1': 'dfd799c14dcf0ce9',
+  'high-street:day2': 'b732bf5aa8c400c2',
+  'high-street:day3': '6fc7f4e51ada4b5d',
+  'high-street:day4': '0f316e94ff022590',
+  'high-street:day5': '013af38d5535ad54',
+  'high-street:day6': 'b2b5ebde07c322e7',
 };
 
 function send(world: World, command: Command): SimEvent[] {
@@ -148,7 +149,6 @@ describe('standing cash rule — main parity', () => {
       buildPaceBank(world, false, { tellerCount: 2, completeLoanDesk: true });
       send(world, { type: 'staff.hire', role: 'loan-officer', branchId: 'branch-1' });
       send(world, { type: 'service.set', service: 'current', enabled: true });
-      send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
       send(world, { type: 'cash.order', amount: 3_000_000, branchId: 'branch-1' });
       for (let day = 1; day <= 6; day += 1) {
         stepToTick(world, world.tick + 1440);

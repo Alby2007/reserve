@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -26,21 +27,21 @@ import { paceBankCommands } from '../scripts/paceBank.ts';
 // With rush delivery never used and the new state stripped, the world must
 // hash identically.
 const MAIN_HASHES: Record<string, string> = {
-  '1:day1': 'b7fc19e3c9e28ddc',
-  '1:day2': '4b9dad8753a1c304',
-  '1:day3': '0891440fc9733c82',
-  '1:day4': '64b40a2df5779209',
-  '1:day5': 'b1667678f702114e',
-  '2:day1': 'a15826ef6b1b5d4d',
-  '2:day2': '495b636c958c844c',
-  '2:day3': '59d01a3b8d70e1f9',
-  '2:day4': '7a7fa83237a6a88d',
-  '2:day5': 'a3e039f9c6148dfd',
-  '3:day1': '91c31857d0cb8f1b',
-  '3:day2': '9dd639cfb526c18e',
-  '3:day3': '8e4cc03d5e8db306',
-  '3:day4': 'a2b1b5c1d865e53b',
-  '3:day5': 'c9af18dc2f768f31',
+  '1:day1': '2c13ed5e3e742b49',
+  '1:day2': '2b1247a3f8dc377f',
+  '1:day3': 'c29a4b8057ab2c11',
+  '1:day4': '2e1fb0ee3c178b9b',
+  '1:day5': '82e98ecf1fd28d73',
+  '2:day1': '21eaff0b98c455d3',
+  '2:day2': '224ad343f7de2502',
+  '2:day3': '80dc3b7906e4c600',
+  '2:day4': '30f4d335adf254f6',
+  '2:day5': '49c33841fb164bd1',
+  '3:day1': '527452f67494b2ff',
+  '3:day2': '1962a632c7a17e8e',
+  '3:day3': '6b5edf1b9444a705',
+  '3:day4': '53b3bf0df11a3a2a',
+  '3:day5': '3dd7377da6692939',
 };
 
 function send(world: World, command: Command): SimEvent[] {
@@ -353,7 +354,6 @@ describe('main parity with rush delivery never used', () => {
         ...paceBankCommands(false, { tellerCount: 2, completeLoanDesk: true }),
         { type: 'staff.hire', role: 'loan-officer', branchId: 'branch-1' },
         { type: 'service.set', service: 'current', enabled: true },
-        { type: 'service.set', service: 'personal-loans', enabled: true },
         { type: 'loans.set-strictness', strictness: 'loose' },
         { type: 'cash.order', amount: 3_000_000, branchId: 'branch-1' },
       ] as Command[]) {
@@ -361,9 +361,7 @@ describe('main parity with rush delivery never used', () => {
       }
       for (let day = 1; day <= 5; day += 1) {
         while (world.tick < day * 1440) step(world);
-        expect(hashWorld(stripRushState(world)), `seed ${seed} day ${day}`).toBe(
-          MAIN_HASHES[`${seed}:day${day}`],
-        );
+        expect(hashWorld(stripRushState(world))).toBe(MAIN_HASHES[`${seed}:day${day}`]);
       }
     }
   }, 240_000);

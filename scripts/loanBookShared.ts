@@ -110,11 +110,12 @@ export interface CohortLoanRecord {
   pricingBand: LoanRisk;
   rateBps: number;
   approvedDay: number;
-  hiddenDefaults: boolean;
-  hiddenDefaultDayOfTerm: number | null;
-  hiddenRecoveryMeans: number | null;
-  hiddenRecoveryNoise: number | null;
-  hiddenRecoveryDelayDays: number | null;
+  hiddenStressValue: number;
+  hiddenTroubleDayOfTerm: number;
+  hiddenBaseDefaultChance: number;
+  hiddenRecoveryMeans: number;
+  hiddenRecoveryNoise: number;
+  hiddenRecoveryDelayDays: number;
   interestReceived: number;
   principalRepaid: number;
   amountWrittenOff: number;
@@ -230,8 +231,9 @@ export function createCohortLoanRecord(loan: ActiveLoan): CohortLoanRecord {
     pricingBand: loan.pricingBand,
     rateBps: loan.rateBps,
     approvedDay: loan.approvedDay,
-    hiddenDefaults: loan.defaults,
-    hiddenDefaultDayOfTerm: loan.defaultDayOfTerm,
+    hiddenStressValue: loan.stressValue,
+    hiddenTroubleDayOfTerm: loan.troubleDayOfTerm,
+    hiddenBaseDefaultChance: loan.baseDefaultChance,
     hiddenRecoveryMeans: loan.recoveryMeans,
     hiddenRecoveryNoise: loan.recoveryNoise,
     hiddenRecoveryDelayDays: loan.recoveryDelayDays,
