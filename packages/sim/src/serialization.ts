@@ -1815,8 +1815,8 @@ function normalizeWorld(value: unknown): World {
     if (
       typeof baseDefaultChance !== 'number' ||
       !Number.isFinite(baseDefaultChance) ||
-      (baseDefaultChance as number) <= 0 ||
-      (baseDefaultChance as number) > 1
+      baseDefaultChance <= 0 ||
+      baseDefaultChance > 1
     )
       invalid();
     const recoveryMeans = record['recoveryMeans'];
