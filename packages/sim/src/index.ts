@@ -304,6 +304,17 @@ export {
   localEconomyRecoveryFactor,
   processLocalEconomyMidnight,
 } from './localEconomy.js';
+export {
+  averageDepositRateBps,
+  currentBalancePence,
+  dailyCarryPence,
+  depositAppealBreakdown,
+  depositMovementTotals,
+  loansOutstandingPence,
+  savingsBalancePence,
+  totalDepositsPence,
+  unlentDepositsPence,
+} from './depositSelectors.js';
 export { step } from './step.js';
 export {
   distancesFromPositions,

@@ -94,6 +94,8 @@ function stripRushState(world: World): World {
     delete (figures as unknown as Record<string, unknown>)['withdrawalsLimited'];
   }
   delete (clone.town as unknown as Record<string, unknown>)['lastRefusalDay'];
+  delete (clone.town as unknown as Record<string, unknown>)['depositMovementHistory'];
+  delete (clone.town as unknown as Record<string, unknown>)['depositMovementToday'];
   delete (clone as unknown as Record<string, unknown>)['nextWithdrawalBookingNumber'];
   delete (clone as unknown as Record<string, unknown>)['dailyCashLimit'];
   delete (clone as unknown as Record<string, unknown>)['pendingSimEvents'];

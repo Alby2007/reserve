@@ -62,6 +62,8 @@ import {
   dailyLimitInputError,
   dailyLimitStatusLine,
   parseDailyLimitInput,
+  depositCostView,
+  depositMovementView,
 } from './bankPanelModel';
 import { clampedHoverCardLeft } from './staffMenuModel';
 import type { GameController } from './gameController';
@@ -713,6 +715,31 @@ export function Hud({ controller }: HudProps) {
   ] as const;
   const today = snapshot.customerFiguresToday;
   const yesterday = snapshot.customerFiguresYesterday;
+  const depositCost = depositCostView({
+    totalDepositsPence: snapshot.depositCost.totalDepositsPence,
+    savingsBalancePence: snapshot.depositCost.savingsBalancePence,
+    currentBalancePence: snapshot.depositCost.currentBalancePence,
+    savingsRateBps: snapshot.savingsRateBps,
+    averageDepositRateBps: snapshot.depositCost.averageDepositRateBps,
+    loansOutstandingPence: snapshot.depositCost.loansOutstandingPence,
+    unlentDepositsPence: snapshot.depositCost.unlentDepositsPence,
+    dailyCarryPence: snapshot.depositCost.dailyCarryPence,
+  });
+  const depositMovement = depositMovementView({
+    savingsOpened: snapshot.depositMovement.savings.opened,
+    savingsClosed: snapshot.depositMovement.savings.closed,
+    currentOpened: snapshot.depositMovement.current.opened,
+    currentClosed: snapshot.depositMovement.current.closed,
+    paidInPence: snapshot.depositMovement.savings.paidInPence + snapshot.depositMovement.current.paidInPence,
+    withdrawnPence: snapshot.depositMovement.savings.withdrawnPence + snapshot.depositMovement.current.withdrawnPence,
+    playerRateBps: snapshot.savingsRateBps,
+    rivalRateBps: snapshot.rivalSavingsRateBps,
+    unhappyShare: snapshot.depositMovement.unhappyShare,
+    trust: snapshot.town.trust,
+    priceFactor: snapshot.depositMovement.priceFactor,
+    serviceFactor: snapshot.depositMovement.serviceFactor,
+    trustFactor: snapshot.depositMovement.trustFactor,
+  });
   const todayGroups: Array<{ heading: string; rows: Array<[string, string, string]> }> = [
     {
       heading: 'Customers',
@@ -1342,6 +1369,34 @@ export function Hud({ controller }: HudProps) {
                 </div>
               </section>
 
+              <section>
+                <p className="figures-heading">What deposits cost</p>
+                {depositCost.lines.map((line) => (
+                  <p className="fee-disclosure" key={line}>
+                    {line}
+                  </p>
+                ))}
+                {depositCost.carryLine !== null &&
+                  (depositCost.carryIsWarning ? (
+                    <div className="bank-warnings" role="alert">
+                      <p>{depositCost.carryLine}</p>
+                    </div>
+                  ) : (
+                    <p className="fee-disclosure">{depositCost.carryLine}</p>
+                  ))}
+              </section>
+
+              <section>
+                <p className="figures-heading">Why deposits are moving (last 7 days)</p>
+                <p className="fee-disclosure">{depositMovement.summaryLine}</p>
+                <p className="fee-disclosure">{depositMovement.rateLine}</p>
+                <p className="fee-disclosure">{depositMovement.serviceLine}</p>
+                <p className="fee-disclosure">{depositMovement.trustLine}</p>
+                <p className="fee-disclosure">
+                  <strong>{depositMovement.pushLine}</strong>
+                </p>
+              </section>
+
               <section className="crisis-measures-section">
                 <p className="figures-heading crisis-measures-heading">Crisis measures</p>
                 <p className="crisis-measures-subtitle">
@@ -1554,6 +1609,9 @@ export function Hud({ controller }: HudProps) {
                   </button>
                   <small>Castlegate {formatRateBps(snapshot.rivalSavingsRateBps)}</small>
                 </div>
+                {depositCost.carryLine !== null && (
+                  <p className="fee-disclosure">{depositCost.carryLine}</p>
+                )}
               </section>
 
               <section>

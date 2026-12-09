@@ -461,3 +461,126 @@ export function dailyLimitConfirmationLine(
 export function dailyLimitStatusLine(limitPence: number): string {
   return `Daily limit on: ${formatWholePounds(limitPence)} per customer per day. New accounts can't be opened while it's on.`;
 }
+
+// ---------------------------------------------------------------------------
+// Deposit insight: what unlent deposits cost, and why deposits are moving
+// ---------------------------------------------------------------------------
+
+export interface DepositCostView {
+  lines: string[];
+  carryLine: string | null;
+  carryIsWarning: boolean;
+}
+
+/** The deposit-cost block text. Amounts are whole pounds; rates to 2dp. */
+export function depositCostView(input: {
+  totalDepositsPence: number;
+  savingsBalancePence: number;
+  currentBalancePence: number;
+  savingsRateBps: number;
+  averageDepositRateBps: number;
+  loansOutstandingPence: number;
+  unlentDepositsPence: number;
+  dailyCarryPence: number;
+}): DepositCostView {
+  const ratePct = (input.savingsRateBps / 100).toFixed(2);
+  const avgPct = (input.averageDepositRateBps / 100).toFixed(2);
+  const lines = [
+    `Deposits: ${formatWholePounds(input.totalDepositsPence)} (savings ${formatWholePounds(input.savingsBalancePence)} at ${ratePct}%, current ${formatWholePounds(input.currentBalancePence)} at 0%). Average cost ${avgPct}%.`,
+    `Lent out: ${formatWholePounds(input.loansOutstandingPence)}. Not lent: ${formatWholePounds(input.unlentDepositsPence)}, earning the reserve rate of 2.00%.`,
+  ];
+  if (input.unlentDepositsPence === 0) {
+    return { lines, carryLine: 'Every deposit is lent out.', carryIsWarning: false };
+  }
+  if (input.dailyCarryPence > 0) {
+    return {
+      lines,
+      carryLine: `Unlent deposits cost you about ${formatWholePounds(input.dailyCarryPence)} a day.`,
+      carryIsWarning: true,
+    };
+  }
+  return {
+    lines,
+    carryLine: `Unlent deposits earn you about ${formatWholePounds(-input.dailyCarryPence)} a day.`,
+    carryIsWarning: false,
+  };
+}
+
+export type MovementFactorWord = 'above' | 'level' | 'below';
+export type ServiceWord = 'good' | 'slipping' | 'poor';
+export type TrustWord = 'high' | 'middling' | 'low';
+export type PushFactor = 'rate' | 'service' | 'trust' | 'none';
+
+/** Rate comparison word: within a tenth of a percent either way is level. */
+export function rateComparisonWord(playerRateBps: number, rivalRateBps: number): MovementFactorWord {
+  if (playerRateBps > rivalRateBps + 10) return 'above';
+  if (playerRateBps < rivalRateBps - 10) return 'below';
+  return 'level';
+}
+
+/** Service word from the share of customers who gave up or were turned away. */
+export function serviceWord(unhappyShare: number): ServiceWord {
+  if (unhappyShare < 0.05) return 'good';
+  if (unhappyShare < 0.15) return 'slipping';
+  return 'poor';
+}
+
+/** Trust word bands. */
+export function trustWord(trust: number): TrustWord {
+  if (trust >= 70) return 'high';
+  if (trust >= 40) return 'middling';
+  return 'low';
+}
+
+export interface DepositMovementView {
+  summaryLine: string;
+  rateLine: string;
+  serviceLine: string;
+  trustLine: string;
+  pushLine: string;
+}
+
+/** The "why deposits are moving" block. The push line names the factor
+ * furthest below neutral in its effect on the leaving chance. */
+export function depositMovementView(input: {
+  savingsOpened: number;
+  savingsClosed: number;
+  currentOpened: number;
+  currentClosed: number;
+  paidInPence: number;
+  withdrawnPence: number;
+  playerRateBps: number;
+  rivalRateBps: number;
+  unhappyShare: number;
+  trust: number;
+  priceFactor: number;
+  serviceFactor: number;
+  trustFactor: number;
+}): DepositMovementView {
+  const rateWord = rateComparisonWord(input.playerRateBps, input.rivalRateBps);
+  const svcWord = serviceWord(input.unhappyShare);
+  const trstWord = trustWord(input.trust);
+  const unhappyPct = Math.round(input.unhappyShare * 100);
+  const summaryLine = `Savings: +${input.savingsOpened} opened, −${input.savingsClosed} closed. Current: +${input.currentOpened} opened, −${input.currentClosed} closed. Customers paid in ${formatWholePounds(input.paidInPence)} and took out ${formatWholePounds(input.withdrawnPence)}.`;
+  const rateLine = `Rate: Your savings rate is ${rateWord === 'level' ? 'level with' : rateWord} Castlegate's.`;
+  const serviceLine = `Service: Service is ${svcWord}: ${unhappyPct}% of customers gave up or were turned away in the last 3 days.`;
+  const trustLine = `Trust: Trust is ${trstWord}.`;
+  // Neutral for each multiplicative factor is 1; the leaving chance grows as
+  // the factor falls below 1. The furthest below is doing the most pushing.
+  const gaps: Array<[PushFactor, number]> = [
+    ['rate', 1 - input.priceFactor],
+    ['service', 1 - input.serviceFactor],
+    ['trust', 1 - input.trustFactor],
+  ];
+  gaps.sort((a, b) => b[1] - a[1]);
+  const [worst, gap] = gaps[0]!;
+  const pushLine =
+    gap <= 0
+      ? 'Nothing is pushing savers away right now.'
+      : worst === 'service'
+        ? 'Most leavers are reacting to service.'
+        : worst === 'rate'
+          ? 'Most leavers are reacting to your rate.'
+          : 'Most leavers are reacting to trust.';
+  return { summaryLine, rateLine, serviceLine, trustLine, pushLine };
+}

@@ -1,0 +1,88 @@
+// Pure display-only selectors for the deposit-insight panel blocks: what
+// unlent deposits cost, and why deposits are moving. Nothing here reads or
+// writes behaviour; every function is a pure read of world state.
+
+import { DAYS_PER_YEAR, RESERVE_ANNUAL_RATE_BPS } from './constants.js';
+import { ACCOUNT_IDS } from './ledger.js';
+import { toMoney } from './money.js';
+import { productPricePart, townServiceSummary } from './town.js';
+import { trustAppealFactor } from './trust.js';
+import type { DepositProduct, World } from './world.js';
+
+export function savingsBalancePence(world: World): number {
+  return world.savingsAccounts
+    .filter((account) => account.product === 'savings')
+    .reduce((total, account) => total + account.balance, 0);
+}
+
+export function currentBalancePence(world: World): number {
+  return world.savingsAccounts
+    .filter((account) => account.product === 'current')
+    .reduce((total, account) => total + account.balance, 0);
+}
+
+export function totalDepositsPence(world: World): number {
+  return savingsBalancePence(world) + currentBalancePence(world);
+}
+
+/** Balance-weighted average deposit cost in basis points. Current accounts
+ * pay no interest, so the average is the savings rate diluted by the current
+ * balance. Integer arithmetic, truncated division. */
+export function averageDepositRateBps(world: World): number {
+  const total = totalDepositsPence(world);
+  if (total === 0) return 0;
+  return Math.floor((savingsBalancePence(world) * world.savingsRateBps) / total);
+}
+
+export function loansOutstandingPence(world: World): number {
+  return world.ledger.balances[ACCOUNT_IDS.loans] ?? toMoney(0);
+}
+
+export function unlentDepositsPence(world: World): number {
+  return Math.max(0, totalDepositsPence(world) - loansOutstandingPence(world));
+}
+
+/** Daily carry of the unlent deposit pile in pence, rounded toward zero.
+ * Positive means a cost: savers are being paid more than the reserve rate the
+ * pile earns. Negative means the pile earns the bank money. */
+export function dailyCarryPence(world: World): number {
+  const spreadBps = averageDepositRateBps(world) - RESERVE_ANNUAL_RATE_BPS;
+  return Math.trunc((unlentDepositsPence(world) * spreadBps) / 10_000 / DAYS_PER_YEAR);
+}
+
+/** The appeal decomposition exactly as the town computes it, reusing the same
+ * exported functions — never reimplemented. All three factors are
+ * multiplicative with neutral 1. */
+export function depositAppealBreakdown(
+  world: World,
+  product: DepositProduct,
+): {
+  priceFactor: number;
+  serviceFactor: number;
+  trustFactor: number;
+  unhappyShare: number;
+  averageWaitMinutes: number;
+} {
+  const service = townServiceSummary(world.town.serviceHistory);
+  return {
+    priceFactor: productPricePart(world, product),
+    serviceFactor: service.service,
+    trustFactor: trustAppealFactor(world.town.trust),
+    unhappyShare: service.unhappyShare,
+    averageWaitMinutes: service.averageWaitMinutes,
+  };
+}
+
+/** 7-day totals per product from the display-only movement history. */
+export function depositMovementTotals(
+  world: World,
+  product: DepositProduct,
+): { opened: number; closed: number; paidInPence: number; withdrawnPence: number } {
+  const entries = world.town.depositMovementHistory.filter((entry) => entry.product === product);
+  return {
+    opened: entries.reduce((total, entry) => total + entry.opened, 0),
+    closed: entries.reduce((total, entry) => total + entry.closed, 0),
+    paidInPence: entries.reduce((total, entry) => total + entry.paidInPence, 0),
+    withdrawnPence: entries.reduce((total, entry) => total + entry.withdrawnPence, 0),
+  };
+}
