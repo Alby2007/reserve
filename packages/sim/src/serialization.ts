@@ -1801,39 +1801,39 @@ function normalizeWorld(value: unknown): World {
       (interestRemainder as number) >= INTEREST_DENOMINATOR
     )
       invalid();
-    if (typeof record['defaults'] !== 'boolean') invalid();
-    const defaultDayOfTerm = record['defaultDayOfTerm'];
+    const stressValue = record['stressValue'];
+    if (typeof stressValue !== 'number' || !Number.isFinite(stressValue)) invalid();
+    if ((stressValue as number) < 0 || (stressValue as number) >= 1) invalid();
+    const troubleDayOfTerm = record['troubleDayOfTerm'];
+    if (
+      !Number.isSafeInteger(troubleDayOfTerm) ||
+      (troubleDayOfTerm as number) < 1 ||
+      (troubleDayOfTerm as number) > (termDays as number)
+    )
+      invalid();
+    const baseDefaultChance = record['baseDefaultChance'];
+    if (
+      typeof baseDefaultChance !== 'number' ||
+      !Number.isFinite(baseDefaultChance) ||
+      (baseDefaultChance as number) <= 0 ||
+      (baseDefaultChance as number) > 1
+    )
+      invalid();
     const recoveryMeans = record['recoveryMeans'];
     const recoveryNoise = record['recoveryNoise'];
     const recoveryDelayDays = record['recoveryDelayDays'];
-    if (record['defaults'] === true) {
-      if (
-        !Number.isSafeInteger(defaultDayOfTerm) ||
-        (defaultDayOfTerm as number) < 1 ||
-        (defaultDayOfTerm as number) > (termDays as number)
-      )
-        invalid();
-      if (
-        typeof recoveryMeans !== 'number' ||
-        !Number.isFinite(recoveryMeans) ||
-        recoveryMeans < 0 ||
-        recoveryMeans > 1 ||
-        typeof recoveryNoise !== 'number' ||
-        !Number.isFinite(recoveryNoise) ||
-        recoveryNoise < 0 ||
-        recoveryNoise >= 1 ||
-        !Number.isSafeInteger(recoveryDelayDays) ||
-        (recoveryDelayDays as number) < LOAN_RECOVERY_DELAY_MIN_DAYS ||
-        (recoveryDelayDays as number) >=
-          LOAN_RECOVERY_DELAY_MIN_DAYS + LOAN_RECOVERY_DELAY_SPAN_DAYS
-      ) {
-        invalid();
-      }
-    } else if (
-      defaultDayOfTerm !== null ||
-      recoveryMeans !== null ||
-      recoveryNoise !== null ||
-      recoveryDelayDays !== null
+    if (
+      typeof recoveryMeans !== 'number' ||
+      !Number.isFinite(recoveryMeans) ||
+      recoveryMeans < 0 ||
+      recoveryMeans > 1 ||
+      typeof recoveryNoise !== 'number' ||
+      !Number.isFinite(recoveryNoise) ||
+      recoveryNoise < 0 ||
+      recoveryNoise >= 1 ||
+      !Number.isSafeInteger(recoveryDelayDays) ||
+      (recoveryDelayDays as number) < LOAN_RECOVERY_DELAY_MIN_DAYS ||
+      (recoveryDelayDays as number) >= LOAN_RECOVERY_DELAY_MIN_DAYS + LOAN_RECOVERY_DELAY_SPAN_DAYS
     ) {
       invalid();
     }
@@ -1856,11 +1856,12 @@ function normalizeWorld(value: unknown): World {
       pricingBand: pricingBand as World['loans'][number]['pricingBand'],
       approvedDay: record['approvedDay'] as number,
       interestRemainder: interestRemainder as number,
-      defaults: record['defaults'] as boolean,
-      defaultDayOfTerm: defaultDayOfTerm as number | null,
-      recoveryMeans: recoveryMeans as number | null,
-      recoveryNoise: recoveryNoise as number | null,
-      recoveryDelayDays: recoveryDelayDays as number | null,
+      stressValue: stressValue as number,
+      troubleDayOfTerm: troubleDayOfTerm as number,
+      baseDefaultChance: baseDefaultChance as number,
+      recoveryMeans: recoveryMeans as number,
+      recoveryNoise: recoveryNoise as number,
+      recoveryDelayDays: recoveryDelayDays as number,
       daysElapsed: daysElapsed as number,
       principalRepaid: principalRepaid as World['loans'][number]['principalRepaid'],
       // Legacy loans predate the borrower population: absent migrates to null

@@ -13,7 +13,7 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 15_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 35;
+export const SAVE_VERSION = 36;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -146,8 +146,8 @@ export const BORROWER_DEFAULTER_COOLING_OFF_DAYS = 730;
 /** Short absence after the applicant themselves declines the quoted rate. */
 export const BORROWER_RATE_REFUSAL_COOLING_OFF_DAYS = 14;
 /** Risk tolerance shifts applied deterministically to the drawn raw threshold. */
-export const BORROWER_RATE_TOLERANCE_MEDIUM_BPS = 100;
-export const BORROWER_RATE_TOLERANCE_HIGH_BPS = 250;
+export const BORROWER_RATE_TOLERANCE_MEDIUM_BPS = 150;
+export const BORROWER_RATE_TOLERANCE_HIGH_BPS = 600;
 export const BORROWER_DAILY_REFRESH_CHANCE = 0.3;
 /** Hard cap on the daily refresh probability whatever trust and the economy
  * do: growth is earned, but demand is never near-certain. */
@@ -175,8 +175,8 @@ export const LOAN_TERM_CHOICES_DAYS = [28, 56, 84] as const;
 export const LOAN_LOW_RISK_WEIGHT = 45;
 export const LOAN_MEDIUM_RISK_WEIGHT = 30;
 export const LOAN_DEFAULT_CHANCE_LOW = 0.02;
-export const LOAN_DEFAULT_CHANCE_MEDIUM = 0.08;
-export const LOAN_DEFAULT_CHANCE_HIGH = 0.6;
+export const LOAN_DEFAULT_CHANCE_MEDIUM = 0.06;
+export const LOAN_DEFAULT_CHANCE_HIGH = 0.18;
 export const LOAN_APPLICATION_HISTORY_LIMIT = 200;
 
 /**

@@ -29,6 +29,10 @@ function stepToMinute(world: World, minuteOfDay: number): void {
 function fixtureWorld(options: { balancePence: number; close?: boolean }): World {
   const world = createWorld({ seed: 5, startingCash: 80_000_000 });
   buildOperatingBranch(world, 'branch-1');
+  // This suite exercises withdrawal notice, not lending. Loan applications
+  // consume generator draws whose count changed with the risk-band work, so
+  // organic lending would needlessly re-time every visit here.
+  applyCommand(world, { type: 'service.set', service: 'personal-loans', enabled: false });
   applyCommand(world, {
     type: 'cash.set-notice-threshold',
     enabled: true,

@@ -76,8 +76,8 @@ describe('risk-based borrower thresholds and quotes', () => {
 
     const before = first.state;
     expect(effectiveRateThresholdBps('low', drawn)).toBe(drawn);
-    expect(effectiveRateThresholdBps('medium', drawn)).toBe(drawn + 100);
-    expect(effectiveRateThresholdBps('high', drawn)).toBe(drawn + 250);
+    expect(effectiveRateThresholdBps('medium', drawn)).toBe(drawn + 150);
+    expect(effectiveRateThresholdBps('high', drawn)).toBe(drawn + 600);
     expect(effectiveRateThresholdBps('high', 1950)).toBe(2000);
     expect(first.state).toBe(before);
     expect(nextPrng(first)).toBe(nextPrng(second));

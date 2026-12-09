@@ -112,9 +112,13 @@ describe('credit memory', () => {
   });
 
   it('default probability reads the hidden truth, not the assessment', () => {
-    // A genuinely-high borrower approved over many loans defaults far more often
-    // than a genuinely-low one, whatever the assessments said.
-    for (const truth of ['low', 'high'] as const) {
+    // The base default chance stored at approval is exactly the truth's band
+    // chance — low 2%, high 18% — whatever the noisy assessment said. The
+    // economy multiplier then applies at the trouble day, not here.
+    for (const [truth, base] of [
+      ['low', 0.02],
+      ['high', 0.18],
+    ] as const) {
       const world = createWorld({ seed: 8, startingCash: 500_000_000 });
       const borrower = world.borrowers[0];
       if (borrower === undefined) throw new Error('pool empty');
@@ -122,18 +126,16 @@ describe('credit memory', () => {
       send(world, { type: 'loans.set-strictness', strictness: 'loose' });
       send(world, { type: 'loans.set-minimum-reserve', amount: 0 });
       let approved = 0;
-      let defaults = 0;
-      for (let index = 0; index < 200; index += 1) {
+      for (let index = 0; index < 20; index += 1) {
         decideLoanApplication(world, borrower.id);
         const loan = world.loans[world.loans.length - 1];
         if (loan !== undefined && loan.borrowerId === borrower.id) {
           approved += 1;
-          if (loan.defaults) defaults += 1;
+          expect(loan.baseDefaultChance).toBe(base);
         }
         world.loans = [];
       }
-      if (truth === 'low') expect(defaults / approved).toBeLessThan(0.1);
-      else expect(defaults / approved).toBeGreaterThan(0.4);
+      expect(approved).toBeGreaterThan(0);
     }
   });
 

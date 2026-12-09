@@ -55,6 +55,17 @@ export function localEconomyRecoveryFactor(condition: LocalEconomyCondition): nu
   return 0.5;
 }
 
+/** Default-pressure multiplier for the condition in force on a loan's
+ * trouble day: the same underlying stress is far more likely to tip a
+ * borrower into default when the town is hurting. Applied to the band's base
+ * chance at the moment the trouble day arrives, never at approval. */
+export function localEconomyDefaultFactor(condition: LocalEconomyCondition): number {
+  if (condition === 'strong') return 0.75;
+  if (condition === 'steady') return 1;
+  if (condition === 'soft') return 1.3;
+  return 1.8;
+}
+
 /** Borrower-pool growth multiplier for the condition in force on the day just
  * ended: a strong economy brings more of the town into the market for loans,
  * a slump shuts the tap half-way. */

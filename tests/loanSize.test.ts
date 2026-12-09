@@ -134,6 +134,9 @@ describe('legacy walk-in seam', () => {
     }
   });
 
+  // The first application now accepts where it once declined-terms: the high
+  // shift rose from +250 to +600bps, and every later application shifts with
+  // the intended extra origination draw. The pins below are the new values.
   it('pins the exact first seed-1 walk-in applications as regression values', () => {
     const world = createWorld({ seed: 1 });
     const pins = [
@@ -143,26 +146,26 @@ describe('legacy walk-in seam', () => {
         termDays: 28,
         assessment: 'medium',
         rateBps: 700,
-        result: 'declined-terms',
-        reason: 'rate',
-      },
-      {
-        requestedAmount: 580_000,
-        amount: 580_000,
-        termDays: 84,
-        assessment: 'medium',
-        rateBps: 700,
         result: 'approved',
         reason: null,
       },
       {
-        requestedAmount: 1_110_000,
-        amount: 1_110_000,
+        requestedAmount: 230_000,
+        amount: 230_000,
         termDays: 84,
-        assessment: 'medium',
+        assessment: 'high',
         rateBps: 700,
-        result: 'approved',
-        reason: null,
+        result: 'declined',
+        reason: 'risk',
+      },
+      {
+        requestedAmount: 1_460_000,
+        amount: 1_460_000,
+        termDays: 84,
+        assessment: 'high',
+        rateBps: 700,
+        result: 'declined',
+        reason: 'risk',
       },
     ] as const;
     for (const pin of pins) {
