@@ -1872,7 +1872,8 @@ export function Hud({ controller }: HudProps) {
               </dl>
 
               <div>
-                Band rates <InfoTooltip id="loan-band-rates-tooltip" text={LOAN_BAND_RATES_TOOLTIP} />
+                Band rates{' '}
+                <InfoTooltip id="loan-band-rates-tooltip" text={LOAN_BAND_RATES_TOOLTIP} />
               </div>
               {(['low', 'medium', 'high'] as const).map((band) => {
                 const rate = snapshot.loanRatesBps[band];

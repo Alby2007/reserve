@@ -84,7 +84,7 @@ for (const band of ['low', 'medium', 'high']) {
           deltas.push(r.netPer100 - b.netPer100);
         }
       }
-      const mixTotal = mixTotals.low! + mixTotals.medium! + mixTotals.high!;
+      const mixTotal = mixTotals['low']! + mixTotals['medium']! + mixTotals['high']!;
       const mixPct = (k: string) =>
         (mixTotal > 0 ? ((mixTotals[k] ?? 0) / mixTotal) * 100 : 0).toFixed(0);
       console.log(

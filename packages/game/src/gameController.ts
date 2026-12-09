@@ -60,7 +60,6 @@ import {
   type StaffRole,
   type CustomerDailyFigures,
   type LoanDailyFigures,
-
   type LoanApplication,
   type LendingDailyFigures,
   type LoanStrictness,
