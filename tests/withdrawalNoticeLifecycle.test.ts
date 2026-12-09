@@ -48,6 +48,7 @@ function fixtureWorld(options: { balancePence: number; close?: boolean }): World
     mood: 70,
     balance: toMoney(options.balancePence),
     interestRemainder: 0,
+    cashPaidTodayPence: 0,
     leaving: true,
   });
   return world;

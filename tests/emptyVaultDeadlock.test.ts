@@ -247,6 +247,7 @@ describe('empty-vault deadlock', () => {
       mood: 70,
       balance: toMoney(10_000),
       interestRemainder: 0,
+      cashPaidTodayPence: 0,
       leaving: false,
     });
     const drain = postTransaction(world.ledger, world.tick, 'Test reserve transfer', [

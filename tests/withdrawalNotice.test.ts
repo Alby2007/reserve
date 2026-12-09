@@ -102,6 +102,7 @@ describe('notice threshold validation', () => {
         mood: 70,
         balance: toMoney((index + 1) * 100_000),
         interestRemainder: 0,
+        cashPaidTodayPence: 0,
         leaving: false,
       });
     }
@@ -121,6 +122,7 @@ describe('notice threshold validation', () => {
         mood: 70,
         balance: toMoney((index + 1) * 100_000),
         interestRemainder: 0,
+        cashPaidTodayPence: 0,
         leaving: false,
       });
     }
@@ -139,6 +141,7 @@ describe('notice threshold validation', () => {
       mood: 70,
       balance: toMoney(93_400),
       interestRemainder: 0,
+      cashPaidTodayPence: 0,
       leaving: false,
     });
     expect(suggestedNoticeThresholdPence(world)).toBe(200_000);
@@ -154,6 +157,7 @@ describe('notice threshold validation', () => {
       mood: 70,
       balance: toMoney(587_654),
       interestRemainder: 0,
+      cashPaidTodayPence: 0,
       leaving: false,
     });
     // £5,876.54 -> £5,500.
@@ -170,6 +174,7 @@ describe('notice threshold validation', () => {
       mood: 70,
       balance: toMoney(500_000_000),
       interestRemainder: 0,
+      cashPaidTodayPence: 0,
       leaving: false,
     });
     expect(suggestedNoticeThresholdPence(rich)).toBe(100_000_000);

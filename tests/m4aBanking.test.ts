@@ -184,6 +184,7 @@ describe('M4a banking clock and exact interest', () => {
       mood: 70,
       balance: toMoney(openingBalance),
       interestRemainder: 0,
+      cashPaidTodayPence: 0,
       leaving: false,
     });
 
@@ -228,6 +229,7 @@ describe('M4a banking clock and exact interest', () => {
         mood: 70,
         balance: toMoney(1_000),
         interestRemainder: 0,
+        cashPaidTodayPence: 0,
         leaving: false,
       },
       {
@@ -238,6 +240,7 @@ describe('M4a banking clock and exact interest', () => {
         mood: 70,
         balance: toMoney(1_000),
         interestRemainder: 0,
+        cashPaidTodayPence: 0,
         leaving: false,
       },
     );
@@ -305,6 +308,7 @@ describe('M4a savings rate and account limits', () => {
         mood: 70,
         balance: toMoney(10_000),
         interestRemainder: 0,
+        cashPaidTodayPence: 0,
         leaving: false,
       },
       {
@@ -315,6 +319,7 @@ describe('M4a savings rate and account limits', () => {
         mood: 70,
         balance: toMoney(10_000),
         interestRemainder: 0,
+        cashPaidTodayPence: 0,
         leaving: false,
       },
     );

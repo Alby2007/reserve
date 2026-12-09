@@ -70,6 +70,14 @@ export interface CashPolicyOrderEvent {
   guardAddedPence: Money;
 }
 
+export interface CashDailyLimitSetEvent {
+  type: 'cash.daily-limit-set';
+  tick: number;
+  enabled: boolean;
+  limitPence: Money;
+  trustCostApplied: boolean;
+}
+
 export interface ReservesBorrowedEvent {
   type: 'reserves.borrowed';
   tick: number;
@@ -135,6 +143,7 @@ export type SimEvent =
   | WorldItemsChangedEvent
   | StaffUnpaidEvent
   | StaffCandidatePoolEvent
+  | CashDailyLimitSetEvent
   | CashPolicyCollectEvent
   | CashRushOrderedEvent
   | CashDeliveredEvent

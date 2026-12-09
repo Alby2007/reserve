@@ -61,6 +61,7 @@ function addAccount(
     mood: 70,
     balance: toMoney(balance),
     interestRemainder: 0,
+    cashPaidTodayPence: 0,
     leaving,
   });
 }

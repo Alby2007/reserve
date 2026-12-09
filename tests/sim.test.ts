@@ -409,6 +409,7 @@ describe('save format', () => {
         mood: 70,
         balance: toMoney(-1),
         interestRemainder: 0,
+        cashPaidTodayPence: 0,
         leaving: false,
       });
     });
@@ -425,6 +426,7 @@ describe('save format', () => {
         mood: 70,
         balance: toMoney(1_000),
         interestRemainder: 0,
+        cashPaidTodayPence: 0,
         leaving: false,
       });
       world.nextSavingsAccountNumber = 2;
@@ -482,6 +484,7 @@ describe('save format', () => {
         mood: 70,
         balance: toMoney(1_000),
         interestRemainder: 0,
+        cashPaidTodayPence: 0,
         leaving: false,
       });
       world.nextSavingsAccountNumber = 2;
@@ -614,6 +617,7 @@ describe('save format', () => {
         mood: 70,
         balance: toMoney(1_000),
         interestRemainder: 0,
+        cashPaidTodayPence: 0,
         leaving: false,
       });
       world.nextSavingsAccountNumber = 2;

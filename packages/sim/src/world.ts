@@ -158,6 +158,9 @@ export interface SavingsAccount {
   balance: Money;
   interestRemainder: number;
   leaving: boolean;
+  /** Cash paid out to this account today under the daily cash limit, in
+   * pence. Reset at midnight; meaningless while the limit is off. */
+  cashPaidTodayPence: number;
 }
 
 export interface TownServiceHistoryDay {
@@ -345,6 +348,7 @@ export interface CustomerDailyFigures {
   /** Withdrawal visits booked for next-day collection under the notice
    * threshold instead of being paid at the counter. */
   withdrawalsBooked: number;
+  withdrawalsLimited: number;
   interestPaid: Money;
   interestEarned: Money;
   feesCollected: Money;
@@ -547,6 +551,10 @@ export interface World {
   localEconomy: LocalEconomyState;
   savingsAccountLimit: number | null;
   currentAccountFeePence: Money;
+  /** Bank-wide daily cash limit — a public crisis measure. While enabled no
+   * account can receive more than limitPence in cash per day across
+   * withdrawals, closures and booked collections. */
+  dailyCashLimit: { enabled: boolean; limitPence: Money };
   savingsAccounts: SavingsAccount[];
   nextSavingsAccountNumber: number;
   nextWithdrawalBookingNumber: number;
@@ -748,6 +756,7 @@ export function createWorld(config: WorldConfig): World {
     localEconomy: createLocalEconomyState(config.seed),
     savingsAccountLimit: null,
     currentAccountFeePence: toMoney(DEFAULT_CURRENT_ACCOUNT_FEE_PENCE),
+    dailyCashLimit: { enabled: false, limitPence: toMoney(500_000) },
     savingsAccounts: [],
     nextSavingsAccountNumber: 1,
     nextWithdrawalBookingNumber: 1,
@@ -816,6 +825,7 @@ export function emptyCustomerDailyFigures(): CustomerDailyFigures {
     withdrawalsRefused: 0,
     withdrawalsServed: 0,
     withdrawalsBooked: 0,
+    withdrawalsLimited: 0,
     interestPaid: toMoney(0),
     interestEarned: toMoney(0),
     feesCollected: toMoney(0),

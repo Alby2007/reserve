@@ -94,3 +94,19 @@ export function localEconomyLoanAskFactor(condition: LocalEconomyCondition): num
   if (condition === 'soft') return 0.85;
   return 0.7;
 }
+
+/** Trust cost of turning the daily cash limit ON, by local economy condition:
+ * rationing cash in public tells the town something is wrong, and the worse
+ * things already look the worse it reads. Integer trust points. */
+export function dailyLimitTrustCost(condition: LocalEconomyCondition): number {
+  switch (condition) {
+    case 'strong':
+      return 5;
+    case 'steady':
+      return 10;
+    case 'soft':
+      return 15;
+    case 'slump':
+      return 20;
+  }
+}

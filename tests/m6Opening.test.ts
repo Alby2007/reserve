@@ -308,6 +308,7 @@ describe('M6 opening persistence', () => {
       mood: 70,
       balance: toMoney(50_000),
       interestRemainder: 0,
+      cashPaidTodayPence: 0,
       leaving: true,
     });
     send(world, { type: 'asset.sell', x: 4, y: 4, branchId: 'branch-1' });

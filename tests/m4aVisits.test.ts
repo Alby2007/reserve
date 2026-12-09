@@ -63,6 +63,7 @@ function addAccount(world: World, id: string, balance: number, leaving = false):
     mood: 70,
     balance: toMoney(balance),
     interestRemainder: 0,
+    cashPaidTodayPence: 0,
     leaving,
   });
 }

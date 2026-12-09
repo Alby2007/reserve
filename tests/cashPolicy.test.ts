@@ -116,14 +116,19 @@ function stripCashPolicy(world: World): World {
   for (const figures of [clone.customerFiguresToday, clone.customerFiguresYesterday]) {
     delete (figures as unknown as Record<string, unknown>)['withdrawalsServed'];
     delete (figures as unknown as Record<string, unknown>)['withdrawalsBooked'];
+    delete (figures as unknown as Record<string, unknown>)['withdrawalsLimited'];
   }
   delete (clone.town as unknown as Record<string, unknown>)['lastRefusalDay'];
   delete (clone as unknown as Record<string, unknown>)['nextWithdrawalBookingNumber'];
+  delete (clone as unknown as Record<string, unknown>)['dailyCashLimit'];
   delete (clone as unknown as Record<string, unknown>)['pendingSimEvents'];
   for (const branch of clone.branches) {
     const record = branch as unknown as Record<string, unknown>;
     delete record['noticeThreshold'];
     delete record['withdrawalBookings'];
+  }
+  for (const account of clone.savingsAccounts) {
+    delete (account as unknown as Record<string, unknown>)['cashPaidTodayPence'];
   }
   return clone;
 }
@@ -638,8 +643,40 @@ describe('busy-day guard', () => {
     expect(orders.length).toBeGreaterThanOrEqual(1);
     const last = orders[orders.length - 1];
     if (last?.type === 'cash.policy-order') {
-      // Floor 700,000 (600k busy + 100k booking) plus the booking on top.
-      expect(last.targetPence).toBe(800_000);
+      // Floor 700,000 (600k busy + 100k booking) dominates, and already
+      // contains the booking: the target is the floor, not floor + booking.
+      expect(last.targetPence).toBe(700_000);
+    }
+  });
+
+  it('when the midpoint dominates, the order target is midpoint plus bookings', () => {
+    const world = createVaultedWorld(100_000);
+    const branch = world.branches[0];
+    // Small busy day: floor 50,000 + 100,000 bookings = 150,000, below the
+    // 300,000 midpoint. The order target is midpoint + bookings = 400,000.
+    withHistory(world, 50_000);
+    const today = Math.floor(world.tick / 1440) + 1;
+    branch.withdrawalBookings.push({
+      id: 'booking-y',
+      branchId: branch.id,
+      accountId: 'acct-y',
+      amountPence: toMoney(100_000),
+      bookedDay: today,
+      collectDay: today + 1,
+      close: false,
+    });
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 200_000,
+      maxVaultPence: 400_000,
+    });
+    const events = stepToTick(world, 2880 + 1440);
+    const orders = events.filter((event) => event.type === 'cash.policy-order');
+    expect(orders.length).toBeGreaterThanOrEqual(1);
+    const last = orders[orders.length - 1];
+    if (last?.type === 'cash.policy-order') {
+      expect(last.targetPence).toBe(400_000);
     }
   });
 
