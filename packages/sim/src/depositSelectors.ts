@@ -77,12 +77,19 @@ export function depositAppealBreakdown(
 export function depositMovementTotals(
   world: World,
   product: DepositProduct,
-): { opened: number; closed: number; paidInPence: number; withdrawnPence: number } {
+): {
+  opened: number;
+  closed: number;
+  paidInPence: number;
+  withdrawnPence: number;
+  closedPence: number;
+} {
   const entries = world.town.depositMovementHistory.filter((entry) => entry.product === product);
   return {
     opened: entries.reduce((total, entry) => total + entry.opened, 0),
     closed: entries.reduce((total, entry) => total + entry.closed, 0),
     paidInPence: entries.reduce((total, entry) => total + entry.paidInPence, 0),
     withdrawnPence: entries.reduce((total, entry) => total + entry.withdrawnPence, 0),
+    closedPence: entries.reduce((total, entry) => total + entry.closedPence, 0),
   };
 }

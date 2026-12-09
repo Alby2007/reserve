@@ -521,6 +521,12 @@ describe('deposit cost view', () => {
     expect(view.carryLine).toBe('Every deposit is lent out.');
     expect(view.carryIsWarning).toBe(false);
   });
+  it('roughly break even when carry is exactly zero with unlent deposits', () => {
+    const view = depositCostView({ ...base, dailyCarryPence: 0 });
+    expect(view.carryLine).toBe('Unlent deposits roughly break even.');
+    expect(view.carryIsWarning).toBe(false);
+  });
+
 });
 
 describe('deposit movement view', () => {
@@ -542,6 +548,7 @@ describe('deposit movement view', () => {
     currentClosed: 1,
     paidInPence: 100_000,
     withdrawnPence: 200_000,
+    closedPence: 0,
     playerRateBps: 200,
     rivalRateBps: 200,
     unhappyShare: 0.02,
@@ -555,11 +562,11 @@ describe('deposit movement view', () => {
     expect(view.summaryLine).toBe(
       'Savings: +3 opened, −5 closed. Current: +2 opened, −1 closed. Customers paid in £1,000 and took out £2,000.',
     );
-    expect(view.rateLine).toBe("Rate: Your savings rate is level with Castlegate's.");
+    expect(view.rateLine).toBe("Your savings rate is level with Castlegate's.");
     expect(view.serviceLine).toBe(
-      'Service: Service is good: 2% of customers gave up or were turned away in the last 3 days.',
+      'Service is good: 2% of customers gave up or were turned away in the last 3 days.',
     );
-    expect(view.trustLine).toBe('Trust: Trust is high.');
+    expect(view.trustLine).toBe('Trust is high.');
   });
   it('nothing pushing when all factors are at or above neutral', () => {
     expect(depositMovementView(base).pushLine).toBe('Nothing is pushing savers away right now.');
@@ -575,6 +582,17 @@ describe('deposit movement view', () => {
       depositMovementView({ ...base, priceFactor: 0.5, serviceFactor: 0.9, trustFactor: 0.95 })
         .pushLine,
     ).toBe('Most leavers are reacting to your rate.');
+  });
+  it('names the closure outflow when closedPence is positive', () => {
+    const view = depositMovementView({ ...base, closedPence: 150_000 });
+    expect(view.summaryLine).toBe(
+      'Savings: +3 opened, −5 closed. Current: +2 opened, −1 closed. Customers paid in £1,000 and took out £2,000, including £1,500 from closed accounts.',
+    );
+  });
+  it('drops the including-clause when closedPence is zero', () => {
+    const view = depositMovementView({ ...base, closedPence: 0 });
+    expect(view.summaryLine).toContain('took out £2,000.');
+    expect(view.summaryLine).not.toContain('including');
   });
   it('picks trust when the trust factor is furthest below neutral', () => {
     expect(

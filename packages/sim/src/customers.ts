@@ -587,11 +587,13 @@ export function rollCustomerDailyFigures(world: World): void {
       closed: tally.closed,
       paidInPence: tally.paidInPence,
       withdrawnPence: tally.withdrawnPence,
+      closedPence: tally.closedPence,
     });
     tally.opened = 0;
     tally.closed = 0;
     tally.paidInPence = 0;
     tally.withdrawnPence = 0;
+    tally.closedPence = 0;
   }
   const cutoff = todayNum - 6;
   world.town.depositMovementHistory = world.town.depositMovementHistory.filter(

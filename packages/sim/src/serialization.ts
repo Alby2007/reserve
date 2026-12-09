@@ -1538,10 +1538,11 @@ function normalizeWorld(value: unknown): World {
     closed: number;
     paidInPence: number;
     withdrawnPence: number;
+    closedPence: number;
   } {
     if (!isRecord(value)) invalid();
     const record = value as Record<string, unknown>;
-    for (const key of ['opened', 'closed', 'paidInPence', 'withdrawnPence']) {
+    for (const key of ['opened', 'closed', 'paidInPence', 'withdrawnPence', 'closedPence']) {
       if (!Number.isSafeInteger(record[key]) || (record[key] as number) < 0) invalid();
     }
     return {
@@ -1549,6 +1550,7 @@ function normalizeWorld(value: unknown): World {
       closed: record['closed'] as number,
       paidInPence: record['paidInPence'] as number,
       withdrawnPence: record['withdrawnPence'] as number,
+      closedPence: record['closedPence'] as number,
     };
   }
 

@@ -546,6 +546,11 @@ export function completeCustomerTransaction(
     );
     figures.withdrawn = toMoney(figures.withdrawn + servedAmount);
     world.town.depositMovementToday[product].withdrawnPence += servedAmount;
+    if (customer.transactionType === 'close') {
+      // Closure payouts are a subset of money taken out, tracked separately so
+      // the panel can say how much of the outflow came from closed accounts.
+      world.town.depositMovementToday[product].closedPence += servedAmount;
+    }
     figures.withdrawalsServed += 1;
     account.cashPaidTodayPence += servedAmount;
     if (isCollection) {

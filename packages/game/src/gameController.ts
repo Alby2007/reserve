@@ -199,8 +199,20 @@ export interface HudSnapshot {
     dailyCarryPence: number;
   };
   depositMovement: {
-    savings: { opened: number; closed: number; paidInPence: number; withdrawnPence: number };
-    current: { opened: number; closed: number; paidInPence: number; withdrawnPence: number };
+    savings: {
+      opened: number;
+      closed: number;
+      paidInPence: number;
+      withdrawnPence: number;
+      closedPence: number;
+    };
+    current: {
+      opened: number;
+      closed: number;
+      paidInPence: number;
+      withdrawnPence: number;
+      closedPence: number;
+    };
     priceFactor: number;
     serviceFactor: number;
     trustFactor: number;

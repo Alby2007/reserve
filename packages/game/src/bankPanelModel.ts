@@ -499,6 +499,9 @@ export function depositCostView(input: {
       carryIsWarning: true,
     };
   }
+  if (input.dailyCarryPence === 0) {
+    return { lines, carryLine: 'Unlent deposits roughly break even.', carryIsWarning: false };
+  }
   return {
     lines,
     carryLine: `Unlent deposits earn you about ${formatWholePounds(-input.dailyCarryPence)} a day.`,
@@ -552,6 +555,7 @@ export function depositMovementView(input: {
   currentClosed: number;
   paidInPence: number;
   withdrawnPence: number;
+  closedPence: number;
   playerRateBps: number;
   rivalRateBps: number;
   unhappyShare: number;
@@ -564,10 +568,12 @@ export function depositMovementView(input: {
   const svcWord = serviceWord(input.unhappyShare);
   const trstWord = trustWord(input.trust);
   const unhappyPct = Math.round(input.unhappyShare * 100);
-  const summaryLine = `Savings: +${input.savingsOpened} opened, −${input.savingsClosed} closed. Current: +${input.currentOpened} opened, −${input.currentClosed} closed. Customers paid in ${formatWholePounds(input.paidInPence)} and took out ${formatWholePounds(input.withdrawnPence)}.`;
-  const rateLine = `Rate: Your savings rate is ${rateWord === 'level' ? 'level with' : rateWord} Castlegate's.`;
-  const serviceLine = `Service: Service is ${svcWord}: ${unhappyPct}% of customers gave up or were turned away in the last 3 days.`;
-  const trustLine = `Trust: Trust is ${trstWord}.`;
+  const closureClause =
+    input.closedPence > 0 ? `, including ${formatWholePounds(input.closedPence)} from closed accounts` : '';
+  const summaryLine = `Savings: +${input.savingsOpened} opened, −${input.savingsClosed} closed. Current: +${input.currentOpened} opened, −${input.currentClosed} closed. Customers paid in ${formatWholePounds(input.paidInPence)} and took out ${formatWholePounds(input.withdrawnPence)}${closureClause}.`;
+  const rateLine = `Your savings rate is ${rateWord === 'level' ? 'level with' : rateWord} Castlegate's.`;
+  const serviceLine = `Service is ${svcWord}: ${unhappyPct}% of customers gave up or were turned away in the last 3 days.`;
+  const trustLine = `Trust is ${trstWord}.`;
   // Neutral for each multiplicative factor is 1; the leaving chance grows as
   // the factor falls below 1. The furthest below is doing the most pushing.
   const gaps: Array<[PushFactor, number]> = [

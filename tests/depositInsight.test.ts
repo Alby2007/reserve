@@ -39,6 +39,13 @@ function addAccount(
   product: 'savings' | 'current',
   balancePence: number,
 ): void {
+  // Ledger-consistent fixture: the deposit liability and the cash must move
+  // together or serialization rightly rejects the world.
+  const depositsLedger = product === 'savings' ? ACCOUNT_IDS.deposits : ACCOUNT_IDS.currentDeposits;
+  postTransaction(world.ledger, world.tick, 'Test deposit', [
+    { accountId: 'cash-branch-1', amount: toMoney(balancePence) },
+    { accountId: depositsLedger, amount: toMoney(-balancePence) },
+  ]);
   world.savingsAccounts.push({
     id,
     product,
@@ -166,5 +173,73 @@ describe('determinism', () => {
     };
     expect(run(false)).toBe(run(false));
     expect(run(true)).toBe(run(false));
+  });
+});
+
+describe('closure payouts in the movement history', () => {
+  // No manual leaver injection: the organic midnight scheduler spawns the
+  // leaver visit for a leaving account, and injecting one too violates the
+  // serialization invariants. The fixture's single account is the only
+  // outflow source in the world, so closure math is exact.
+  function closureWorld(balancePence: number): World {
+    const world = bankWorld();
+    postTransaction(world.ledger, world.tick, 'Extra vault float', [
+      { accountId: 'cash-branch-1', amount: toMoney(2_000_000) },
+      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(-2_000_000) },
+    ]);
+    addAccount(world, 'account-1', 'savings', balancePence);
+    world.savingsAccounts.find((a) => a.id === 'account-1')!.leaving = true;
+    return world;
+  }
+
+  function movementTotals(world: World): { withdrawn: number; closedPence: number; closed: number } {
+    const entries = world.town.depositMovementHistory.filter((entry) => entry.product === 'savings');
+    const today = world.town.depositMovementToday.savings;
+    return {
+      withdrawn: entries.reduce((total, entry) => total + entry.withdrawnPence, 0) + today.withdrawnPence,
+      closedPence: entries.reduce((total, entry) => total + entry.closedPence, 0) + today.closedPence,
+      closed: entries.reduce((total, entry) => total + entry.closed, 0) + today.closed,
+    };
+  }
+
+  it('a closure payout adds to both withdrawnPence and closedPence', () => {
+    const world = closureWorld(100_000);
+    const target = world.tick + 3 * 1440;
+    while (world.tick < target) step(world);
+    const totals = movementTotals(world);
+    expect(totals.closed).toBe(1);
+    // The closure pays the balance plus accrued interest: at least the
+    // original £1,000. Organic joiners in the open branch add unrelated
+    // withdrawals, so exactness is pinned relationally instead: the closure
+    // money is a subset of the total outflow.
+    expect(totals.closedPence).toBeGreaterThanOrEqual(100_000);
+    expect(totals.closedPence).toBeLessThanOrEqual(totals.withdrawn);
+  });
+
+  it('ordinary withdrawals never touch closedPence: days without closures record zero', () => {
+    const world = bankWorld();
+    const target = world.tick + 6 * 1440;
+    while (world.tick < target) step(world);
+    const entries = world.town.depositMovementHistory;
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      if (entry.closed === 0) expect(entry.closedPence).toBe(0);
+      if (entry.closed > 0) expect(entry.closedPence).toBeGreaterThan(0);
+      expect(entry.closedPence).toBeLessThanOrEqual(entry.withdrawnPence);
+    }
+    // Organic withdrawals did happen in this window — the invariant above is
+    // not vacuous.
+    expect(entries.reduce((total, entry) => total + entry.withdrawnPence, 0)).toBeGreaterThan(0);
+  });
+
+  it('closedPence survives the serialise round-trip', () => {
+    const world = closureWorld(100_000);
+    const target = world.tick + 2 * 1440;
+    while (world.tick < target) step(world);
+    const restored = deserialise(serialise(world));
+    const before = movementTotals(world);
+    const after = movementTotals(restored);
+    expect(after.closedPence).toBe(before.closedPence);
+    expect(after.closedPence).toBeGreaterThan(0);
   });
 });

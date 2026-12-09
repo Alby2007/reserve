@@ -184,6 +184,7 @@ export interface DepositMovementTally {
   closed: number;
   paidInPence: number;
   withdrawnPence: number;
+  closedPence: number;
 }
 
 export interface DepositMovementDay extends DepositMovementTally {
@@ -736,8 +737,8 @@ export function createWorld(config: WorldConfig): World {
       serviceHistory: [],
       depositMovementHistory: [],
       depositMovementToday: {
-        savings: { opened: 0, closed: 0, paidInPence: 0, withdrawnPence: 0 },
-        current: { opened: 0, closed: 0, paidInPence: 0, withdrawnPence: 0 },
+        savings: { opened: 0, closed: 0, paidInPence: 0, withdrawnPence: 0, closedPence: 0 },
+        current: { opened: 0, closed: 0, paidInPence: 0, withdrawnPence: 0, closedPence: 0 },
       },
       pendingVisits: [],
       lastNightJoiners: 0,
