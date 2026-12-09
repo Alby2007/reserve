@@ -20,11 +20,11 @@ import {
   dailyLimitInputError,
   dailyLimitStatusLine,
   parseDailyLimitInput,
-  depositCostView,  depositMovementView,
+  depositCostView,
+  depositMovementView,
   rateComparisonWord,
   serviceWord,
   trustWord,
-
 } from '../packages/game/src/bankPanelModel';
 import { withdrawalRefusedAlertText } from '../packages/game/src/refusalAlert';
 
@@ -499,8 +499,12 @@ describe('deposit cost view', () => {
   };
   it('formats the deposit lines', () => {
     const view = depositCostView(base);
-    expect(view.lines[0]).toBe('Deposits: £8,000 (savings £6,000 at 3.00%, current £2,000 at 0%). Average cost 2.25%.');
-    expect(view.lines[1]).toBe('Lent out: £0. Not lent: £8,000, earning the reserve rate of 2.00%.');
+    expect(view.lines[0]).toBe(
+      'Deposits: £8,000 (savings £6,000 at 3.00%, current £2,000 at 0%). Average cost 2.25%.',
+    );
+    expect(view.lines[1]).toBe(
+      'Lent out: £0. Not lent: £8,000, earning the reserve rate of 2.00%.',
+    );
   });
   it('warns when carry costs money', () => {
     const view = depositCostView(base);
@@ -532,28 +536,50 @@ describe('deposit movement view', () => {
     expect(trustWord(20)).toBe('low');
   });
   const base = {
-    savingsOpened: 3, savingsClosed: 5, currentOpened: 2, currentClosed: 1,
-    paidInPence: 100_000, withdrawnPence: 200_000,
-    playerRateBps: 200, rivalRateBps: 200, unhappyShare: 0.02, trust: 80,
-    priceFactor: 1, serviceFactor: 1.1, trustFactor: 1.1,
+    savingsOpened: 3,
+    savingsClosed: 5,
+    currentOpened: 2,
+    currentClosed: 1,
+    paidInPence: 100_000,
+    withdrawnPence: 200_000,
+    playerRateBps: 200,
+    rivalRateBps: 200,
+    unhappyShare: 0.02,
+    trust: 80,
+    priceFactor: 1,
+    serviceFactor: 1.1,
+    trustFactor: 1.1,
   };
   it('formats the summary and factor lines', () => {
     const view = depositMovementView(base);
-    expect(view.summaryLine).toBe('Savings: +3 opened, −5 closed. Current: +2 opened, −1 closed. Customers paid in £1,000 and took out £2,000.');
+    expect(view.summaryLine).toBe(
+      'Savings: +3 opened, −5 closed. Current: +2 opened, −1 closed. Customers paid in £1,000 and took out £2,000.',
+    );
     expect(view.rateLine).toBe("Rate: Your savings rate is level with Castlegate's.");
-    expect(view.serviceLine).toBe('Service: Service is good: 2% of customers gave up or were turned away in the last 3 days.');
+    expect(view.serviceLine).toBe(
+      'Service: Service is good: 2% of customers gave up or were turned away in the last 3 days.',
+    );
     expect(view.trustLine).toBe('Trust: Trust is high.');
   });
   it('nothing pushing when all factors are at or above neutral', () => {
     expect(depositMovementView(base).pushLine).toBe('Nothing is pushing savers away right now.');
   });
   it('picks service when service is furthest below neutral', () => {
-    expect(depositMovementView({ ...base, priceFactor: 0.95, serviceFactor: 0.6, trustFactor: 0.9 }).pushLine).toBe('Most leavers are reacting to service.');
+    expect(
+      depositMovementView({ ...base, priceFactor: 0.95, serviceFactor: 0.6, trustFactor: 0.9 })
+        .pushLine,
+    ).toBe('Most leavers are reacting to service.');
   });
   it('picks rate when the rate factor is furthest below neutral', () => {
-    expect(depositMovementView({ ...base, priceFactor: 0.5, serviceFactor: 0.9, trustFactor: 0.95 }).pushLine).toBe('Most leavers are reacting to your rate.');
+    expect(
+      depositMovementView({ ...base, priceFactor: 0.5, serviceFactor: 0.9, trustFactor: 0.95 })
+        .pushLine,
+    ).toBe('Most leavers are reacting to your rate.');
   });
   it('picks trust when the trust factor is furthest below neutral', () => {
-    expect(depositMovementView({ ...base, priceFactor: 0.95, serviceFactor: 0.95, trustFactor: 0.4 }).pushLine).toBe('Most leavers are reacting to trust.');
+    expect(
+      depositMovementView({ ...base, priceFactor: 0.95, serviceFactor: 0.95, trustFactor: 0.4 })
+        .pushLine,
+    ).toBe('Most leavers are reacting to trust.');
   });
 });

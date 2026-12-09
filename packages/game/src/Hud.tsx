@@ -730,8 +730,11 @@ export function Hud({ controller }: HudProps) {
     savingsClosed: snapshot.depositMovement.savings.closed,
     currentOpened: snapshot.depositMovement.current.opened,
     currentClosed: snapshot.depositMovement.current.closed,
-    paidInPence: snapshot.depositMovement.savings.paidInPence + snapshot.depositMovement.current.paidInPence,
-    withdrawnPence: snapshot.depositMovement.savings.withdrawnPence + snapshot.depositMovement.current.withdrawnPence,
+    paidInPence:
+      snapshot.depositMovement.savings.paidInPence + snapshot.depositMovement.current.paidInPence,
+    withdrawnPence:
+      snapshot.depositMovement.savings.withdrawnPence +
+      snapshot.depositMovement.current.withdrawnPence,
     playerRateBps: snapshot.savingsRateBps,
     rivalRateBps: snapshot.rivalSavingsRateBps,
     unhappyShare: snapshot.depositMovement.unhappyShare,

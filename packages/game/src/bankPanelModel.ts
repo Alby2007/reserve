@@ -512,7 +512,10 @@ export type TrustWord = 'high' | 'middling' | 'low';
 export type PushFactor = 'rate' | 'service' | 'trust' | 'none';
 
 /** Rate comparison word: within a tenth of a percent either way is level. */
-export function rateComparisonWord(playerRateBps: number, rivalRateBps: number): MovementFactorWord {
+export function rateComparisonWord(
+  playerRateBps: number,
+  rivalRateBps: number,
+): MovementFactorWord {
   if (playerRateBps > rivalRateBps + 10) return 'above';
   if (playerRateBps < rivalRateBps - 10) return 'below';
   return 'level';

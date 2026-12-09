@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ACCOUNT_IDS,
-  applyCommand,
   averageDepositRateBps,
   createWorld,
   currentBalancePence,
@@ -10,7 +9,6 @@ import {
   depositAppealBreakdown,
   depositMovementTotals,
   deserialise,
-  getActiveBranch,
   hashWorld,
   loansOutstandingPence,
   personPricePart,
@@ -35,7 +33,12 @@ function bankWorld(): World {
   return world;
 }
 
-function addAccount(world: World, id: string, product: 'savings' | 'current', balancePence: number): void {
+function addAccount(
+  world: World,
+  id: string,
+  product: 'savings' | 'current',
+  balancePence: number,
+): void {
   world.savingsAccounts.push({
     id,
     product,
@@ -112,8 +115,12 @@ describe('deposit movement history', () => {
       const target = world.tick + 1440;
       while (world.tick < target) step(world);
     }
-    const savings = world.town.depositMovementHistory.filter((entry) => entry.product === 'savings');
-    const current = world.town.depositMovementHistory.filter((entry) => entry.product === 'current');
+    const savings = world.town.depositMovementHistory.filter(
+      (entry) => entry.product === 'savings',
+    );
+    const current = world.town.depositMovementHistory.filter(
+      (entry) => entry.product === 'current',
+    );
     expect(savings.length).toBeLessThanOrEqual(7);
     expect(current.length).toBeLessThanOrEqual(7);
     // Days are contiguous and non-overlapping per product.
@@ -126,7 +133,9 @@ describe('deposit movement history', () => {
     const target = world.tick + 3 * 1440;
     while (world.tick < target) step(world);
     const totals = depositMovementTotals(world, 'savings');
-    const entries = world.town.depositMovementHistory.filter((entry) => entry.product === 'savings');
+    const entries = world.town.depositMovementHistory.filter(
+      (entry) => entry.product === 'savings',
+    );
     expect(totals.opened).toBe(entries.reduce((total, entry) => total + entry.opened, 0));
   });
 });

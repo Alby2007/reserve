@@ -1533,42 +1533,53 @@ function normalizeWorld(value: unknown): World {
   if (!Array.isArray(townRecord['serviceHistory']) || townRecord['serviceHistory'].length > 3) {
     invalid();
   }
-  function normalizeMovementTally(value: unknown): { opened: number; closed: number; paidInPence: number; withdrawnPence: number } {
-  if (!isRecord(value)) invalid();
-  const record = value as Record<string, unknown>;
-  for (const key of ['opened', 'closed', 'paidInPence', 'withdrawnPence']) {
-    if (!Number.isSafeInteger(record[key]) || (record[key] as number) < 0) invalid();
+  function normalizeMovementTally(value: unknown): {
+    opened: number;
+    closed: number;
+    paidInPence: number;
+    withdrawnPence: number;
+  } {
+    if (!isRecord(value)) invalid();
+    const record = value as Record<string, unknown>;
+    for (const key of ['opened', 'closed', 'paidInPence', 'withdrawnPence']) {
+      if (!Number.isSafeInteger(record[key]) || (record[key] as number) < 0) invalid();
+    }
+    return {
+      opened: record['opened'] as number,
+      closed: record['closed'] as number,
+      paidInPence: record['paidInPence'] as number,
+      withdrawnPence: record['withdrawnPence'] as number,
+    };
   }
-  return {
-    opened: record['opened'] as number,
-    closed: record['closed'] as number,
-    paidInPence: record['paidInPence'] as number,
-    withdrawnPence: record['withdrawnPence'] as number,
-  };
-}
 
-function normalizeDepositMovementHistory(value: unknown): World['town']['depositMovementHistory'] {
-  if (!Array.isArray(value) || value.length > 14) invalid();
-  return (value as unknown[]).map((entry) => {
-    if (!isRecord(entry)) invalid();
-    const record = entry as Record<string, unknown>;
-    if (record['product'] !== 'savings' && record['product'] !== 'current') invalid();
-    if (!Number.isSafeInteger(record['day']) || (record['day'] as number) < 0) invalid();
-    const tally = normalizeMovementTally(entry);
-    return { day: record['day'] as number, product: record['product'] as 'savings' | 'current', ...tally };
-  });
-}
+  function normalizeDepositMovementHistory(
+    value: unknown,
+  ): World['town']['depositMovementHistory'] {
+    if (!Array.isArray(value) || value.length > 14) invalid();
+    return (value as unknown[]).map((entry) => {
+      if (!isRecord(entry)) invalid();
+      const record = entry as Record<string, unknown>;
+      if (record['product'] !== 'savings' && record['product'] !== 'current') invalid();
+      if (!Number.isSafeInteger(record['day']) || (record['day'] as number) < 0) invalid();
+      const tally = normalizeMovementTally(entry);
+      return {
+        day: record['day'] as number,
+        product: record['product'] as 'savings' | 'current',
+        ...tally,
+      };
+    });
+  }
 
-function normalizeDepositMovementToday(value: unknown): World['town']['depositMovementToday'] {
-  if (!isRecord(value)) invalid();
-  const record = value as Record<string, unknown>;
-  return {
-    savings: normalizeMovementTally(record['savings']),
-    current: normalizeMovementTally(record['current']),
-  };
-}
+  function normalizeDepositMovementToday(value: unknown): World['town']['depositMovementToday'] {
+    if (!isRecord(value)) invalid();
+    const record = value as Record<string, unknown>;
+    return {
+      savings: normalizeMovementTally(record['savings']),
+      current: normalizeMovementTally(record['current']),
+    };
+  }
 
-const serviceHistory = (townRecord['serviceHistory'] as unknown[]).map(
+  const serviceHistory = (townRecord['serviceHistory'] as unknown[]).map(
     (day): TownServiceHistoryDay => {
       if (!isRecord(day)) invalid();
       const dayRecord = day as Record<string, unknown>;
