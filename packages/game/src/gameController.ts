@@ -73,6 +73,15 @@ import {
   type MoodBand,
   type DayKind,
   getActiveBranch,
+  averageDepositRateBps,
+  currentBalancePence,
+  dailyCarryPence,
+  depositAppealBreakdown,
+  depositMovementTotals,
+  loansOutstandingPence,
+  savingsBalancePence,
+  totalDepositsPence,
+  unlentDepositsPence,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
@@ -180,6 +189,35 @@ export interface HudSnapshot {
   rushInTransitPence: number | null;
   noticeThreshold: { enabled: boolean; thresholdPence: number };
   dailyCashLimit: { enabled: boolean; limitPence: number };
+  depositCost: {
+    totalDepositsPence: number;
+    savingsBalancePence: number;
+    currentBalancePence: number;
+    averageDepositRateBps: number;
+    loansOutstandingPence: number;
+    unlentDepositsPence: number;
+    dailyCarryPence: number;
+  };
+  depositMovement: {
+    savings: {
+      opened: number;
+      closed: number;
+      paidInPence: number;
+      withdrawnPence: number;
+      closedPence: number;
+    };
+    current: {
+      opened: number;
+      closed: number;
+      paidInPence: number;
+      withdrawnPence: number;
+      closedPence: number;
+    };
+    priceFactor: number;
+    serviceFactor: number;
+    trustFactor: number;
+    unhappyShare: number;
+  };
   suggestedNoticeThresholdPence: number;
   bookingsDueTomorrow: { count: number; totalPence: number };
   cashRuleGuardActive: boolean;
@@ -879,6 +917,23 @@ export class GameController {
       rushInTransitPence: getActiveBranch(this.world).rushDelivery?.amountPence ?? null,
       noticeThreshold: { ...getActiveBranch(this.world).noticeThreshold },
       dailyCashLimit: { ...this.world.dailyCashLimit },
+      depositCost: {
+        totalDepositsPence: totalDepositsPence(this.world),
+        savingsBalancePence: savingsBalancePence(this.world),
+        currentBalancePence: currentBalancePence(this.world),
+        averageDepositRateBps: averageDepositRateBps(this.world),
+        loansOutstandingPence: loansOutstandingPence(this.world),
+        unlentDepositsPence: unlentDepositsPence(this.world),
+        dailyCarryPence: dailyCarryPence(this.world),
+      },
+      depositMovement: {
+        savings: depositMovementTotals(this.world, 'savings'),
+        current: depositMovementTotals(this.world, 'current'),
+        priceFactor: depositAppealBreakdown(this.world, 'savings').priceFactor,
+        serviceFactor: depositAppealBreakdown(this.world, 'savings').serviceFactor,
+        trustFactor: depositAppealBreakdown(this.world, 'savings').trustFactor,
+        unhappyShare: depositAppealBreakdown(this.world, 'savings').unhappyShare,
+      },
       suggestedNoticeThresholdPence: suggestedNoticeThresholdPence(this.world),
       bookingsDueTomorrow: (() => {
         const tomorrow = worldTimeAtTick(this.world.tick).day + 1;

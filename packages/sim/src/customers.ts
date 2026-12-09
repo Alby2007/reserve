@@ -575,6 +575,30 @@ export function rollCustomerDailyFigures(world: World): void {
   world.customerFiguresToday = emptyCustomerDailyFigures();
   // The daily cash limit is per account per day: midnight starts a clean slate.
   for (const account of world.savingsAccounts) account.cashPaidTodayPence = 0;
+
+  // Deposit movement history: roll today's tallies into the 7-day window.
+  const todayNum = worldTimeAtTick(world.tick).day - 1;
+  for (const product of ['savings', 'current'] as const) {
+    const tally = world.town.depositMovementToday[product];
+    world.town.depositMovementHistory.push({
+      day: todayNum,
+      product,
+      opened: tally.opened,
+      closed: tally.closed,
+      paidInPence: tally.paidInPence,
+      withdrawnPence: tally.withdrawnPence,
+      closedPence: tally.closedPence,
+    });
+    tally.opened = 0;
+    tally.closed = 0;
+    tally.paidInPence = 0;
+    tally.withdrawnPence = 0;
+    tally.closedPence = 0;
+  }
+  const cutoff = todayNum - 6;
+  world.town.depositMovementHistory = world.town.depositMovementHistory.filter(
+    (entry) => entry.day >= cutoff,
+  );
   for (const branch of world.branches) {
     branch.withdrawnHistoryPence.push(branch.withdrawnTodayPence);
     if (branch.withdrawnHistoryPence.length > 7) {

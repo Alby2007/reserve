@@ -179,6 +179,19 @@ export interface PendingTownVisit {
   minute: number;
 }
 
+export interface DepositMovementTally {
+  opened: number;
+  closed: number;
+  paidInPence: number;
+  withdrawnPence: number;
+  closedPence: number;
+}
+
+export interface DepositMovementDay extends DepositMovementTally {
+  day: number;
+  product: DepositProduct;
+}
+
 export interface TownState {
   id: 'ashcombe';
   name: string;
@@ -191,6 +204,13 @@ export interface TownState {
    * while a refusal is still recent — within the last 28 days. */
   lastRefusalDay: number | null;
   serviceHistory: TownServiceHistoryDay[];
+  /** Display-only rolling history (kept to 7 days) of deposit movement per
+   * product: accounts opened/closed and cash paid in/withdrawn by existing
+   * customers, rolled at the midnight figures rollover. Nothing in the
+   * simulation reads this back into behaviour. */
+  depositMovementHistory: DepositMovementDay[];
+  /** Today's not-yet-rolled deposit movement accumulators, per product. */
+  depositMovementToday: { savings: DepositMovementTally; current: DepositMovementTally };
   pendingVisits: PendingTownVisit[];
   lastNightJoiners: number;
   lastNightLeavers: number;
@@ -715,6 +735,11 @@ export function createWorld(config: WorldConfig): World {
       trust: STARTING_TRUST,
       lastRefusalDay: null,
       serviceHistory: [],
+      depositMovementHistory: [],
+      depositMovementToday: {
+        savings: { opened: 0, closed: 0, paidInPence: 0, withdrawnPence: 0, closedPence: 0 },
+        current: { opened: 0, closed: 0, paidInPence: 0, withdrawnPence: 0, closedPence: 0 },
+      },
       pendingVisits: [],
       lastNightJoiners: 0,
       lastNightLeavers: 0,

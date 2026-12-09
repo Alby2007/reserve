@@ -120,6 +120,7 @@ VAULT_DOOR_OPEN_TICKS
 WALL_COST_PENCE
 addTestBranch
 applyCommand
+averageDepositRateBps
 baselineStaffProfile
 borrowerRefreshChance
 busyDayWithdrawalsPence
@@ -138,10 +139,14 @@ counterCashMidBand
 createInitialLedger
 createPrngState
 createWorld
+currentBalancePence
 currentFeeAppeal
+dailyCarryPence
 dailyLimitTrustCost
 dayKind
 decideLoanApplication
+depositAppealBreakdown
+depositMovementTotals
 deriveDoorOrientation
 deserialise
 deskCashAccountId
@@ -216,6 +221,7 @@ itemTiles
 leaverChances
 loanDeskPlaceCount
 loanDeskStatus
+loansOutstandingPence
 localEconomyBorrowerGrowthFactor
 localEconomyEmergencyStigmaTrustCost
 localEconomyLoanAskFactor
@@ -246,6 +252,7 @@ repaymentCoolingOffDays
 replay
 requirementDefinitionsFor
 rushTransitAccountId
+savingsBalancePence
 savingsRateAppeal
 scalePatienceTicks
 scaleStaffDurationTicks
@@ -258,6 +265,7 @@ suggestedNoticeThresholdPence
 tellerCounterStatus
 tileIndex
 toMoney
+totalDepositsPence
 townServiceSummary
 trustAppealFactor
 type AccountType
@@ -385,6 +393,7 @@ type WorldItemsChangedEvent
 type WorldTilesChangedEvent
 type WorldTime
 typicalDailyWithdrawalsPence
+unlentDepositsPence
 vaultCashAccountId
 vaultRemainingCapacity
 visitDayMultiplier

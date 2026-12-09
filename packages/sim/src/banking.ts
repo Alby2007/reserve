@@ -421,6 +421,7 @@ export function completeCustomerTransaction(
       cashPaidTodayPence: 0,
       leaving: false,
     });
+    world.town.depositMovementToday[product].opened += 1;
     customer.accountId = id;
     postTransaction(
       world.ledger,
@@ -433,6 +434,7 @@ export function completeCustomerTransaction(
     );
     figures.accountsOpened += 1;
     figures.paidIn = toMoney(figures.paidIn + amount);
+    world.town.depositMovementToday[product].paidInPence += amount;
     return;
   }
 
@@ -543,6 +545,12 @@ export function completeCustomerTransaction(
       ],
     );
     figures.withdrawn = toMoney(figures.withdrawn + servedAmount);
+    world.town.depositMovementToday[product].withdrawnPence += servedAmount;
+    if (customer.transactionType === 'close') {
+      // Closure payouts are a subset of money taken out, tracked separately so
+      // the panel can say how much of the outflow came from closed accounts.
+      world.town.depositMovementToday[product].closedPence += servedAmount;
+    }
     figures.withdrawalsServed += 1;
     account.cashPaidTodayPence += servedAmount;
     if (isCollection) {
@@ -587,6 +595,7 @@ export function completeCustomerTransaction(
     );
     customer.accountId = null;
     figures.accountsClosed += 1;
+    world.town.depositMovementToday[product].closed += 1;
   }
 }
 
