@@ -130,10 +130,14 @@ order, would drop below the player's minimum reserve once the offered amount goe
 into a loans asset account at the quoted risk-band rate, fixed for the life of that loan — vault
 cash is never lent. Every midnight afterwards the loan repays interest on the outstanding
 balance plus an equal daily share of the principal, with the final day taking the remainder.
-Some loans are secretly drawn to default on a day of their term — riskier borrowers far more
-often — and on that day there is no payment and the outstanding balance is still written off in
-full. That is not the end of the debt. At approval every loan drawn to default also receives
-hidden recovery noise and a whole-day recovery delay of 7–42 days. When the delay expires, part
+Every approved loan secretly carries a stress value and a trouble day of its term, both drawn
+at approval. When the trouble day arrives the loan is tested once: it defaults if its stress
+value is below the base chance for the borrower's true creditworthiness — 2% low, 6% medium,
+18% high — scaled by the local economy on that very day (strong ×0.75, steady ×1, soft ×1.3,
+slump ×1.8); otherwise it is never tested again. On a default there is no payment and the
+outstanding balance is still written off in full, so a slump turns marginal loans into losses
+and hits the riskier bands hardest. That is not the end of the debt. At approval every loan
+also receives hidden recovery noise and a whole-day recovery delay of 7–42 days. When the delay expires, part
 of the written-off balance is recovered according to the borrower's hidden means, that noise,
 the local economy on the due day, and a 20% collection cost. The recovery posts as central-bank
 reserves plus separate `recoveries` income; it never reduces the original `loan-losses` expense,
@@ -149,8 +153,8 @@ still out of scope.
 
 Loan demand is a population, not a tap. Ashcombe carries a latent pool of 300 potential
 borrowers, each with a hidden individual rate threshold drawn triangularly around the rival
-rate. Hidden creditworthiness shifts that tolerance upward by +100bps for medium-risk and
-+250bps for high-risk borrowers (clamped at the 2,000bps command maximum), because riskier
+rate. Hidden creditworthiness shifts that tolerance upward by +150bps for medium-risk and
++600bps for high-risk borrowers (clamped at the 2,000bps command maximum), because riskier
 borrowers have fewer alternatives; this is a deterministic transform, not another random draw.
 A borrower is in the market while the advertised low rate is at or below their effective threshold, and
 each in-market borrower independently decides whether today is the day they apply — so demand

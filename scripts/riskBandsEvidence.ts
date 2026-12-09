@@ -15,7 +15,10 @@ interface RunConfig {
   economy: 'natural' | 'steady' | 'slump-window';
 }
 
-const BANDS: Record<string, { strictness: 'strict' | 'normal' | 'loose'; rates: Record<string, number> }> = {
+const BANDS: Record<
+  string,
+  { strictness: 'strict' | 'normal' | 'loose'; rates: Record<string, number> }
+> = {
   low: { strictness: 'strict', rates: { low: 575, medium: 950, high: 1400 } },
   medium: { strictness: 'normal', rates: { low: 575, medium: 950, high: 1400 } },
   high: { strictness: 'loose', rates: { low: 575, medium: 950, high: 1400 } },
@@ -77,9 +80,6 @@ function runOnce(config: RunConfig): Record<string, unknown> {
   let recovered = 0;
   let approvals = 0;
   let defaultsCount = 0;
-  // Slump-window tracking: defaults whose trouble day fell inside the window.
-  let profitStartDay = -1;
-
   const totalTicks = HORIZON_DAYS * 1440;
   while (world.tick < totalTicks) {
     step(world);
@@ -110,8 +110,6 @@ function runOnce(config: RunConfig): Record<string, unknown> {
   for (const truth of truthByLoan.values()) mix[truth] = (mix[truth] ?? 0) + 1;
   // Loans still active or in recovery at the end count as not yet resolved;
   // write-offs already landed in the figures above.
-  const yourMoneyStart = 0;
-  void yourMoneyStart;
   const net = interestReceived - amountWrittenOff + recovered;
   return {
     ...config,

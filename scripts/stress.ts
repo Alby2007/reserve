@@ -804,8 +804,7 @@ function runWorld(
         // completes its term; when the trouble day coincides with the final
         // day the write-off transaction in the ledger is the evidence.
         const vanishedOn = loan.daysElapsed + 1;
-        const writtenOffEarly =
-          loan.troubleDayOfTerm === vanishedOn && vanishedOn < loan.termDays;
+        const writtenOffEarly = loan.troubleDayOfTerm === vanishedOn && vanishedOn < loan.termDays;
         const writtenOffOnFinalDay =
           loan.troubleDayOfTerm === vanishedOn &&
           vanishedOn >= loan.termDays &&

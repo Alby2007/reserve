@@ -1,71 +1,101 @@
-// Analyze risk-band evidence: BEFORE vs AFTER paired per seed.
+// Analyze risk-band evidence: BEFORE vs AFTER, paired per seed.
+// Usage: node scripts/riskBandsAnalyze.ts <beforeDir> <afterDir>
 import { readFileSync, readdirSync } from 'node:fs';
 
 interface Row {
-  seed: number; plotId: string; band: string; accuracy: number; economy: string;
-  approvals: number; mix: Record<string, number>; defaultsCount: number;
-  amountLentTotal: number; interestReceived: number; amountWrittenOff: number;
-  recovered: number; net: number; netPer100: number; profitPerDay: number;
+  seed: number;
+  plotId: string;
+  band: string;
+  accuracy: number;
+  economy: string;
+  approvals: number;
+  mix: Record<string, number>;
+  defaultsCount: number;
+  amountLentTotal: number;
+  interestReceived: number;
+  amountWrittenOff: number;
+  recovered: number;
+  net: number;
+  netPer100: number;
+  profitPerDay: number;
 }
 
 function load(dir: string, prefix: string): Row[] {
   const rows: Row[] = [];
   for (const f of readdirSync(dir)) {
     if (!f.startsWith(prefix)) continue;
-    for (const line of readFileSync(`${dir}/${f}`, 'utf-8').split(String.fromCharCode(10))) {
-      if (line.trim()) rows.push(JSON.parse(line));
+    for (const line of readFileSync(dir + '/' + f, 'utf-8').split(String.fromCharCode(10))) {
+      if (line.trim()) rows.push(JSON.parse(line) as Row);
     }
   }
   return rows;
 }
 
+function median(xs: number[]): number {
+  if (xs.length === 0) return NaN;
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length % 2
+    ? s[Math.floor(s.length / 2)]!
+    : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2;
+}
+function spread(xs: number[]): string {
+  if (xs.length === 0) return '—';
+  const s = [...xs].sort((a, b) => a - b);
+  return `${s[0]!.toFixed(1)}..${s[s.length - 1]!.toFixed(1)}`;
+}
+const pounds = (pencePer100: number) => (pencePer100 / 100).toFixed(2);
+
 const before = load(process.argv[2] ?? '.artifacts', 'rb-before-');
 const after = load(process.argv[3] ?? '.artifacts', 'rb-after-');
-const key = (r: Row) => `${r.band}|${r.accuracy}|${r.economy}|${r.plotId}|${r.seed}`;
+console.log(`loaded before=${before.length} after=${after.length}`);
+const key = (r: Row) => [r.band, r.accuracy, r.economy, r.plotId, r.seed].join('|');
 const beforeMap = new Map(before.map((r) => [key(r), r]));
 
-function median(xs: number[]): number {
-  const s = [...xs].sort((a, b) => a - b);
-  return s.length % 2 ? s[Math.floor(s.length / 2)]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2;
-}
-
-console.log('band|acc|economy | metric | BEFORE median | AFTER median | paired-delta median | seeds');
-for (const r of after) {
-  // placeholder — grouped below
-  break;
-}
-const groups = new Map<string, Row[]>();
-for (const r of after) {
-  const g = `${r.band}|${r.accuracy}|${r.economy}`;
-  if (!groups.has(g)) groups.set(g, []);
-  groups.get(g)!.push(r);
-}
-for (const [g, rows] of [...groups.entries()].sort()) {
-  const deltas: number[] = [];
-  const afterNet: number[] = [];
-  const beforeNet: number[] = [];
-  const afterDefaults: number[] = [];
-  const beforeDefaults: number[] = [];
-  const afterApprovals: number[] = [];
-  const beforeApprovals: number[] = [];
-  const spreadsA: number[] = [];
-  let paired = 0;
-  for (const r of rows) {
-    const b = beforeMap.get(key(r));
-    afterNet.push(r.netPer100);
-    afterDefaults.push(r.defaultsCount);
-    afterApprovals.push(r.approvals);
-    if (b) {
-      paired++;
-      beforeNet.push(b.netPer100);
-      beforeDefaults.push(b.defaultsCount);
-      beforeApprovals.push(b.approvals);
-      deltas.push(r.netPer100 - b.netPer100);
+for (const band of ['low', 'medium', 'high']) {
+  for (const acc of [85, 100]) {
+    for (const econ of ['natural', 'steady', 'slump-window']) {
+      const rows = after.filter((r) => r.band === band && r.accuracy === acc && r.economy === econ);
+      if (rows.length === 0) continue;
+      const netA: number[] = [],
+        netB: number[] = [],
+        deltas: number[] = [];
+      const defRateA: number[] = [],
+        defRateB: number[] = [];
+      const apprA: number[] = [],
+        apprB: number[] = [];
+      const profitA: number[] = [],
+        profitB: number[] = [];
+      let paired = 0;
+      const mixTotals: Record<string, number> = { low: 0, medium: 0, high: 0 };
+      for (const r of rows) {
+        netA.push(r.netPer100);
+        profitA.push(r.profitPerDay);
+        apprA.push(r.approvals);
+        defRateA.push(r.approvals > 0 ? r.defaultsCount / r.approvals : 0);
+        for (const k of ['low', 'medium', 'high'])
+          mixTotals[k] = (mixTotals[k] ?? 0) + (r.mix[k] ?? 0);
+        const b = beforeMap.get(key(r));
+        if (b) {
+          paired++;
+          netB.push(b.netPer100);
+          profitB.push(b.profitPerDay);
+          apprB.push(b.approvals);
+          defRateB.push(b.approvals > 0 ? b.defaultsCount / b.approvals : 0);
+          deltas.push(r.netPer100 - b.netPer100);
+        }
+      }
+      const mixTotal = mixTotals.low! + mixTotals.medium! + mixTotals.high!;
+      const mixPct = (k: string) =>
+        (mixTotal > 0 ? ((mixTotals[k] ?? 0) / mixTotal) * 100 : 0).toFixed(0);
+      console.log(
+        `${band}/acc${acc}/${econ}: net/£100 med B=£${pounds(median(netB))} A=£${pounds(median(netA))}` +
+          ` paired-delta med £${pounds(median(deltas))} (n=${paired}/${rows.length})` +
+          ` | spread A ${spread(netA.map((x) => x / 100))}` +
+          ` | defRate med B=${(median(defRateB) * 100).toFixed(1)}% A=${(median(defRateA) * 100).toFixed(1)}%` +
+          ` | approvals med B=${median(apprB).toFixed(0)} A=${median(apprA).toFixed(0)}` +
+          ` | profit/day med B=£${(median(profitB) / 100).toFixed(0)} A=£${(median(profitA) / 100).toFixed(0)}` +
+          ` | mix L${mixPct('low')}/M${mixPct('medium')}/H${mixPct('high')}`,
+      );
     }
   }
-  console.log(
-    `${g} | net/£100 med B=${median(beforeNet).toFixed(1)} A=${median(afterNet).toFixed(1)}` +
-      ` dMed=${median(deltas).toFixed(1)} | approvals B=${median(beforeApprovals).toFixed(0)} A=${median(afterApprovals).toFixed(0)}` +
-      ` | defaults B=${median(beforeDefaults).toFixed(0)} A=${median(afterDefaults).toFixed(0)} | paired ${paired}/${rows.length}`,
-  );
 }
