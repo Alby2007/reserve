@@ -212,6 +212,8 @@ export {
   getTotalPendingShipmentFees,
   getTotalCollectionInTransit,
   getVaultCashBalance,
+  getDrawerCashBalance,
+  getCashOnHand,
   getNetWorthBalance,
   getYourMoneyBalance,
   itemTiles,

@@ -2,14 +2,21 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ACCOUNT_IDS,
+  addTestBranch,
   applyCommand,
+  counterCashMidBand,
   createWorld,
   deskCashAccountId,
   getBranchVaultCashCapacity,
+  getCashOnHand,
+  getDeskCashBalance,
+  getDrawerCashBalance,
   getNetWorthBalance,
   getVaultCashBalance,
   getYourMoneyBalance,
+  morningRefillAmount,
   postTransaction,
+  startCashTrip,
   step,
   toMoney,
   vaultCashAccountId,
@@ -17,6 +24,7 @@ import {
   type Command,
   type World,
 } from '@reserve/sim';
+import { buildPaceBank } from '../scripts/paceBank.ts';
 import { bankingWarnings } from '../packages/game/src/bankingPanel';
 import {
   cashShortfallWarning,
@@ -69,6 +77,24 @@ function injectCash(world: World, accountId: string, amountPence: number): void 
     { accountId: ACCOUNT_IDS.reserves, amount: toMoney(-amountPence) },
   ]);
   expect(result.ok).toBe(true);
+}
+
+function seatFirstTeller(world: World): void {
+  const branch = world.branches[0];
+  const staff = branch.staff[0];
+  const counter = branch.items.find((item) => item.type === 'teller-counter');
+  const chair = branch.items.find((item) => item.type === 'chair' && item.x === 5 && item.y === 4);
+  expect(staff).toBeDefined();
+  expect(counter).toBeDefined();
+  expect(chair).toBeDefined();
+  if (staff === undefined || counter === undefined || chair === undefined) return;
+  world.tick = 120;
+  staff.x = chair.x;
+  staff.y = chair.y;
+  staff.status = 'at-counter';
+  staff.counterId = counter.id;
+  staff.paidDay = 1;
+  staff.path = [];
 }
 
 describe('section 1 checks: drawer cash meaning', () => {
@@ -200,5 +226,72 @@ describe('section 1 checks: cash warning inventory', () => {
         0,
       ),
     ).toBeNull();
+  });
+});
+
+describe('drawer cash and cash-on-hand helpers', () => {
+  it('returns zero drawer cash with no counters and cash on hand equal to the vault', () => {
+    const world = createWorld({ seed: 12 });
+    const branch = world.branches[0];
+    injectCash(world, vaultCashAccountId(branch), 123_456);
+
+    expect(getDrawerCashBalance(world, branch)).toBe(0);
+    expect(getCashOnHand(world, branch)).toBe(123_456);
+  });
+
+  it('matches the per-counter drawer figures and is scoped to the branch passed in', () => {
+    const world = createWorld({ seed: 12 });
+    const first = world.branches[0];
+    const firstCounterA = addCounter(first, 'counter-first-a');
+    const firstCounterB = addCounter(first, 'counter-first-b');
+    const second = addTestBranch(world);
+    const secondCounter = addCounter(second, 'counter-second-a');
+    injectCash(world, vaultCashAccountId(first), 100_000);
+    injectCash(world, deskCashAccountId(firstCounterA), 10_000);
+    injectCash(world, deskCashAccountId(firstCounterB), 20_000);
+    injectCash(world, vaultCashAccountId(second), 200_000);
+    injectCash(world, deskCashAccountId(secondCounter), 70_000);
+
+    expect(getDeskCashBalance(world, firstCounterA)).toBe(10_000);
+    expect(getDeskCashBalance(world, firstCounterB)).toBe(20_000);
+    expect(getDeskCashBalance(world, secondCounter)).toBe(70_000);
+    expect(getDrawerCashBalance(world, first)).toBe(30_000);
+    expect(getDrawerCashBalance(world, second)).toBe(70_000);
+    expect(getCashOnHand(world, first)).toBe(130_000);
+    expect(getCashOnHand(world, second)).toBe(270_000);
+  });
+
+  it('keeps cash on hand unchanged when a drawer refills from the vault', () => {
+    const world = createWorld({ seed: 12 });
+    buildPaceBank(world, false, { tellerCount: 1 });
+    seatFirstTeller(world);
+    const branch = world.branches[0];
+    const staff = branch.staff[0];
+    const counter = branch.items.find((item) => item.type === 'teller-counter');
+    expect(staff).toBeDefined();
+    expect(counter).toBeDefined();
+    if (staff === undefined || counter === undefined) return;
+    injectCash(world, vaultCashAccountId(branch), 1_000_000);
+
+    const vaultBefore = getVaultCashBalance(world, branch);
+    const drawerBefore = getDrawerCashBalance(world, branch);
+    const cashOnHandBefore = getCashOnHand(world, branch);
+    const refill = morningRefillAmount(
+      getDeskCashBalance(world, counter.id),
+      counterCashMidBand(branch, counter.id),
+    );
+    expect(drawerBefore).toBe(0);
+    expect(refill).toBe(550_000);
+    expect(startCashTrip(world, branch, staff, 'morning-refill', refill)).toBe(true);
+
+    for (let index = 0; index < 400 && staff.cashTrip !== undefined; index += 1) {
+      step(world);
+    }
+
+    expect(staff.cashTrip).toBeUndefined();
+    expect(getDeskCashBalance(world, counter.id)).toBe(550_000);
+    expect(getDrawerCashBalance(world, branch)).toBe(550_000);
+    expect(getVaultCashBalance(world, branch)).toBe(vaultBefore - refill);
+    expect(getCashOnHand(world, branch)).toBe(cashOnHandBefore);
   });
 });

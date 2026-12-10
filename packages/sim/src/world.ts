@@ -871,6 +871,20 @@ export function getVaultCashBalance(world: World, branch: Branch): Money {
   return world.ledger.balances[vaultCashAccountId(branch)] ?? toMoney(0);
 }
 
+export function getDrawerCashBalance(world: World, branch: Branch): Money {
+  return toMoney(
+    branch.items.reduce(
+      (total, item) =>
+        item.type === 'teller-counter' ? total + getDeskCashBalance(world, item.id) : total,
+      0,
+    ),
+  );
+}
+
+export function getCashOnHand(world: World, branch: Branch): Money {
+  return toMoney(getVaultCashBalance(world, branch) + getDrawerCashBalance(world, branch));
+}
+
 export function getTotalVaultCashBalance(world: World): Money {
   return toMoney(
     world.branches.reduce((total, branch) => total + getVaultCashBalance(world, branch), 0),
