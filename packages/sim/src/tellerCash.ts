@@ -14,7 +14,7 @@ import {
   VAULT_DOOR_OPEN_TICKS,
 } from './constants.js';
 import { postTransaction } from './ledger.js';
-import { toMoney } from './money.js';
+import { toMoney, type Money } from './money.js';
 import { findPath } from './movement.js';
 import type { TilePosition } from './grid.js';
 import { getRooms, type RoomEvaluation } from './rooms.js';
@@ -33,6 +33,7 @@ import {
   type CashTripPhase,
   ensureAssetAccount,
   getCarriedCashBalance,
+  getDeskCashBalance,
 } from './world.js';
 
 export function counterCashCapacity(branch: Branch, counterId: string): number {
@@ -76,6 +77,39 @@ export function overflowTripAmount(deskCashPence: number, midBandPence: number):
 /** Morning refill sizing: top the desk up to mid-band. */
 export function morningRefillAmount(deskCashPence: number, midBandPence: number): number {
   return midBandPence - deskCashPence;
+}
+
+export interface DrawerRefillPlanEntry {
+  counterId: string;
+  deskCashPence: Money;
+  refillTargetPence: number;
+  amountPence: number;
+}
+
+export function drawerRefillNeedPence(world: World, branch: Branch, counterId: string): number {
+  const deskCash = getDeskCashBalance(world, counterId);
+  if (deskCash >= counterCashFloat(branch, counterId)) return 0;
+  return morningRefillAmount(deskCash, counterCashMidBand(branch, counterId));
+}
+
+function refillStaffedCounters(branch: Branch) {
+  const tellerCount = branch.staff.filter(
+    (staff) => staff.role === 'teller' && !staff.fired,
+  ).length;
+  return getUsableCounters(branch).slice(0, tellerCount);
+}
+
+export function getDrawerRefillPlan(world: World, branch: Branch): DrawerRefillPlanEntry[] {
+  return refillStaffedCounters(branch).map(({ counter }) => ({
+    counterId: counter.id,
+    deskCashPence: getDeskCashBalance(world, counter.id),
+    refillTargetPence: counterCashMidBand(branch, counter.id),
+    amountPence: drawerRefillNeedPence(world, branch, counter.id),
+  }));
+}
+
+export function getDrawerRefillDemandPence(world: World, branch: Branch): number {
+  return getDrawerRefillPlan(world, branch).reduce((total, entry) => total + entry.amountPence, 0);
 }
 
 function key(position: TilePosition): string {

@@ -38,11 +38,12 @@ two hours at any time of day for a flat £500 fee, charged up front alongside th
 rides in transit — still the bank's money — until it lands, and whatever the vault cannot hold
 returns to reserves. Rush deliveries are independent of the morning shipment and the standing
 cash rule, one in transit per branch at a time.
-A branch can also carry a standing cash rule — a minimum and maximum vault-cash band switched on
-from the Bank panel. Each morning at 08:00, after any shipment the player scheduled, the rule
-collects vault cash down to the band's midpoint when the vault sits above the maximum, or orders
-cash up to the midpoint when it sits below the minimum, on the same delivery rail and transit
-fee; idle vault cash is shown as what it costs per day in forgone reserve interest. The panel
+A branch can also carry a standing cash rule — a minimum and maximum band for the cash that should
+stay in the vault once the morning drawer refills are complete, switched on from the Bank panel.
+Each morning at 08:00, after any shipment the player scheduled, the rule first allows for the cash
+the staffed drawers are about to draw, then collects or orders on the same delivery rail and transit
+fee so the post-refill vault settles at the band midpoint; idle vault cash is shown as what it costs
+per day in forgone reserve interest. The panel
 also shows what a typical day and a busy day withdraw — the median and maximum of the branch's
 last seven completed days — and warns when the rule's minimum (or, with the rule off, the vault
 cash itself) sits below a busy day, so a cash shortfall is visible before the first refusal.
@@ -77,10 +78,10 @@ branch's vault cash second; debug spending uses reserves then vaults in branch l
 refunds go to reserves.
 The header and Bank panel distinguish vault cash from cash sitting in teller drawers, and also
 show cash on hand — vault plus drawers, excluding cash being carried. The standing cash rule
-still watches vault cash alone, so its control labels that figure as not counting drawers and
-shows the current drawer total beside the band inputs. When the vault could not top every
-staffed drawer back to its refill target, the Bank panel warns in plain English that drawers are short;
-it does not expose the calculation as a formula.
+is labelled as cash to keep in the vault after drawers are filled and shows the current drawer
+total beside the band inputs. The drawers-short warning looks ahead to tomorrow morning: once the
+staffed drawers have emptied back into the vault overnight, it warns when that cash still could not
+fill every staffed drawer to its refill target. It does not expose the calculation as a formula.
 
 Savings and current accounts share filing capacity: 100 accounts per filing cabinet in a valid
 office, up to the town limit of 2,000 and any player-set limit. Savings applicants are attracted

@@ -187,6 +187,8 @@ getCashOnHand
 getDepositsBalance
 getDeskCashBalance
 getDrawerCashBalance
+getDrawerRefillDemandPence
+getDrawerRefillPlan
 getEmergencyBorrowingOwed
 getEnclosedAreas
 getInMarketBorrowers
@@ -310,6 +312,7 @@ type CommandRejectedEvent
 type CounterSetCashBandCommand
 type CreditAssessment
 type CreditOutcome
+type DrawerRefillPlanEntry
 type CurrentSetFeeCommand
 type Customer
 type CustomerDailyFigures

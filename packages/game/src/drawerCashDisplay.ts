@@ -1,8 +1,7 @@
 import {
-  counterCashMidBand,
   formatMoney,
   getDeskCashBalance,
-  getUsableCounters,
+  getDrawerRefillPlan,
   type Branch,
   type Item,
   type Money,
@@ -34,37 +33,29 @@ export function orderedTellerCounters(branch: Branch): readonly Item[] {
 }
 
 export function drawerCashEntries(world: World, branch: Branch): DrawerCashEntry[] {
-  const tellerCount = branch.staff.filter(
-    (staff) => staff.role === 'teller' && !staff.fired,
-  ).length;
-  const refillCounterIds = new Set(
-    getUsableCounters(branch)
-      .slice(0, tellerCount)
-      .map(({ counter }) => counter.id),
+  const refillPlan = new Map(
+    getDrawerRefillPlan(world, branch).map((entry) => [entry.counterId, entry]),
   );
-  return orderedTellerCounters(branch).map((counter, index) => ({
-    counterId: counter.id,
-    label: `Counter ${index + 1}`,
-    cashPence: getDeskCashBalance(world, counter.id),
-    refillTargetPence: counterCashMidBand(branch, counter.id),
-    refillExpected: refillCounterIds.has(counter.id),
-  }));
-}
-
-export function drawerRefillNeededPence(entries: readonly DrawerCashEntry[]): number {
-  return entries.reduce(
-    (total, entry) =>
-      entry.refillExpected ? total + Math.max(0, entry.refillTargetPence - entry.cashPence) : total,
-    0,
-  );
+  return orderedTellerCounters(branch).map((counter, index) => {
+    const refill = refillPlan.get(counter.id);
+    return {
+      counterId: counter.id,
+      label: `Counter ${index + 1}`,
+      cashPence: getDeskCashBalance(world, counter.id),
+      refillTargetPence: refill?.refillTargetPence ?? 0,
+      refillExpected: refill !== undefined,
+    };
+  });
 }
 
 export function drawersShortAtNextRefill(
   entries: readonly DrawerCashEntry[],
   vaultCashPence: number,
 ): boolean {
-  const needed = drawerRefillNeededPence(entries);
-  return needed > 0 && vaultCashPence < needed;
+  const staffed = entries.filter((entry) => entry.refillExpected);
+  const target = staffed.reduce((total, entry) => total + entry.refillTargetPence, 0);
+  const drawerCash = staffed.reduce((total, entry) => total + entry.cashPence, 0);
+  return target > 0 && vaultCashPence + drawerCash < target;
 }
 
 export function drawerCashTooltip(entries: readonly DrawerCashEntry[]): string {
@@ -73,4 +64,4 @@ export function drawerCashTooltip(entries: readonly DrawerCashEntry[]): string {
 }
 
 export const DRAWERS_SHORT_WARNING =
-  'Drawers short: there will not be enough vault cash to top every staffed drawer back up at the next refill.';
+  "Drawers short: even after tonight's drawer cash returns to the vault, there will not be enough cash to fill every staffed drawer tomorrow.";

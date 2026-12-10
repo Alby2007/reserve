@@ -843,13 +843,17 @@ vault cash — with no ledger entries; the maximum is checked against current va
 while enabling, so a vault that has since shrunk can always be switched off. The 08:00 cash
 cycle lives in `cashShipments.ts`: each branch first ships any manually scheduled order and
 collection, and only when no manual shipment was due does an enabled rule act — collecting vault
-cash above the maximum down to the band midpoint, or ordering up to the midpoint when below the
-minimum, capped by reserves net of the transit fee and reported through `cash.policy-collect`
-and `cash.policy-order` events. Both directions are guarded by a floor of the branch's busiest
-recorded withdrawal day plus the day's bookings due: collect-down never takes the vault below
-max(midpoint, floor) — so cash rushed in during a crisis is not swept straight back out — and
-order-up triggers against max(minimum, floor) with target max(midpoint, floor) plus bookings.
-The events carry `guardKeptPence`/`guardAddedPence` so the panel can say when the guard acted. Policy shipments write the same pending fields and ride the same
+cash above the refill-adjusted maximum down to the adjusted midpoint, or ordering up to that midpoint
+when below the adjusted minimum, capped by reserves net of the transit fee and free vault space and
+reported through `cash.policy-collect` and `cash.policy-order` events. The adjustment is
+`getDrawerRefillDemandPence(world, branch)`: the same below-float-to-mid-band sizing used by real
+morning refills, summed over the usable counters the branch's non-fired tellers can staff, so the
+player's band describes vault cash left after those refills. Both directions are guarded by a floor
+of the branch's busiest recorded withdrawal day plus the day's bookings due; that floor is still
+compared with pre-refill vault cash because drawer cash can pay withdrawals too. The events carry
+`guardKeptPence`/`guardAddedPence` so the panel can say when the guard acted, `drawerRefillPence` so
+messages can state the after-fill target, and order `shortfallReason` values of `reserves`,
+`vault-space`, `no-safe`, or null. Policy shipments write the same pending fields and ride the same
 transit account, fee and midnight credit as manual ones. After every command and at the end of
 every step, vault cash above capacity is transferred back to reserves.
 
@@ -978,10 +982,11 @@ replay-export actions. The header shows reserves and branch-1 vault cash out of 
 capacity alongside the drawer total, with a per-counter tooltip in counter order. The Bank panel
 shows savings and rival rates, accounts and capacity, deposits, player equity in the banking
 operation, warnings, account-limit controls, and whole-pound cash orders; it adds vault, drawer
-and cash-on-hand rows. Its standing-cash-rule control labels the watched vault figure as not
-counting drawers and shows the drawer total beside the inputs, without changing the vault-only
-rule. A plain-English drawers-short warning appears when current vault cash could not restore
-every staffed drawer to its refill target. The Town panel shows
+and cash-on-hand rows. Its standing-cash-rule control labels the band as cash to keep in the vault
+after drawers are filled and shows the drawer total beside the inputs. A plain-English drawers-short
+warning appears when vault cash plus the cash in staffed drawers is below the sum of those drawers'
+refill targets, using the same simulation refill-plan helper as the cash rule and the real morning
+refill to decide which counters are staffed. The Town panel shows
 the branch plot name and its joiner effect. React reads formatted
 snapshot values and changes banking state only through simulation commands; it does not inspect
 or mutate ledger internals.

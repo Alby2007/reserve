@@ -1369,8 +1369,11 @@ export function Hud({ controller, onMainMenu }: HudProps) {
                   ) : null}
                 </div>
                 <div className="cash-rule-current-figures">
-                  <span>Vault (not counting drawers) {formatMoney(snapshot.vaultCashPence)}</span>
-                  <span>In drawers {formatMoney(snapshot.drawerCashPence)}</span>
+                  <span>Cash to keep in the vault after drawers are filled.</span>
+                  <span>
+                    Vault now {formatMoney(snapshot.vaultCashPence)} · In drawers{' '}
+                    {formatMoney(snapshot.drawerCashPence)}
+                  </span>
                 </div>
                 <div className="cash-rule-inputs">
                   <label>

@@ -394,6 +394,7 @@ describe('cash policy shipments at 08:00', () => {
       orderedPence: ordered,
       shortfallPence: 600_000 - ordered,
       targetPence: 700_000,
+      shortfallReason: 'reserves',
     });
     expect(getVaultCashBalance(world, branch)).toBe(100_000 + ordered);
     // Reserves paid the delivery plus the fee; nothing was left for more.
@@ -408,6 +409,7 @@ describe('cash policy shipments at 08:00', () => {
     expect(nextOrders[0]).toMatchObject({
       orderedPence: 0,
       shortfallPence: 700_000 - (100_000 + ordered),
+      shortfallReason: 'reserves',
     });
     expect(getVaultCashBalance(world, branch)).toBe(100_000 + ordered);
     expect(transitFeesPaid(world)).toBe(feesBefore);

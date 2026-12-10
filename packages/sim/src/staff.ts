@@ -11,10 +11,9 @@ import { paymentEntries } from './banking.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import {
   counterCashCapacity,
-  counterCashFloat,
   counterCashMidBand,
   fetchTripAmount,
-  morningRefillAmount,
+  drawerRefillNeedPence,
   overflowTripAmount,
   processCashTrip,
   reconcileAbortedTrip,
@@ -461,7 +460,6 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
       const counterId = staff.counterId;
       if (counterId !== null) {
         const deskCash = getDeskCashBalance(world, counterId);
-        const float = counterCashFloat(branch, counterId);
         const capacity = counterCashCapacity(branch, counterId);
         const midBand = counterCashMidBand(branch, counterId);
         const servedCustomer = branch.customers.find(
@@ -515,7 +513,7 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
           startCashTrip(world, branch, staff, 'overflow', overflowTripAmount(deskCash, midBand));
         } else if (
           wasWalkingIn &&
-          deskCash < float &&
+          drawerRefillNeedPence(world, branch, counterId) > 0 &&
           // An empty vault makes the refill pointless: the teller would walk
           // there and back carrying nothing, reseat below the float, and the
           // walking-in transition would dispatch the same empty-handed trip
@@ -529,7 +527,7 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
             branch,
             staff,
             'morning-refill',
-            morningRefillAmount(deskCash, midBand),
+            drawerRefillNeedPence(world, branch, counterId),
           );
         }
       }

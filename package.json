@@ -21,7 +21,8 @@
     "economy": "pnpm --silent --filter @reserve/sim build && node scripts/economy.ts",
     "loanbook": "pnpm --silent --filter @reserve/sim build && node scripts/loanBook.ts",
     "staffstats": "pnpm --silent --filter @reserve/sim build && node scripts/staffStats.ts",
-    "cashrule": "pnpm --silent --filter @reserve/sim build && node scripts/standingCashRule.ts"
+    "cashrule": "pnpm --silent --filter @reserve/sim build && node scripts/standingCashRule.ts",
+    "cashrule:drawers": "pnpm --silent --filter @reserve/sim build && node scripts/cashRuleRefillMatrix.ts"
   },
   "devDependencies": {
     "@reserve/sim": "workspace:*",
