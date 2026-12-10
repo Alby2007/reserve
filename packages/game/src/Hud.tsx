@@ -96,9 +96,12 @@ import {
   writeArtEnabled,
 } from './artState';
 import { StaffMenu } from './StaffMenu';
+import { AutosaveScheduler } from './autosaveScheduler';
+import { postSave } from './saveClient';
 
 interface HudProps {
   controller: GameController;
+  onMainMenu: () => void;
 }
 
 type PanelId = 'staff' | 'today' | 'bank' | 'services' | 'town' | 'lending';
@@ -303,7 +306,7 @@ function InfoTooltip({ id, text }: { id: string; text: string }): ReactElement {
   );
 }
 
-export function Hud({ controller }: HudProps) {
+export function Hud({ controller, onMainMenu }: HudProps) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [artVisible, setArtVisible] = useState(isArtLoaded());
   const [artOn, setArtOn] = useState(readArtEnabled());
@@ -356,14 +359,54 @@ export function Hud({ controller }: HudProps) {
   });
   const [accountLimitError, setAccountLimitError] = useState<string | null>(null);
   const [openingCardMinimised, setOpeningCardMinimised] = useState(false);
+  const [saveFormOpen, setSaveFormOpen] = useState(false);
+  const [saveName, setSaveName] = useState('');
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [mainMenuBusy, setMainMenuBusy] = useState(false);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+  const autosaveSchedulerRef = useRef<AutosaveScheduler | null>(null);
+  const manualSaveInFlightRef = useRef<Promise<boolean> | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
   const footerRef = useRef<HTMLElement | null>(null);
   const [detailTool, setDetailTool] = useState<BuildTool | null>(null);
   const openCategory = snapshot.openBuildCategory;
 
   useEffect(() => {
+    const scheduler = new AutosaveScheduler({
+      getTick: () => controller.getWorld().tick,
+      isExternalSaveInFlight: () => manualSaveInFlightRef.current !== null,
+      save: async () => {
+        try {
+          await postSave(controller.createSaveFile('', 'autosave'));
+          controller.showMessage('Autosaved', 'info');
+        } catch (error) {
+          controller.showMessage(
+            `Autosave failed: ${error instanceof Error ? error.message : String(error)}`,
+            'alert',
+          );
+          throw error;
+        }
+      },
+    });
+    autosaveSchedulerRef.current = scheduler;
+    scheduler.start();
+    return () => {
+      scheduler.stop();
+      if (autosaveSchedulerRef.current === scheduler) autosaveSchedulerRef.current = null;
+    };
+  }, [controller]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || isEditableKeyTarget(event.target)) {
+        return;
+      }
+      if (saveFormOpen) {
+        setSaveFormOpen(false);
+        return;
+      }
+      if (leaveConfirmOpen) {
+        setLeaveConfirmOpen(false);
         return;
       }
       const action = escapeLayerAction(
@@ -379,7 +422,7 @@ export function Hud({ controller }: HudProps) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [openCategory, controller]);
+  }, [openCategory, controller, saveFormOpen, leaveConfirmOpen]);
   const [panelTop, setPanelTop] = useState('3rem');
   const [panelBottom, setPanelBottom] = useState('6rem');
   const openPanel = snapshot.openPanel;
@@ -888,6 +931,64 @@ export function Hud({ controller }: HudProps) {
   });
   const riskCounts = countLoansByRisk(snapshot.activeLoans);
   const recentApplications = [...snapshot.loanApplications].reverse().slice(0, 20);
+
+  const openSaveForm = (): void => {
+    setSaveName(controller.defaultSaveName('manual'));
+    setSaveFormOpen(true);
+  };
+
+  const submitSaveForm = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    if (saveBusy || manualSaveInFlightRef.current !== null) return;
+    const tick = controller.getWorld().tick;
+    // Construct before the await: the saved world is the moment Save was pressed,
+    // not whatever the running simulation reaches while the network write waits.
+    const file = controller.createSaveFile(saveName, 'manual');
+    setSaveBusy(true);
+    const write = (async (): Promise<boolean> => {
+      // A manual save never overlaps an autosave already writing. Marking the
+      // manual write before this await also makes the interval skip instead.
+      await autosaveSchedulerRef.current?.waitForInFlight();
+      try {
+        await postSave(file);
+        autosaveSchedulerRef.current?.markSuccessfulSave(tick);
+        controller.showMessage('Saved', 'info');
+        setSaveFormOpen(false);
+        return true;
+      } catch (error) {
+        controller.showMessage(
+          `Save failed: ${error instanceof Error ? error.message : String(error)}`,
+          'alert',
+        );
+        return false;
+      }
+    })();
+    manualSaveInFlightRef.current = write;
+    void write.finally(() => {
+      if (manualSaveInFlightRef.current === write) manualSaveInFlightRef.current = null;
+      setSaveBusy(false);
+    });
+  };
+
+  const requestMainMenu = (): void => {
+    if (mainMenuBusy) return;
+    setMainMenuBusy(true);
+    const attempt = (async () => {
+      const manualSave = manualSaveInFlightRef.current;
+      if (manualSave !== null && !(await manualSave)) return 'failed';
+      const scheduler = autosaveSchedulerRef.current;
+      return scheduler === null ? ('failed' as const) : scheduler.forceFire();
+    })();
+    void attempt
+      .then((result) => {
+        if (result === 'failed' || result === 'in-flight') {
+          setLeaveConfirmOpen(true);
+        } else {
+          onMainMenu();
+        }
+      })
+      .finally(() => setMainMenuBusy(false));
+  };
 
   return (
     <>
@@ -2056,6 +2157,20 @@ export function Hud({ controller }: HudProps) {
         </div>
       )}
 
+      {leaveConfirmOpen && (
+        <div className="leave-confirm" role="alert">
+          <strong>Couldn't save. Leave anyway? Unsaved progress will be lost.</strong>
+          <div className="form-buttons">
+            <button type="button" onClick={onMainMenu}>
+              Leave
+            </button>
+            <button type="button" onClick={() => setLeaveConfirmOpen(false)}>
+              Stay
+            </button>
+          </div>
+        </div>
+      )}
+
       <footer ref={footerRef} className="tool-bar menu-bar" aria-label="Construction tools">
         {openCategory !== null &&
           (() => {
@@ -2161,9 +2276,41 @@ export function Hud({ controller }: HudProps) {
             >
               Indoor
             </button>
+            <button disabled={mainMenuBusy} type="button" onClick={requestMainMenu}>
+              Main menu
+            </button>
+            <button disabled={saveBusy || mainMenuBusy} type="button" onClick={openSaveForm}>
+              Save game
+            </button>
             <button onClick={() => downloadReplay(controller)} type="button">
               Export replay
             </button>
+            {saveFormOpen && (
+              <form className="save-game-form" onSubmit={submitSaveForm}>
+                <label>
+                  Save name
+                  <input
+                    autoFocus
+                    maxLength={60}
+                    type="text"
+                    value={saveName}
+                    onChange={(event) => setSaveName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        setSaveFormOpen(false);
+                      }
+                    }}
+                  />
+                </label>
+                <button disabled={saveBusy} type="submit">
+                  Save
+                </button>
+                <button type="button" onClick={() => setSaveFormOpen(false)}>
+                  Cancel
+                </button>
+              </form>
+            )}
           </div>
         </div>
       </footer>

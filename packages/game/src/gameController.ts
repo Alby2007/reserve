@@ -39,6 +39,8 @@ import {
   hashWorld,
   quoteCommand,
   SAVE_VERSION,
+  serialise,
+  deserialise,
   step,
   toMoney,
   typicalDailyWithdrawalsPence,
@@ -85,6 +87,8 @@ import {
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
+import { normaliseSaveName, type ReserveSaveFile, type SaveKind } from './saveFormat';
+import { defaultSaveName } from './saveViewModel';
 import { plotJoinerEffectText } from './plotText';
 import { calculateTimestepAdvance, effectiveGameSpeed } from './fixedTimestep';
 import {
@@ -312,8 +316,12 @@ function formatClock(time: { hour: number; minute: number }): string {
   return `${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}`;
 }
 
+function jsonClone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 function cloneCommand(command: Command): Command {
-  return JSON.parse(JSON.stringify(command)) as Command;
+  return jsonClone(command);
 }
 
 function commandLabel(command: Command): string {
@@ -390,8 +398,8 @@ function commandLabel(command: Command): string {
 }
 
 export class GameController {
-  private readonly world: World;
-  private readonly config: WorldConfig;
+  private world: World;
+  private config: WorldConfig;
   private readonly commandLog: CommandLogEntry[] = [];
   private readonly listeners = new Set<() => void>();
   private readonly eventListeners = new Set<(events: SimEvent[]) => void>();
@@ -426,6 +434,39 @@ export class GameController {
           };
     this.world = createWorld(this.config);
     this.snapshot = this.createSnapshot();
+  }
+
+  /**
+   * Restore a complete game. The world itself is still validated only by the
+   * sim's deserialise; this method restores the game-layer command log and
+   * deliberately resets every UI-only field. Loading starts paused, with the
+   * saved resume speed waiting behind Space.
+   */
+  public static fromSave(file: ReserveSaveFile): GameController {
+    if (file.meta.saveVersion !== SAVE_VERSION) {
+      throw new Error(
+        `Save uses version ${file.meta.saveVersion}; this build reads ${SAVE_VERSION}.`,
+      );
+    }
+    const controller = new GameController(file.config.seed, file.config.plotId);
+    controller.config = jsonClone(file.config);
+    controller.world = deserialise(JSON.stringify(file.state));
+    controller.commandLog.length = 0;
+    controller.commandLog.push(...jsonClone(file.commandLog));
+    controller.speed = 0;
+    controller.resumeSpeed = file.meta.resumeSpeed;
+    controller.accumulatorMs = 0;
+    controller.tool = null;
+    controller.highlightEnclosed = false;
+    controller.itemFacing = 'north';
+    controller.openPanel = null;
+    controller.openBuildCategory = null;
+    controller.lastMessage = null;
+    controller.refusalWatch = initialRefusalWatch;
+    controller.roomEvaluations = null;
+    controller.cashRuleGuardActive = false;
+    controller.snapshot = controller.createSnapshot();
+    return controller;
   }
 
   public readonly subscribe = (listener: () => void): (() => void) => {
@@ -657,6 +698,44 @@ export class GameController {
     this.emitEvents(events);
     this.notify();
     return events;
+  }
+
+  /** The view-model default name for a save taken right now. */
+  public defaultSaveName(kind: SaveKind): string {
+    const time = worldTimeAtTick(this.world.tick);
+    return defaultSaveName(this.world.town.name, time.day, time.minuteOfDay, kind);
+  }
+
+  /** Construct the disk save format at this exact world tick. */
+  public createSaveFile(name: string, kind: SaveKind): ReserveSaveFile {
+    const time = worldTimeAtTick(this.world.tick);
+    const branch = getActiveBranch(this.world);
+    const plot = getPlotDefinition(branch.plotId);
+    const fallbackName = defaultSaveName(this.world.town.name, time.day, time.minuteOfDay, kind);
+    return {
+      reserveSave: 1,
+      meta: {
+        name: normaliseSaveName(name, fallbackName),
+        kind,
+        savedAt: new Date().toISOString(),
+        saveVersion: SAVE_VERSION,
+        townName: this.world.town.name,
+        plotName: plot.name,
+        day: time.day,
+        minuteOfDay: time.minuteOfDay,
+        netWorthPence: getNetWorthBalance(this.world),
+        resumeSpeed: this.resumeSpeed,
+      },
+      config: jsonClone(this.config),
+      commandLog: jsonClone(this.commandLog),
+      state: JSON.parse(serialise(this.world)) as unknown,
+    };
+  }
+
+  /** Save/autosave outcomes use the same HUD line as command outcomes. */
+  public showMessage(text: string, tone: 'info' | 'alert'): void {
+    this.lastMessage = { text, tone };
+    this.notify();
   }
 
   public exportReplay(): string {

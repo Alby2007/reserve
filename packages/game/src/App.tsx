@@ -7,18 +7,22 @@ import { Hud } from './Hud';
 import { newGameSeed } from './newGameSeed';
 import { PixiStage } from './PixiStage';
 import { RegionMap } from './RegionMap';
+import { SavesScreen } from './SavesScreen';
+
+type Screen = 'map' | 'saves' | 'game';
 
 export function App() {
+  const [screen, setScreen] = useState<Screen>('map');
   const [controller, setController] = useState<GameController | null>(null);
 
   useEffect(() => {
-    if (controller === null) return;
+    if (controller === null || screen !== 'game') return;
     controller.start();
     return () => controller.stop();
-  }, [controller]);
+  }, [controller, screen]);
 
   useEffect(() => {
-    if (controller === null) return;
+    if (controller === null || screen !== 'game') return;
 
     const onKeyDown = (event: KeyboardEvent): void => {
       if (isEditableKeyTarget(event.target)) {
@@ -39,21 +43,33 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [controller]);
+  }, [controller, screen]);
 
   const startGame = (plotId: PlotId): void => {
-    const next = new GameController(newGameSeed(), plotId);
-    setController(next);
+    setController(new GameController(newGameSeed(), plotId));
+    setScreen('game');
+  };
+
+  const loadGame = (loaded: GameController): void => {
+    setController(loaded);
+    setScreen('game');
+  };
+
+  const returnToMap = (): void => {
+    setScreen('map');
+    setController(null);
   };
 
   return (
     <main className="app-shell">
-      {controller === null ? (
-        <RegionMap onStart={startGame} />
-      ) : (
+      {screen === 'map' && (
+        <RegionMap onStart={startGame} onChooseSave={() => setScreen('saves')} />
+      )}
+      {screen === 'saves' && <SavesScreen onBack={returnToMap} onLoad={loadGame} />}
+      {screen === 'game' && controller !== null && (
         <>
           <PixiStage controller={controller} />
-          <Hud controller={controller} />
+          <Hud controller={controller} onMainMenu={returnToMap} />
         </>
       )}
     </main>
