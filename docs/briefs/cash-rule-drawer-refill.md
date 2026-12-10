@@ -92,4 +92,4 @@ PR link; whether the cause matched; the section 5 table; interface changes (incl
 - [x] Section 4 wording
 - [x] Section 5 measurements
 - [x] Section 6 docs
-- [ ] Verification and PR ready
+- [x] Verification and PR ready
