@@ -14,7 +14,6 @@ export interface DrawerCashEntry {
   label: string;
   cashPence: Money;
   refillTargetPence: number;
-  refillAmountPence: number;
   refillExpected: boolean;
 }
 
@@ -45,22 +44,19 @@ export function drawerCashEntries(world: World, branch: Branch): DrawerCashEntry
       label: `Counter ${index + 1}`,
       cashPence: getDeskCashBalance(world, counter.id),
       refillTargetPence: counterCashMidBand(branch, counter.id),
-      refillAmountPence: refill?.amountPence ?? 0,
       refillExpected: refill !== undefined,
     };
   });
-}
-
-export function drawerRefillNeededPence(entries: readonly DrawerCashEntry[]): number {
-  return entries.reduce((total, entry) => total + entry.refillAmountPence, 0);
 }
 
 export function drawersShortAtNextRefill(
   entries: readonly DrawerCashEntry[],
   vaultCashPence: number,
 ): boolean {
-  const needed = drawerRefillNeededPence(entries);
-  return needed > 0 && vaultCashPence < needed;
+  const staffed = entries.filter((entry) => entry.refillExpected);
+  const target = staffed.reduce((total, entry) => total + entry.refillTargetPence, 0);
+  const drawerCash = staffed.reduce((total, entry) => total + entry.cashPence, 0);
+  return target > 0 && vaultCashPence + drawerCash < target;
 }
 
 export function drawerCashTooltip(entries: readonly DrawerCashEntry[]): string {

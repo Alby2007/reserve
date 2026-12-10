@@ -30,8 +30,8 @@ import {
   DRAWERS_SHORT_WARNING,
   drawerCashEntries,
   drawerCashTooltip,
-  drawerRefillNeededPence,
   drawersShortAtNextRefill,
+  orderedTellerCounters,
 } from '../packages/game/src/drawerCashDisplay.ts';
 import { bankingWarnings } from '../packages/game/src/bankingPanel';
 import {
@@ -319,7 +319,7 @@ describe('drawer cash display model', () => {
     expect(drawerCashTooltip(entries)).toBe('Counter 1: £200.00\nCounter 2: £100.00');
   });
 
-  it('warns only when the vault cannot meet the refill need', () => {
+  it('warns only when cash available after drawers return cannot meet their refill targets', () => {
     const world = createWorld({ seed: 12 });
     const branch = world.branches[0];
     const low = addCounter(branch, 'item-2');
@@ -329,14 +329,40 @@ describe('drawer cash display model', () => {
     const entries = drawerCashEntries(world, branch).map((entry) => ({
       ...entry,
       refillExpected: true,
-      refillAmountPence: entry.counterId === 'item-2' ? 450_000 : 0,
     }));
 
-    expect(drawerRefillNeededPence(entries)).toBe(450_000);
-    expect(drawersShortAtNextRefill(entries, 450_000)).toBe(false);
-    expect(drawersShortAtNextRefill(entries, 449_999)).toBe(true);
+    expect(drawersShortAtNextRefill(entries, 400_000)).toBe(false);
+    expect(drawersShortAtNextRefill(entries, 399_999)).toBe(true);
     expect(DRAWERS_SHORT_WARNING).toContain('Drawers short');
     expect(DRAWERS_SHORT_WARNING).not.toContain('£');
+  });
+
+  it.each([
+    {
+      name: 'warns when evenly partly filled drawers return to an empty vault',
+      drawers: [200_000, 200_000, 200_000],
+      vault: 0,
+      expected: true,
+    },
+    {
+      name: 'stays silent when drawer cash returning overnight covers the refill targets',
+      drawers: [50_000, 900_000, 900_000],
+      vault: 300_000,
+      expected: false,
+    },
+  ])('$name', ({ drawers, vault, expected }) => {
+    const world = createWorld({ seed: 12 });
+    buildPaceBank(world, true, { tellerCount: 3 });
+    const branch = world.branches[0];
+    const counters = orderedTellerCounters(branch);
+    drawers.forEach((amount, index) => {
+      const counter = counters[index];
+      expect(counter).toBeDefined();
+      if (counter !== undefined) injectCash(world, deskCashAccountId(counter.id), amount);
+    });
+    if (vault > 0) injectCash(world, vaultCashAccountId(branch), vault);
+
+    expect(drawersShortAtNextRefill(drawerCashEntries(world, branch), vault)).toBe(expected);
   });
 
   it('counts only as many refill targets as there are tellers', () => {
@@ -348,7 +374,6 @@ describe('drawer cash display model', () => {
 
     const entries = drawerCashEntries(world, branch);
     expect(entries.filter((entry) => entry.refillExpected)).toHaveLength(1);
-    expect(drawerRefillNeededPence(entries)).toBe(550_000);
     expect(drawersShortAtNextRefill(entries, getVaultCashBalance(world, branch))).toBe(false);
     expect(drawersShortAtNextRefill(entries, 549_999)).toBe(true);
   });

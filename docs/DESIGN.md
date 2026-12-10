@@ -79,9 +79,9 @@ refunds go to reserves.
 The header and Bank panel distinguish vault cash from cash sitting in teller drawers, and also
 show cash on hand — vault plus drawers, excluding cash being carried. The standing cash rule
 is labelled as cash to keep in the vault after drawers are filled and shows the current drawer
-total beside the band inputs. When the vault could not top every staffed drawer back to its refill
-target, the Bank panel warns in plain English that drawers are short; it does not expose the
-calculation as a formula.
+total beside the band inputs. When vault cash plus the cash in staffed drawers could not fill every
+staffed drawer back to its refill target once today's drawer cash has returned to the vault overnight, the Bank panel warns in plain
+English that drawers are short; it does not expose the calculation as a formula.
 
 Savings and current accounts share filing capacity: 100 accounts per filing cabinet in a valid
 office, up to the town limit of 2,000 and any player-set limit. Savings applicants are attracted

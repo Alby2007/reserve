@@ -984,8 +984,9 @@ shows savings and rival rates, accounts and capacity, deposits, player equity in
 operation, warnings, account-limit controls, and whole-pound cash orders; it adds vault, drawer
 and cash-on-hand rows. Its standing-cash-rule control labels the band as cash to keep in the vault
 after drawers are filled and shows the drawer total beside the inputs. A plain-English drawers-short
-warning appears when current vault cash could not restore every staffed drawer to its refill target,
-using the same simulation refill-demand helper as the cash rule and the real morning refill. The Town panel shows
+warning appears when vault cash plus the cash in staffed drawers is below the sum of those drawers'
+refill targets, using the same simulation refill-plan helper as the cash rule and the real morning
+refill to decide which counters are staffed. The Town panel shows
 the branch plot name and its joiner effect. React reads formatted
 snapshot values and changes banking state only through simulation commands; it does not inspect
 or mutate ledger internals.
