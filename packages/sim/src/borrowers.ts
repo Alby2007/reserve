@@ -56,9 +56,11 @@ export interface CreditOutcome {
 export interface Borrower {
   id: string;
   person: Person;
+  /** Raw hidden rate tolerance before the creditworthiness shift. As well as
+   * acceptance, it drives the adverse-selection multiplier on default chance. */
   rateThresholdBps: number;
   /** Hidden persistent creditworthiness: drawn once at creation, fixed for
-   *  life, the sole driver of default probability. Never displayed. */
+   *  life, the sole driver of the class base default probability. Never displayed. */
   creditworthiness: LoanRisk;
   /** Hidden persistent recoverable wealth in [0,1], loosely correlated with
    *  creditworthiness but noisy. Never displayed or used in underwriting. */
@@ -113,7 +115,7 @@ export function drawRateThresholdBps(prng: PrngState): number {
  * Effective hidden tolerance for the rate this borrower will accept. The raw
  * triangular draw is persistent and unchanged; creditworthiness applies a
  * deterministic additive shift. Riskier borrowers have fewer alternatives, so
- * medium/high hidden creditworthiness tolerates +100/+250bps, clamped only by
+ * medium/high hidden creditworthiness tolerates +150/+600bps, clamped only by
  * the player command's maximum rate. This consumes no generator draws.
  */
 export function effectiveRateThresholdBps(

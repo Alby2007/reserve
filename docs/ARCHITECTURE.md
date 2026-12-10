@@ -462,14 +462,22 @@ state. `processLocalEconomyMidnight` is called inside `processTownMidnight` imme
 tomorrow's weather draw, before trust, leaving and visit scheduling; that fixed placement is the
 single daily transition draw. The transition matrix is deliberately persistent: strong/steady
 usually hold, soft usually holds but can improve or worsen, and slump usually persists but has no downward or direct-to-strong exit, so recovery passes
-back through soft or steady. The local economy currently changes no arrival or default
-probabilities; it scales loan asks and recovery amounts and is otherwise a plain HUD label.
+back through soft or steady. The local economy changes no customer arrival probabilities
+directly; it scales loan asks, trouble-day default chances, recovery amounts, borrower-pool
+growth and repayment cooling-off as described in their owning sections, and is otherwise a
+plain HUD label.
 
 Loan demand is population-driven rather than an aggregate rate: `world.borrowers` holds a latent
 pool seeded at creation (300 members, or drawn once at load for pre-population saves). Each member
 carries a hidden raw rate threshold — triangular over 550-850bps, centred on the rival rate. The
-effective acceptance threshold adds +100bps for hidden medium creditworthiness or +250bps for hidden
-high creditworthiness and clamps at 2,000bps, without consuming another PRNG draw. The borrower is in
+effective acceptance threshold adds +150bps for hidden medium creditworthiness or +600bps for hidden
+high creditworthiness and clamps at 2,000bps, without consuming another PRNG draw. The raw pre-shift
+threshold also determines the borrower's adverse-selection multiplier through the pure exported
+`toleranceDefaultFactorBps`: fixed-point integer arithmetic over the 550-850bps range, running from
+0.67 at the bottom through 1.0 at the centre to 1.33 at the top. At approval a population loan's stored
+`baseDefaultChance` is the hidden-truth class base multiplied by that factor; the legacy walk-in seam
+keeps factor 1.0. Neither the factor nor the underlying p is stored as separate state or exposed in a
+snapshot. The borrower is in
 the market while the advertised low band rate is at or below that effective threshold, they hold no active loan, any post-repayment
 cooling-off has elapsed (90 days scaled by personality, repayment count and the repayment-day economy, clamped to 21-120), and they are not inside a rate-refusal, repayment or defaulter cooling-off. Each in-market
 borrower rolls a small per-visit probability every tick of the arrival window, so demand is uncertain
@@ -493,8 +501,8 @@ and never imports `world.js` — the trust appeal factor lives in the tiny `trus
 dependency direction stays acyclic.
 
 Credit memory lives on the borrower: `creditworthiness` is the hidden persistent truth (45/30/25
-low/medium/high at creation, fixed for life, the sole driver of the default draw) and never reaches
-any UI-visible form. `means` is a second hidden persistent trait in [0,1], centred at
+low/medium/high at creation, fixed for life) and never reaches any UI-visible form. It sets the class
+base default chance, which adverse selection then scales within the class as described above. `means` is a second hidden persistent trait in [0,1], centred at
 0.68/0.45/0.22 for low/medium/high creditworthiness with triangular ±0.45 noise clamped to the
 unit interval. It is recoverable wealth, not credit truth: it affects recovery amounts and the
 size of the borrower's loan ask, and is never visible to players. `assessments` and `creditOutcomes` are the permanent dated memory. The
@@ -524,7 +532,16 @@ branch's existing state. Leaver pending visits must carry the same person as the
 
 ## Customers and queues
 
-`SAVE_VERSION` 33 adds per-branch notice-for-large-withdrawals state (`noticeThreshold`,
+`SAVE_VERSION` 37 changes no state shape: adverse selection is derived deterministically at approval
+from the already-persisted raw borrower rate threshold and folded into the already-persisted loan
+`baseDefaultChance`. Replays containing loans would re-simulate differently, so version 36 and older
+saves and replay exports are rejected with no migration. `SAVE_VERSION` 36 replaced the predetermined
+default verdict with hidden `stressValue`, `troubleDayOfTerm` and stored `baseDefaultChance` on every
+active loan, made recovery inputs mandatory, retuned class base default chances to 2%/6%/18%, and
+increased medium/high raw rate-tolerance shifts to +150/+600bps. `SAVE_VERSION` 35 added the
+display-only per-product deposit movement accumulators and seven-day history. `SAVE_VERSION` 34 added
+the bank-wide daily cash limit, per-account `cashPaidTodayPence`, and the `withdrawalsLimited` daily
+figure. None of those versions has a migration. `SAVE_VERSION` 33 adds per-branch notice-for-large-withdrawals state (`noticeThreshold`,
 `withdrawalBookings`), the `nextWithdrawalBookingNumber` counter, a transient in-tick event
 buffer, and the `withdrawalsBooked` daily figure. Withdrawals at or above an enabled threshold
 are booked for next-day collection instead of paid at the counter; collections arrive as a new

@@ -132,9 +132,15 @@ cash is never lent. Every midnight afterwards the loan repays interest on the ou
 balance plus an equal daily share of the principal, with the final day taking the remainder.
 Every approved loan secretly carries a stress value and a trouble day of its term, both drawn
 at approval. When the trouble day arrives the loan is tested once: it defaults if its stress
-value is below the base chance for the borrower's true creditworthiness — 2% low, 6% medium,
-18% high — scaled by the local economy on that very day (strong ×0.75, steady ×1, soft ×1.3,
-slump ×1.8); otherwise it is never tested again. On a default there is no payment and the
+value is below the borrower's stored base default chance, scaled by the local economy on that
+very day (strong ×0.75, steady ×1, soft ×1.3, slump ×1.8); otherwise it is never tested again.
+For a population borrower that stored base is the true creditworthiness class chance — 2% low,
+6% medium, 18% high — multiplied by a hidden adverse-selection factor read from the borrower's
+raw, pre-shift rate tolerance: 0.67 at the bottom of the tolerance range, exactly 1.0 on
+average and 1.33 at the top. The legacy no-population walk-in seam keeps factor 1.0. This does
+not change the mean default rate of any creditworthiness class across the whole town, though
+a rate-selected loan book can still skew high or low; within each class, the borrowers most
+willing to accept a high rate are the worse risks. On a default there is no payment and the
 outstanding balance is still written off in full, so a slump turns marginal loans into losses
 and hits the riskier bands hardest. That is not the end of the debt. At approval every loan
 also receives hidden recovery noise and a whole-day recovery delay of 7–42 days. When the delay expires, part
@@ -173,7 +179,8 @@ cutting the rate activates diminishing segments of the pool, and sustained aggre
 visibly saturates the market.
 
 Every borrower also carries a hidden creditworthiness — low, medium or high, drawn once for
-life — which alone drives whether their loans default, and a hidden means score from 0 to 1.
+life — which sets their class base default chance before the adverse-selection multiplier
+described above, and a hidden means score from 0 to 1.
 Means is loosely correlated with creditworthiness but noisy, so low-risk defaulters usually —
 not always — have more recoverable wealth than high-risk defaulters. Means also decides how
 much they ask for in the first place: the wealthy borrow big, so a low-risk applicant's large

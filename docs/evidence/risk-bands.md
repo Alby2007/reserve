@@ -261,3 +261,155 @@ at 14.00% — the edge — the band effectively does not exist: 3-4 loans, 125-1
 terms, and noise-level outcomes. The mechanism is visible in the declined-terms column:
 pricing near the edge selects only the most desperate borrowers while turning everyone else
 away, so edge pricing buys margin per loan at the cost of the loan book itself.
+
+## Adverse selection — BEFORE vs AFTER high-band sweep
+
+Same matrix as the PR #94 sweep: loose strictness, low 5.75%, medium 9.50%, high at
+11.00/11.50/12.00/12.50/13.00/14.00%, officer accuracy 85 and 100, both plots, seeds 1-12,
+horizon 168 days, forced steady and separately the day 60-120 slump window. Rows are paired
+by seed, plot, rate, accuracy and economy. Counts, default rates and net-per-£100 figures are
+medians across the 24 runs in a cell; ranges are the worst and best run. Paired deltas are the
+median of each run's own AFTER-BEFORE difference, not the difference of the two medians.
+Default rate is defaults per loan made over the horizon, so late trouble days remain untested
+equally in both cohorts.
+
+BEFORE is the PR #94 main cohort. That cohort is still exactly main for simulation purposes:
+PR #94 touched only the evidence document and harness scripts, with no `packages/sim` diff.
+Because the simulation is deterministic, repeating all 576 main rows can only reproduce the
+same bytes. As a provenance check, 48 fresh seed-1 rows — one for every rate x accuracy x
+economy x plot combination — were rerun from the clean main tree; all 48 were byte-identical
+to the corresponding PR #94 rows. AFTER was run fresh on this branch after a clean
+`tsconfig.build.json` rebuild.
+
+The analyzer paired 576 BEFORE rows with 576 AFTER rows, with no missing keys.
+
+#### Officer accuracy 85, forced steady
+
+| high rate | high loans made B→A (paired Δ) | high declined terms B→A (paired Δ) | high default rate B→A (paired Δ) | high net per £100 BEFORE median (range) | AFTER median (range)  | paired Δ net median |
+| --------- | ------------------------------ | ---------------------------------- | -------------------------------- | --------------------------------------- | --------------------- | ------------------- |
+| 11.00%    | 74→74 (+0)                     | 25→25 (+0)                         | 16.2%→15.8% (+0.0pt)             | £2.64 (-3.46..7.48)                     | £1.93 (-4.04..5.81)   | -£0.03 (n=24)       |
+| 11.50%    | 73→73 (+0)                     | 24→25 (+0)                         | 14.6%→14.9% (+0.0pt)             | £4.22 (-1.83..8.66)                     | £3.70 (-2.56..9.48)   | +£0.00 (n=24)       |
+| 12.00%    | 69→68 (+0)                     | 29→29 (+0)                         | 14.9%→14.4% (+0.0pt)             | £3.72 (-2.35..7.93)                     | £4.17 (-2.35..6.83)   | +£0.00 (n=24)       |
+| 12.50%    | 56→56 (+0)                     | 48→47 (+0)                         | 13.9%→16.7% (+1.1pt)             | £4.34 (-2.14..7.76)                     | £3.99 (-2.65..6.65)   | -£0.05 (n=24)       |
+| 13.00%    | 37→35 (+0)                     | 76→80 (+0)                         | 17.4%→20.0% (+2.5pt)             | £3.89 (-3.16..9.90)                     | £3.08 (-3.16..9.52)   | -£0.27 (n=24)       |
+| 14.00%    | 3→3 (+0)                       | 125→130 (+0)                       | 0.0%→0.0% (+0.0pt)               | £10.12 (-36.72..16.95)                  | £8.87 (-87.84..15.47) | +£0.00 (n=23)       |
+
+#### Officer accuracy 85, slump window days 60-120
+
+| high rate | high loans made B→A (paired Δ) | high declined terms B→A (paired Δ) | high default rate B→A (paired Δ) | high net per £100 BEFORE median (range) | AFTER median (range)  | paired Δ net median |
+| --------- | ------------------------------ | ---------------------------------- | -------------------------------- | --------------------------------------- | --------------------- | ------------------- |
+| 11.00%    | 68→68 (+0)                     | 24→24 (+0)                         | 21.2%→22.7% (+0.3pt)             | £-1.21 (-7.86..3.39)                    | £-0.47 (-10.12..6.16) | +£0.03 (n=24)       |
+| 11.50%    | 66→68 (+0)                     | 23→22 (+0)                         | 23.4%→21.9% (+0.0pt)             | £0.80 (-12.92..6.27)                    | £1.16 (-13.70..6.62)  | +£0.08 (n=24)       |
+| 12.00%    | 63→63 (+0)                     | 30→29 (+0)                         | 21.5%→23.1% (+0.0pt)             | £1.09 (-6.43..8.21)                     | £0.78 (-6.43..7.69)   | -£0.09 (n=24)       |
+| 12.50%    | 55→55 (+0)                     | 47→47 (+0)                         | 22.2%→22.5% (+0.0pt)             | £2.98 (-5.36..9.01)                     | £2.25 (-3.82..9.01)   | +£0.00 (n=24)       |
+| 13.00%    | 35→32 (+0)                     | 75→77 (+0)                         | 24.3%→26.2% (+2.7pt)             | £1.48 (-9.71..8.55)                     | £0.86 (-9.71..7.22)   | -£0.34 (n=24)       |
+| 14.00%    | 3→4 (+0)                       | 128→128 (+0)                       | 12.5%→25.0% (+0.0pt)             | £7.50 (-16.00..21.25)                   | £7.25 (-16.00..21.25) | +£0.00 (n=22)       |
+
+#### Officer accuracy 100, forced steady
+
+| high rate | high loans made B→A (paired Δ) | high declined terms B→A (paired Δ) | high default rate B→A (paired Δ) | high net per £100 BEFORE median (range) | AFTER median (range)  | paired Δ net median |
+| --------- | ------------------------------ | ---------------------------------- | -------------------------------- | --------------------------------------- | --------------------- | ------------------- |
+| 11.00%    | 82→81 (+0)                     | 12→12 (+0)                         | 14.6%→14.1% (+0.0pt)             | £3.97 (-0.57..7.09)                     | £4.14 (-1.12..7.71)   | -£0.22 (n=24)       |
+| 11.50%    | 81→82 (+0)                     | 15→13 (+0)                         | 13.3%→15.5% (+0.0pt)             | £5.32 (0.35..8.44)                      | £5.32 (-0.64..8.56)   | +£0.06 (n=24)       |
+| 12.00%    | 76→75 (+0)                     | 19→17 (+0)                         | 17.8%→14.2% (-0.1pt)             | £4.23 (0.52..8.49)                      | £5.31 (0.05..8.49)    | +£0.00 (n=24)       |
+| 12.50%    | 65→66 (+0)                     | 43→41 (+0)                         | 15.3%→16.2% (+0.0pt)             | £4.82 (-1.99..8.99)                     | £4.90 (-2.73..9.55)   | +£0.00 (n=24)       |
+| 13.00%    | 41→42 (+0)                     | 79→78 (+0)                         | 15.2%→16.0% (+0.0pt)             | £5.03 (-3.33..11.24)                    | £4.74 (-4.62..10.11)  | -£0.03 (n=24)       |
+| 14.00%    | 4→4 (+0)                       | 137→138 (+0)                       | 0.0%→20.0% (+0.0pt)              | £11.51 (-20.48..21.25)                  | £6.21 (-59.41..21.25) | +£0.00 (n=23)       |
+
+#### Officer accuracy 100, slump window days 60-120
+
+| high rate | high loans made B→A (paired Δ) | high declined terms B→A (paired Δ) | high default rate B→A (paired Δ) | high net per £100 BEFORE median (range) | AFTER median (range)  | paired Δ net median |
+| --------- | ------------------------------ | ---------------------------------- | -------------------------------- | --------------------------------------- | --------------------- | ------------------- |
+| 11.00%    | 76→77 (+0)                     | 11→12 (+0)                         | 21.4%→20.4% (-0.6pt)             | £0.48 (-9.85..7.12)                     | £1.07 (-4.90..7.12)   | +£0.00 (n=24)       |
+| 11.50%    | 76→77 (+0)                     | 13→13 (+0)                         | 21.9%→24.0% (+0.4pt)             | £1.79 (-4.46..5.00)                     | £1.29 (-5.55..5.46)   | -£0.37 (n=24)       |
+| 12.00%    | 72→72 (+0)                     | 19→19 (+0)                         | 19.4%→22.3% (+0.0pt)             | £3.04 (-2.73..8.70)                     | £3.24 (-5.51..9.08)   | +£0.00 (n=24)       |
+| 12.50%    | 58→62 (+0)                     | 41→42 (+0)                         | 23.1%→23.6% (+1.7pt)             | £1.16 (-5.91..6.37)                     | £1.62 (-6.15..5.96)   | -£0.30 (n=24)       |
+| 13.00%    | 37→37 (+0)                     | 78→78 (+0)                         | 19.7%→20.5% (+0.9pt)             | £2.29 (-6.64..9.26)                     | £2.03 (-6.64..7.02)   | -£0.21 (n=24)       |
+| 14.00%    | 4→4 (+0)                       | 138→136 (+0)                       | 25.0%→25.0% (+0.0pt)             | £3.00 (-39.65..17.74)                   | £0.74 (-51.59..17.74) | +£0.00 (n=23)       |
+
+### Pooled high-band default-rate shape
+
+Each cell pools every high-band loan across the 24 seed/plot runs, so rare-event noise is lower than in the per-run medians above. Format is BEFORE→AFTER.
+
+| officer | economy      | 11.00%      | 11.50%      | 12.00%      | 12.50%      | 13.00%      | 14.00%      |
+| ------- | ------------ | ----------- | ----------- | ----------- | ----------- | ----------- | ----------- |
+| 85      | steady       | 16.0%→16.4% | 14.3%→14.8% | 15.4%→15.0% | 14.8%→16.0% | 18.2%→19.4% | 14.7%→16.7% |
+| 85      | slump-window | 22.4%→23.3% | 22.5%→22.8% | 22.9%→23.1% | 22.2%→21.8% | 24.6%→26.2% | 22.4%→25.0% |
+| 100     | steady       | 14.8%→15.2% | 14.0%→14.4% | 16.3%→15.1% | 15.1%→15.2% | 15.0%→16.0% | 7.8%→16.5%  |
+| 100     | slump-window | 21.4%→20.3% | 20.8%→22.8% | 19.9%→20.5% | 22.3%→22.8% | 19.3%→20.4% | 22.2%→27.1% |
+
+### Static acceptor factor means
+
+Mean hidden adverse-selection factor among initial-pool borrowers from seeds 1-12 who would accept each offer, by true creditworthiness. This diagnostic uses the unchanged borrower-generation code and explains the selection pressure behind the sweep outcomes.
+
+| offer              | low truth      | medium truth   | high truth    |
+| ------------------ | -------------- | -------------- | ------------- |
+| high 11.00%        | —              | —              | 0.999 (n=907) |
+| high 11.50%        | —              | —              | 0.999 (n=907) |
+| high 12.00%        | —              | —              | 1.014 (n=859) |
+| high 12.50%        | —              | —              | 1.047 (n=724) |
+| high 13.00%        | —              | —              | 1.106 (n=456) |
+| high 14.00%        | —              | —              | 1.250 (n=44)  |
+| fixed low 5.75%    | 1.000 (n=1613) | 0.998 (n=1060) | 0.999 (n=907) |
+| fixed medium 9.50% | —              | 1.257 (n=67)   | 0.999 (n=907) |
+
+### Fixed-rate low and medium bands, pooled across the six high-rate rows
+
+Each row pools the 144 paired runs for that officer/economy (6 high-rate rows x 12 seeds x 2 plots).
+
+| band   | officer | economy      | default rate B→A (paired Δ) | net per £100 BEFORE median (range) | AFTER median (range)  | paired Δ net median |
+| ------ | ------- | ------------ | --------------------------- | ---------------------------------- | --------------------- | ------------------- |
+| low    | 85      | steady       | 2.4%→2.5% (+0.0pt)          | £4.25 (2.48..5.15)                 | £4.15 (1.45..5.14)    | +£0.00 (n=144)      |
+| low    | 85      | slump-window | 3.2%→3.1% (+0.0pt)          | £4.00 (1.48..5.02)                 | £3.94 (1.48..5.18)    | +£0.00 (n=144)      |
+| low    | 100     | steady       | 2.0%→2.0% (+0.0pt)          | £4.35 (2.31..5.40)                 | £4.33 (2.35..5.24)    | +£0.00 (n=144)      |
+| low    | 100     | slump-window | 2.6%→3.2% (+0.0pt)          | £4.19 (1.37..5.31)                 | £3.81 (1.40..5.20)    | +£0.00 (n=144)      |
+| medium | 85      | steady       | 12.8%→13.0% (+0.0pt)        | £4.13 (-9.34..11.66)               | £3.71 (-15.51..11.66) | +£0.00 (n=144)      |
+| medium | 85      | slump-window | 16.1%→16.7% (+0.0pt)        | £3.32 (-17.95..9.54)               | £2.69 (-16.72..9.69)  | +£0.00 (n=144)      |
+| medium | 100     | steady       | 9.3%→11.1% (+0.0pt)         | £5.22 (-18.03..12.10)              | £4.78 (-18.78..10.94) | +£0.00 (n=144)      |
+| medium | 100     | slump-window | 15.4%→16.7% (+0.0pt)        | £3.73 (-19.15..11.18)              | £2.16 (-31.08..10.36) | +£0.00 (n=144)      |
+
+### Adverse-selection answers
+
+**Does the high band's default rate now rise as its rate rises?** Only at the upper end;
+the sweep does not show a clean monotonic rise through the commercially viable 11.00-12.50%
+range. Excluding the tiny 14.00% rows, AFTER pooled default rates at accuracy 100 in the
+steady economy move sideways from 11.00% through 12.50% (15.2%, 14.4%, 15.1%, 15.2%) before
+reaching 16.0% at 13.00%. At accuracy 85 the same steady-economy sequence is 16.4%, 14.8%,
+15.0%, 16.0%, then 19.4% at 13.00%. The slump rows are noisier: accuracy 85 reaches 26.2%
+at 13.00%, while accuracy 100 stays in a 20.3-22.8% band from 11.00% through 13.00%. The 14.00% rows
+are above the 13.00% rows at accuracy 100 but below them at accuracy 85; with only 3-4 loans
+per run, they are not decisive evidence by themselves.
+
+That shape matches the static acceptor means. Because true high-risk borrowers receive the
+existing +600bps tolerance shift, effectively all of them accept 11.00-11.50% and their mean
+factor is still 0.999. Selection only starts truncating the lower-tolerance tail at 12.00%
+(mean factor 1.014), is still modest at 12.50% (1.047), becomes material at 13.00% (1.106),
+and is extreme but nearly volumeless at 14.00% (1.250). So adverse selection is visible
+chiefly as an edge-pricing penalty, not as a smooth deterioration across the whole rate grid.
+
+**Where is the best high rate now?** Excluding the noise-level 14.00% row, the robust plateau
+is 12.00-12.50%. In three of the four officer/economy cells the best AFTER median is either
+12.00% or 12.50%; in the remaining cell (accuracy 100, steady), 11.50% is £5.32 and 12.00%
+is £5.31 per £100, effectively tied. The 13.00% row still has positive steady-economy medians
+(£3.08 at accuracy 85, £4.74 at accuracy 100) but is no longer clearly second-best;
+its paired median net delta is negative in all four cells (-£0.27 and -£0.34 at accuracy 85,
+-£0.03 and -£0.21 at accuracy 100).
+
+**Is the sweet spot clearer than before?** Somewhat clearer, but not dramatic. Compare the
+better of 12.00/12.50% with 13.00% in each officer/economy cell, using median net per £100
+and ignoring the tiny 14.00% row: the advantage of the 12.00-12.50% plateau widens in three
+of four cells and averages £1.07 AFTER versus £0.62 BEFORE. Ranges still overlap widely and
+most paired net medians at or below 12.50% are near zero, so the evidence supports measuring
+the edge penalty but not tuning any constant.
+
+**Do the fixed low and medium bands barely move?** The low band does. Its median default rate
+moves by at most 0.6pt in any officer/economy cell, its net-per-£100 median moves by at most
+£0.38, and every low-band paired median delta is zero. The medium band does _not_ barely move:
+at accuracy 100 its median default rate rises from 9.3% to 11.1% in the steady economy and
+from 15.4% to 16.7% in the slump window, with smaller increases at accuracy 85. This is a
+real consequence of the rule rather than noise in the implementation: a true medium-risk
+borrower can accept 9.50% only from the upper tail of the raw tolerance distribution, so the
+few true mediums who accept that fixed rate have mean factor 1.257. High-risk borrowers who
+are misassessed as medium dilute that effect at accuracy 85. Median paired medium-band deltas
+are still zero, but the BEFORE→AFTER medians and the static acceptor means show a systematic
+medium-band increase.

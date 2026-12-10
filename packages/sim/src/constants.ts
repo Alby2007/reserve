@@ -13,7 +13,7 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 15_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 36;
+export const SAVE_VERSION = 37;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -148,6 +148,11 @@ export const BORROWER_RATE_REFUSAL_COOLING_OFF_DAYS = 14;
 /** Risk tolerance shifts applied deterministically to the drawn raw threshold. */
 export const BORROWER_RATE_TOLERANCE_MEDIUM_BPS = 150;
 export const BORROWER_RATE_TOLERANCE_HIGH_BPS = 600;
+/** Fixed-point endpoints of the adverse-selection multiplier: raw rate
+ * tolerance scales a borrower's default chance from 0.67x to 1.33x, centred
+ * at exactly 1.0x. */
+export const ADVERSE_SELECTION_BASE_BPS = 6_700;
+export const ADVERSE_SELECTION_SPAN_BPS = 6_600;
 export const BORROWER_DAILY_REFRESH_CHANCE = 0.3;
 /** Hard cap on the daily refresh probability whatever trust and the economy
  * do: growth is earned, but demand is never near-certain. */
