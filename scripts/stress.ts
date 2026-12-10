@@ -526,8 +526,8 @@ interface LoanSnapshot {
   outstanding: number;
   rateBps: number;
   termDays: number;
-  defaults: boolean;
-  defaultDayOfTerm: number | null;
+  stressValue: number;
+  troubleDayOfTerm: number;
   daysElapsed: number;
   principalRepaid: number;
   interestRemainder: number;
@@ -555,7 +555,18 @@ function checkMidnightRepayments(world: World, seed: number, before: LoanSnapsho
     const daysElapsed = loan.daysElapsed + 1;
     const after = world.loans.find((candidate) => candidate.id === loan.id);
 
-    if (loan.defaults && loan.defaultDayOfTerm === daysElapsed) {
+    const writeOffFired = tickTransactions.some(
+      (transaction) => transaction.description === `Loan written off ${loan.id}`,
+    );
+    if (writeOffFired) {
+      if (loan.troubleDayOfTerm !== daysElapsed) {
+        fail(
+          seed,
+          tick,
+          'repayment-writeoff-day',
+          `${loan.id} written off on day ${daysElapsed} but its trouble day is ${loan.troubleDayOfTerm}`,
+        );
+      }
       if (after !== undefined) {
         fail(seed, tick, 'repayment-writeoff-removal', `${loan.id} still active after write-off`);
       }
@@ -789,7 +800,20 @@ function runWorld(
       for (const loan of loansBefore) {
         const stillActive = world.loans.some((candidate) => candidate.id === loan.id);
         if (stillActive) continue;
-        if (loan.defaults && loan.defaultDayOfTerm === loan.daysElapsed + 1) {
+        // Defaults can only fire on the trouble day, and only before the loan
+        // completes its term; when the trouble day coincides with the final
+        // day the write-off transaction in the ledger is the evidence.
+        const vanishedOn = loan.daysElapsed + 1;
+        const writtenOffEarly = loan.troubleDayOfTerm === vanishedOn && vanishedOn < loan.termDays;
+        const writtenOffOnFinalDay =
+          loan.troubleDayOfTerm === vanishedOn &&
+          vanishedOn >= loan.termDays &&
+          world.ledger.transactions.some(
+            (transaction) =>
+              transaction.tick === world.tick - 1 &&
+              transaction.description === `Loan written off ${loan.id}`,
+          );
+        if (writtenOffEarly || writtenOffOnFinalDay) {
           loansDefaulted += 1;
         } else {
           loansRepaid += 1;

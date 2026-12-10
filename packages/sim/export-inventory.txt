@@ -222,6 +222,7 @@ leaverChances
 loanDeskPlaceCount
 loanDeskStatus
 loansOutstandingPence
+localEconomyDefaultFactor
 localEconomyBorrowerGrowthFactor
 localEconomyEmergencyStigmaTrustCost
 localEconomyLoanAskFactor

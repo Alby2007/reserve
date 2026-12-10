@@ -284,14 +284,22 @@ export interface ActiveLoan {
   pricingBand: LoanRisk;
   approvedDay: number;
   interestRemainder: number;
-  defaults: boolean;
-  defaultDayOfTerm: number | null;
-  /** Hidden recovery inputs drawn at origination only for predetermined
-   * defaulters. Means is copied from the borrower record, or drawn one-off for
-   * a walk-in with no borrower record. Never displayed. */
-  recoveryMeans: number | null;
-  recoveryNoise: number | null;
-  recoveryDelayDays: number | null;
+  /** Hidden stress draw, uniform [0,1). On the trouble day the loan defaults
+   * when this falls below the band's base chance scaled by the economy in
+   * force that day; otherwise it is never re-tested. Never displayed. */
+  stressValue: number;
+  /** Hidden day of the term on which the stress test falls, 1..termDays. */
+  troubleDayOfTerm: number;
+  /** The band base default chance of the hidden truth at approval. The
+   * economy scaling is applied at the trouble day, so only the base is kept. */
+  baseDefaultChance: number;
+  /** Hidden recovery inputs drawn at origination for every loan: any loan can
+   * default once the economy weighs in, so each one needs its chain ready.
+   * Means is copied from the borrower record, or drawn one-off for a walk-in
+   * with no borrower record. Never displayed. */
+  recoveryMeans: number;
+  recoveryNoise: number;
+  recoveryDelayDays: number;
   daysElapsed: number;
   principalRepaid: Money;
   /** The population member who took this loan; null on migrated legacy loans. */

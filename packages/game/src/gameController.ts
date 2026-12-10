@@ -50,6 +50,7 @@ import {
   type GameSpeed,
   type Money,
   type SimEvent,
+  type ActiveLoan,
   type World,
   type WorldConfig,
   type ItemFacing,
@@ -59,7 +60,6 @@ import {
   type StaffRole,
   type CustomerDailyFigures,
   type LoanDailyFigures,
-  type ActiveLoan,
   type LoanApplication,
   type LendingDailyFigures,
   type LoanStrictness,
@@ -114,6 +114,24 @@ export type BuildTool =
   | 'item-safe';
 
 export type HudPanelId = 'staff' | 'today' | 'bank' | 'services' | 'town' | 'lending';
+
+/** The public view of an active loan. Hidden borrower-fate fields —
+ * stressValue, troubleDayOfTerm, baseDefaultChance and the recovery inputs —
+ * are never part of it. */
+export type SnapshotLoan = Pick<
+  ActiveLoan,
+  | 'id'
+  | 'amount'
+  | 'outstanding'
+  | 'rateBps'
+  | 'termDays'
+  | 'assessment'
+  | 'pricingBand'
+  | 'approvedDay'
+  | 'daysElapsed'
+  | 'principalRepaid'
+  | 'borrowerId'
+>;
 
 export interface HudSnapshot {
   day: number;
@@ -251,7 +269,7 @@ export interface HudSnapshot {
   localEconomy: LocalEconomyCondition;
   loanStrictness: LoanStrictness;
   loanMinimumReservePence: Money;
-  activeLoans: readonly ActiveLoan[];
+  activeLoans: readonly SnapshotLoan[];
   totalOutstandingLoansPence: Money;
   loanInterestReceivedPence: Money;
   loanWriteOffsPence: Money;
@@ -963,7 +981,19 @@ export class GameController {
       localEconomy: this.world.localEconomy.condition,
       loanStrictness: this.world.loanStrictness,
       loanMinimumReservePence: this.world.loanMinimumReservePence,
-      activeLoans: getActiveLoans(this.world),
+      activeLoans: getActiveLoans(this.world).map((loan) => ({
+        id: loan.id,
+        amount: loan.amount,
+        outstanding: loan.outstanding,
+        rateBps: loan.rateBps,
+        termDays: loan.termDays,
+        assessment: loan.assessment,
+        pricingBand: loan.pricingBand,
+        approvedDay: loan.approvedDay,
+        daysElapsed: loan.daysElapsed,
+        principalRepaid: loan.principalRepaid,
+        borrowerId: loan.borrowerId,
+      })),
       totalOutstandingLoansPence: getTotalOutstandingLoans(this.world),
       loanInterestReceivedPence: toMoney(
         0 - (this.world.ledger.balances[ACCOUNT_IDS.loanInterestIncome] ?? toMoney(0)),

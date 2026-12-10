@@ -275,6 +275,9 @@ function MenuIcon({ id }: { id: string }) {
   );
 }
 
+const LOAN_BAND_RATES_TOOLTIP =
+  'Riskier borrowers pay more and default more. Every band can make money at the right rate, but defaults rise when the local economy weakens, and riskier bands are hit hardest. A more accurate loan officer makes every band safer.';
+
 function InfoTooltip({ id, text }: { id: string; text: string }): ReactElement {
   const cardRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
@@ -1868,6 +1871,10 @@ export function Hud({ controller }: HudProps) {
                 </div>
               </dl>
 
+              <div>
+                Band rates{' '}
+                <InfoTooltip id="loan-band-rates-tooltip" text={LOAN_BAND_RATES_TOOLTIP} />
+              </div>
               {(['low', 'medium', 'high'] as const).map((band) => {
                 const rate = snapshot.loanRatesBps[band];
                 const lowerRate = rate - LOAN_RATE_STEP_BPS;

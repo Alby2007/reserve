@@ -58,11 +58,12 @@ function makeLoan(overrides: Partial<ActiveLoan>): ActiveLoan {
     assessment: 'low',
     approvedDay: 1,
     interestRemainder: 0,
-    defaults: false,
-    defaultDayOfTerm: null,
-    recoveryMeans: null,
-    recoveryNoise: null,
-    recoveryDelayDays: null,
+    stressValue: 0.99,
+    troubleDayOfTerm: 28,
+    baseDefaultChance: 0.02,
+    recoveryMeans: 0.5,
+    recoveryNoise: 0.5,
+    recoveryDelayDays: 7,
     daysElapsed: 0,
     principalRepaid: toMoney(0),
     borrowerId: null,
@@ -246,8 +247,8 @@ describe('M4b part 2: repayments and defaults', () => {
   it('writes off the outstanding balance on the default day with no payment', () => {
     const world = fundedWorld(7);
     const loan = makeLoan({
-      defaults: true,
-      defaultDayOfTerm: 2,
+      stressValue: 0,
+      troubleDayOfTerm: 2,
       recoveryMeans: 0.5,
       recoveryNoise: 0.5,
       recoveryDelayDays: 7,
@@ -386,14 +387,12 @@ describe('M4b part 2: 10,000 application economics at 7%', () => {
         const writtenOff = world.ledger.balances[ACCOUNT_IDS.loanLosses] ?? 0;
         const net = interest - writtenOff;
         expect(interest).toBeGreaterThan(0);
-        if (strictness === 'strict') {
-          expect(net).toBeGreaterThan(0);
-        } else {
-          // Risk-based tolerance is deliberately adverse selection at a flat
-          // 700bps quote: riskier hidden borrowers accept more often, so
-          // normal underwriting no longer profits at the old flat parity rate.
-          expect(net).toBeLessThan(0);
-        }
+        // With realistic default rates every strictness profits at a flat
+        // 700bps: high-risk borrowers rarely accept that low (their hidden
+        // tolerance starts around 11.5%), so even loose underwriting mostly
+        // serves the profitable bands. The old negative pin documented the
+        // broken 60%-default economics this PR replaced.
+        expect(net).toBeGreaterThan(0);
       },
     );
   }
@@ -434,8 +433,8 @@ describe('M4b part 3: your money and save validation fixes', () => {
   it('lowers your money when a loan is written off', () => {
     const world = fundedWorld(7);
     const loan = makeLoan({
-      defaults: true,
-      defaultDayOfTerm: 1,
+      stressValue: 0,
+      troubleDayOfTerm: 1,
       recoveryMeans: 0.5,
       recoveryNoise: 0.5,
       recoveryDelayDays: 7,

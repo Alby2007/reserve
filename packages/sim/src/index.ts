@@ -298,6 +298,7 @@ export {
 export {
   dailyLimitTrustCost,
   localEconomyEmergencyStigmaTrustCost,
+  localEconomyDefaultFactor,
   localEconomyBorrowerGrowthFactor,
   localEconomyReturnFactor,
   localEconomyLoanAskFactor,

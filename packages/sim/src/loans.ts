@@ -33,6 +33,7 @@ import {
 } from './constants.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import {
+  localEconomyDefaultFactor,
   localEconomyLoanAskFactor,
   localEconomyRecoveryFactor,
   type LocalEconomyCondition,
@@ -208,18 +209,22 @@ export function decideLoanApplication(
   world.loanBandStats[decisionRisk].amountLent = toMoney(
     world.loanBandStats[decisionRisk].amountLent + amount,
   );
-  const defaults = nextPrng(world.prng) < defaultChance(truth);
-  const defaultDayOfTerm = defaults ? 1 + Math.floor(nextPrng(world.prng) * termDays) : null;
-  // Recovery inputs are the only extra origination draws, and only for loans
-  // predetermined to default. Population borrowers already carry means; a
-  // walk-in with no borrower record draws a one-off value here. Noise then
-  // delay are drawn in that order from the independent credit stream.
-  const recoveryMeans = defaults ? (borrower?.means ?? drawMeans(world.creditPrng, truth)) : null;
-  const recoveryNoise = defaults ? nextPrng(world.creditPrng) : null;
-  const recoveryDelayDays = defaults
-    ? LOAN_RECOVERY_DELAY_MIN_DAYS +
-      Math.floor(nextPrng(world.creditPrng) * LOAN_RECOVERY_DELAY_SPAN_DAYS)
-    : null;
+  // Every approved loan draws its stress value and trouble day: the default
+  // verdict is no longer predetermined at approval, it is tested against the
+  // economy in force when the trouble day arrives. The stress draw sits in
+  // the exact position of the retired defaults draw; the trouble-day draw is
+  // now unconditional, which intentionally changes the draw count.
+  const stressValue = nextPrng(world.prng);
+  const troubleDayOfTerm = 1 + Math.floor(nextPrng(world.prng) * termDays);
+  // Recovery inputs for every loan, since any loan can now default. Same
+  // streams, same order as before: means copied from the borrower record or
+  // drawn one-off for a walk-in, then noise, then delay, all from the
+  // independent credit stream.
+  const recoveryMeans = borrower?.means ?? drawMeans(world.creditPrng, truth);
+  const recoveryNoise = nextPrng(world.creditPrng);
+  const recoveryDelayDays =
+    LOAN_RECOVERY_DELAY_MIN_DAYS +
+    Math.floor(nextPrng(world.creditPrng) * LOAN_RECOVERY_DELAY_SPAN_DAYS);
   const loan: ActiveLoan = {
     id: application.id,
     amount,
@@ -230,8 +235,9 @@ export function decideLoanApplication(
     pricingBand: decisionRisk,
     approvedDay: day,
     interestRemainder: 0,
-    defaults,
-    defaultDayOfTerm,
+    stressValue,
+    troubleDayOfTerm,
+    baseDefaultChance: defaultChance(truth),
     recoveryMeans,
     recoveryNoise,
     recoveryDelayDays,
@@ -271,7 +277,11 @@ export function processLoansMidnight(world: World): void {
   const figures = world.lendingFiguresToday;
   for (const loan of [...world.loans]) {
     loan.daysElapsed += 1;
-    if (loan.defaults && loan.defaultDayOfTerm === loan.daysElapsed) {
+    if (
+      loan.troubleDayOfTerm === loan.daysElapsed &&
+      loan.stressValue <
+        loan.baseDefaultChance * localEconomyDefaultFactor(world.localEconomy.condition)
+    ) {
       postTransaction(world.ledger, world.tick, `Loan written off ${loan.id}`, [
         { accountId: ACCOUNT_IDS.loanLosses, amount: loan.outstanding },
         { accountId: ACCOUNT_IDS.loans, amount: toMoney(0 - loan.outstanding) },
@@ -282,13 +292,6 @@ export function processLoansMidnight(world: World): void {
       world.loanBandStats[loan.pricingBand].amountWrittenOff = toMoney(
         world.loanBandStats[loan.pricingBand].amountWrittenOff + loan.outstanding,
       );
-      if (
-        loan.recoveryMeans === null ||
-        loan.recoveryNoise === null ||
-        loan.recoveryDelayDays === null
-      ) {
-        throw new Error(`Defaulting loan lacks recovery inputs: ${loan.id}`);
-      }
       world.pendingRecoveries.push({
         loanId: loan.id,
         borrowerId: loan.borrowerId,

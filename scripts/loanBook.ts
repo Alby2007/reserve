@@ -426,12 +426,13 @@ function printAssessmentDiagnostics(lines: string[], results: CohortRunResult[])
             : null,
         ),
       );
+      // A default can only fire on the loan's trouble day; whether it fires
+      // at all now depends on the economy that day, so no static default
+      // verdict can be checked here.
       const mismatches = rows.filter(
         (record) =>
-          (record.hiddenDefaults && record.outcome !== 'defaulted') ||
-          (!record.hiddenDefaults && record.outcome === 'defaulted') ||
-          (record.outcome === 'defaulted' &&
-            record.hiddenDefaultDayOfTerm !== record.outcomeDayOfTerm),
+          record.outcome === 'defaulted' &&
+          record.hiddenTroubleDayOfTerm !== record.outcomeDayOfTerm,
       ).length;
       lines.push(
         `| ${scope} | ${assessment} | ${rows.length} | ${repaid} | ${defaulted} | ${
