@@ -61,4 +61,4 @@ PR link; answers to the three checks in section 1 and anything you fixed; a scre
 - [x] Section 2 helpers and tests
 - [x] Section 3 screen
 - [x] Section 4 docs
-- [ ] Verification and PR ready
+- [x] Verification and PR ready
