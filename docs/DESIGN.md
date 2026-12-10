@@ -75,6 +75,12 @@ counterpart of inbound armored-car deliveries running in reverse — so a full v
 itself rather than deadlocking. Wages and construction spend reserves first and the relevant
 branch's vault cash second; debug spending uses reserves then vaults in branch list order, while
 refunds go to reserves.
+The header and Bank panel distinguish vault cash from cash sitting in teller drawers, and also
+show cash on hand — vault plus drawers, excluding cash being carried. The standing cash rule
+still watches vault cash alone, so its control labels that figure as not counting drawers and
+shows the current drawer total beside the band inputs. When the vault could not top every
+staffed drawer back to its refill target, the Bank panel warns in plain English that drawers are short;
+it does not expose the calculation as a formula.
 
 Savings and current accounts share filing capacity: 100 accounts per filing cabinet in a valid
 office, up to the town limit of 2,000 and any player-set limit. Savings applicants are attracted

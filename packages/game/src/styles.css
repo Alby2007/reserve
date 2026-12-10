@@ -1295,6 +1295,21 @@ button:disabled {
   margin: 0;
 }
 
+.drawer-cash-amount {
+  cursor: help;
+  text-decoration: underline dotted rgb(255 255 255 / 55%);
+  text-underline-offset: 0.15em;
+}
+
+.cash-rule-current-figures {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  color: #cbd5d1;
+  font-size: 0.76rem;
+}
+
 .cash-rule-inputs {
   display: flex;
   gap: 0.5rem;

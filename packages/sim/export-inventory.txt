@@ -183,8 +183,10 @@ getBranchTradingStatus
 getBranchVaultCashCapacity
 getCarriedCashBalance
 getCashBalance
+getCashOnHand
 getDepositsBalance
 getDeskCashBalance
+getDrawerCashBalance
 getEmergencyBorrowingOwed
 getEnclosedAreas
 getInMarketBorrowers

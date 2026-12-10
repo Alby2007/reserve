@@ -366,6 +366,10 @@ A full vault cannot stall a trip — the vault end always accepts carried cash b
 there is the standing overflow-to-reserves sweep, the physical counterpart of inbound
 armored-car deliveries running in reverse. An empty vault is different — the teller draws what little there is and comes back,
 because walking repeatedly to an empty vault would be farce rather than emergence.
+`getDrawerCashBalance(world, branch)` sums every teller-counter drawer belonging to the explicit
+branch, whether or not that counter is currently usable, and `getCashOnHand(world, branch)` is
+vault cash plus that drawer total. Carried cash is deliberately outside cash on hand: it is
+neither in the vault nor in a drawer while a teller is walking with it.
 
 The candidate pool is bank-wide, not branch-specific: each role has exactly three stable slots,
 each either a candidate or an empty slot with a refill day. Candidates carry id, role, name,
@@ -970,9 +974,14 @@ The React HUD uses an external-store-style snapshot exposed by `GameController`.
 owns the mutable world privately, runs the fixed-timestep loop, forwards events from `step` and
 `applyCommand`, records the replay log, exposes read-only world access to the renderer, and
 provides speed, grouped toolbar, item rotation, highlight, quoting, banking status and
-replay-export actions. The header shows reserves and branch-1 vault cash out of branch-1 capacity. The Bank panel
+replay-export actions. The header shows reserves and branch-1 vault cash out of branch-1
+capacity alongside the drawer total, with a per-counter tooltip in counter order. The Bank panel
 shows savings and rival rates, accounts and capacity, deposits, player equity in the banking
-operation, warnings, account-limit controls, and whole-pound cash orders. The Town panel shows
+operation, warnings, account-limit controls, and whole-pound cash orders; it adds vault, drawer
+and cash-on-hand rows. Its standing-cash-rule control labels the watched vault figure as not
+counting drawers and shows the drawer total beside the inputs, without changing the vault-only
+rule. A plain-English drawers-short warning appears when current vault cash could not restore
+every staffed drawer to its refill target. The Town panel shows
 the branch plot name and its joiner effect. React reads formatted
 snapshot values and changes banking state only through simulation commands; it does not inspect
 or mutate ledger internals.
