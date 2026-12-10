@@ -64,4 +64,4 @@ export function drawerCashTooltip(entries: readonly DrawerCashEntry[]): string {
 }
 
 export const DRAWERS_SHORT_WARNING =
-  'Drawers short: after tonight’s emptying, there will not be enough cash to fill every staffed drawer tomorrow.';
+  "Drawers short: even after tonight's drawer cash returns to the vault, there will not be enough cash to fill every staffed drawer tomorrow.";
