@@ -24,7 +24,15 @@ import {
   type Command,
   type World,
 } from '@reserve/sim';
-import { buildPaceBank } from '../scripts/paceBank.ts';
+import { buildPaceBank, paceBankCommands } from '../scripts/paceBank.ts';
+import { GameController } from '../packages/game/src/gameController.ts';
+import {
+  DRAWERS_SHORT_WARNING,
+  drawerCashEntries,
+  drawerCashTooltip,
+  drawerRefillNeededPence,
+  drawersShortAtNextRefill,
+} from '../packages/game/src/drawerCashDisplay.ts';
 import { bankingWarnings } from '../packages/game/src/bankingPanel';
 import {
   cashShortfallWarning,
@@ -293,5 +301,57 @@ describe('drawer cash and cash-on-hand helpers', () => {
     expect(getDrawerCashBalance(world, branch)).toBe(550_000);
     expect(getVaultCashBalance(world, branch)).toBe(vaultBefore - refill);
     expect(getCashOnHand(world, branch)).toBe(cashOnHandBefore);
+  });
+});
+
+describe('drawer cash display model', () => {
+  it('orders the tooltip counters by counter order and shows each drawer figure', () => {
+    const world = createWorld({ seed: 12 });
+    const branch = world.branches[0];
+    const later = addCounter(branch, 'item-10');
+    const earlier = addCounter(branch, 'item-2');
+    injectCash(world, deskCashAccountId(later), 10_000);
+    injectCash(world, deskCashAccountId(earlier), 20_000);
+
+    const entries = drawerCashEntries(world, branch);
+    expect(entries.map((entry) => entry.counterId)).toEqual(['item-2', 'item-10']);
+    expect(entries.map((entry) => entry.label)).toEqual(['Counter 1', 'Counter 2']);
+    expect(drawerCashTooltip(entries)).toBe('Counter 1: £200.00\nCounter 2: £100.00');
+  });
+
+  it('warns only when the vault cannot meet the refill need', () => {
+    const world = createWorld({ seed: 12 });
+    const branch = world.branches[0];
+    const low = addCounter(branch, 'item-2');
+    const full = addCounter(branch, 'item-3');
+    injectCash(world, deskCashAccountId(low), 100_000);
+    injectCash(world, deskCashAccountId(full), 600_000);
+    const entries = drawerCashEntries(world, branch);
+
+    expect(drawerRefillNeededPence(entries)).toBe(450_000);
+    expect(drawersShortAtNextRefill(entries, 450_000)).toBe(false);
+    expect(drawersShortAtNextRefill(entries, 449_999)).toBe(true);
+    expect(DRAWERS_SHORT_WARNING).toContain('Drawers short');
+    expect(DRAWERS_SHORT_WARNING).not.toContain('£');
+  });
+
+  it('does not warn when there are no drawers to refill', () => {
+    expect(drawersShortAtNextRefill([], 0)).toBe(false);
+  });
+
+  it('adds drawer totals and per-counter figures to the HUD snapshot', () => {
+    const controller = new GameController(12);
+    for (const command of paceBankCommands(false, { tellerCount: 1 })) {
+      controller.sendCommand(command);
+    }
+    const snapshot = controller.getSnapshot();
+
+    expect(snapshot.drawerCashPence).toBe(0);
+    expect(snapshot.cashOnHandPence).toBe(snapshot.vaultCashPence);
+    expect(snapshot.drawerCashByCounter.map((entry) => entry.label)).toEqual([
+      'Counter 1',
+      'Counter 2',
+    ]);
+    expect(snapshot.drawerRefillShortfall).toBe(true);
   });
 });

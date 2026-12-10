@@ -21,6 +21,8 @@ import {
   getQueuingCustomerCount,
   getSavingsAccountMaximum,
   getVaultCashBalance,
+  getDrawerCashBalance,
+  getCashOnHand,
   getNetWorthBalance,
   getYourMoneyBalance,
   getActiveLoans,
@@ -97,6 +99,11 @@ import {
   withdrawalRefusedAlertText,
   type RefusalWatch,
 } from './refusalAlert';
+import {
+  drawerCashEntries,
+  drawersShortAtNextRefill,
+  type DrawerCashEntry,
+} from './drawerCashDisplay';
 
 export type BuildTool =
   | 'foundation'
@@ -147,6 +154,10 @@ export interface HudSnapshot {
   reservesPence: Money;
   vaultCashPence: Money;
   vaultCapacityPence: Money;
+  drawerCashPence: Money;
+  cashOnHandPence: Money;
+  drawerCashByCounter: readonly DrawerCashEntry[];
+  drawerRefillShortfall: boolean;
   savingsRateBps: number;
   rivalSavingsRateBps: number;
   savingsAccountsOpen: number;
@@ -892,6 +903,9 @@ export class GameController {
 
   private createSnapshot(): HudSnapshot {
     const time = worldTimeAtTick(this.world.tick);
+    const branch = getActiveBranch(this.world);
+    const vaultCashPence = getVaultCashBalance(this.world, branch);
+    const drawerCashByCounter = drawerCashEntries(this.world, branch);
 
     return {
       day: time.day,
@@ -901,8 +915,12 @@ export class GameController {
       weatherTomorrow: this.world.weather.tomorrow,
       timeText: formatClock(time),
       reservesPence: getReservesBalance(this.world),
-      vaultCashPence: getVaultCashBalance(this.world, getActiveBranch(this.world)),
-      vaultCapacityPence: getBranchVaultCashCapacity(getActiveBranch(this.world)),
+      vaultCashPence,
+      vaultCapacityPence: getBranchVaultCashCapacity(branch),
+      drawerCashPence: getDrawerCashBalance(this.world, branch),
+      cashOnHandPence: getCashOnHand(this.world, branch),
+      drawerCashByCounter,
+      drawerRefillShortfall: drawersShortAtNextRefill(drawerCashByCounter, vaultCashPence),
       savingsRateBps: this.world.savingsRateBps,
       rivalSavingsRateBps: this.world.town.rivalSavingsRateBps,
       savingsAccountsOpen: this.world.savingsAccounts.length,

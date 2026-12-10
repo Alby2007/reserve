@@ -66,6 +66,7 @@ import {
   depositMovementView,
 } from './bankPanelModel';
 import { clampedHoverCardLeft } from './staffMenuModel';
+import { DRAWERS_SHORT_WARNING, drawerCashTooltip } from './drawerCashDisplay';
 import type { GameController } from './gameController';
 import {
   inMarketBorrowersText,
@@ -1003,7 +1004,14 @@ export function Hud({ controller, onMainMenu }: HudProps) {
         </span>
         <span className="cash-status">Reserves {formatMoney(snapshot.reservesPence)}</span>
         <span>
-          Vault {formatMoney(snapshot.vaultCashPence)} / {formatMoney(snapshot.vaultCapacityPence)}
+          Vault {formatMoney(snapshot.vaultCashPence)} / {formatMoney(snapshot.vaultCapacityPence)}{' '}
+          · In drawers{' '}
+          <span
+            className="drawer-cash-amount"
+            title={drawerCashTooltip(snapshot.drawerCashByCounter)}
+          >
+            {formatMoney(snapshot.drawerCashPence)}
+          </span>
         </span>
         <span>
           Counters {snapshot.staffedCounters}/{snapshot.usableCounters}
@@ -1195,6 +1203,18 @@ export function Hud({ controller, onMainMenu }: HudProps) {
                   <dd>{snapshot.savingsAccountCapacity}</dd>
                 </div>
                 <div>
+                  <dt>Vault cash</dt>
+                  <dd>{formatMoney(snapshot.vaultCashPence)}</dd>
+                </div>
+                <div>
+                  <dt>In drawers</dt>
+                  <dd>{formatMoney(snapshot.drawerCashPence)}</dd>
+                </div>
+                <div>
+                  <dt>Cash on hand</dt>
+                  <dd>{formatMoney(snapshot.cashOnHandPence)}</dd>
+                </div>
+                <div>
                   <dt>Savings deposits</dt>
                   <dd>{formatMoney(snapshot.savingsDepositsPence)}</dd>
                 </div>
@@ -1348,6 +1368,10 @@ export function Hud({ controller, onMainMenu }: HudProps) {
                     <InfoTooltip id="cash-rule-tooltip" text={STANDING_CASH_RULE_TOOLTIP} />
                   ) : null}
                 </div>
+                <div className="cash-rule-current-figures">
+                  <span>Vault (not counting drawers) {formatMoney(snapshot.vaultCashPence)}</span>
+                  <span>In drawers {formatMoney(snapshot.drawerCashPence)}</span>
+                </div>
                 <div className="cash-rule-inputs">
                   <label>
                     Minimum (£)
@@ -1402,6 +1426,11 @@ export function Hud({ controller, onMainMenu }: HudProps) {
                 {shortfallWarning !== null && (
                   <div className="bank-warnings" role="alert">
                     <p>{shortfallWarning}</p>
+                  </div>
+                )}
+                {snapshot.drawerRefillShortfall && (
+                  <div className="bank-warnings" role="alert">
+                    <p>{DRAWERS_SHORT_WARNING}</p>
                   </div>
                 )}
                 <p className="pending-order">{cashTomorrow.text}</p>

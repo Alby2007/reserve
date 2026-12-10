@@ -59,6 +59,6 @@ PR link; answers to the three checks in section 1 and anything you fixed; a scre
 - [x] Brief saved and committed
 - [x] Section 1 checks reported (and any fixes)
 - [x] Section 2 helpers and tests
-- [ ] Section 3 screen
+- [x] Section 3 screen
 - [ ] Section 4 docs
 - [ ] Verification and PR ready
