@@ -86,7 +86,7 @@ PR link; whether the cause matched; the section 5 table; interface changes (incl
 ## Status
 
 - [x] Brief saved and committed
-- [ ] Section 1 failing test
+- [x] Section 1 failing test
 - [ ] Section 2 fix and tests
 - [ ] Section 3 shortfall reasons
 - [ ] Section 4 wording
