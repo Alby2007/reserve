@@ -69,7 +69,11 @@ export function App() {
       {screen === 'game' && controller !== null && (
         <>
           <PixiStage controller={controller} />
-          <Hud controller={controller} onMainMenu={returnToMap} />
+          <Hud
+            controller={controller}
+            onMainMenu={returnToMap}
+            onChooseSave={() => setScreen('saves')}
+          />
         </>
       )}
     </main>

@@ -103,6 +103,7 @@ import { postSave } from './saveClient';
 interface HudProps {
   controller: GameController;
   onMainMenu: () => void;
+  onChooseSave: () => void;
 }
 
 type PanelId = 'staff' | 'today' | 'bank' | 'services' | 'town' | 'lending';
@@ -307,7 +308,7 @@ function InfoTooltip({ id, text }: { id: string; text: string }): ReactElement {
   );
 }
 
-export function Hud({ controller, onMainMenu }: HudProps) {
+export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [artVisible, setArtVisible] = useState(isArtLoaded());
   const [artOn, setArtOn] = useState(readArtEnabled());
@@ -2274,7 +2275,7 @@ export function Hud({ controller, onMainMenu }: HudProps) {
             {formatMoney(snapshot.regulator.amountLentPence)}.
           </p>
           <div className="form-buttons">
-            <button type="button" onClick={onMainMenu}>
+            <button type="button" onClick={onChooseSave}>
               Choose a save
             </button>
             <button type="button" onClick={onMainMenu}>
