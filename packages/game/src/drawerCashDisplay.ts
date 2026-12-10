@@ -1,5 +1,4 @@
 import {
-  counterCashMidBand,
   formatMoney,
   getDeskCashBalance,
   getDrawerRefillPlan,
@@ -43,7 +42,7 @@ export function drawerCashEntries(world: World, branch: Branch): DrawerCashEntry
       counterId: counter.id,
       label: `Counter ${index + 1}`,
       cashPence: getDeskCashBalance(world, counter.id),
-      refillTargetPence: counterCashMidBand(branch, counter.id),
+      refillTargetPence: refill?.refillTargetPence ?? 0,
       refillExpected: refill !== undefined,
     };
   });
@@ -65,4 +64,4 @@ export function drawerCashTooltip(entries: readonly DrawerCashEntry[]): string {
 }
 
 export const DRAWERS_SHORT_WARNING =
-  'Drawers short: there will not be enough vault cash to top every staffed drawer back up at the next refill.';
+  'Drawers short: after tonight’s emptying, there will not be enough cash to fill every staffed drawer tomorrow.';

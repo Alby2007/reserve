@@ -329,6 +329,7 @@ describe('drawer cash display model', () => {
     const entries = drawerCashEntries(world, branch).map((entry) => ({
       ...entry,
       refillExpected: true,
+      refillTargetPence: 550_000,
     }));
 
     expect(drawersShortAtNextRefill(entries, 400_000)).toBe(false);
