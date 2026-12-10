@@ -1126,8 +1126,20 @@ the same frame mirrored horizontally. Pick positions stay in the gitignored loca
 are validated at runtime; malformed or out-of-bounds entries are ignored with one console
 warning. The pure `peopleVisuals.ts` module owns stable visual choices and facing derivation.
 Staff use their simulation-owned cosmetic `look` modulo the available role picks, so the walking sprite and
-staff-menu portrait are the same person; customers, who have no stored cosmetic identity, keep an
-id-hash stable look. Neither path touches simulation state or randomness. Motion
+staff-menu portrait are the same person. Customers are split into two pick lists,
+`customer-everyday` (tradespeople, workers and casual clothes) and `customer-smart` (suits and
+office wear), because most people visit a small market-town bank in everyday clothes while loan
+applicants dress up to look solvent. The choice is keyed by the population person's name, never
+the per-visit customer id, so one person keeps the same everyday look on every casual visit and
+the same smart look on every loan visit. About 1 in 11 people (`hash(name + "|dress") % 11 === 0`)
+dress smart every day; everyone else uses the everyday list for non-loan visits. Loan applicants
+who are not everyday-smart dress smart when `hash(name + "|loan") % 30 < 19`, giving exactly 2/3
+of applicants smart dress overall (1/11 + 10/11 x 19/30) against roughly 1/11 of everyday
+visitors — ratios of about 2:1 smart for loans and 10:1 casual otherwise. The look inside the
+chosen list is `hash(name + "|look")` modulo that list's length. The legacy single `customer`
+list is still parsed: when both split lists are missing or empty the renderer falls back to it
+with the historic id-hash selection exactly as before the split, and when only one split list
+has entries it dresses every customer. Neither path touches simulation state or randomness. Motion
 updates facing, standing people retain their last facing, and idle counter/desk staff face their
 workstation. The renderer reuses one sprite per present person, removes departed people's
 sprites, keeps the old role/visit colour as a small foot dot, and sorts people by screen depth so

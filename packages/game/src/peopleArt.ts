@@ -8,9 +8,22 @@ import { CanvasSource, Texture } from 'pixi.js';
  * gitignored picks file and are treated as untrusted input.
  */
 
-export type PeopleRole = 'teller' | 'loan-officer' | 'customer';
+export type PeopleRole =
+  'teller' | 'loan-officer' | 'customer' | 'customer-everyday' | 'customer-smart';
 
-export const PEOPLE_PICK_ROLES: readonly PeopleRole[] = ['teller', 'loan-officer', 'customer'];
+/**
+ * Pick roles in file order. `customer` is the legacy single list, kept as the
+ * fallback for picks files written before the everyday/smart split; the two
+ * customer-* lists are the split the renderer prefers whenever either has
+ * entries.
+ */
+export const PEOPLE_PICK_ROLES: readonly PeopleRole[] = [
+  'teller',
+  'loan-officer',
+  'customer',
+  'customer-everyday',
+  'customer-smart',
+];
 
 /** Frames per person, side by side: front, back, side, alternate-expression front. */
 export const PEOPLE_FRAMES_PER_PICK = 4;
@@ -76,6 +89,8 @@ export function parsePeoplePicks(text: string | null, sheetCells = 32): PeoplePi
     teller: [],
     'loan-officer': [],
     customer: [],
+    'customer-everyday': [],
+    'customer-smart': [],
   };
   let dropped = 0;
   for (const role of PEOPLE_PICK_ROLES) {

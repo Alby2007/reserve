@@ -12,7 +12,7 @@ import {
   type ItemType,
   getActiveBranch,
 } from '@reserve/sim';
-import { Application, Container, Graphics, Sprite, Text } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 
 import type { DimensionLabel } from './dimensionLabels';
 
@@ -41,10 +41,10 @@ import {
   facingFromMotion,
   oppositePersonFacing,
   cosmeticPeopleLookIndex,
+  customerLookSelection,
   peopleFrameForFacing,
   peopleSpriteLayout,
   personBadgeColour,
-  stablePeopleLookIndex,
   type PersonFacing,
 } from './peopleVisuals';
 import { ROOM_LABEL_FONT_SIZE_PX, roomLabelScaleForZoom } from './roomLabels';
@@ -501,12 +501,26 @@ export class WorldRenderer {
       }
       visual.facing = facing;
 
-      const lookRole: PeopleRole = person.kind === 'staff' ? person.role : 'customer';
-      const looks = this.art?.people?.roles[lookRole] ?? [];
-      const lookIndex =
-        person.kind === 'staff'
-          ? cosmeticPeopleLookIndex(person.look, looks.length)
-          : stablePeopleLookIndex(person.id, looks.length);
+      let looks: readonly (readonly Texture[])[];
+      let lookIndex: number | null;
+      if (person.kind === 'staff') {
+        // Staff keep their sim-owned cosmetic look, so the walking sprite
+        // matches the staff-menu portrait — unchanged by the customer split.
+        const staffRole: PeopleRole = person.role;
+        looks = this.art?.people?.roles[staffRole] ?? [];
+        lookIndex = cosmeticPeopleLookIndex(person.look, looks.length);
+      } else {
+        // Customers dress from the everyday/smart split keyed by population
+        // name; the legacy single list with its id-hash is the exact fallback.
+        const roles = this.art?.people?.roles;
+        const selection = customerLookSelection(person.person.name, person.visitType, person.id, {
+          everyday: roles?.['customer-everyday'].length ?? 0,
+          smart: roles?.['customer-smart'].length ?? 0,
+          legacy: roles?.customer.length ?? 0,
+        });
+        looks = selection === null || roles === undefined ? [] : roles[selection.role];
+        lookIndex = selection?.index ?? null;
+      }
       const frames = lookIndex === null ? null : (looks[lookIndex] ?? null);
       if (frames !== null) {
         const choice = peopleFrameForFacing(visual.facing);

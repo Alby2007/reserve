@@ -4,6 +4,8 @@
  * directly testable in the node test environment.
  */
 
+export type CustomerVisitType = 'joiner' | 'leaver' | 'holder' | 'loan' | 'collection';
+
 export type PersonFacing = 'north' | 'east' | 'south' | 'west';
 
 /** Direction the source sheet's one side frame looks toward, confirmed visually in the preview. */
@@ -31,6 +33,78 @@ export function cosmeticPeopleLookIndex(look: number, lookCount: number): number
     return null;
   }
   return look % lookCount;
+}
+
+/**
+ * Customer dress-code ratios, kept in one place. Intended population shares:
+ * CUSTOMER_ALWAYS_SMART_MODULO 11 makes about 1/11 (~9%) of people dress smart
+ * every day (hash % 11 === 0); on loan visits the rest dress smart when
+ * hash % 30 < 19, so loan applicants are smart in
+ * 1/11 + (10/11) x (19/30) = exactly 2/3 (~67%) of cases — everyday bank
+ * visitors roughly 10:1 casual, loan applicants roughly 2:1 smart.
+ */
+export const CUSTOMER_ALWAYS_SMART_MODULO = 11;
+export const CUSTOMER_LOAN_SMART_NUMERATOR = 19;
+export const CUSTOMER_LOAN_SMART_MODULO = 30;
+
+/** Whether this person wears smart clothes even for everyday errands. */
+export function isEverydaySmart(name: string): boolean {
+  return stablePersonHash(name + '|dress') % CUSTOMER_ALWAYS_SMART_MODULO === 0;
+}
+
+/**
+ * Whether the person dresses smart for this visit. Non-loan visits use the
+ * everyday rule; loan applicants dress up for the meeting unless they are
+ * already everyday-smart — the two rules use different hash keys so the loan
+ * decision is not a fixed echo of the everyday one.
+ */
+export function dressesSmart(name: string, visitType: CustomerVisitType): boolean {
+  if (visitType === 'loan') {
+    return (
+      isEverydaySmart(name) ||
+      stablePersonHash(name + '|loan') % CUSTOMER_LOAN_SMART_MODULO < CUSTOMER_LOAN_SMART_NUMERATOR
+    );
+  }
+  return isEverydaySmart(name);
+}
+
+export type CustomerLookRole = 'customer-everyday' | 'customer-smart' | 'customer';
+
+export interface CustomerLookSelection {
+  readonly role: CustomerLookRole;
+  readonly index: number;
+}
+
+/**
+ * Which sprite list a customer draws from and which entry they get. Keyed by
+ * the population person's name — never the per-visit customer id — so one
+ * person keeps the same everyday look on every casual visit and the same
+ * smart look on every loan visit. List fallback: when neither split list has
+ * entries the legacy single `customer` list is used with the historic
+ * id-hash selection, byte-for-byte the pre-split behaviour; when exactly one
+ * split list has entries it dresses every customer regardless of the rule.
+ */
+export function customerLookSelection(
+  name: string,
+  visitType: CustomerVisitType,
+  id: string,
+  counts: { everyday: number; smart: number; legacy: number },
+): CustomerLookSelection | null {
+  if (counts.everyday <= 0 && counts.smart <= 0) {
+    const index = stablePeopleLookIndex(id, counts.legacy);
+    return index === null ? null : { role: 'customer', index };
+  }
+  if (counts.everyday <= 0) {
+    return { role: 'customer-smart', index: stablePersonHash(name + '|look') % counts.smart };
+  }
+  if (counts.smart <= 0) {
+    return { role: 'customer-everyday', index: stablePersonHash(name + '|look') % counts.everyday };
+  }
+  const role: CustomerLookRole = dressesSmart(name, visitType)
+    ? 'customer-smart'
+    : 'customer-everyday';
+  const count = role === 'customer-smart' ? counts.smart : counts.everyday;
+  return { role, index: stablePersonHash(name + '|look') % count };
 }
 
 /**
@@ -123,7 +197,7 @@ export function peopleFrameForFacing(
 export function personBadgeColour(
   kind: 'staff' | 'customer',
   staffRole: 'teller' | 'loan-officer' | null,
-  visitType: 'joiner' | 'leaver' | 'holder' | 'loan' | 'collection' | null,
+  visitType: CustomerVisitType | null,
 ): number {
   if (kind === 'staff') return staffRole === 'loan-officer' ? 0x7c3aed : 0x2563eb;
   return visitType === 'loan' ? 0x10b981 : 0xf97316;
