@@ -101,7 +101,7 @@ PR link; answers to the three checks in section 1 and anything you fixed; the se
 ## Status
 
 - [x] Brief saved and committed
-- [ ] Section 1 checks reported (and any fixes)
+- [x] Section 1 checks reported (and any fixes)
 - [ ] Section 2 sim and tests
 - [ ] Section 3 measurements
 - [ ] Section 4 screen
