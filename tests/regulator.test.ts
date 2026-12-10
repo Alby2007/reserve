@@ -210,6 +210,19 @@ describe('regulator', () => {
     expect(JSON.stringify(world.ledger.balances)).toBe(beforeBalances);
   });
 
+  it('save and load accepts a closed bank', () => {
+    const world = worldWithLoan(-100, 0);
+    world.regulator.state = 'under-notice';
+    world.regulator.deadlineDay = 2;
+    world.regulator.clearMidnights = 1;
+    const events = midnightStep(world);
+    expect(eventsOfType(events, 'regulator.closed')).toHaveLength(1);
+
+    const loaded = deserialise(serialise(world));
+    expect(loaded.regulator).toEqual(world.regulator);
+    expect(loaded.regulator.state).toBe('closed');
+  });
+
   it('keeps the notice deadline through save and load', () => {
     const world = worldWithLoan(-100, 0);
     midnightStep(world);

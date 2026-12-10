@@ -114,6 +114,8 @@ export function processRegulatorMidnight(world: World): SimEvent[] {
     const deadlineDay = world.regulator.deadlineDay ?? day;
     if (!clear && day >= deadlineDay) {
       world.regulator.state = 'closed';
+      world.regulator.deadlineDay = null;
+      world.regulator.clearMidnights = 0;
       events.push({
         type: 'regulator.closed',
         tick: world.tick,
