@@ -278,7 +278,7 @@ describe('borrower population', () => {
     expect(mid).toBeLessThan(low);
     expect(high).toBeLessThan(mid);
     // Risk tolerance shifts mean parity now attracts more than the old half-pool:
-    // low-risk borrowers are unchanged, while medium/high tolerate +100/+250bps.
+    // low-risk borrowers are unchanged, while medium/high tolerate +150/+600bps.
     expect(mid).toBeGreaterThan(BORROWER_POOL_SIZE / 2);
     expect(mid).toBeLessThan(BORROWER_POOL_SIZE * 0.9);
     expect(low).toBe(BORROWER_POOL_SIZE);

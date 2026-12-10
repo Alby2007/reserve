@@ -1,3 +1,4 @@
+import { toleranceDefaultFactorBps } from './adverseSelection.js';
 import {
   drawAssessment,
   drawCreditworthiness,
@@ -237,7 +238,10 @@ export function decideLoanApplication(
     interestRemainder: 0,
     stressValue,
     troubleDayOfTerm,
-    baseDefaultChance: defaultChance(truth),
+    baseDefaultChance:
+      borrower === undefined
+        ? defaultChance(truth)
+        : (defaultChance(truth) * toleranceDefaultFactorBps(borrower.rateThresholdBps)) / 10_000,
     recoveryMeans,
     recoveryNoise,
     recoveryDelayDays,

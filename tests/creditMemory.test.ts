@@ -10,6 +10,7 @@ import {
   noteLoanDefaulted,
   serialise,
   step,
+  toleranceDefaultFactorBps,
   worldTimeAtTick,
   type Command,
   type LoanRisk,
@@ -112,9 +113,10 @@ describe('credit memory', () => {
   });
 
   it('default probability reads the hidden truth, not the assessment', () => {
-    // The base default chance stored at approval is exactly the truth's band
-    // chance — low 2%, high 18% — whatever the noisy assessment said. The
-    // economy multiplier then applies at the trouble day, not here.
+    // The base default chance stored at approval is the truth's band chance —
+    // low 2%, high 18% — scaled by the borrower's adverse-selection factor,
+    // whatever the noisy assessment said. The economy multiplier then applies
+    // at the trouble day, not here.
     for (const [truth, base] of [
       ['low', 0.02],
       ['high', 0.18],
@@ -131,7 +133,10 @@ describe('credit memory', () => {
         const loan = world.loans[world.loans.length - 1];
         if (loan !== undefined && loan.borrowerId === borrower.id) {
           approved += 1;
-          expect(loan.baseDefaultChance).toBe(base);
+          expect(loan.baseDefaultChance).toBeCloseTo(
+            (base * toleranceDefaultFactorBps(borrower.rateThresholdBps)) / 10_000,
+            12,
+          );
         }
         world.loans = [];
       }

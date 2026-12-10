@@ -290,8 +290,10 @@ export interface ActiveLoan {
   stressValue: number;
   /** Hidden day of the term on which the stress test falls, 1..termDays. */
   troubleDayOfTerm: number;
-  /** The band base default chance of the hidden truth at approval. The
-   * economy scaling is applied at the trouble day, so only the base is kept. */
+  /** The band base default chance of the hidden truth at approval, scaled for
+   * population borrowers by the adverse-selection factor implied by their raw
+   * rate tolerance. The economy scaling is applied at the trouble day, so only
+   * the base is kept. Never displayed. */
   baseDefaultChance: number;
   /** Hidden recovery inputs drawn at origination for every loan: any loan can
    * default once the economy weighs in, so each one needs its chain ready.

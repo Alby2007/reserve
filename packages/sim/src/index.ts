@@ -78,6 +78,8 @@ export {
   BORROWER_RATE_REFUSAL_COOLING_OFF_DAYS,
   BORROWER_RATE_TOLERANCE_HIGH_BPS,
   BORROWER_RATE_TOLERANCE_MEDIUM_BPS,
+  ADVERSE_SELECTION_BASE_BPS,
+  ADVERSE_SELECTION_SPAN_BPS,
   LOAN_MIN_AMOUNT_PENCE,
   LOAN_AMOUNT_STEP_PENCE,
   LOAN_MAX_AMOUNT_PENCE,
@@ -266,6 +268,7 @@ export type {
 export type { RoomEvaluation, RoomRequirementStatus } from './rooms.js';
 export type { RoomRequirementDefinition } from './roomRequirements.js';
 
+export { toleranceDefaultFactorBps } from './adverseSelection.js';
 export {
   BORROWER_PERSON_WEIGHTS,
   countInMarketBorrowers,
