@@ -40,11 +40,11 @@ The player's band means **what stays in the vault once the drawers are filled**.
 
 For the case in section 1 (no withdrawal history, no bookings):
 
-| Vault at 08:00 | Rule does | Vault after refills |
-| --- | --- | --- |
-| £29,500 | nothing, no fee | £13,000 |
-| £60,000 | collects down to £30,500 | £14,000 |
-| £10,000 | orders up to £30,500 | £14,000 |
+| Vault at 08:00 | Rule does                | Vault after refills |
+| -------------- | ------------------------ | ------------------- |
+| £29,500        | nothing, no fee          | £13,000             |
+| £60,000        | collects down to £30,500 | £14,000             |
+| £10,000        | orders up to £30,500     | £14,000             |
 
 Test all three, plus: one counter unstaffed; a drawer that did not empty overnight; a fired teller; a booking due.
 
@@ -90,6 +90,6 @@ PR link; whether the cause matched; the section 5 table; interface changes (incl
 - [x] Section 2 fix and tests
 - [x] Section 3 shortfall reasons
 - [x] Section 4 wording
-- [ ] Section 5 measurements
-- [ ] Section 6 docs
+- [x] Section 5 measurements
+- [x] Section 6 docs
 - [ ] Verification and PR ready

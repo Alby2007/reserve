@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { toMoney } from '@reserve/sim';
 import { cashPolicyEventMessage } from '../packages/game/src/cashPolicyMessage';
 
 const baseOrder = {
   type: 'cash.policy-order' as const,
   tick: 0,
   branchId: 'branch-1',
-  requestedPence: 2050000,
-  orderedPence: 1000000,
-  shortfallPence: 1050000,
-  targetPence: 3050000,
-  guardAddedPence: 0,
-  drawerRefillPence: 1650000,
+  requestedPence: toMoney(2050000),
+  orderedPence: toMoney(1000000),
+  shortfallPence: toMoney(1050000),
+  targetPence: toMoney(3050000),
+  guardAddedPence: toMoney(0),
+  drawerRefillPence: toMoney(1650000),
 };
 
 describe('standing cash rule messages', () => {
@@ -28,7 +29,11 @@ describe('standing cash rule messages', () => {
 
   it('says when there is no safe', () => {
     expect(
-      cashPolicyEventMessage({ ...baseOrder, orderedPence: 0, shortfallReason: 'no-safe' }),
+      cashPolicyEventMessage({
+        ...baseOrder,
+        orderedPence: toMoney(0),
+        shortfallReason: 'no-safe',
+      }),
     ).toContain('there is no safe');
   });
 
@@ -36,8 +41,8 @@ describe('standing cash rule messages', () => {
     expect(
       cashPolicyEventMessage({
         ...baseOrder,
-        orderedPence: 2050000,
-        shortfallPence: 0,
+        orderedPence: toMoney(2050000),
+        shortfallPence: toMoney(0),
         shortfallReason: null,
       }),
     ).toBe(
