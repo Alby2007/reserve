@@ -915,6 +915,32 @@ pnpm sim --replay <file>
 
 The runner exits nonzero when the replayed hash differs.
 
+## Local save files
+
+Browser saves are game-layer files, not browser storage and not a second sim validation
+mechanism. A save is JSON with top-level `"reserveSave": 1`, display/loading metadata,
+the original `WorldConfig`, the controller's complete command log, and `state` set to the
+parsed envelope produced by `serialise(world)`. Loading reconstructs the world only with
+`deserialise(JSON.stringify(file.state))`; `meta.saveVersion` must equal the current
+`SAVE_VERSION` before the row is loadable. Older saves are listed but never migrated.
+UI-only state - armed tool, open panel/category, item facing, last message, refusal-watch
+progress and camera - is deliberately omitted and starts fresh. Camera state also naturally
+resets because the Pixi stage is recreated when a save is loaded. A loaded controller starts
+paused, with the saved non-zero speed restored as its resume speed. Because config and the
+full command log are restored, exporting a replay after loading still verifies from tick 0.
+
+The files live in the gitignored `<repo root>/.saves/` directory and exist only through the
+Vite dev server plugin. `/local-saves` supports list/create, and `/local-saves/<id>` supports
+read/delete. Ids must match `^[0-9]{8}-[0-9]{6}-[0-9a-f]{6,16}$`; that validation happens
+before the only permitted path construction, `.saves/<id>.json`. Bodies are capped at 20 MB,
+must be JSON, and must carry the top-level save marker. Writes go to a temporary file inside
+`.saves/` and are renamed atomically so an interrupted write cannot appear as a partial save.
+After a successful autosave write the server keeps only the three newest autosaves; manual
+saves are never pruned. Malformed files are listed with null metadata so they can be deleted,
+and one malformed file does not affect the rest of the list. `server.watch.ignored` excludes
+`.saves/`; this is pinned by a test, and can also be checked manually by saving while
+`pnpm dev` is running and confirming that no browser reload/HMR occurs.
+
 Because opening branches is not yet part of play, test-only branch creation is outside the
 recorded command stream and command-log replay still starts from the normal one-branch world.
 Multi-branch determinism is instead covered by save/reload and lockstep stepping of the restored
@@ -927,8 +953,11 @@ shapes and text. It lists five towns; locked towns are selectable for informatio
 start action. Ashcombe shows the population, Castlegate's initial 2,000 customers at 2.00%, the
 £150,000 starting cash, both plot cards, their size/price/joiner effect and money left. The
 screen holds no `GameController`, so nothing ticks and game keyboard shortcuts are inert. Buying
-a plot constructs `GameController(seed, plotId)` once; after that the flow cannot return to the
-map in this milestone.
+a plot constructs `GameController(seed, plotId)`. The map also has an always-enabled Choose save
+button; the shell then moves between explicit map, saves and game screens. A save loaded from
+the saves screen starts paused. The game HUD can save manually, autosaves every five real
+minutes while mounted, and Main menu first ensures the autosave is up to date before stopping
+the controller and returning to the map.
 
 The React HUD uses an external-store-style snapshot exposed by `GameController`. The controller
 owns the mutable world privately, runs the fixed-timestep loop, forwards events from `step` and
@@ -973,7 +1002,7 @@ clicking their category again, the × control or the layered Escape, and they st
 
 The active category is highlighted independently of the
 open flyout, the rail shows the active tool summary (with facing and `(R)` for item placement
-tools), and Indoor/Export replay live in a separated utility area. Bulldoze and demolish are
+tools), and Indoor/Main menu/Save game/Export replay live in a separated utility area. Bulldoze and demolish are
 drag-rectangle tools; sell is strictly click-only — a press and release on different tiles
 commits no sale and never becomes a rectangle selection. Removal ghosts are drawn from the
 quote's affected tiles rather than the geometric drag rectangle, so demolish highlights only

@@ -23,6 +23,8 @@ Run the browser shell:
 pnpm dev
 ```
 
+Manual saves and autosaves are files in the gitignored `.saves/` folder and need the dev server (`pnpm dev`).
+
 Run the deterministic headless simulation:
 
 ```sh

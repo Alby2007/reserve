@@ -19,6 +19,7 @@ import {
 
 interface RegionMapProps {
   onStart: (plotId: PlotId) => void;
+  onChooseSave: () => void;
 }
 
 function populationText(population: number): string {
@@ -33,7 +34,7 @@ function TownMarkerShape({ town }: { town: RegionTown }) {
   return <polygon points="-7,-12 7,-12 14,0 7,12 -7,12 -14,0" />;
 }
 
-export function RegionMap({ onStart }: RegionMapProps) {
+export function RegionMap({ onStart, onChooseSave }: RegionMapProps) {
   const [selectedTownId, setSelectedTownId] = useState<RegionTownId>('ashcombe');
   const [selectedPlotId, setSelectedPlotId] = useState<PlotId | null>(null);
   const selectedTown = REGION_TOWNS.find((town) => town.id === selectedTownId) ?? REGION_TOWNS[0]!;
@@ -161,6 +162,7 @@ export function RegionMap({ onStart }: RegionMapProps) {
                 );
               })}
             </div>
+            <p className="plot-note">The plot cannot be changed after the start.</p>
             <button
               className="start-game-button"
               disabled={selectedPlot === null}
@@ -169,9 +171,15 @@ export function RegionMap({ onStart }: RegionMapProps) {
             >
               {selectedPlot === null ? 'Choose a plot' : `Buy ${selectedPlot.name} and start`}
             </button>
-            <p className="plot-note">The plot cannot be changed after the start.</p>
           </>
         )}
+        <button
+          className="start-game-button choose-save-button"
+          type="button"
+          onClick={onChooseSave}
+        >
+          Choose save
+        </button>
       </aside>
     </section>
   );
