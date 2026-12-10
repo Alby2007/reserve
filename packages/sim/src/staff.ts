@@ -11,7 +11,6 @@ import { paymentEntries } from './banking.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import {
   counterCashCapacity,
-  counterCashFloat,
   counterCashMidBand,
   fetchTripAmount,
   drawerRefillNeedPence,
@@ -461,7 +460,6 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
       const counterId = staff.counterId;
       if (counterId !== null) {
         const deskCash = getDeskCashBalance(world, counterId);
-        const float = counterCashFloat(branch, counterId);
         const capacity = counterCashCapacity(branch, counterId);
         const midBand = counterCashMidBand(branch, counterId);
         const servedCustomer = branch.customers.find(

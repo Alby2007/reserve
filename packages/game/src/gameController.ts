@@ -11,7 +11,6 @@ import {
   DEFAULT_PLOT_WIDTH,
   DEFAULT_STARTING_CASH_PENCE,
   FIXED_TIMESTEP_MS,
-  formatMoney,
   getAccountCapacity,
   getDepositsBalance,
   getReservesBalance,
