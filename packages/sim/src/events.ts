@@ -141,6 +141,40 @@ export interface WithdrawalCollectedEvent {
   amountPence: number;
 }
 
+
+export interface RegulatorWarnedEvent {
+  type: 'regulator.warned';
+  tick: number;
+  day: number;
+  ownMoneyPence: Money;
+  amountLentPence: Money;
+}
+
+export interface RegulatorNoticeServedEvent {
+  type: 'regulator.notice-served';
+  tick: number;
+  day: number;
+  deadlineDay: number;
+  ownMoneyPence: Money;
+  amountLentPence: Money;
+}
+
+export interface RegulatorNoticeLiftedEvent {
+  type: 'regulator.notice-lifted';
+  tick: number;
+  day: number;
+  ownMoneyPence: Money;
+  amountLentPence: Money;
+}
+
+export interface RegulatorClosedEvent {
+  type: 'regulator.closed';
+  tick: number;
+  day: number;
+  ownMoneyPence: Money;
+  amountLentPence: Money;
+}
+
 export type SimEvent =
   | CommandAcceptedEvent
   | CommandRejectedEvent
@@ -157,4 +191,8 @@ export type SimEvent =
   | WithdrawalCollectedEvent
   | CashPolicyOrderEvent
   | ReservesBorrowedEvent
-  | ReservesRepaidEvent;
+  | ReservesRepaidEvent
+  | RegulatorWarnedEvent
+  | RegulatorNoticeServedEvent
+  | RegulatorNoticeLiftedEvent
+  | RegulatorClosedEvent;

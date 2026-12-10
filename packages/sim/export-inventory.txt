@@ -84,6 +84,10 @@ MIN_LOAN_RATE_BPS
 PERSONALITIES
 PLOT_DEFINITIONS
 PLOT_IDS
+REGULATOR_CLEAR_MIDNIGHTS
+REGULATOR_HEALTHY_CUSHION_BPS
+REGULATOR_NOTICE_CUSHION_BPS
+REGULATOR_NOTICE_DAYS
 REPAYMENT_COOLING_OFF_PERSONALITY_PERCENT
 RESERVE_ANNUAL_RATE_BPS
 RIVAL_CURRENT_ACCOUNT_FEE_PENCE
@@ -197,6 +201,7 @@ getPlotDefinition
 getProductDepositsBalance
 getQueuingCustomerCount
 getRecentLoanApplications
+getRegulatorStatus
 getReservesBalance
 getRooms
 getSavingsAccountMaximum
@@ -228,8 +233,8 @@ leaverChances
 loanDeskPlaceCount
 loanDeskStatus
 loansOutstandingPence
-localEconomyDefaultFactor
 localEconomyBorrowerGrowthFactor
+localEconomyDefaultFactor
 localEconomyEmergencyStigmaTrustCost
 localEconomyLoanAskFactor
 localEconomyRecoveryFactor
@@ -312,7 +317,6 @@ type CommandRejectedEvent
 type CounterSetCashBandCommand
 type CreditAssessment
 type CreditOutcome
-type DrawerRefillPlanEntry
 type CurrentSetFeeCommand
 type Customer
 type CustomerDailyFigures
@@ -321,6 +325,7 @@ type DayKind
 type DebugSpendCommand
 type DepositProduct
 type DoorOrientation
+type DrawerRefillPlanEntry
 type EnclosedArea
 type FloorKind
 type GameSpeed
@@ -360,6 +365,13 @@ type PlotId
 type PostTransactionResult
 type PrngState
 type ReadableGridState
+type RegulatorClosedEvent
+type RegulatorNoticeLiftedEvent
+type RegulatorNoticeServedEvent
+type RegulatorState
+type RegulatorStateName
+type RegulatorStatus
+type RegulatorWarnedEvent
 type ReplayResult
 type RoomAssignCommand
 type RoomClearCommand

@@ -667,6 +667,7 @@ interface RunStats {
   loansDefaulted: number;
   customersServed: number;
   savesChecked: number;
+  regulatorClosedDay: number | null;
 }
 
 const SAVE_CHECK_INTERVAL = 500;
@@ -720,6 +721,7 @@ function runWorld(
   let savesChecked = 0;
   let completedDays = 0;
   const seenApplications = new Set<string>();
+  let regulatorClosedDay: number | null = null;
 
   // A reloaded copy stepped in lockstep: commands are applied to both copies
   // and hashes compared at each save check. The copy is replaced every 2,000
@@ -774,10 +776,14 @@ function runWorld(
     // Midnight processing happens inside the step that reaches minuteOfDay 0
     // (tick 0 is 08:00, so this is not a round multiple of 1440).
     const midnightAhead = worldTimeAtTick(world.tick + 1).minuteOfDay === 0;
-    const loansBefore = midnightAhead ? snapshotLoans(world) : null;
+    const closedBeforeStep = world.regulator.state === 'closed';
+    const loansBefore = midnightAhead && !closedBeforeStep ? snapshotLoans(world) : null;
 
     step(world);
     if (shadow !== null) step(shadow);
+    if (regulatorClosedDay === null && world.regulator.state === 'closed') {
+      regulatorClosedDay = worldTimeAtTick(world.tick).day;
+    }
 
     const newApplications = collectNewApplications();
     if (!preStep.loansEnabled) {
@@ -864,6 +870,7 @@ function runWorld(
     loansDefaulted,
     customersServed,
     savesChecked,
+    regulatorClosedDay,
   };
 }
 
@@ -965,11 +972,13 @@ function main(): void {
       chaosStats.push(chaos);
       const long = runLong(seed);
       longStats.push(long);
+      const regulatorText =
+        long.regulatorClosedDay === null ? '' : `, regulator closed day ${long.regulatorClosedDay}`;
       seedsCompleted += 1;
       console.log(
         `seed ${seed} (${plotForSeed(seed)}): chaos ${chaos.ticksRun} ticks (${chaos.customersServed} served), ` +
           `long ${long.ticksRun} ticks (${long.customersServed} served, ` +
-          `${long.loansApproved} approved, ${long.loansRepaid} repaid, ${long.loansDefaulted} defaulted), ` +
+          `${long.loansApproved} approved, ${long.loansRepaid} repaid, ${long.loansDefaulted} defaulted${regulatorText}), ` +
           `${((performance.now() - seedStarted) / 1000).toFixed(1)}s`,
       );
       if (performance.now() > deadline) {

@@ -7,6 +7,7 @@ import { processCustomersTick, rollCustomerDailyFigures, spawnBankArrivals } fro
 import { processStaffTick } from './staff.js';
 import { processStaffPoolMidnight } from './staffPool.js';
 import { processSafes, processVaultDoors } from './tellerCash.js';
+import { processRegulatorMidnight } from './regulator.js';
 import { processTownMidnight } from './town.js';
 import { worldTimeAtTick } from './time.js';
 import type { World } from './world.js';
@@ -17,6 +18,8 @@ export function step(world: World): SimEvent[] {
   }
 
   world.tick += 1;
+
+  if (world.regulator.state === 'closed') return [];
 
   const events: SimEvent[] = [];
   for (const branch of world.branches) {
@@ -44,5 +47,8 @@ export function step(world: World): SimEvent[] {
   }
   spawnBankArrivals(world);
   enforceVaultCapacity(world);
+  if (worldTimeAtTick(world.tick).minuteOfDay === 0) {
+    events.push(...processRegulatorMidnight(world));
+  }
   return events;
 }

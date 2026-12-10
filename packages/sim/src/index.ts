@@ -18,6 +18,10 @@ export {
   MINUTES_PER_TICK,
   SAFE_COST_PENCE,
   SAVE_VERSION,
+  REGULATOR_CLEAR_MIDNIGHTS,
+  REGULATOR_HEALTHY_CUSHION_BPS,
+  REGULATOR_NOTICE_CUSHION_BPS,
+  REGULATOR_NOTICE_DAYS,
   START_OF_DAY_MINUTES,
   STARTING_TRUST,
   TELLER_COUNTER_COST_PENCE,
@@ -137,6 +141,10 @@ export type {
 
 export type {
   CashPolicyCollectEvent,
+  RegulatorClosedEvent,
+  RegulatorNoticeLiftedEvent,
+  RegulatorNoticeServedEvent,
+  RegulatorWarnedEvent,
   CashPolicyOrderEvent,
   CommandAcceptedEvent,
   CommandRejectedEvent,
@@ -264,6 +272,8 @@ export type {
   Tile,
   Weather,
   WeatherState,
+  RegulatorState,
+  RegulatorStateName,
   World,
   WorldConfig,
 } from './world.js';
@@ -321,6 +331,8 @@ export {
   totalDepositsPence,
   unlentDepositsPence,
 } from './depositSelectors.js';
+export { getRegulatorStatus } from './regulator.js';
+export type { RegulatorStatus } from './regulator.js';
 export { step } from './step.js';
 export {
   distancesFromPositions,

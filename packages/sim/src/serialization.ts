@@ -1713,6 +1713,41 @@ function normalizeWorld(value: unknown): World {
     invalid();
   }
 
+  const regulatorValue = value['regulator'];
+  if (!isRecord(regulatorValue)) invalid();
+  const regulatorRecord = regulatorValue as Record<string, unknown>;
+  const regulatorState = regulatorRecord['state'];
+  if (
+    regulatorState !== 'healthy' &&
+    regulatorState !== 'thin' &&
+    regulatorState !== 'under-notice' &&
+    regulatorState !== 'closed'
+  ) {
+    invalid();
+  }
+  const regulatorDeadlineDay = regulatorRecord['deadlineDay'];
+  if (
+    regulatorDeadlineDay !== null &&
+    (!Number.isSafeInteger(regulatorDeadlineDay) || (regulatorDeadlineDay as number) < 1)
+  ) {
+    invalid();
+  }
+  const regulatorClearMidnights = regulatorRecord['clearMidnights'];
+  if (!Number.isSafeInteger(regulatorClearMidnights) || (regulatorClearMidnights as number) < 0) {
+    invalid();
+  }
+  if (typeof regulatorRecord['hasTakenDeposit'] !== 'boolean') invalid();
+  const regulator: World['regulator'] = {
+    state: regulatorState as World['regulator']['state'],
+    deadlineDay: regulatorDeadlineDay as number | null,
+    clearMidnights: regulatorClearMidnights as number,
+    hasTakenDeposit: regulatorRecord['hasTakenDeposit'] as boolean,
+  };
+  if (regulator.state !== 'under-notice' && (regulator.deadlineDay !== null || regulator.clearMidnights !== 0)) {
+    invalid();
+  }
+  if (regulator.state === 'under-notice' && regulator.deadlineDay === null) invalid();
+
   const loanRatesValue = value['loanRatesBps'];
   if (!isRecord(loanRatesValue)) invalid();
   const loanRatesRecord = loanRatesValue as Record<string, unknown>;
@@ -2265,6 +2300,7 @@ function normalizeWorld(value: unknown): World {
     pendingSimEvents: [],
     reserveInterestRemainder: reserveInterestRemainder as number,
     emergencyBorrowingInterestRemainder: emergencyBorrowingInterestRemainder as number,
+    regulator,
     staffPool: poolValidation.ok ? poolValidation.pool : invalid(),
     ledger: {
       accounts: Object.fromEntries(accountEntries),
