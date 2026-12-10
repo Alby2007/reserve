@@ -2328,7 +2328,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
   if (world.regulator.state === 'closed') {
     const commandType =
       typeof command === 'object' && command !== null && 'type' in command
-        ? String((command as { type: unknown }).type)
+        ? String(command.type)
         : 'unknown';
     return [rejection(world, commandType, 'The regulator has closed this bank.')];
   }

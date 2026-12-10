@@ -31,9 +31,7 @@ function ratioAtLeast(ownMoneyPence: number, amountLentPence: number, cushionBps
 }
 
 function requiredOwnMoney(amountLentPence: number, cushionBps: number): Money {
-  return toMoney(
-    Number((BigInt(amountLentPence) * BigInt(cushionBps) + 9_999n) / 10_000n),
-  );
+  return toMoney(Number((BigInt(amountLentPence) * BigInt(cushionBps) + 9_999n) / 10_000n));
 }
 
 function ownMoneyNeeded(ownMoneyPence: number, amountLentPence: number, cushionBps: number): Money {

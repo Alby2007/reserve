@@ -141,7 +141,6 @@ export interface WithdrawalCollectedEvent {
   amountPence: number;
 }
 
-
 export interface RegulatorWarnedEvent {
   type: 'regulator.warned';
   tick: number;

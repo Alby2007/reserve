@@ -1743,7 +1743,10 @@ function normalizeWorld(value: unknown): World {
     clearMidnights: regulatorClearMidnights as number,
     hasTakenDeposit: regulatorRecord['hasTakenDeposit'] as boolean,
   };
-  if (regulator.state !== 'under-notice' && (regulator.deadlineDay !== null || regulator.clearMidnights !== 0)) {
+  if (
+    regulator.state !== 'under-notice' &&
+    (regulator.deadlineDay !== null || regulator.clearMidnights !== 0)
+  ) {
     invalid();
   }
   if (regulator.state === 'under-notice' && regulator.deadlineDay === null) invalid();

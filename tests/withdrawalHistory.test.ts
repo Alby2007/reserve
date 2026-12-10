@@ -82,6 +82,7 @@ function stripDisplayOnlyFields(world: World): World {
   delete (clone as unknown as Record<string, unknown>)['nextWithdrawalBookingNumber'];
   delete (clone as unknown as Record<string, unknown>)['dailyCashLimit'];
   delete (clone as unknown as Record<string, unknown>)['pendingSimEvents'];
+  delete (clone as unknown as Record<string, unknown>)['regulator'];
   for (const branch of clone.branches) {
     const record = branch as unknown as Record<string, unknown>;
     delete record['noticeThreshold'];

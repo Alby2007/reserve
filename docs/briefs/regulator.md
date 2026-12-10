@@ -21,12 +21,12 @@ There is no way to lose. In a playtest on 10 December the bank reached day 38 wi
 
 Do not use net worth. It counts the building and equipment at full book value, so a bank that holds less than it owes savers can still look rich.
 
-| State | When | What happens |
-| --- | --- | --- |
-| Healthy | cushion 8% or more | nothing |
-| Thin | below 8% | a warning, no penalty |
-| Under notice | below 5%, or own money below zero | 14 days to repair it |
-| Closed | the notice runs out and the bank is still below 5% or below zero | game over |
+| State        | When                                                             | What happens          |
+| ------------ | ---------------------------------------------------------------- | --------------------- |
+| Healthy      | cushion 8% or more                                               | nothing               |
+| Thin         | below 8%                                                         | a warning, no penalty |
+| Under notice | below 5%, or own money below zero                                | 14 days to repair it  |
+| Closed       | the notice runs out and the bank is still below 5% or below zero | game over             |
 
 - Checked once a day at midnight, after all other midnight processing (including loan recoveries).
 - Nothing is checked until the bank has taken its first deposit. After that it is checked even if deposits fall back to zero.
@@ -103,7 +103,7 @@ PR link; answers to the three checks in section 1 and anything you fixed; the se
 - [x] Brief saved and committed
 - [x] Section 1 checks reported (and any fixes)
 - [x] Section 2 sim and tests
-- [ ] Section 3 measurements
-- [ ] Section 4 screen
-- [ ] Section 5 docs
+- [x] Section 3 measurements
+- [x] Section 4 screen
+- [x] Section 5 docs
 - [ ] Verification and PR ready
