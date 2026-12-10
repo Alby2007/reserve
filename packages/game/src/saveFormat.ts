@@ -14,7 +14,7 @@ export interface SaveMeta {
   plotName: string;
   day: number;
   minuteOfDay: number;
-  cashPence: number;
+  netWorthPence: number;
   resumeSpeed: 1 | 2 | 4;
 }
 
@@ -41,7 +41,7 @@ export function isValidSaveMeta(value: unknown): value is SaveMeta {
   const plotName = value['plotName'];
   const day = value['day'];
   const minuteOfDay = value['minuteOfDay'];
-  const cashPence = value['cashPence'];
+  const netWorthPence = value['netWorthPence'];
   const resumeSpeed = value['resumeSpeed'];
   return (
     typeof name === 'string' &&
@@ -61,7 +61,7 @@ export function isValidSaveMeta(value: unknown): value is SaveMeta {
     Number.isSafeInteger(minuteOfDay) &&
     (minuteOfDay as number) >= 0 &&
     (minuteOfDay as number) < 24 * 60 &&
-    Number.isSafeInteger(cashPence) &&
+    Number.isSafeInteger(netWorthPence) &&
     (resumeSpeed === 1 || resumeSpeed === 2 || resumeSpeed === 4)
   );
 }

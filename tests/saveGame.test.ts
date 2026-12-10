@@ -126,13 +126,13 @@ describe('save and load controller round trips', () => {
     expect(() => GameController.fromSave(file)).toThrow(expected);
   });
 
-  it('save metadata captures the HUD reserve cash and command log continuity data', () => {
+  it('save metadata captures the HUD net worth and command log continuity data', () => {
     const controller = workingLendingController(9);
     const file = controller.createSaveFile('Metadata', 'manual');
 
     expect(file.reserveSave).toBe(1);
     expect(file.meta.saveVersion).toBe(SAVE_VERSION);
-    expect(file.meta.cashPence).toBe(controller.getSnapshot().reservesPence);
+    expect(file.meta.netWorthPence).toBe(controller.getSnapshot().netWorthPence);
     expect(file.meta.townName).toBe(controller.getSnapshot().town.name);
     expect(file.meta.plotName).toBe(controller.getSnapshot().town.plotName);
     expect(file.config).toMatchObject({ seed: 9, plotId: 'edge-of-town' });

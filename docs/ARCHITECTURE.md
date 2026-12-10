@@ -918,11 +918,13 @@ The runner exits nonzero when the replayed hash differs.
 ## Local save files
 
 Browser saves are game-layer files, not browser storage and not a second sim validation
-mechanism. A save is JSON with top-level `"reserveSave": 1`, display/loading metadata,
-the original `WorldConfig`, the controller's complete command log, and `state` set to the
-parsed envelope produced by `serialise(world)`. Loading reconstructs the world only with
-`deserialise(JSON.stringify(file.state))`; `meta.saveVersion` must equal the current
-`SAVE_VERSION` before the row is loadable. Older saves are listed but never migrated.
+mechanism. A save is JSON with top-level `"reserveSave": 1`, display/loading metadata
+(name, kind, real save time, save version, town/plot, game day/time, `netWorthPence`, and
+resume speed), the original `WorldConfig`, the controller's complete command log, and
+`state` set to the parsed envelope produced by `serialise(world)`. `netWorthPence` is
+`getNetWorthBalance(world)`, the same figure as the HUD's "Net worth" line. Loading
+reconstructs the world only with `deserialise(JSON.stringify(file.state))`; `meta.saveVersion`
+must equal the current `SAVE_VERSION` before the row is loadable. Older saves are listed but never migrated.
 UI-only state - armed tool, open panel/category, item facing, last message, refusal-watch
 progress and camera - is deliberately omitted and starts fresh. Camera state also naturally
 resets because the Pixi stage is recreated when a save is loaded. A loaded controller starts
@@ -933,11 +935,16 @@ The files live in the gitignored `<repo root>/.saves/` directory and exist only 
 Vite dev server plugin. `/local-saves` supports list/create, and `/local-saves/<id>` supports
 read/delete. Ids must match `^[0-9]{8}-[0-9]{6}-[0-9a-f]{6,16}$`; that validation happens
 before the only permitted path construction, `.saves/<id>.json`. Bodies are capped at 20 MB,
-must be JSON, and must carry the top-level save marker. Writes go to a temporary file inside
-`.saves/` and are renamed atomically so an interrupted write cannot appear as a partial save.
-After a successful autosave write the server keeps only the three newest autosaves; manual
-saves are never pruned. Malformed files are listed with null metadata so they can be deleted,
-and one malformed file does not affect the rest of the list. `server.watch.ignored` excludes
+must be JSON, and must carry the top-level save marker. POST requires
+`Content-Type: application/json` (parameters such as a charset are allowed) and mutation
+requests are rejected before any write when `Sec-Fetch-Site` is present and neither
+`same-origin` nor `none`, or when an `Origin` host:port differs from the request `Host`.
+GET is not given cross-origin read headers, so browsers already block those reads. Writes go
+to a temporary file inside `.saves/` and are renamed atomically so an interrupted write
+cannot appear as a partial save. After a successful autosave write the server keeps only the
+three newest autosaves ordered by server-generated id, never by client-supplied
+`meta.savedAt`; manual saves are never pruned. Malformed files are listed with null metadata
+so they can be deleted, and one malformed file does not affect the rest of the list. `server.watch.ignored` excludes
 `.saves/`; this is pinned by a test, and can also be checked manually by saving while
 `pnpm dev` is running and confirming that no browser reload/HMR occurs.
 

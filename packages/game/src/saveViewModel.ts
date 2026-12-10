@@ -15,7 +15,7 @@ export interface SaveRowViewModel {
   autosaveTag: boolean;
   locationLine: string | null;
   dayLine: string | null;
-  cashText: string | null;
+  netWorthText: string | null;
   savedAtText: string | null;
   status: SaveRowStatus;
   greyed: boolean;
@@ -116,7 +116,7 @@ export function buildSavesScreenModel(input: SavesScreenModelInput): SavesScreen
         autosaveTag: false,
         locationLine: null,
         dayLine: null,
-        cashText: null,
+        netWorthText: null,
         savedAtText: null,
         status: 'unreadable',
         greyed: true,
@@ -135,7 +135,7 @@ export function buildSavesScreenModel(input: SavesScreenModelInput): SavesScreen
       autosaveTag: entry.meta.kind === 'autosave',
       locationLine: `${entry.meta.townName}, ${entry.meta.plotName}`,
       dayLine: `Day ${entry.meta.day}, ${formatMinuteOfDay(entry.meta.minuteOfDay)}`,
-      cashText: formatMoney(toMoney(entry.meta.cashPence)),
+      netWorthText: `Net worth ${formatMoney(toMoney(entry.meta.netWorthPence))}`,
       savedAtText: formatSavedAt(entry.meta.savedAt, input.now),
       status: loadable ? 'loadable' : 'older-version',
       greyed: !loadable,

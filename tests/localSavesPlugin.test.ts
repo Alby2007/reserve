@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   atomicWriteTextFile,
+  checkLocalSaveRequest,
   deleteSaveFile,
   isValidSaveId,
   listSaveFiles,
@@ -45,7 +46,7 @@ function saveBody(kind: 'manual' | 'autosave', name: string, savedAt: string): s
       plotName: 'Edge of town',
       day: 2,
       minuteOfDay: 600,
-      cashPence: 123456,
+      netWorthPence: 123456,
       resumeSpeed: 1,
     },
     config: { seed: 1 },
@@ -125,6 +126,7 @@ describe('local save file functions', () => {
           `Auto ${index}`,
           `2026-12-10T15:${String(index).padStart(2, '0')}:00.000Z`,
         ),
+        new Date(`2026-12-10T15:10:${String(index).padStart(2, '0')}.000Z`),
       );
     }
 
@@ -137,6 +139,62 @@ describe('local save file functions', () => {
       .map((entry) => entry.meta?.name);
     expect(autosaveNames).toEqual(['Auto 5', 'Auto 4', 'Auto 3']);
     expect(manualNames).toEqual(['Manual new', 'Manual old']);
+  });
+
+  it('keeps the three newest autosaves by server id when client save times are in the future', async () => {
+    const directory = await tempSaveDirectory();
+    const realIds: string[] = [];
+    const futureIds: string[] = [];
+    for (let index = 1; index <= 3; index += 1) {
+      const written = await writeSaveFile(
+        directory,
+        saveBody('autosave', `Real ${index}`, `2026-12-10T15:0${index}:00.000Z`),
+        new Date(`2026-12-10T15:00:0${index}.000Z`),
+      );
+      realIds.push(written.id);
+    }
+    for (let index = 4; index <= 6; index += 1) {
+      const written = await writeSaveFile(
+        directory,
+        saveBody('autosave', `Future ${index}`, `2099-12-10T15:0${index}:00.000Z`),
+        new Date(`2026-12-10T15:00:0${index}.000Z`),
+      );
+      futureIds.push(written.id);
+    }
+
+    const entries = await listSaveFiles(directory);
+    const autosaveIds = entries
+      .filter((entry) => entry.meta?.kind === 'autosave')
+      .map((entry) => entry.id)
+      .sort();
+    expect(autosaveIds).toEqual([...futureIds].sort());
+    for (const id of realIds) expect(autosaveIds).not.toContain(id);
+  });
+
+  it('a future client save time cannot make an older autosave survive pruning', async () => {
+    const directory = await tempSaveDirectory();
+    const future = await writeSaveFile(
+      directory,
+      saveBody('autosave', 'Older future timestamp', '2099-01-01T00:00:00.000Z'),
+      new Date('2026-12-10T15:00:01.000Z'),
+    );
+    const normalIds: string[] = [];
+    for (let index = 2; index <= 4; index += 1) {
+      const written = await writeSaveFile(
+        directory,
+        saveBody('autosave', `Normal ${index}`, `2026-12-10T15:0${index}:00.000Z`),
+        new Date(`2026-12-10T15:00:0${index}.000Z`),
+      );
+      normalIds.push(written.id);
+    }
+
+    const entries = await listSaveFiles(directory);
+    const autosaveIds = entries
+      .filter((entry) => entry.meta?.kind === 'autosave')
+      .map((entry) => entry.id)
+      .sort();
+    expect(autosaveIds).toEqual([...normalIds].sort());
+    expect(autosaveIds).not.toContain(future.id);
   });
 
   it('one malformed save appears with null metadata without breaking the list', async () => {
@@ -174,6 +232,80 @@ describe('local save file functions', () => {
     const id = makeSaveId(new Date('2026-12-10T15:18:00.000Z'), '3fa9c2');
     expect(id).toBe('20261210-151800-3fa9c2');
     expect(isValidSaveId(id)).toBe(true);
+  });
+
+  it('allows same-origin browser writes and non-browser clients without browser headers', () => {
+    for (const method of ['POST', 'DELETE']) {
+      expect(
+        checkLocalSaveRequest(method, {
+          host: 'localhost:5173',
+          origin: 'http://localhost:5173',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        }),
+      ).toEqual({ allowed: true });
+      expect(
+        checkLocalSaveRequest(method, {
+          host: 'localhost:5173',
+          'content-type': 'application/json',
+        }),
+      ).toEqual({ allowed: true });
+    }
+  });
+
+  it('rejects cross-site and same-site Sec-Fetch-Site writes with 403', () => {
+    for (const method of ['POST', 'DELETE']) {
+      for (const site of ['cross-site', 'same-site']) {
+        expect(
+          checkLocalSaveRequest(method, {
+            host: 'localhost:5173',
+            'sec-fetch-site': site,
+            'content-type': 'application/json',
+          }),
+        ).toMatchObject({ allowed: false, statusCode: 403 });
+      }
+    }
+  });
+
+  it('rejects writes whose Origin host and port do not match the Host header', () => {
+    for (const origin of ['http://evil.example', 'http://localhost:9999', 'not a url']) {
+      expect(
+        checkLocalSaveRequest('DELETE', {
+          host: 'localhost:5173',
+          origin,
+        }),
+      ).toMatchObject({ allowed: false, statusCode: 403 });
+    }
+  });
+
+  it('requires application/json for POST while allowing content-type parameters', () => {
+    expect(
+      checkLocalSaveRequest('POST', {
+        host: 'localhost:5173',
+        'content-type': 'text/plain',
+      }),
+    ).toMatchObject({ allowed: false, statusCode: 415 });
+    expect(
+      checkLocalSaveRequest('POST', {
+        host: 'localhost:5173',
+      }),
+    ).toMatchObject({ allowed: false, statusCode: 415 });
+    expect(
+      checkLocalSaveRequest('POST', {
+        host: 'localhost:5173',
+        'content-type': 'application/json; charset=utf-8',
+      }),
+    ).toEqual({ allowed: true });
+  });
+
+  it('leaves GET unchanged even when browser headers are cross-site', () => {
+    expect(
+      checkLocalSaveRequest('GET', {
+        host: 'localhost:5173',
+        origin: 'http://evil.example',
+        'sec-fetch-site': 'cross-site',
+      }),
+    ).toEqual({ allowed: true });
   });
 
   it('vite ignores the .saves directory so save writes do not trigger HMR', () => {

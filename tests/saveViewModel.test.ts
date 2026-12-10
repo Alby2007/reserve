@@ -22,7 +22,7 @@ function meta(overrides: Partial<SaveMeta> = {}): SaveMeta {
     plotName: 'Edge of town',
     day: 2,
     minuteOfDay: 600,
-    cashPence: 1234567,
+    netWorthPence: 1234567,
     resumeSpeed: 1,
     ...overrides,
   };
@@ -47,7 +47,7 @@ describe('saves screen view model', () => {
             name: 'Newer',
             kind: 'autosave',
             savedAt: '2026-12-10T15:18:00',
-            cashPence: 1234567,
+            netWorthPence: 1234567,
           }),
         },
       ],
@@ -63,7 +63,7 @@ describe('saves screen view model', () => {
     expect(row.autosaveTag).toBe(true);
     expect(row.locationLine).toBe('Ashcombe, Edge of town');
     expect(row.dayLine).toBe('Day 2, 10:00');
-    expect(row.cashText).toBe('£12,345.67');
+    expect(row.netWorthText).toBe('Net worth £12,345.67');
     expect(row.savedAtText).toBe('Today 15:18');
     expect(row.greyed).toBe(false);
     expect(row.loadDisabled).toBe(false);

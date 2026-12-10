@@ -723,7 +723,7 @@ export class GameController {
         plotName: plot.name,
         day: time.day,
         minuteOfDay: time.minuteOfDay,
-        cashPence: getReservesBalance(this.world),
+        netWorthPence: getNetWorthBalance(this.world),
         resumeSpeed: this.resumeSpeed,
       },
       config: jsonClone(this.config),

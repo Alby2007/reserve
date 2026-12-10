@@ -99,9 +99,9 @@ export function SavesScreen({ onBack, onLoad }: SavesScreenProps) {
                       {row.locationLine} · {row.dayLine}
                     </span>
                   )}
-                  {row.cashText !== null && (
+                  {row.netWorthText !== null && (
                     <span>
-                      {row.cashText} · {row.savedAtText}
+                      {row.netWorthText} · {row.savedAtText}
                     </span>
                   )}
                   {row.note !== null && <span className="save-row-note">{row.note}</span>}

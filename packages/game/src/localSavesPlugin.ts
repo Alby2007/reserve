@@ -27,6 +27,81 @@ export class SaveStoreError extends Error {
   }
 }
 
+export type SaveRequestHeaderValue = string | readonly string[] | undefined;
+export type SaveRequestHeaders = Readonly<Record<string, SaveRequestHeaderValue>>;
+
+export type SaveRequestCheckResult =
+  { allowed: true } | { allowed: false; statusCode: 403 | 415; reason: string };
+
+function singleHeader(headers: SaveRequestHeaders, name: string): string | null | undefined {
+  const key = Object.keys(headers).find((candidate) => candidate.toLowerCase() === name);
+  if (key === undefined) return undefined;
+  const value = headers[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') return value.length === 1 ? (value[0] ?? null) : null;
+  return value;
+}
+
+function crossSiteWriteRejection(): SaveRequestCheckResult {
+  return {
+    allowed: false,
+    statusCode: 403,
+    reason: 'Cross-site save writes are not allowed.',
+  };
+}
+
+/**
+ * Browser write protection for the dev-only mutation endpoints. GET is not
+ * restricted here: without Access-Control-Allow-Origin browsers already block
+ * cross-site reads, while simple cross-site POSTs otherwise reach the server.
+ */
+export function checkLocalSaveRequest(
+  method: string,
+  headers: SaveRequestHeaders,
+): SaveRequestCheckResult {
+  const upperMethod = method.toUpperCase();
+  if (upperMethod !== 'POST' && upperMethod !== 'DELETE') return { allowed: true };
+
+  const fetchSite = singleHeader(headers, 'sec-fetch-site');
+  if (fetchSite !== undefined) {
+    const site = fetchSite?.trim().toLowerCase();
+    if (site !== 'same-origin' && site !== 'none') return crossSiteWriteRejection();
+  }
+
+  const origin = singleHeader(headers, 'origin');
+  if (origin !== undefined) {
+    const host = singleHeader(headers, 'host');
+    let originHost: string | null = null;
+    try {
+      if (origin !== null) originHost = new URL(origin).host.toLowerCase();
+    } catch {
+      originHost = null;
+    }
+    if (
+      host === undefined ||
+      host === null ||
+      originHost === null ||
+      originHost !== host.trim().toLowerCase()
+    ) {
+      return crossSiteWriteRejection();
+    }
+  }
+
+  if (upperMethod === 'POST') {
+    const contentType = singleHeader(headers, 'content-type');
+    const mediaType = contentType?.split(';', 1)[0]?.trim().toLowerCase();
+    if (mediaType !== 'application/json') {
+      return {
+        allowed: false,
+        statusCode: 415,
+        reason: 'Save writes need Content-Type: application/json.',
+      };
+    }
+  }
+
+  return { allowed: true };
+}
+
 export function isValidSaveId(id: string): boolean {
   return SAVE_ID_PATTERN.test(id);
 }
@@ -140,11 +215,12 @@ export function makeSaveId(now: Date, randomHex: string): string {
   return `${date}-${time}-${randomHex.toLowerCase()}`;
 }
 
-/** Prune autosaves only, keeping exactly the three newest valid autosaves. */
+/** Prune autosaves only, keeping the three newest server-generated ids. */
 export async function pruneAutosaves(directory: string): Promise<void> {
   const autosaves = (await listSaveFiles(directory))
     .filter((entry): entry is { id: string; meta: SaveMeta } => entry.meta !== null)
-    .filter((entry) => entry.meta.kind === 'autosave');
+    .filter((entry) => entry.meta.kind === 'autosave')
+    .sort((first, second) => second.id.localeCompare(first.id));
   for (const entry of autosaves.slice(3)) {
     await unlink(savePath(directory, entry.id));
   }
@@ -243,6 +319,11 @@ export function localSavesPlugin(): Plugin {
             const originalUrl = request.url ?? '/';
             const pathname = new URL(originalUrl, 'http://local-saves.invalid').pathname;
             const method = request.method ?? 'GET';
+            const requestCheck = checkLocalSaveRequest(method, request.headers);
+            if (!requestCheck.allowed) {
+              sendJson(response, requestCheck.statusCode, { error: requestCheck.reason });
+              return;
+            }
 
             if ((pathname === '/' || pathname === '') && method === 'GET') {
               sendJson(response, 200, await listSaveFiles(directory));
