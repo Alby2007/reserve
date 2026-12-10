@@ -56,6 +56,8 @@ export interface CashPolicyCollectEvent {
   targetPence: Money;
   /** Cash the busy-day guard stopped from being swept out of the vault. */
   guardKeptPence: Money;
+  /** Cash the morning drawer refills are expected to draw after this decision. */
+  drawerRefillPence: Money;
 }
 
 export interface CashPolicyOrderEvent {
@@ -68,6 +70,10 @@ export interface CashPolicyOrderEvent {
   targetPence: Money;
   /** Extra cash ordered because the busy-day guard raised the target. */
   guardAddedPence: Money;
+  /** Cash the morning drawer refills are expected to draw after this decision. */
+  drawerRefillPence: Money;
+  /** Binding constraint when the order cannot reach its target. */
+  shortfallReason: 'reserves' | 'vault-space' | 'no-safe' | null;
 }
 
 export interface CashDailyLimitSetEvent {

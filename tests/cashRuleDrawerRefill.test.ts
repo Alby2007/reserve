@@ -190,6 +190,44 @@ describe('standing cash rule drawer refills', () => {
     expect(getVaultCashBalance(world, branch)).toBe(1_850_000);
   });
 
+  it('reports vault space when a full safe limits a policy order', () => {
+    const world = buildClosedBankWithTellers(3);
+    const branch = world.branches[0];
+    stepToTick(world, 1439);
+    setVaultCash(world, branch, 1_000_000);
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 9_000_000,
+      maxVaultPence: 10_000_000,
+      branchId: branch.id,
+    });
+    const events = stepToTick(world, 1560);
+    const order = events.find((event) => event.type === 'cash.policy-order');
+
+    expect(order).toMatchObject({
+      requestedPence: 10_150_000,
+      orderedPence: 9_000_000,
+      shortfallPence: 1_150_000,
+      shortfallReason: 'vault-space',
+    });
+  });
+
+  it('reports no safe when vault capacity is zero', () => {
+    const world = buildClosedBankWithTellers(3);
+    const branch = world.branches[0];
+    prepareRuleMorning(world, 1_000_000);
+    send(world, { type: 'asset.sell', x: 9, y: 3, branchId: branch.id });
+
+    const events = stepToTick(world, 1560);
+    const order = events.find((event) => event.type === 'cash.policy-order');
+
+    expect(order).toMatchObject({
+      orderedPence: 0,
+      shortfallReason: 'no-safe',
+    });
+  });
+
   it('keeps bookings due on top of the refill-adjusted order target', () => {
     const world = buildClosedBankWithTellers(3);
     const branch = world.branches[0];

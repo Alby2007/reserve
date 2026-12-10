@@ -180,6 +180,7 @@ export function applyCashPolicy(world: World, branch: Branch): SimEvent[] {
         amountPence: toMoney(0),
         targetPence: collectTarget,
         guardKeptPence: toMoney(guardKept),
+        drawerRefillPence: toMoney(drawerRefillDemand),
       };
       return [blocked];
     }
@@ -193,6 +194,7 @@ export function applyCashPolicy(world: World, branch: Branch): SimEvent[] {
       amountPence: taken,
       targetPence: collectTarget,
       guardKeptPence: toMoney(guardKept),
+      drawerRefillPence: toMoney(drawerRefillDemand),
     };
     return [event];
   }
@@ -209,6 +211,16 @@ export function applyCashPolicy(world: World, branch: Branch): SimEvent[] {
       delivered = deliverPendingCashOrder(world, branch);
     }
     const guardAdded = Math.max(0, guardedBase - refillAdjustedMidpoint);
+    const vaultCapacity = getBranchVaultCashCapacity(branch);
+    const freeVaultSpace = Math.max(0, vaultCapacity - vaultCash);
+    const shortfallReason =
+      need - delivered <= 0
+        ? null
+        : vaultCapacity === 0
+          ? 'no-safe'
+          : freeVaultSpace <= affordable
+            ? 'vault-space'
+            : 'reserves';
     const event: CashPolicyOrderEvent = {
       type: 'cash.policy-order',
       tick: world.tick,
@@ -218,6 +230,8 @@ export function applyCashPolicy(world: World, branch: Branch): SimEvent[] {
       shortfallPence: toMoney(need - delivered),
       targetPence: target,
       guardAddedPence: toMoney(guardAdded),
+      drawerRefillPence: toMoney(drawerRefillDemand),
+      shortfallReason,
     };
     return [event];
   }

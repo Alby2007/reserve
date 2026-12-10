@@ -88,8 +88,8 @@ PR link; whether the cause matched; the section 5 table; interface changes (incl
 - [x] Brief saved and committed
 - [x] Section 1 failing test
 - [x] Section 2 fix and tests
-- [ ] Section 3 shortfall reasons
-- [ ] Section 4 wording
+- [x] Section 3 shortfall reasons
+- [x] Section 4 wording
 - [ ] Section 5 measurements
 - [ ] Section 6 docs
 - [ ] Verification and PR ready

@@ -104,6 +104,7 @@ import {
   drawersShortAtNextRefill,
   type DrawerCashEntry,
 } from './drawerCashDisplay';
+import { cashPolicyEventMessage } from './cashPolicyMessage';
 
 export type BuildTool =
   | 'foundation'
@@ -862,18 +863,8 @@ export class GameController {
     if (event === undefined) return;
     this.cashRuleGuardActive =
       event.type === 'cash.policy-collect' ? event.guardKeptPence > 0 : event.guardAddedPence > 0;
-    if (event.type === 'cash.policy-collect') {
-      this.lastMessage = {
-        text: `Standing cash rule: collected ${formatMoney(event.amountPence)} to reserves (vault target ${formatMoney(event.targetPence)})`,
-        tone: 'info',
-      };
-      return;
-    }
     this.lastMessage = {
-      text:
-        event.shortfallPence > 0
-          ? `Standing cash rule: reserves could only cover ${formatMoney(event.orderedPence)} of the ${formatMoney(event.requestedPence)} needed`
-          : `Standing cash rule: ordered ${formatMoney(event.orderedPence)} (vault target ${formatMoney(event.targetPence)})`,
+      text: cashPolicyEventMessage(event),
       tone: 'info',
     };
   }
