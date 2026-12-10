@@ -85,8 +85,8 @@ function run(version: string, seed: number, staffedCounters: number): MatrixResu
     if (
       vaultCash === 0 &&
       time.day > 1 &&
-      time.minuteOfDay >= START_OF_DAY_MINUTES &&
-      time.minuteOfDay < START_OF_DAY_MINUTES + 60
+      time.minuteOfDay >= START_OF_DAY_MINUTES + 30 &&
+      time.minuteOfDay < START_OF_DAY_MINUTES + 120
     ) {
       zeroVaultDays.add(time.day);
     }
