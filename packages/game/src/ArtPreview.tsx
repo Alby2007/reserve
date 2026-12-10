@@ -555,10 +555,20 @@ export function ArtPreview(): React.JSX.Element {
           people.png or the picks file is not available; the game uses flat circles for people.
         </p>
       ) : (
-        PEOPLE_PICK_ROLES.map((role) => (
+        PEOPLE_PICK_ROLES.filter(
+          // The legacy single customer list is a fallback only: once it has no
+          // entries there is nothing to check, so the group simply disappears.
+          (role) => role !== 'customer' || peoplePicks.roles.customer.length > 0,
+        ).map((role) => (
           <div key={role}>
-            <h3>{role}</h3>
+            <h3>
+              {role}
+              {role === 'customer' ? ' (legacy fallback)' : ''}
+            </h3>
             <div className="art-row art-row-wrap">
+              {peoplePicks.roles[role].length === 0 && (
+                <span className="art-choice-note">no picks — check the picks file</span>
+              )}
               {peoplePicks.roles[role].map((pick, index) => (
                 <PeoplePickFrames
                   key={index}

@@ -539,6 +539,8 @@ function buildPeopleArt(catalog: ArtCatalog): PeopleArt | null {
     teller: [],
     'loan-officer': [],
     customer: [],
+    'customer-everyday': [],
+    'customer-smart': [],
   };
   for (const role of PEOPLE_PICK_ROLES) {
     roles[role] = picks.roles[role].map((pick) => peoplePickFrames(sheet, picks, pick));
