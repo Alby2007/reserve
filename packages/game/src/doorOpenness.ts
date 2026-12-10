@@ -44,17 +44,24 @@ export function doorIsOpen(
  */
 export const DOOR_SLIDE_DURATION_MS = 200;
 
+export type SlidingDoorType = 'door' | 'vault-door';
+
 /**
- * Pocket direction as a unit offset: east (+1, 0) for horizontal wall lines,
- * north (0, -1) for vertical — the user-reported correction. North-for-vertical
- * and east-for-horizontal share one rotational handedness, so the pair reads
- * as a single consistent rule rather than two arbitrary choices.
+ * Pocket direction as a unit offset. Vertical leaves share the edge-on frame
+ * and slide north. Horizontal leaves slide toward their hinges: east for a
+ * wooden door (handle on the west), west for a vault door (keyhole on the
+ * east). The horizontal direction therefore depends on door type rather than
+ * one rotational-handedness rule across both sprites.
  */
-export function doorSlideDirection(orientation: 'horizontal' | 'vertical'): {
+export function doorSlideDirection(
+  doorType: SlidingDoorType,
+  orientation: 'horizontal' | 'vertical',
+): {
   dx: number;
   dy: number;
 } {
-  return orientation === 'horizontal' ? { dx: 1, dy: 0 } : { dx: 0, dy: -1 };
+  if (orientation === 'vertical') return { dx: 0, dy: -1 };
+  return doorType === 'vault-door' ? { dx: -1, dy: 0 } : { dx: 1, dy: 0 };
 }
 
 /**
@@ -63,11 +70,12 @@ export function doorSlideDirection(orientation: 'horizontal' | 'vertical'): {
  * is untweaked, and either end rests dead-on so there is no easing snap.
  */
 export function doorSlideOffsetPx(
+  doorType: SlidingDoorType,
   orientation: 'horizontal' | 'vertical',
   progress: number,
   tileSizePx: number,
 ): { dx: number; dy: number } {
-  const direction = doorSlideDirection(orientation);
+  const direction = doorSlideDirection(doorType, orientation);
   const clamped = Math.min(1, Math.max(0, progress));
   return { dx: direction.dx * clamped * tileSizePx, dy: direction.dy * clamped * tileSizePx };
 }
