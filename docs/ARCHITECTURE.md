@@ -981,7 +981,7 @@ operation, warnings, account-limit controls, and whole-pound cash orders; it add
 and cash-on-hand rows. Its standing-cash-rule control labels the watched vault figure as not
 counting drawers and shows the drawer total beside the inputs, without changing the vault-only
 rule. A plain-English drawers-short warning appears when current vault cash could not restore
-every drawer to its refill target. The Town panel shows
+every staffed drawer to its refill target. The Town panel shows
 the branch plot name and its joiner effect. React reads formatted
 snapshot values and changes banking state only through simulation commands; it does not inspect
 or mutate ledger internals.
