@@ -883,10 +883,12 @@ export class WorldRenderer {
 
     // Door leaves are transparent overlays: the doorway keeps its own floor
     // underneath, drawn exactly as if the tile were open floor.
+    const doorType =
+      tile.structure === 'door' || tile.structure === 'vault-door' ? tile.structure : null;
     const doorArt =
-      tile.structure === 'door'
+      doorType === 'door'
         ? (this.art?.door ?? null)
-        : tile.structure === 'vault-door'
+        : doorType === 'vault-door'
           ? (this.art?.vaultDoor ?? null)
           : null;
     const doorOverlay = this.doorSprites[index];
@@ -904,16 +906,17 @@ export class WorldRenderer {
       }
     }
 
-    if (doorArt !== null && doorOverlay !== undefined) {
+    if (doorArt !== null && doorOverlay !== undefined && doorType !== null) {
       const horizontal = this.doorOrientation(x, y) === 'horizontal';
       doorOverlay.texture = horizontal ? doorArt.horizontal : doorArt.vertical;
       // Pocket-door slide (brief-specified, no new sprites): the leaf travels
       // a full tile along the wall line into the hinge-side neighbour — always
       // a wall tile because placement validation requires in-line support on
-      // both sides. Hinge side: east for horizontal lines, north for vertical —
-      // one rotational handedness, verified visually in the polish PR.
+      // both sides. Horizontal hinge side is door-type specific: east for
+      // wooden doors, west for vault doors. Vertical doors slide north.
       const progress = this.doorSlideProgress.get(`${x},${y}`) ?? 0;
       const slide = doorSlideOffsetPx(
+        doorType,
         horizontal ? 'horizontal' : 'vertical',
         progress,
         TILE_SIZE_PX,
@@ -934,10 +937,9 @@ export class WorldRenderer {
     graphics.visible = true;
 
     const fallbackOpen =
-      doorArt === null &&
-      (tile.structure === 'door' || tile.structure === 'vault-door') &&
-      this.doorOpenStates.get(`${x},${y}`) === true;
-    const fallbackProgress = doorArt === null ? (this.doorSlideProgress.get(`${x},${y}`) ?? 0) : 0;
+      doorArt === null && doorType !== null && this.doorOpenStates.get(`${x},${y}`) === true;
+    const fallbackProgress =
+      doorArt === null && doorType !== null ? (this.doorSlideProgress.get(`${x},${y}`) ?? 0) : 0;
     let colour = tile.floor === 'indoor' ? COLOURS.indoor : COLOURS.ground;
     if (tile.structure === 'wall') {
       colour = COLOURS.wall;
@@ -960,13 +962,14 @@ export class WorldRenderer {
     if ((tile.structure === 'door' || tile.structure === 'vault-door') && doorArt === null) {
       drawOrientationJambs(graphics, this.doorOrientation(x, y));
     }
-    if (fallbackOpen || fallbackProgress > 0) {
+    if (doorType !== null && (fallbackOpen || fallbackProgress > 0)) {
       // The flat representation mirrors the sprite slide exactly, frame for
       // frame: passage clearing as the leaf slab travels into the hinge-side
-      // wall pocket (east horizontal, north vertical — consistent with art).
+      // wall pocket (door-type specific horizontally, north vertically).
       const horizontal = this.doorOrientation(x, y) === 'horizontal';
       const leaf = tile.structure === 'vault-door' ? COLOURS.vaultDoor : COLOURS.door;
       const slide = doorSlideOffsetPx(
+        doorType,
         horizontal ? 'horizontal' : 'vertical',
         fallbackProgress,
         TILE_SIZE_PX,
