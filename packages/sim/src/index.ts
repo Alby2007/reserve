@@ -380,6 +380,8 @@ export {
   counterCashFloat,
   counterCashMidBand,
   fetchTripAmount,
+  getDrawerRefillDemandPence,
+  getDrawerRefillPlan,
   morningRefillAmount,
   overflowTripAmount,
   findVaultAccess,
@@ -390,6 +392,7 @@ export {
   startCashTrip,
   vaultRemainingCapacity,
 } from './tellerCash.js';
+export type { DrawerRefillPlanEntry } from './tellerCash.js';
 
 export {
   getBankOpenStatus,

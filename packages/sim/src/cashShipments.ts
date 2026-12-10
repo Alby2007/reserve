@@ -9,6 +9,7 @@ import type {
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import { formatMoney, isMoneyValue, toMoney, type Money } from './money.js';
 import { getBranchVaultCashCapacity, paymentEntries } from './banking.js';
+import { getDrawerRefillDemandPence } from './tellerCash.js';
 import { worldTimeAtTick } from './time.js';
 import {
   collectionTransitAccountId,
@@ -152,17 +153,21 @@ export function applyCashPolicy(world: World, branch: Branch): SimEvent[] {
     .filter((booking) => booking.collectDay <= worldTimeAtTick(world.tick).day)
     .reduce((sum, booking) => sum + booking.amountPence, 0);
   const midpoint = Math.floor((policy.minVaultPence + policy.maxVaultPence) / 2);
+  const drawerRefillDemand = getDrawerRefillDemandPence(world, branch);
+  const refillAdjustedMidpoint = midpoint + drawerRefillDemand;
+  const refillAdjustedMinimum = policy.minVaultPence + drawerRefillDemand;
+  const refillAdjustedMaximum = policy.maxVaultPence + drawerRefillDemand;
   // The busy-day guard: rushing cash in is pointless if the 08:00 sweep
   // throws it straight back out. The floor is what a busy day plus today's
   // booked collections would demand; the rule never collects below it and
   // orders up against it. With no withdrawal history and no bookings the
   // floor is zero and every formula below reduces to the unguarded rule.
   const floor = busyDayWithdrawalsPence(branch) + bookingsDuePence;
-  const guardedBase = Math.max(midpoint, floor);
-  if (vaultCash > policy.maxVaultPence) {
+  const guardedBase = Math.max(refillAdjustedMidpoint, floor);
+  if (vaultCash > refillAdjustedMaximum) {
     const collectTarget = toMoney(guardedBase);
     const amount = vaultCash - collectTarget;
-    const unguardedAmount = vaultCash - (midpoint + bookingsDuePence);
+    const unguardedAmount = vaultCash - (refillAdjustedMidpoint + bookingsDuePence);
     const guardKept = Math.max(0, Math.min(unguardedAmount, vaultCash) - Math.max(0, amount));
     if (amount <= 0) {
       if (guardKept <= 0) return [];
@@ -191,10 +196,10 @@ export function applyCashPolicy(world: World, branch: Branch): SimEvent[] {
     };
     return [event];
   }
-  if (vaultCash < Math.max(policy.minVaultPence, floor) && branch.pendingCashOrderPence === 0) {
+  if (vaultCash < Math.max(refillAdjustedMinimum, floor) && branch.pendingCashOrderPence === 0) {
     // floor already contains the day's bookings: adding them again when the
     // floor dominates double-counts certain demand.
-    const target = toMoney(Math.max(midpoint + bookingsDuePence, floor));
+    const target = toMoney(Math.max(refillAdjustedMidpoint + bookingsDuePence, floor));
     const need = target - vaultCash;
     const affordable = Math.max(0, getReservesBalance(world) - TRANSIT_FEE_PENCE);
     const amount = Math.min(need, affordable);
@@ -203,7 +208,7 @@ export function applyCashPolicy(world: World, branch: Branch): SimEvent[] {
       branch.pendingCashOrderPence = toMoney(amount);
       delivered = deliverPendingCashOrder(world, branch);
     }
-    const guardAdded = Math.max(0, guardedBase - midpoint);
+    const guardAdded = Math.max(0, guardedBase - refillAdjustedMidpoint);
     const event: CashPolicyOrderEvent = {
       type: 'cash.policy-order',
       tick: world.tick,

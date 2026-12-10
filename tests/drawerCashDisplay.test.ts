@@ -329,6 +329,7 @@ describe('drawer cash display model', () => {
     const entries = drawerCashEntries(world, branch).map((entry) => ({
       ...entry,
       refillExpected: true,
+      refillAmountPence: entry.counterId === 'item-2' ? 450_000 : 0,
     }));
 
     expect(drawerRefillNeededPence(entries)).toBe(450_000);

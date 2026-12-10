@@ -2,7 +2,7 @@ import {
   counterCashMidBand,
   formatMoney,
   getDeskCashBalance,
-  getUsableCounters,
+  getDrawerRefillPlan,
   type Branch,
   type Item,
   type Money,
@@ -14,6 +14,7 @@ export interface DrawerCashEntry {
   label: string;
   cashPence: Money;
   refillTargetPence: number;
+  refillAmountPence: number;
   refillExpected: boolean;
 }
 
@@ -34,29 +35,24 @@ export function orderedTellerCounters(branch: Branch): readonly Item[] {
 }
 
 export function drawerCashEntries(world: World, branch: Branch): DrawerCashEntry[] {
-  const tellerCount = branch.staff.filter(
-    (staff) => staff.role === 'teller' && !staff.fired,
-  ).length;
-  const refillCounterIds = new Set(
-    getUsableCounters(branch)
-      .slice(0, tellerCount)
-      .map(({ counter }) => counter.id),
+  const refillPlan = new Map(
+    getDrawerRefillPlan(world, branch).map((entry) => [entry.counterId, entry]),
   );
-  return orderedTellerCounters(branch).map((counter, index) => ({
-    counterId: counter.id,
-    label: `Counter ${index + 1}`,
-    cashPence: getDeskCashBalance(world, counter.id),
-    refillTargetPence: counterCashMidBand(branch, counter.id),
-    refillExpected: refillCounterIds.has(counter.id),
-  }));
+  return orderedTellerCounters(branch).map((counter, index) => {
+    const refill = refillPlan.get(counter.id);
+    return {
+      counterId: counter.id,
+      label: `Counter ${index + 1}`,
+      cashPence: getDeskCashBalance(world, counter.id),
+      refillTargetPence: counterCashMidBand(branch, counter.id),
+      refillAmountPence: refill?.amountPence ?? 0,
+      refillExpected: refill !== undefined,
+    };
+  });
 }
 
 export function drawerRefillNeededPence(entries: readonly DrawerCashEntry[]): number {
-  return entries.reduce(
-    (total, entry) =>
-      entry.refillExpected ? total + Math.max(0, entry.refillTargetPence - entry.cashPence) : total,
-    0,
-  );
+  return entries.reduce((total, entry) => total + entry.refillAmountPence, 0);
 }
 
 export function drawersShortAtNextRefill(

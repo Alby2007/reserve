@@ -14,7 +14,7 @@ import {
   counterCashFloat,
   counterCashMidBand,
   fetchTripAmount,
-  morningRefillAmount,
+  drawerRefillNeedPence,
   overflowTripAmount,
   processCashTrip,
   reconcileAbortedTrip,
@@ -515,7 +515,7 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
           startCashTrip(world, branch, staff, 'overflow', overflowTripAmount(deskCash, midBand));
         } else if (
           wasWalkingIn &&
-          deskCash < float &&
+          drawerRefillNeedPence(world, branch, counterId) > 0 &&
           // An empty vault makes the refill pointless: the teller would walk
           // there and back carrying nothing, reseat below the float, and the
           // walking-in transition would dispatch the same empty-handed trip
@@ -529,7 +529,7 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
             branch,
             staff,
             'morning-refill',
-            morningRefillAmount(deskCash, midBand),
+            drawerRefillNeedPence(world, branch, counterId),
           );
         }
       }
