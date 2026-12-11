@@ -1,0 +1,435 @@
+import {
+  ACCOUNT_IDS,
+  createWorld,
+  getDepositsBalance,
+  getTotalOutstandingLoans,
+  getYourMoneyBalance,
+  step,
+  worldTimeAtTick,
+  type StaffRole,
+  type World,
+} from '@reserve/sim';
+import { buildPaceBank, send } from './paceBank.ts';
+
+type OfficerMode = 'start' | 'delayed' | 'never';
+type Strictness = 'strict' | 'normal' | 'loose';
+
+interface HarnessConfig {
+  targetPence: number;
+  seedStart: number;
+  seedCount: number;
+  lending: boolean;
+  officer: OfficerMode;
+  careful: boolean;
+  current: boolean;
+  strictness: Strictness | null;
+  minimumReservePence: number | null;
+  loanRateBps: number | null;
+  savingsRateBps: number | null;
+  label: string;
+  json: boolean;
+}
+
+interface DaySnapshot {
+  ownMoneyPence: number;
+  loansOutstandingPence: number;
+  depositsPence: number;
+}
+
+interface RunResult {
+  seed: number;
+  closedDay: number | null;
+  elapsedDays: number;
+  snapshots: Record<number, DaySnapshot>;
+  perDayPence: {
+    loanInterest: number;
+    reserveInterest: number;
+    currentFees: number;
+    savingsInterest: number;
+    wages: number;
+    deliveryFees: number;
+    writeOffs: number;
+    recoveries: number;
+  };
+}
+
+const SAMPLE_DAYS = [14, 35, 60, 120] as const;
+const HORIZON_DAY = 120;
+const PROBE_STARTING_CASH_PENCE = 50_000_000;
+
+function usage(): string {
+  return [
+    'Usage: node scripts/leanBank.ts --target-pence 635000 --seeds 1-50 [options]',
+    '',
+    'Options:',
+    '  --seeds 1-50                 inclusive seed range (default 1-50)',
+    '  --target-pence 635000        required Your-money target after the standard build',
+    '  --lending on|off             personal loans at start (default on)',
+    '  --officer start|delayed|never  loan officer timing (default start)',
+    '  --careful on|off             each morning, stop lending below a 10% cushion',
+    '  --current on|off             build/enable current accounts (default off)',
+    '  --strictness strict|normal|loose',
+    '  --minimum-reserve-pence N',
+    '  --loan-rate-bps N            sets all three band rates',
+    '  --savings-rate-bps N',
+    '  --label TEXT                 label included in output',
+    '  --json                       machine-readable output only',
+  ].join('\n');
+}
+
+function parseInteger(value: string, flag: string): number {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed)) throw new Error(`${flag} must be a safe integer`);
+  return parsed;
+}
+
+function parseArgs(args: readonly string[]): HarnessConfig {
+  const config: HarnessConfig = {
+    targetPence: Number.NaN,
+    seedStart: 1,
+    seedCount: 50,
+    lending: true,
+    officer: 'start',
+    careful: false,
+    current: false,
+    strictness: null,
+    minimumReservePence: null,
+    loanRateBps: null,
+    savingsRateBps: null,
+    label: 'custom',
+    json: false,
+  };
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg === '--help' || arg === '-h') {
+      console.log(usage());
+      process.exit(0);
+    }
+    if (arg === '--json') {
+      config.json = true;
+      continue;
+    }
+    const value = args[index + 1];
+    if (value === undefined) throw new Error(`Missing value for ${String(arg)}`);
+    index += 1;
+    if (arg === '--target-pence') config.targetPence = parseInteger(value, arg);
+    else if (arg === '--seeds') {
+      const match = /^(\d+)-(\d+)$/.exec(value);
+      if (match === null) throw new Error('--seeds must use START-END, for example 1-50');
+      config.seedStart = parseInteger(match[1] as string, arg);
+      const seedEnd = parseInteger(match[2] as string, arg);
+      if (seedEnd < config.seedStart) throw new Error('--seeds end must be at least its start');
+      config.seedCount = seedEnd - config.seedStart + 1;
+    } else if (arg === '--lending') {
+      if (value !== 'on' && value !== 'off') throw new Error('--lending must be on or off');
+      config.lending = value === 'on';
+    } else if (arg === '--officer') {
+      if (value !== 'start' && value !== 'delayed' && value !== 'never') {
+        throw new Error('--officer must be start, delayed or never');
+      }
+      config.officer = value;
+    } else if (arg === '--careful') {
+      if (value !== 'on' && value !== 'off') throw new Error('--careful must be on or off');
+      config.careful = value === 'on';
+    } else if (arg === '--current') {
+      if (value !== 'on' && value !== 'off') throw new Error('--current must be on or off');
+      config.current = value === 'on';
+    } else if (arg === '--strictness') {
+      if (value !== 'strict' && value !== 'normal' && value !== 'loose') {
+        throw new Error('--strictness must be strict, normal or loose');
+      }
+      config.strictness = value;
+    } else if (arg === '--minimum-reserve-pence') {
+      config.minimumReservePence = parseInteger(value, arg);
+    } else if (arg === '--loan-rate-bps') config.loanRateBps = parseInteger(value, arg);
+    else if (arg === '--savings-rate-bps') config.savingsRateBps = parseInteger(value, arg);
+    else if (arg === '--label') config.label = value;
+    else throw new Error(`Unknown argument: ${String(arg)}`);
+  }
+  if (!Number.isSafeInteger(config.targetPence) || config.targetPence < 0) {
+    throw new Error('Missing or invalid --target-pence');
+  }
+  return config;
+}
+
+function buildStandardBank(world: World): void {
+  buildPaceBank(world, false, { completeLoanDesk: true, tellerCount: 1 });
+}
+
+function buildCostPence(): { standardPence: number; currentExtraPence: number } {
+  const standardProbe = createWorld({
+    seed: 1,
+    startingCash: PROBE_STARTING_CASH_PENCE,
+    plotId: 'high-street',
+  });
+  buildStandardBank(standardProbe);
+  const standardOwn = getYourMoneyBalance(standardProbe);
+  const currentProbe = createWorld({
+    seed: 1,
+    startingCash: PROBE_STARTING_CASH_PENCE,
+    plotId: 'high-street',
+  });
+  buildPaceBank(currentProbe, true, { completeLoanDesk: true, tellerCount: 1 });
+  const currentOwn = getYourMoneyBalance(currentProbe);
+  return {
+    standardPence: PROBE_STARTING_CASH_PENCE - standardOwn,
+    currentExtraPence: standardOwn - currentOwn,
+  };
+}
+
+function snapshot(world: World): DaySnapshot {
+  return {
+    ownMoneyPence: getYourMoneyBalance(world),
+    loansOutstandingPence: getTotalOutstandingLoans(world),
+    depositsPence: getDepositsBalance(world),
+  };
+}
+
+function activeStaffCount(world: World, role: StaffRole): number {
+  return world.branches[0].staff.filter((staff) => staff.role === role && !staff.fired).length;
+}
+
+function ledgerBalance(world: World, accountId: string): number {
+  return world.ledger.balances[accountId] ?? 0;
+}
+
+function carefulShouldLend(world: World): boolean {
+  const own = getYourMoneyBalance(world);
+  if (own <= 0) return false;
+  const loans = getTotalOutstandingLoans(world);
+  return loans === 0 || own * 10 >= loans;
+}
+
+function configureWorld(world: World, config: HarnessConfig): void {
+  if (config.strictness !== null) {
+    send(world, { type: 'loans.set-strictness', strictness: config.strictness });
+  }
+  if (config.minimumReservePence !== null) {
+    send(world, { type: 'loans.set-minimum-reserve', amount: config.minimumReservePence });
+  }
+  if (config.loanRateBps !== null) {
+    send(world, { type: 'loans.set-rate', rateBps: config.loanRateBps });
+  }
+  if (config.savingsRateBps !== null) {
+    send(world, { type: 'savings.set-rate', rateBps: config.savingsRateBps });
+  }
+  if (config.current) send(world, { type: 'service.set', service: 'current', enabled: true });
+  if (config.lending)
+    send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
+  if (config.officer === 'start') send(world, { type: 'staff.hire', role: 'loan-officer' });
+  send(world, {
+    type: 'cash.set-policy',
+    enabled: true,
+    minVaultPence: 300_000,
+    maxVaultPence: 600_000,
+  });
+}
+
+function maintainMorning(world: World, config: HarnessConfig, officerActivated: boolean): boolean {
+  const branchId = world.branches[0].id;
+  if (activeStaffCount(world, 'teller') === 0) {
+    send(world, { type: 'staff.hire', role: 'teller', branchId });
+  }
+  let nextOfficerActivated = officerActivated;
+  if (config.officer === 'delayed' && !officerActivated && getDepositsBalance(world) > 3_000_000) {
+    nextOfficerActivated = true;
+  }
+  const wantsOfficer = config.officer === 'start' || nextOfficerActivated;
+  if (wantsOfficer && activeStaffCount(world, 'loan-officer') === 0) {
+    send(world, { type: 'staff.hire', role: 'loan-officer', branchId });
+  }
+  if (
+    config.officer === 'delayed' &&
+    nextOfficerActivated &&
+    config.lending &&
+    !world.services['personal-loans']
+  ) {
+    send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
+  }
+  if (config.careful && config.lending) {
+    const shouldLend = carefulShouldLend(world);
+    if (world.services['personal-loans'] !== shouldLend) {
+      send(world, { type: 'service.set', service: 'personal-loans', enabled: shouldLend });
+    }
+  }
+  return nextOfficerActivated;
+}
+
+function runSeed(seed: number, config: HarnessConfig, startingCashPence: number): RunResult {
+  const world = createWorld({ seed, startingCash: startingCashPence, plotId: 'high-street' });
+  if (config.current) {
+    buildPaceBank(world, true, { completeLoanDesk: true, tellerCount: 1 });
+  } else {
+    buildStandardBank(world);
+    const ownAfterBuild = getYourMoneyBalance(world);
+    if (ownAfterBuild !== config.targetPence) {
+      throw new Error(
+        `post-build Your money calibration failed: expected ${config.targetPence}, got ${ownAfterBuild}`,
+      );
+    }
+  }
+  configureWorld(world, config);
+
+  const snapshots: Partial<Record<number, DaySnapshot>> = {};
+  const sampleTicks = new Map(SAMPLE_DAYS.map((day) => [day * 1440, day]));
+  let closedDay: number | null = null;
+  let officerActivated = config.officer === 'start';
+  const lastMaintenanceDay = { value: worldTimeAtTick(world.tick).day };
+  const horizonTick = HORIZON_DAY * 1440;
+
+  while (world.tick < horizonTick && closedDay === null) {
+    const events = step(world);
+    const time = worldTimeAtTick(world.tick);
+    if (events.some((event) => event.type === 'regulator.closed')) {
+      closedDay = time.day;
+    }
+    if (time.minuteOfDay === 8 * 60 && time.day !== lastMaintenanceDay.value) {
+      officerActivated = maintainMorning(world, config, officerActivated);
+      lastMaintenanceDay.value = time.day;
+    }
+    const sampleDay = sampleTicks.get(world.tick);
+    if (sampleDay !== undefined) snapshots[sampleDay] = snapshot(world);
+    if (closedDay !== null) break;
+  }
+
+  const finalSnapshot = snapshot(world);
+  const filledSnapshots: Record<number, DaySnapshot> = {};
+  for (const day of SAMPLE_DAYS) {
+    filledSnapshots[day] = snapshots[day] ?? finalSnapshot;
+  }
+  const elapsedDays = Math.max(world.tick / 1440, 1 / 1440);
+  return {
+    seed,
+    closedDay,
+    elapsedDays,
+    snapshots: filledSnapshots,
+    perDayPence: {
+      loanInterest: -ledgerBalance(world, ACCOUNT_IDS.loanInterestIncome) / elapsedDays,
+      reserveInterest: -ledgerBalance(world, ACCOUNT_IDS.interestIncome) / elapsedDays,
+      currentFees: -ledgerBalance(world, ACCOUNT_IDS.feeIncome) / elapsedDays,
+      savingsInterest: ledgerBalance(world, ACCOUNT_IDS.interestExpense) / elapsedDays,
+      wages: ledgerBalance(world, ACCOUNT_IDS.wages) / elapsedDays,
+      deliveryFees: ledgerBalance(world, ACCOUNT_IDS.transitFees) / elapsedDays,
+      writeOffs: ledgerBalance(world, ACCOUNT_IDS.loanLosses) / elapsedDays,
+      recoveries: -ledgerBalance(world, ACCOUNT_IDS.recoveries) / elapsedDays,
+    },
+  };
+}
+
+function median(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[middle] ?? null;
+  return ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+}
+
+function mean(values: readonly number[]): number {
+  return values.reduce((total, value) => total + value, 0) / Math.max(values.length, 1);
+}
+
+function summarise(results: readonly RunResult[]) {
+  const closingDays = results.flatMap((result) =>
+    result.closedDay === null ? [] : [result.closedDay],
+  );
+  const perDayKeys = [
+    'loanInterest',
+    'reserveInterest',
+    'currentFees',
+    'savingsInterest',
+    'wages',
+    'deliveryFees',
+    'writeOffs',
+    'recoveries',
+  ] as const;
+  return {
+    runs: results.length,
+    closedBy60: results.filter((result) => result.closedDay !== null && result.closedDay <= 60)
+      .length,
+    closedBy120: results.filter((result) => result.closedDay !== null).length,
+    medianClosingDay: median(closingDays),
+    ownMoneyPence: Object.fromEntries(
+      SAMPLE_DAYS.map((day) => [
+        day,
+        median(results.map((result) => result.snapshots[day]?.ownMoneyPence ?? 0)),
+      ]),
+    ),
+    loansOutstandingDay60Pence: median(
+      results.map((result) => result.snapshots[60]?.loansOutstandingPence ?? 0),
+    ),
+    depositsDay60Pence: median(results.map((result) => result.snapshots[60]?.depositsPence ?? 0)),
+    meanPerDayPence: Object.fromEntries(
+      perDayKeys.map((key) => [key, mean(results.map((result) => result.perDayPence[key]))]),
+    ),
+  };
+}
+
+function pounds(pence: number | null): string {
+  return pence === null ? '—' : `£${(pence / 100).toFixed(0)}`;
+}
+const config = parseArgs(process.argv.slice(2));
+const costs = buildCostPence();
+const startingCashPence = config.targetPence + costs.standardPence;
+let buildError: string | null = null;
+try {
+  const validation = createWorld({
+    seed: config.seedStart,
+    startingCash: startingCashPence,
+    plotId: 'high-street',
+  });
+  if (config.current) {
+    buildPaceBank(validation, true, { completeLoanDesk: true, tellerCount: 1 });
+  } else {
+    buildStandardBank(validation);
+  }
+} catch (error) {
+  buildError = error instanceof Error ? error.message : String(error);
+}
+
+if (buildError !== null) {
+  const skipped = {
+    label: config.label,
+    config,
+    skipped: true,
+    reason: buildError,
+    startingCashPence,
+    buildCostPence: costs,
+  };
+  console.log(JSON.stringify(skipped, null, config.json ? 0 : 2));
+} else {
+  const results: RunResult[] = [];
+  for (let seed = config.seedStart; seed < config.seedStart + config.seedCount; seed += 1) {
+    results.push(runSeed(seed, config, startingCashPence));
+  }
+  const output = {
+    label: config.label,
+    config,
+    skipped: false,
+    startingCashPence,
+    buildCostPence: costs,
+    summary: summarise(results),
+    runs: results,
+  };
+  if (config.json) {
+    console.log(JSON.stringify(output));
+  } else {
+    const summary = output.summary;
+    console.log(
+      `${config.label}: target ${pounds(config.targetPence)}, starting cash ${pounds(startingCashPence)}`,
+    );
+    console.log(
+      `closed by 60/120: ${summary.closedBy60}/${summary.closedBy120} of ${summary.runs}; median closing day ${summary.medianClosingDay ?? '—'}`,
+    );
+    console.log(
+      `median own money d14/35/60/120: ${SAMPLE_DAYS.map((day) =>
+        pounds(summary.ownMoneyPence[String(day)] as number | null),
+      ).join(' / ')}`,
+    );
+    console.log(
+      `day-60 median loans/deposits: ${pounds(summary.loansOutstandingDay60Pence)} / ${pounds(summary.depositsDay60Pence)}`,
+    );
+    console.log(`mean pence per day: ${JSON.stringify(summary.meanPerDayPence)}`);
+    console.log('JSON:');
+    console.log(JSON.stringify(output, null, 2));
+  }
+}
