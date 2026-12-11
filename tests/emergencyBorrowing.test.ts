@@ -26,22 +26,26 @@ import { paceBankCommands } from '../scripts/paceBank.ts';
 // Hashes captured on main (03a4daa) by
 // .artifacts/emergency/captureEmergencyParity.ts. With the facility never
 // used and the new state stripped, the world must hash identically.
+// Pin history: the wall price cut (£500 to £350) intentionally changed
+// construction costs, so the pace bank capitalises less and every downstream
+// balance differs from day 1. Re-captured by .artifacts/wallprice/captureParity.ts,
+// which reproduced the previous pins exactly at the old price first.
 const MAIN_HASHES: Record<string, string> = {
-  '1:day1': '2c13ed5e3e742b49',
-  '1:day2': '2b1247a3f8dc377f',
-  '1:day3': 'c29a4b8057ab2c11',
-  '1:day4': '2e1fb0ee3c178b9b',
-  '1:day5': '82e98ecf1fd28d73',
-  '2:day1': '21eaff0b98c455d3',
-  '2:day2': '224ad343f7de2502',
-  '2:day3': '80dc3b7906e4c600',
-  '2:day4': '30f4d335adf254f6',
-  '2:day5': '49c33841fb164bd1',
-  '3:day1': '527452f67494b2ff',
-  '3:day2': '1962a632c7a17e8e',
-  '3:day3': '6b5edf1b9444a705',
-  '3:day4': '53b3bf0df11a3a2a',
-  '3:day5': '3dd7377da6692939',
+  '1:day1': 'cee3874b5ab23bcb',
+  '1:day2': '930c7da9469f63ad',
+  '1:day3': 'e6f4912bb175a3f4',
+  '1:day4': 'af0472005c02b13b',
+  '1:day5': '70ebd610f94fb92a',
+  '2:day1': '73670d1100b80c87',
+  '2:day2': 'a53056c58b2d88ce',
+  '2:day3': '1498de160f24b6f9',
+  '2:day4': '702567baa4f47358',
+  '2:day5': 'bb32d342b4a320a2',
+  '3:day1': 'b82597065c41de89',
+  '3:day2': '9c333db39c5f239a',
+  '3:day3': '0aa9dd13033a64c4',
+  '3:day4': '1150ac813a0c0eb2',
+  '3:day5': '7c05117faf269860',
 };
 
 function send(world: World, command: Command): SimEvent[] {

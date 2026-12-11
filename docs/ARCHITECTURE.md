@@ -212,10 +212,10 @@ pure read of band caps, strictness and own money.
 ## Tile capital components, quotes and removal economics
 
 Every tile's `bookValue` is exactly the sum of its present capital components: indoor floor
-(£100), foundation premium (£100), wall (£500), door premium (£1,500) and vault-door premium
+(£100), foundation premium (£100), wall (£350), door premium (£1,500) and vault-door premium
 (£10,000). One shared internal helper decomposes tiles; commands and version-20 save validation
 use the same logic, so saves whose tile book values do not match their components exactly are
-rejected. Structure removal values are therefore £500 for a wall, £2,000 for a door and £10,500
+rejected. Structure removal values are therefore £350 for a wall, £1,850 for a door and £10,350
 for a vault door.
 
 Successful `CommandQuote` results carry `writeOff` (the amount that will post to the
@@ -235,10 +235,10 @@ Placeholder prices live in `packages/sim/src/constants.ts`:
 - ordinary floor: £100 per tile;
 - foundation premium: £100 per tile in addition to ordinary floor, so a foundation floor tile on
   bare ground costs £200;
-- wall: £500 per tile;
+- wall: £350 per tile;
 - door: £1,500 in addition to the wall it replaces.
 
-A bare-ground 3 x 3 foundation therefore costs £5,800: one £200 interior tile plus eight £700
+A bare-ground 3 x 3 foundation therefore costs £4,600: one £200 interior tile plus eight £550
 perimeter tiles (floor + premium + wall).
 
 Construction is capitalised. The ledger debits the `premises` asset and credits cash. The tile

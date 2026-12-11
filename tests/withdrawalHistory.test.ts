@@ -25,22 +25,26 @@ import { buildPaceBank, paceBankCommands } from '../scripts/paceBank.ts';
 // exercised; with the display-only fields stripped the world must hash
 // identically - this pins the history as behaviour-neutral, PRNG state
 // included (the PRNG state is part of the world hash).
+// Pin history: the wall price cut (£500 to £350) intentionally changed
+// construction costs, so the pace bank capitalises less and every downstream
+// balance differs from day 1. Re-captured by .artifacts/wallprice/captureParity.ts,
+// which reproduced the previous pins exactly at the old price first.
 const MAIN_HASHES: Record<string, string> = {
-  '1:day1': 'afe710a524c42684',
-  '1:day2': '1920af8af75da0d8',
-  '1:day3': '27e4807252389172',
-  '1:day4': '911a100258f4c7c8',
-  '1:day5': 'fc25511e1216b349',
-  '2:day1': 'dd031a1c75eb1fc4',
-  '2:day2': 'f76c3031a417343e',
-  '2:day3': 'f4e6c957fd552229',
-  '2:day4': '4121d2824dcedc9c',
-  '2:day5': 'e36925baa639e7fb',
-  '3:day1': 'bcfd0f7364c472be',
-  '3:day2': 'b4b4d53ca98ce7b6',
-  '3:day3': '45e230cdb62408bf',
-  '3:day4': '681dfb32398e5d10',
-  '3:day5': 'e61d093578fcd674',
+  '1:day1': '83897f8911a9b8dd',
+  '1:day2': '2285999bcb1a8b2f',
+  '1:day3': '9291387852cfc15f',
+  '1:day4': 'e52ffe827cd4c2cf',
+  '1:day5': 'b97e36ac3dd418a5',
+  '2:day1': 'c0700d9f82d3e12f',
+  '2:day2': '4a90f4a0c3266aaf',
+  '2:day3': '9ca6ab6250d0d324',
+  '2:day4': 'c78aa2964f4f8563',
+  '2:day5': 'c73f1b16e2130d33',
+  '3:day1': '52682f88520d6073',
+  '3:day2': '6e8478476055388d',
+  '3:day3': 'c9f087d9b712209a',
+  '3:day4': 'ac41fae02f0dacdf',
+  '3:day5': '13eb4baab5f43962',
 };
 
 function send(world: World, command: Command): SimEvent[] {

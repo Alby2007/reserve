@@ -36,20 +36,24 @@ import { buildPaceBank } from '../scripts/paceBank.ts';
 // economy, the world carries loanBandCapsPence, and applications record
 // requestedAmount — so the values below are the post-loan-size captures, no
 // longer the original main parity values. The standing cash rule itself
-// remains behaviour-neutral within them.
+// remains behaviour-neutral within them. The wall price cut (£500 to £350)
+// then intentionally changed construction costs, so the pace bank capitalises
+// less and every downstream balance differs from day 1; re-captured by
+// .artifacts/wallprice/captureParity.ts, which reproduced the previous pins
+// exactly at the old price first.
 const MAIN_HASHES: Record<string, string> = {
-  'edge-of-town:day1': '654c7c8e5c98c6f6',
-  'edge-of-town:day2': 'fdf0aeb94fd1c01e',
-  'edge-of-town:day3': '9f8e286025cc9a55',
-  'edge-of-town:day4': '9fdaeed140ae23b4',
-  'edge-of-town:day5': 'd586e473ece217ab',
-  'edge-of-town:day6': 'fd6f33f6d193fadd',
-  'high-street:day1': 'dfd799c14dcf0ce9',
-  'high-street:day2': 'b732bf5aa8c400c2',
-  'high-street:day3': '6fc7f4e51ada4b5d',
-  'high-street:day4': '0f316e94ff022590',
-  'high-street:day5': '013af38d5535ad54',
-  'high-street:day6': 'b2b5ebde07c322e7',
+  'edge-of-town:day1': '7ae02f0ad6398f9c',
+  'edge-of-town:day2': '25ec910d616493cc',
+  'edge-of-town:day3': '96fa4fe0331808ae',
+  'edge-of-town:day4': '3c626eed29c7eb4a',
+  'edge-of-town:day5': 'f1e79b513c24c184',
+  'edge-of-town:day6': '50720054cee8378b',
+  'high-street:day1': 'd54fb40ed8840be9',
+  'high-street:day2': 'fd021a8f64646b29',
+  'high-street:day3': '4286feb1dc6a61c0',
+  'high-street:day4': 'e0c77d6bdba51a8f',
+  'high-street:day5': 'b8e9792ed64f2c44',
+  'high-street:day6': '34b976c5f6b044ae',
 };
 
 function send(world: World, command: Command): SimEvent[] {

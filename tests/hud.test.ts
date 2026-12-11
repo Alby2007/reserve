@@ -194,7 +194,7 @@ describe('flyout detail model', () => {
     const wall = detailModelForEntry(
       allMenuEntries().find((menuEntry) => menuEntry.tool === 'wall')!,
     );
-    expect(wall.costText).toBe('£500.00 per tile');
+    expect(wall.costText).toBe('£350.00 per tile');
     const desk = detailModelForEntry(
       allMenuEntries().find((menuEntry) => menuEntry.tool === 'item-desk')!,
     );
