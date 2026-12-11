@@ -96,7 +96,11 @@ export function processInsolvencyMidnight(world: World): SimEvent[] {
     insolvency.reasonWithdrawal = false;
     return [{ type: 'insolvency.lifted', tick: world.tick, day, netWorthPence }];
   }
-  if (insolvency.deadlineDay !== null && day >= insolvency.deadlineDay) {
+  // The same deadline rule as the regulator: administration only falls on a
+  // night the bank is still insolvent. A bank clear on the deadline night
+  // stays under warning — past the deadline there is no new clock, the next
+  // insolvent night is the last — until two clear midnights in a row lift it.
+  if (insolventTonight && insolvency.deadlineDay !== null && day >= insolvency.deadlineDay) {
     insolvency.state = 'administration';
     insolvency.deadlineDay = null;
     insolvency.clearMidnights = 0;

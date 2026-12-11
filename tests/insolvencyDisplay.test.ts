@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { step, type InsolvencyStatus } from '@reserve/sim';
+import { step, type InsolvencyStatus, type World } from '@reserve/sim';
 import { GameController } from '../packages/game/src/gameController';
 import {
   INSOLVENCY_WAYS_OUT,
@@ -123,7 +123,7 @@ describe('insolvency in the game controller', () => {
 
   it('keeps the world stepping normally when nothing is wrong', () => {
     const controller = new GameController(11, 'edge-of-town');
-    step(controller.getWorld());
+    step((controller as unknown as { world: World }).world);
     expect(controller.getSnapshot().bankEnded).toBe(false);
     expect(controller.getSnapshot().insolvency.state).toBe('none');
   });

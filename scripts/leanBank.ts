@@ -50,6 +50,7 @@ interface RunResult {
   seed: number;
   closedDay: number | null;
   administrationDay: number | null;
+  insolvencyWarningDay: number | null;
   staffQuits: number;
   elapsedDays: number;
   snapshots: Record<number, DaySnapshot>;
@@ -360,6 +361,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   const sampleTicks = new Map(SAMPLE_DAYS.map((day) => [day * 1440, day]));
   let closedDay: number | null = null;
   let administrationDay: number | null = null;
+  let insolvencyWarningDay: number | null = null;
   let staffQuits = 0;
   let officerActivated = config.officer === 'start';
   const lastMaintenanceDay = { value: worldTimeAtTick(world.tick).day };
@@ -373,6 +375,12 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     }
     if (events.some((event) => event.type === 'insolvency.administration')) {
       administrationDay = time.day;
+    }
+    if (
+      insolvencyWarningDay === null &&
+      events.some((event) => event.type === 'insolvency.warned')
+    ) {
+      insolvencyWarningDay = time.day;
     }
     staffQuits += events.filter((event) => event.type === 'staff.quit').length;
     if (time.minuteOfDay === 8 * 60 && time.day !== lastMaintenanceDay.value) {
@@ -394,6 +402,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     seed,
     closedDay,
     administrationDay,
+    insolvencyWarningDay,
     staffQuits,
     elapsedDays,
     snapshots: filledSnapshots,
@@ -443,6 +452,7 @@ function summarise(results: readonly RunResult[]) {
     closedBy120: results.filter((result) => result.closedDay !== null).length,
     medianClosingDay: median(closingDays),
     closedByAdministration: results.filter((result) => result.administrationDay !== null).length,
+    insolvencyWarnings: results.filter((result) => result.insolvencyWarningDay !== null).length,
     medianAdministrationDay: median(
       results.flatMap((result) =>
         result.administrationDay === null ? [] : [result.administrationDay],
@@ -523,7 +533,7 @@ if (buildError !== null) {
       `closed by 60/120: ${summary.closedBy60}/${summary.closedBy120} of ${summary.runs}; median closing day ${summary.medianClosingDay ?? '—'}`,
     );
     console.log(
-      `administration: ${summary.closedByAdministration}/${summary.runs}, median day ${summary.medianAdministrationDay ?? '—'}; staff quits: ${summary.totalStaffQuits} in ${summary.runsWithStaffQuits} runs`,
+      `insolvency warnings: ${summary.insolvencyWarnings}/${summary.runs}; administration: ${summary.closedByAdministration}/${summary.runs}, median day ${summary.medianAdministrationDay ?? '—'}; staff quits: ${summary.totalStaffQuits} in ${summary.runsWithStaffQuits} runs`,
     );
     console.log(
       `median own money d14/35/60/120: ${SAMPLE_DAYS.map((day) =>

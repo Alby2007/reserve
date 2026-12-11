@@ -10,6 +10,7 @@ import {
   INSOLVENCY_WARNING_DAYS,
   postTransaction,
   serialise,
+  vaultCashAccountId,
   STAFF_QUIT_UNPAID_DAYS,
   step,
   toMoney,
@@ -158,6 +159,37 @@ describe('insolvency: grace period and administration', () => {
     expect(world.insolvency.state).toBe('none');
   });
 
+  it('stays warned when the deadline night is clear, and administers when insolvency returns', () => {
+    const world = insolventWorld();
+    midnightStep(world);
+    expect(world.insolvency.state).toBe('warned');
+    for (let night = 1; night < INSOLVENCY_WARNING_DAYS; night += 1) midnightStep(world);
+    // The deadline night is clear: no administration, no new clock.
+    setNetWorth(world, 1_000_000);
+    const deadline = midnightStep(world);
+    expect(eventsOfType(deadline, 'insolvency.administration')).toHaveLength(0);
+    expect(world.insolvency.state).toBe('warned');
+    expect(world.insolvency.clearMidnights).toBe(1);
+    // Insolvency returns the night after the deadline: administration falls at once.
+    setNetWorth(world, -1_000_000);
+    const relapse = midnightStep(world);
+    expect(eventsOfType(relapse, 'insolvency.administration')).toHaveLength(1);
+    expect(world.insolvency.state).toBe('administration');
+  });
+
+  it('can still be lifted after the deadline has passed', () => {
+    const world = insolventWorld();
+    midnightStep(world);
+    for (let night = 1; night < INSOLVENCY_WARNING_DAYS; night += 1) midnightStep(world);
+    setNetWorth(world, 1_000_000);
+    midnightStep(world);
+    expect(world.insolvency.state).toBe('warned');
+    const lifted = midnightStep(world);
+    expect(eventsOfType(lifted, 'insolvency.lifted')).toHaveLength(1);
+    expect(eventsOfType(lifted, 'insolvency.administration')).toHaveLength(0);
+    expect(world.insolvency.state).toBe('none');
+  });
+
   it('lets the regulator closure stand when both fall on the same midnight', () => {
     const world = insolventWorld();
     midnightStep(world);
@@ -173,10 +205,32 @@ describe('insolvency: grace period and administration', () => {
   });
 });
 
-function operatingWorldWithLeaver(seed: number, shutDoors: boolean): World {
+function operatingWorldWithLeaver(
+  seed: number,
+  shutDoors: boolean,
+  cashLeftPence?: number,
+  cashInVault = false,
+): World {
   const world = createWorld({ seed, startingCash: 80_000_000 });
   buildOperatingBranch(world, 'branch-1');
   world.regulator.hasTakenDeposit = true;
+  if (cashInVault) {
+    const cash = getCashBalance(world);
+    post(world, [
+      { accountId: vaultCashAccountId(world.branches[0]), amount: cash },
+      { accountId: ACCOUNT_IDS.reserves, amount: 0 - cash },
+    ]);
+  }
+  if (cashLeftPence !== undefined) {
+    // Cash moves into equipment, an asset swap that leaves net worth and own
+    // money unchanged, so only the cash shortage can count as insolvency.
+    const move = getCashBalance(world) - cashLeftPence;
+    post(world, [
+      { accountId: ACCOUNT_IDS.equipment, amount: move },
+      { accountId: ACCOUNT_IDS.reserves, amount: 0 - move },
+    ]);
+    expect(getCashBalance(world)).toBe(cashLeftPence);
+  }
   world.savingsAccounts.push({
     id: 'account-1',
     product: 'savings',
@@ -204,7 +258,7 @@ function operatingWorldWithLeaver(seed: number, shutDoors: boolean): World {
 
 describe('insolvency: what counts as a missed payment', () => {
   it('counts a withdrawal refused because the bank had no cash', () => {
-    const world = operatingWorldWithLeaver(13, false);
+    const world = operatingWorldWithLeaver(13, false, 45_000);
     expect(world.customerFiguresToday.withdrawalsRefused).toBe(1);
     expect(world.insolvency.missedWithdrawalToday).toBe(true);
     expect(getNetWorthBalance(world)).toBeGreaterThan(0);
@@ -217,6 +271,31 @@ describe('insolvency: what counts as a missed payment', () => {
       missedWithdrawal: true,
     });
     expect(world.insolvency.missedWithdrawalToday).toBe(false);
+  });
+
+  it('gives no warning for an empty drawer when the vault is full', () => {
+    // All the cash sits in the vault and the drawer starts empty. The teller
+    // simply fetches from the vault, so the withdrawal may not even be
+    // refused — and either way the night is clear.
+    const world = operatingWorldWithLeaver(14, false, undefined, true);
+    expect(getCashBalance(world)).toBeGreaterThan(50_000);
+    expect(world.insolvency.missedWithdrawalToday).toBe(false);
+    const events = midnightStep(world);
+    expect(eventsOfType(events, 'insolvency.warned')).toHaveLength(0);
+    expect(world.insolvency.state).toBe('none');
+  });
+
+  it('does not count a refusal when the reserves hold the money', () => {
+    // Cash sits in the reserves with the vault and drawer empty, so the
+    // counter does refuse — a logistics failure, not insolvency, because the
+    // bank's total cash covers the withdrawal many times over.
+    const world = operatingWorldWithLeaver(15, false);
+    expect(getCashBalance(world)).toBeGreaterThan(50_000);
+    expect(world.customerFiguresToday.withdrawalsRefused).toBe(1);
+    expect(world.insolvency.missedWithdrawalToday).toBe(false);
+    const events = midnightStep(world);
+    expect(eventsOfType(events, 'insolvency.warned')).toHaveLength(0);
+    expect(world.insolvency.state).toBe('none');
   });
 
   it('does not count a withdrawal refused only because the doors were shut', () => {

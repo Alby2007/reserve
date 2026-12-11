@@ -209,14 +209,17 @@ object (`none`, `warned` or `administration`, the deadline, the clear-midnight c
 missed-payment flags and the reasons for the latest insolvent night). It applies with the regulator on
 and off. `processInsolvencyMidnight` runs last in the midnight order, after the regulator. A bank is
 insolvent that night if net worth (`getNetWorthBalance`) is below zero, a wage could not be paid
-(`payTeller` in `staff.ts`), or a withdrawal was refused for lack of cash (the `deskCash <
-servedAmount` branch in `banking.ts`, deliberately not the shut-doors refusal in `customers.ts`).
-Nothing is checked before the first deposit, and a regulator closure on the same midnight stands.
-The first insolvent night serves `insolvency.warned` with a deadline `INSOLVENCY_WARNING_DAYS` (5)
-later; `INSOLVENCY_CLEAR_MIDNIGHTS` (2) consecutive clear midnights lift it
-(`insolvency.lifted`); otherwise at the deadline midnight the state becomes `administration`
-(`insolvency.administration`), after which `step` only advances the tick and `applyCommand` rejects
-with "This bank is in administration." A staff member unpaid `STAFF_QUIT_UNPAID_DAYS` (3) days in a
+(`payTeller` in `staff.ts`), or a withdrawal was refused for lack of cash — cash the bank as a whole
+does not have: a refusal at the counter in `banking.ts` counts only when `getCashBalance` (drawers,
+vault and reserves together) cannot cover the amount, and the shut-doors refusal in `customers.ts`
+never counts. Nothing is checked before the first deposit, and a regulator closure on the same
+midnight stands. The first insolvent night serves `insolvency.warned` with a deadline
+`INSOLVENCY_WARNING_DAYS` (5) later; `INSOLVENCY_CLEAR_MIDNIGHTS` (2) consecutive clear midnights lift
+it (`insolvency.lifted`). The deadline rule matches the regulator's: administration
+(`insolvency.administration`) falls only on a night the bank is still insolvent, so a bank clear on
+the deadline night stays under warning — with no new clock — until it relapses or the warning lifts.
+In administration `step` only advances the tick and `applyCommand` rejects with "This bank is in
+administration." A staff member unpaid `STAFF_QUIT_UNPAID_DAYS` (3) days in a
 row leaves the roster with `staff.quit`; any paid day resets `unpaidDays`. A save in administration
 must not also be regulator-closed. `SAVE_VERSION` 42 adds this state without migration.
 

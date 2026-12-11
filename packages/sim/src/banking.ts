@@ -16,7 +16,7 @@ import {
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
 import { noteMissedWithdrawal } from './insolvency.js';
 import { noteRegulatorDeposit } from './regulator.js';
-import { deskCashAccountId, ensureAssetAccount } from './world.js';
+import { deskCashAccountId, ensureAssetAccount, getCashBalance } from './world.js';
 import { toMoney, type Money } from './money.js';
 import { reachableMovementTiles } from './movement.js';
 import { nextPrng } from './prng.js';
@@ -525,7 +525,10 @@ export function completeCustomerTransaction(
   const deskCash = world.ledger.balances[cashAccount] ?? toMoney(0);
   if (deskCash < servedAmount) {
     figures.withdrawalsRefused += 1;
-    noteMissedWithdrawal(world);
+    // A drawer running dry while the vault or reserves hold the money is a
+    // logistics problem, not insolvency: only a bank whose total cash cannot
+    // cover the withdrawal has missed a payment.
+    if (getCashBalance(world) < servedAmount) noteMissedWithdrawal(world);
     // A collection that cannot be paid rolls to the next day; the customer
     // keeps coming back until the cash is there.
     if (isCollection) {
