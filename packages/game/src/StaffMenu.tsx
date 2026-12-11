@@ -231,7 +231,10 @@ export function StaffMenu(props: StaffMenuProps) {
                 return (
                   <div className="candidate-slot empty" key={slot.slotIndex}>
                     <span className="candidate-empty-box">Empty</span>
-                    <small>Arriving in {slot.daysUntilRefill ?? 0} days</small>
+                    <small>
+                      Arriving in {slot.daysUntilRefill ?? 0}{' '}
+                      {(slot.daysUntilRefill ?? 0) === 1 ? 'day' : 'days'}
+                    </small>
                   </div>
                 );
               }

@@ -92,6 +92,7 @@ import {
 
 import type { DeepReadonly } from './deepReadonly';
 import { REGULATOR_THIN_WARNING_MESSAGE } from './regulatorDisplay';
+import { regulatorSpareCashPence } from './regulatorSpareCash';
 import { normaliseSaveName, type ReserveSaveFile, type SaveKind } from './saveFormat';
 import { defaultSaveName } from './saveViewModel';
 import { plotJoinerEffectText } from './plotText';
@@ -165,6 +166,9 @@ export interface HudSnapshot {
   regulator: RegulatorStatus;
   regulatorNoticeOpen: boolean;
   regulatorLiftedOpen: boolean;
+  loanWriteOffOpen: boolean;
+  loanWriteOff: { count: number; totalWrittenOffPence: Money } | null;
+  regulatorSpareCashPence: number;
   regulatorEndOpen: boolean;
   savingsRateBps: number;
   rivalSavingsRateBps: number;
@@ -492,6 +496,8 @@ export class GameController {
     controller.cashRuleGuardActive = false;
     controller.regulatorNoticeOpen = false;
     controller.regulatorLiftedOpen = false;
+    controller.loanWriteOffOpen = false;
+    controller.loanWriteOff = null;
     controller.regulatorEndOpen = controller.world.regulator.state === 'closed';
     controller.snapshot = controller.createSnapshot();
     return controller;
@@ -839,6 +845,24 @@ export class GameController {
   };
 
   private noteRegulatorEvent(events: readonly SimEvent[]): void {
+    const writeOff = events.find((event) => event.type === 'loan.written-off');
+    const regulatorCardOpens =
+      writeOff !== undefined &&
+      events.some(
+        (event) =>
+          event.tick === writeOff.tick &&
+          (event.type === 'regulator.notice-served' ||
+            event.type === 'regulator.notice-lifted' ||
+            event.type === 'regulator.closed'),
+      );
+    if (writeOff?.type === 'loan.written-off') {
+      this.loanWriteOff = {
+        count: writeOff.count,
+        totalWrittenOffPence: writeOff.totalWrittenOffPence,
+      };
+      this.speed = 0;
+      if (!regulatorCardOpens) this.loanWriteOffOpen = true;
+    }
     if (events.some((event) => event.type === 'regulator.warned')) {
       this.lastMessage = { text: REGULATOR_THIN_WARNING_MESSAGE, tone: 'info' };
     }
@@ -860,11 +884,19 @@ export class GameController {
 
   public dismissRegulatorNotice(): void {
     this.regulatorNoticeOpen = false;
+    if (!this.loanWriteOffOpen) this.loanWriteOff = null;
     this.notify();
   }
 
   public dismissRegulatorLifted(): void {
     this.regulatorLiftedOpen = false;
+    if (!this.loanWriteOffOpen) this.loanWriteOff = null;
+    this.notify();
+  }
+
+  public dismissLoanWriteOff(): void {
+    this.loanWriteOffOpen = false;
+    this.loanWriteOff = null;
     this.notify();
   }
 
@@ -903,6 +935,8 @@ export class GameController {
   private cashRuleGuardActive = false;
   private regulatorNoticeOpen = false;
   private regulatorLiftedOpen = false;
+  private loanWriteOffOpen = false;
+  private loanWriteOff: { count: number; totalWrittenOffPence: Money } | null = null;
   private regulatorEndOpen = false;
 
   private noteCashPolicyEvent(events: readonly SimEvent[]): void {
@@ -970,6 +1004,9 @@ export class GameController {
       regulator: getRegulatorStatus(this.world),
       regulatorNoticeOpen: this.regulatorNoticeOpen,
       regulatorLiftedOpen: this.regulatorLiftedOpen,
+      loanWriteOffOpen: this.loanWriteOffOpen,
+      loanWriteOff: this.loanWriteOff,
+      regulatorSpareCashPence: regulatorSpareCashPence(this.world, branch),
       regulatorEndOpen: this.regulatorEndOpen,
       savingsRateBps: this.world.savingsRateBps,
       rivalSavingsRateBps: this.world.town.rivalSavingsRateBps,

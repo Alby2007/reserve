@@ -68,7 +68,10 @@ import {
 import { clampedHoverCardLeft } from './staffMenuModel';
 import { DRAWERS_SHORT_WARNING, drawerCashTooltip } from './drawerCashDisplay';
 import {
+  loanWriteOffCardModel,
+  loanWriteOffLine,
   regulatorFailingNowLine,
+  REGULATOR_FAILING_NOW_HEADER,
   regulatorGuidanceLine,
   regulatorLiftedCardModel,
   regulatorNoticeCardModel,
@@ -785,8 +788,16 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
   });
   const failingNowLine = regulatorFailingNowLine(snapshot.regulator);
   const guidanceLine = regulatorGuidanceLine(snapshot.regulator);
-  const noticeCard = regulatorNoticeCardModel(snapshot.regulator, snapshot.vaultCashPence);
-  const liftedCard = regulatorLiftedCardModel(snapshot.regulator);
+  const mergedLoanWriteOff = snapshot.loanWriteOffOpen ? null : snapshot.loanWriteOff;
+  const noticeCard = regulatorNoticeCardModel(
+    snapshot.regulator,
+    snapshot.regulatorSpareCashPence,
+    snapshot.cashPolicy.enabled,
+    mergedLoanWriteOff,
+  );
+  const liftedCard = regulatorLiftedCardModel(snapshot.regulator, mergedLoanWriteOff);
+  const loanWriteOffCard =
+    snapshot.loanWriteOff === null ? null : loanWriteOffCardModel(snapshot.loanWriteOff);
   const depositMovement = depositMovementView({
     savingsOpened: snapshot.depositMovement.savings.opened,
     savingsClosed: snapshot.depositMovement.savings.closed,
@@ -1035,15 +1046,6 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
         <span>Served {snapshot.servedToday}</span>
         <span>Gave up {snapshot.gaveUpToday}</span>
         <span>Queuing {snapshot.queuingCustomers}</span>
-        {failingNowLine !== null && (
-          <button
-            className="regulator-warning"
-            type="button"
-            onClick={() => controller.setOpenPanel('bank')}
-          >
-            {failingNowLine}
-          </button>
-        )}
         {snapshot.regulator.state === 'thin' && failingNowLine === null && (
           <span className="regulator-warning">Thin cushion</span>
         )}
@@ -1134,6 +1136,15 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
             </button>
           ))}
         </div>
+        {failingNowLine !== null && (
+          <button
+            className="regulator-warning"
+            type="button"
+            onClick={() => controller.setOpenPanel('bank')}
+          >
+            {REGULATOR_FAILING_NOW_HEADER}
+          </button>
+        )}
         {snapshot.lastMessage !== null && (
           <span
             className={
@@ -2265,6 +2276,18 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
         </div>
       )}
 
+      {snapshot.loanWriteOffOpen && loanWriteOffCard !== null && (
+        <div className="regulator-card" role="alert">
+          <h2>{loanWriteOffCard.title}</h2>
+          {loanWriteOffCard.paragraphs.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+          <button type="button" onClick={() => controller.dismissLoanWriteOff()}>
+            {loanWriteOffCard.buttonText}
+          </button>
+        </div>
+      )}
+
       {snapshot.regulatorEndOpen && (
         <div className="regulator-card end" role="alert">
           <h2>The regulator has closed this bank</h2>
@@ -2272,6 +2295,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
             Day {snapshot.day}. Your money {formatMoney(snapshot.regulator.ownMoneyPence)}; lent out{' '}
             {formatMoney(snapshot.regulator.amountLentPence)}.
           </p>
+          {mergedLoanWriteOff !== null && <p>{loanWriteOffLine(mergedLoanWriteOff)}</p>}
           <div className="form-buttons">
             <button type="button" onClick={onChooseSave}>
               Choose a save

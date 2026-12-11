@@ -33,7 +33,8 @@ export function step(world: World): SimEvent[] {
   events.push(...processCashCycle(world));
   events.push(...processRushDeliveries(world));
   if (worldTimeAtTick(world.tick).minuteOfDay === 0) {
-    processLoansMidnight(world);
+    const loanWriteOff = processLoansMidnight(world);
+    if (loanWriteOff !== null) events.push(loanWriteOff);
     processBorrowerPopulationMidnight(world);
   }
   rollCustomerDailyFigures(world);

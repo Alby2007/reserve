@@ -141,6 +141,13 @@ export interface WithdrawalCollectedEvent {
   amountPence: number;
 }
 
+export interface LoanWrittenOffEvent {
+  type: 'loan.written-off';
+  tick: number;
+  count: number;
+  totalWrittenOffPence: Money;
+}
+
 export interface RegulatorWarnedEvent {
   type: 'regulator.warned';
   tick: number;
@@ -191,6 +198,7 @@ export type SimEvent =
   | CashPolicyOrderEvent
   | ReservesBorrowedEvent
   | ReservesRepaidEvent
+  | LoanWrittenOffEvent
   | RegulatorWarnedEvent
   | RegulatorNoticeServedEvent
   | RegulatorNoticeLiftedEvent

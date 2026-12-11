@@ -201,7 +201,11 @@ subtracted in own money.
 valid terminal state and reports the closure day rather than expecting further loan processing.
 The game controller copies the query result into the HUD snapshot, pauses on notice, notice-lift or
 closure, blocks manual saves and autosaves once closed, and drives the notice and lifted cards,
-thin-cushion message, Bank-panel regulator section and end screen from snapshot values only.
+thin-cushion message, Bank-panel regulator section and end screen from snapshot values only. A
+standalone write-off pauses into its own card; when a regulator card opens at the same midnight
+the write-off line is merged into that card instead of stacking cards. The reserve-collection
+suggestion uses cash left after the staffed drawers' next refill, appears only at £5,000 or more,
+and is suppressed while the standing cash rule is enabled.
 
 ## Tile capital components, quotes and removal economics
 
@@ -760,7 +764,9 @@ balance at annual rate / 28 days using the same integer remainder method as savi
 (per-loan remainder), plus an equal daily share of the original principal with the final day
 taking the remainder — one ledger transaction debiting reserves and crediting `loans` and
 `loan-interest-income`. On the default day there is no payment and the outstanding balance is
-still written off in full against `loan-losses`. The loan leaves `world.loans`, but a
+still written off in full against `loan-losses`. The processor returns one aggregated
+`loan.written-off` event for the midnight (count and total pence), which `step` emits without
+changing world behaviour or the hash. The loan leaves `world.loans`, but a
 `PendingLoanRecovery` enters `world.pendingRecoveries` with loan id, optional borrower id, due
 day, outstanding at default, means and noise. Pending recoveries are world state, serialized
 and hashed.

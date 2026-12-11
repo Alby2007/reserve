@@ -149,6 +149,7 @@ export type {
   CommandAcceptedEvent,
   CommandRejectedEvent,
   LedgerTransactionPostedEvent,
+  LoanWrittenOffEvent,
   SimEvent,
   WorldTilesChangedEvent,
   WorldItemsChangedEvent,

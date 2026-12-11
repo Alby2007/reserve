@@ -347,6 +347,7 @@ type LoanDailyFigures
 type LoanOfficerRatings
 type LoanRatesBps
 type LoanRisk
+type LoanWrittenOffEvent
 type LoanStrictness
 type LoansSetBandCapCommand
 type LoansSetBandRateCommand

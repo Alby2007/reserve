@@ -41,6 +41,7 @@ import {
 } from './localEconomy.js';
 import { toMoney, type Money } from './money.js';
 import { nextPrng } from './prng.js';
+import type { LoanWrittenOffEvent } from './events.js';
 import { worldTimeAtTick } from './time.js';
 import {
   getEmergencyBorrowingOwed,
@@ -277,8 +278,10 @@ function interestAccrual(
  * remainder), unless it defaults that day, in which case the outstanding
  * balance is written off. Repaid and written-off loans leave the active list.
  */
-export function processLoansMidnight(world: World): void {
+export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
   const figures = world.lendingFiguresToday;
+  let writeOffCount = 0;
+  let writtenOffPence = 0;
   for (const loan of [...world.loans]) {
     loan.daysElapsed += 1;
     if (
@@ -292,6 +295,8 @@ export function processLoansMidnight(world: World): void {
       ]);
       figures.defaults += 1;
       figures.amountWrittenOff = toMoney(figures.amountWrittenOff + loan.outstanding);
+      writeOffCount += 1;
+      writtenOffPence += loan.outstanding;
       world.loanBandStats[loan.pricingBand].defaulted += 1;
       world.loanBandStats[loan.pricingBand].amountWrittenOff = toMoney(
         world.loanBandStats[loan.pricingBand].amountWrittenOff + loan.outstanding,
@@ -336,6 +341,14 @@ export function processLoansMidnight(world: World): void {
       world.loans = world.loans.filter((candidate) => candidate.id !== loan.id);
     }
   }
+  return writeOffCount === 0
+    ? null
+    : {
+        type: 'loan.written-off',
+        tick: world.tick,
+        count: writeOffCount,
+        totalWrittenOffPence: toMoney(writtenOffPence),
+      };
 }
 
 /**

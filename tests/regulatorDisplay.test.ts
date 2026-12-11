@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { formatMoney, TRANSIT_FEE_PENCE, toMoney, type RegulatorStatus } from '@reserve/sim';
 import {
+  loanWriteOffCardModel,
+  loanWriteOffLine,
   regulatorFailingNowLine,
   regulatorGuidanceLine,
   regulatorLiftedCardModel,
@@ -51,6 +53,34 @@ describe('regulator guidance', () => {
       }),
     );
     expect(line).toBe('Needs £3,200.00 more of your money, or £64,000.00 less out on loan.');
+  });
+  it('uses the minimum figures while the failing-now warning shows', () => {
+    const line = regulatorGuidanceLine(
+      status({
+        state: 'thin',
+        belowMinimumNow: true,
+        ownMoneyNeededForMinimumPence: toMoney(39_100),
+        lendingReductionForMinimumPence: toMoney(781_300),
+        ownMoneyNeededForHealthyPence: toMoney(296_993),
+        lendingReductionForHealthyPence: toMoney(3_712_401),
+      }),
+    );
+    expect(line).toBe(
+      'Needs £391.00 more of your money, or £7,813.00 less out on loan to get above the minimum.',
+    );
+  });
+
+  it('uses healthy figures and explains the notice risk when thin but not failing', () => {
+    const line = regulatorGuidanceLine(
+      status({
+        state: 'thin',
+        ownMoneyNeededForHealthyPence: toMoney(296_993),
+        lendingReductionForHealthyPence: toMoney(3_712_401),
+      }),
+    );
+    expect(line).toBe(
+      'Needs £2,969.93 more of your money, or £37,124.01 less out on loan to be rated healthy. Below the minimum, the regulator puts the bank under notice.',
+    );
   });
 });
 
@@ -110,9 +140,48 @@ describe('regulator cards', () => {
     );
   });
 
+  it('omits the reserve-collection suggestion when the standing cash rule is on', () => {
+    const card = regulatorNoticeCardModel(
+      status({ state: 'under-notice', daysLeft: 14 }),
+      500_000,
+      true,
+    );
+    expect(card.paragraphs[1]).not.toContain('collection fee');
+  });
+
+  it('says to stop new lending and let repayments reduce the loan book', () => {
+    const card = regulatorNoticeCardModel(status({ state: 'under-notice', daysLeft: 14 }), 0);
+    expect(card.paragraphs[1]).toContain('stop new lending (Personal loans in Services)');
+    expect(card.paragraphs[1]).toContain('repayments bring the loan book down');
+    expect(card.paragraphs[1]).not.toContain('reduce what is out on loan');
+  });
+
+  it('adds the write-off line to a notice opening at the same midnight', () => {
+    const writeOff = { count: 2, totalWrittenOffPence: toMoney(904_768) };
+    const card = regulatorNoticeCardModel(
+      status({ state: 'under-notice', daysLeft: 14 }),
+      0,
+      false,
+      writeOff,
+    );
+    expect(card.paragraphs[2]).toBe(loanWriteOffLine(writeOff));
+    expect(card.paragraphs[2]).toContain('came out of your money');
+    expect(card.paragraphs[2]).toContain('recovered later');
+  });
+
   it('says when a lifted notice leaves the cushion thin', () => {
     const card = regulatorLiftedCardModel(status({ state: 'thin' }));
     expect(card.title).toBe('Regulator notice lifted');
     expect(card.paragraphs[0]).toContain('still thin');
+  });
+
+  it('words a standalone write-off card for one loan and several loans', () => {
+    const one = loanWriteOffCardModel({ count: 1, totalWrittenOffPence: toMoney(100_000) });
+    expect(one.title).toBe('A loan has gone bad');
+    expect(one.paragraphs[0]).toContain('£1,000.00 was written off');
+
+    const several = loanWriteOffCardModel({ count: 3, totalWrittenOffPence: toMoney(250_000) });
+    expect(several.title).toBe('Loans have gone bad');
+    expect(several.paragraphs[0]).toContain('£2,500.00 was written off');
   });
 });

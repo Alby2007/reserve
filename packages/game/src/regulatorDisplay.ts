@@ -8,6 +8,7 @@ import {
 
 export const REGULATOR_THIN_WARNING_MESSAGE = 'Regulator warning: your cushion is thin.';
 export const REGULATOR_FAILING_NOW_LINE = 'Below the minimum. The regulator checks at midnight.';
+export const REGULATOR_FAILING_NOW_HEADER = 'Below minimum';
 
 export function regulatorStateLabel(status: RegulatorStatus): string {
   if (status.state === 'under-notice') return 'Under notice';
@@ -18,11 +19,16 @@ function midnightWord(count: number): string {
   return count === 1 ? 'midnight' : 'midnights';
 }
 
-function neededLine(ownNeededPence: Money, lendingReductionPence: Money): string | null {
+function neededLine(
+  ownNeededPence: Money,
+  lendingReductionPence: Money,
+  targetText: string | null = null,
+): string | null {
   if (ownNeededPence === 0) return null;
+  const target = targetText === null ? '.' : ` ${targetText}.`;
   return `Needs ${formatMoney(ownNeededPence)} more of your money${
-    lendingReductionPence > 0 ? `, or ${formatMoney(lendingReductionPence)} less out on loan.` : '.'
-  }`;
+    lendingReductionPence > 0 ? `, or ${formatMoney(lendingReductionPence)} less out on loan` : ''
+  }${target}`;
 }
 
 /** Guidance inside the Regulator section, based on the latest midnight state and today's figures. */
@@ -37,8 +43,22 @@ export function regulatorGuidanceLine(status: RegulatorStatus): string | null {
     }
     return neededLine(status.ownMoneyNeededForMinimumPence, status.lendingReductionForMinimumPence);
   }
+  if (regulatorFailingNowLine(status) !== null) {
+    return neededLine(
+      status.ownMoneyNeededForMinimumPence,
+      status.lendingReductionForMinimumPence,
+      'to get above the minimum',
+    );
+  }
   if (status.state === 'thin') {
-    return neededLine(status.ownMoneyNeededForHealthyPence, status.lendingReductionForHealthyPence);
+    const healthy = neededLine(
+      status.ownMoneyNeededForHealthyPence,
+      status.lendingReductionForHealthyPence,
+      'to be rated healthy',
+    );
+    return healthy === null
+      ? null
+      : `${healthy} Below the minimum, the regulator puts the bank under notice.`;
   }
   return null;
 }
@@ -66,23 +86,48 @@ export interface RegulatorCardModel {
   buttonText: string;
 }
 
+export interface LoanWriteOffSummary {
+  count: number;
+  totalWrittenOffPence: Money;
+}
+
+export function loanWriteOffLine(writeOff: LoanWriteOffSummary): string {
+  return `${writeOff.count === 1 ? 'A loan has' : 'Loans have'} gone bad: ${formatMoney(writeOff.totalWrittenOffPence)} written off. It came out of your money. Some may be recovered later.`;
+}
+
+export function loanWriteOffCardModel(writeOff: LoanWriteOffSummary): RegulatorCardModel {
+  return {
+    title: writeOff.count === 1 ? 'A loan has gone bad' : 'Loans have gone bad',
+    paragraphs: [
+      `${formatMoney(writeOff.totalWrittenOffPence)} was written off. It came out of your money. Some may be recovered later.`,
+    ],
+    buttonText: 'Keep going',
+  };
+}
+
 /** Cause-specific wording for the notice-served interruption. */
 export function regulatorNoticeCardModel(
   status: RegulatorStatus,
-  vaultCashPence: number,
+  spareCashPence: number,
+  cashRuleEnabled = false,
+  writeOff: LoanWriteOffSummary | null = null,
 ): RegulatorCardModel {
   const reason =
     status.ownMoneyPence < 0
       ? 'The regulator is worried that your money is below zero.'
       : 'The regulator is worried that too little of your money is behind your loans.';
   const actions = [
-    ...(status.amountLentPence > 0 ? ['stop new lending or reduce what is out on loan'] : []),
+    ...(status.amountLentPence > 0
+      ? [
+          'stop new lending (Personal loans in Services) and let repayments bring the loan book down',
+        ]
+      : []),
     'cut staff',
     'sell what you do not need',
     'earn more from rates and fees',
   ];
   const reserveSentence =
-    vaultCashPence >= 500_000
+    !cashRuleEnabled && spareCashPence >= 500_000
       ? ` If there is spare cash in the vault, sending it to the reserve account costs a ${formatMoney(toMoney(TRANSIT_FEE_PENCE))} collection fee, but the cash then earns interest.`
       : '';
   return {
@@ -90,13 +135,17 @@ export function regulatorNoticeCardModel(
     paragraphs: [
       `${reason} You have ${status.daysLeft ?? 0} days to repair it.`,
       `You can ${joinActions(actions)}. Any of these may help; none is guaranteed to be enough.${reserveSentence}`,
+      ...(writeOff === null ? [] : [loanWriteOffLine(writeOff)]),
     ],
     buttonText: 'Keep going',
   };
 }
 
 /** Cause-independent lifted card; the follow-up sentence names a still-thin cushion. */
-export function regulatorLiftedCardModel(status: RegulatorStatus): RegulatorCardModel {
+export function regulatorLiftedCardModel(
+  status: RegulatorStatus,
+  writeOff: LoanWriteOffSummary | null = null,
+): RegulatorCardModel {
   return {
     title: 'Regulator notice lifted',
     paragraphs: [
@@ -105,6 +154,7 @@ export function regulatorLiftedCardModel(status: RegulatorStatus): RegulatorCard
           ? ' Your cushion is still thin.'
           : ' Your money is back above the healthy level.'
       }`,
+      ...(writeOff === null ? [] : [loanWriteOffLine(writeOff)]),
     ],
     buttonText: 'Keep going',
   };

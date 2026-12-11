@@ -58,4 +58,63 @@ describe('regulator controller messages', () => {
     controller.sendCommand({ type: 'staff.fire', staffId: 'staff-1' });
     expect(controller.getSnapshot().lastMessage?.text).toBe('Fire loan officer accepted');
   });
+
+  it('opens and pauses on a standalone loan write-off card', () => {
+    const controller = new GameController(11);
+    noteRegulatorEvent(controller, [
+      { type: 'loan.written-off', tick: 0, count: 2, totalWrittenOffPence: toMoney(904_768) },
+    ]);
+    refresh(controller);
+    expect(controller.getSnapshot().loanWriteOffOpen).toBe(true);
+    expect(controller.getSnapshot().loanWriteOff).toEqual({
+      count: 2,
+      totalWrittenOffPence: 904_768,
+    });
+    expect((controller as unknown as { speed: number }).speed).toBe(0);
+
+    controller.dismissLoanWriteOff();
+    expect(controller.getSnapshot().loanWriteOffOpen).toBe(false);
+    expect(controller.getSnapshot().loanWriteOff).toBeNull();
+  });
+
+  it('merges a write-off with a notice instead of stacking a second card', () => {
+    const controller = new GameController(11);
+    noteRegulatorEvent(controller, [
+      { type: 'loan.written-off', tick: 0, count: 1, totalWrittenOffPence: toMoney(904_768) },
+      {
+        type: 'regulator.notice-served',
+        tick: 0,
+        day: 2,
+        deadlineDay: 16,
+        ownMoneyPence: toMoney(10_000),
+        amountLentPence: toMoney(150_000),
+      },
+    ]);
+    refresh(controller);
+    expect(controller.getSnapshot().regulatorNoticeOpen).toBe(true);
+    expect(controller.getSnapshot().loanWriteOffOpen).toBe(false);
+    expect(controller.getSnapshot().loanWriteOff?.count).toBe(1);
+  });
+
+  it('does not merge write-offs and regulator cards from different midnights', () => {
+    const controller = new GameController(11);
+    noteRegulatorEvent(controller, [
+      { type: 'loan.written-off', tick: 0, count: 1, totalWrittenOffPence: toMoney(100_000) },
+      {
+        type: 'regulator.notice-served',
+        tick: 1_440,
+        day: 3,
+        deadlineDay: 17,
+        ownMoneyPence: toMoney(10_000),
+        amountLentPence: toMoney(150_000),
+      },
+    ]);
+    refresh(controller);
+    expect(controller.getSnapshot().regulatorNoticeOpen).toBe(true);
+    expect(controller.getSnapshot().loanWriteOffOpen).toBe(true);
+
+    controller.dismissRegulatorNotice();
+    expect(controller.getSnapshot().loanWriteOffOpen).toBe(true);
+    expect(controller.getSnapshot().loanWriteOff).not.toBeNull();
+  });
 });

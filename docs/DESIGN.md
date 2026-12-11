@@ -149,7 +149,9 @@ not change the mean default rate of any creditworthiness class across the whole 
 a rate-selected loan book can still skew high or low; within each class, the borrowers most
 willing to accept a high rate are the worse risks. On a default there is no payment and the
 outstanding balance is still written off in full, so a slump turns marginal loans into losses
-and hits the riskier bands hardest. That is not the end of the debt. At approval every loan
+and hits the riskier bands hardest. At midnight the game pauses and announces the total written
+off — separately, or inside a regulator card opening at the same midnight — while making clear
+that the loss came out of the bank's own money and may later be partly recovered. That is not the end of the debt. At approval every loan
 also receives hidden recovery noise and a whole-day recovery delay of 7–42 days. When the delay expires, part
 of the written-off balance is recovered according to the borrower's hidden means, that noise,
 the local economy on the due day, and a 20% collection cost. The recovery posts as central-bank
@@ -432,7 +434,9 @@ closes the bank. Closure pauses the game, blocks further commands and saves, and
 saves available to reload. Emergency borrowing does not improve the cushion because both the cash
 and the matching central-bank liability are counted. The regulator does not freeze lending while
 the bank is open: stopping lending is one of the player's ways out, alongside cutting staff,
-selling unneeded assets and changing rates and fees.
+selling unneeded assets and changing rates and fees. When the stored rating is thin, the Bank panel
+explains whether the figures shown are for clearing the midnight minimum or for returning to a
+healthy rating; the header uses the shorter `Below minimum` warning so speed controls stay put.
 
 ### Proposed, may change
 
