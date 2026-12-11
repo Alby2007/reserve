@@ -163,6 +163,7 @@ export interface HudSnapshot {
   cashOnHandPence: Money;
   drawerCashByCounter: readonly DrawerCashEntry[];
   drawerRefillShortfall: boolean;
+  regulatorEnabled: boolean;
   regulator: RegulatorStatus;
   regulatorNoticeOpen: boolean;
   regulatorNoticeRepeat: boolean;
@@ -448,7 +449,7 @@ export class GameController {
   private roomEvaluations: readonly RoomEvaluation[] | null = null;
   private snapshot: HudSnapshot;
 
-  public constructor(seed: number, plotId?: PlotId) {
+  public constructor(seed: number, plotId?: PlotId, regulatorEnabled = true) {
     this.config =
       plotId === undefined
         ? {
@@ -456,11 +457,13 @@ export class GameController {
             startingCash: DEFAULT_STARTING_CASH_PENCE,
             width: DEFAULT_PLOT_WIDTH,
             height: DEFAULT_PLOT_HEIGHT,
+            regulatorEnabled,
           }
         : {
             seed,
             startingCash: DEFAULT_STARTING_CASH_PENCE,
             plotId,
+            regulatorEnabled,
           };
     this.world = createWorld(this.config);
     this.snapshot = this.createSnapshot();
@@ -481,6 +484,7 @@ export class GameController {
     const controller = new GameController(file.config.seed, file.config.plotId);
     controller.config = jsonClone(file.config);
     controller.world = deserialise(JSON.stringify(file.state));
+    controller.config.regulatorEnabled = controller.world.regulatorEnabled;
     controller.commandLog.length = 0;
     controller.commandLog.push(...jsonClone(file.commandLog));
     controller.speed = 0;
@@ -1006,6 +1010,7 @@ export class GameController {
       cashOnHandPence: getCashOnHand(this.world, branch),
       drawerCashByCounter,
       drawerRefillShortfall: drawersShortAtNextRefill(drawerCashByCounter, vaultCashPence),
+      regulatorEnabled: this.world.regulatorEnabled,
       regulator: getRegulatorStatus(this.world),
       regulatorNoticeOpen: this.regulatorNoticeOpen,
       regulatorNoticeRepeat: this.regulatorNoticeRepeat,

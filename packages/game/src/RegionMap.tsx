@@ -10,15 +10,17 @@ import { useState } from 'react';
 import { plotJoinerEffectText } from './plotText';
 import {
   canStartInTown,
+  DEFAULT_REGULATOR_ENABLED,
   licenceText,
   moneyLeftAfterPlot,
   REGION_TOWNS,
+  REGULATOR_CHOICES,
   type RegionTown,
   type RegionTownId,
 } from './region';
 
 interface RegionMapProps {
-  onStart: (plotId: PlotId) => void;
+  onStart: (plotId: PlotId, regulatorEnabled: boolean) => void;
   onChooseSave: () => void;
 }
 
@@ -37,6 +39,7 @@ function TownMarkerShape({ town }: { town: RegionTown }) {
 export function RegionMap({ onStart, onChooseSave }: RegionMapProps) {
   const [selectedTownId, setSelectedTownId] = useState<RegionTownId>('ashcombe');
   const [selectedPlotId, setSelectedPlotId] = useState<PlotId | null>(null);
+  const [regulatorEnabled, setRegulatorEnabled] = useState<boolean>(DEFAULT_REGULATOR_ENABLED);
   const selectedTown = REGION_TOWNS.find((town) => town.id === selectedTownId) ?? REGION_TOWNS[0]!;
   const selectedPlot = PLOT_DEFINITIONS.find((plot) => plot.id === selectedPlotId) ?? null;
   const startable = canStartInTown(selectedTown);
@@ -48,7 +51,7 @@ export function RegionMap({ onStart, onChooseSave }: RegionMapProps) {
 
   const start = (): void => {
     if (!startable || selectedPlotId === null) return;
-    onStart(selectedPlotId);
+    onStart(selectedPlotId, regulatorEnabled);
   };
 
   return (
@@ -163,6 +166,27 @@ export function RegionMap({ onStart, onChooseSave }: RegionMapProps) {
               })}
             </div>
             <p className="plot-note">The plot cannot be changed after the start.</p>
+            <div aria-label="Regulator" className="plot-choice-list" role="radiogroup">
+              {REGULATOR_CHOICES.map((choice) => {
+                const selected = choice.enabled === regulatorEnabled;
+                return (
+                  <button
+                    aria-checked={selected}
+                    className={`plot-choice ${selected ? 'selected' : ''}`}
+                    key={choice.label}
+                    role="radio"
+                    type="button"
+                    onClick={() => setRegulatorEnabled(choice.enabled)}
+                  >
+                    <span className="plot-choice-heading">
+                      <strong>{choice.label}</strong>
+                    </span>
+                    <span>{choice.description}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="plot-note">This cannot be changed after the start.</p>
             <button
               className="start-game-button"
               disabled={selectedPlot === null}

@@ -45,8 +45,8 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [controller, screen]);
 
-  const startGame = (plotId: PlotId): void => {
-    setController(new GameController(newGameSeed(), plotId));
+  const startGame = (plotId: PlotId, regulatorEnabled: boolean): void => {
+    setController(new GameController(newGameSeed(), plotId, regulatorEnabled));
     setScreen('game');
   };
 

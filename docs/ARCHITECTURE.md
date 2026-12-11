@@ -198,6 +198,12 @@ active, and whether current figures would fail that minimum intraday. Emergency 
 cushion-neutral by construction because reserves rise while the central-bank liability is
 subtracted in own money.
 
+`World.regulatorEnabled` (`WorldConfig`, default true) is chosen once on the new-game screen and fixed
+for the save; no command changes it. When false, `processRegulatorMidnight` returns immediately, so the
+state stays `healthy`, no regulator events fire and the bank is never closed; a save claiming any
+other state with the flag off is rejected. The HUD then hides regulator cards and shows a "Free run"
+badge and a plain "Cushion (no regulator)" figure. `SAVE_VERSION` 41 adds the flag without migration.
+
 `SAVE_VERSION` 39 adds the regulator last-lift day without migration; version 38 added the initial regulator state. The stress runner accepts closure as a
 valid terminal state and reports the closure day rather than expecting further loan processing.
 The game controller copies the query result into the HUD snapshot, pauses on notice, notice-lift or

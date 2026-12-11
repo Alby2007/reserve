@@ -47,14 +47,32 @@ import { createWorld, hashWorld, step } from '@reserve/sim';
 //   the serialization bytes change while no behaviour does — verified against
 //   main via stripped-field hashes in tests/withdrawalHistory.test.ts and
 //   byte-identical pace output. Pins updated for the shape change only.
+// - regulator-choice milestone: the world gains regulatorEnabled. Nothing else
+//   moved: with the flag stripped, both worlds hash exactly to the previous
+//   pins, verified by the stripped-flag regression test below. Pins updated.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('8e0e0726617aa0ef');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('38260408347804dd');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('4d876cdc865e16ec');
+    expect(hashWorld(world)).toBe('816072f447a5efd6');
+  });
+
+  it('reproduces the previous pins exactly when the new flag is stripped', () => {
+    // Proof that only the flag moved: deleting regulatorEnabled reproduces the
+    // pre-flag pins exactly. Kept as regression evidence for cross-version
+    // comparisons, in the style of tests/cashPolicy.test.ts.
+    const strip = (world: object): object => {
+      const clone = structuredClone(world) as Record<string, unknown>;
+      delete clone['regulatorEnabled'];
+      return clone;
+    };
+    expect(hashWorld(strip(createWorld({ seed: 1 })) as never)).toBe('8e0e0726617aa0ef');
+    const stepped = createWorld({ seed: 1 });
+    for (let index = 0; index < 50; index += 1) step(stepped);
+    expect(hashWorld(strip(stepped) as never)).toBe('4d876cdc865e16ec');
   });
 });
