@@ -23,6 +23,12 @@ export interface RegulatorStatus {
   ownMoneyNeededForHealthyPence: Money;
   /** Lending reduction that would return to the 8% cushion; zero while own money is negative. */
   lendingReductionForHealthyPence: Money;
+  /** Clear midnights still needed to lift the current notice; null outside notice. */
+  clearMidnightsNeeded: number | null;
+  /** Whether the first-deposit latch means the midnight check now applies. */
+  hasTakenDeposit: boolean;
+  /** Whether today's figures would fail the 5%/non-negative minimum if midnight fell now. */
+  belowMinimumNow: boolean;
 }
 
 function ratioAtLeast(ownMoneyPence: number, amountLentPence: number, cushionBps: number): boolean {
@@ -53,6 +59,12 @@ export function getRegulatorStatus(world: World): RegulatorStatus {
   const amountLentPence = getTotalOutstandingLoans(world);
   const today = worldTimeAtTick(world.tick).day;
   const deadlineDay = world.regulator.deadlineDay;
+  const belowMinimumNow =
+    world.regulator.hasTakenDeposit &&
+    !(
+      ownMoneyPence >= 0 &&
+      ratioAtLeast(ownMoneyPence, amountLentPence, REGULATOR_NOTICE_CUSHION_BPS)
+    );
   return {
     state: world.regulator.state,
     daysLeft:
@@ -81,6 +93,12 @@ export function getRegulatorStatus(world: World): RegulatorStatus {
       amountLentPence,
       REGULATOR_HEALTHY_CUSHION_BPS,
     ),
+    clearMidnightsNeeded:
+      world.regulator.state === 'under-notice'
+        ? Math.max(0, REGULATOR_CLEAR_MIDNIGHTS - world.regulator.clearMidnights)
+        : null,
+    hasTakenDeposit: world.regulator.hasTakenDeposit,
+    belowMinimumNow,
   };
 }
 

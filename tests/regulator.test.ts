@@ -130,6 +130,25 @@ describe('regulator', () => {
     expect(world.regulator.state).toBe('thin');
   });
 
+  it('exposes current minimum failure and clear midnights needed for display', () => {
+    const world = worldWithLoan(8_000, 200_000);
+    const beforeLatch = getRegulatorStatus(world);
+    expect(beforeLatch.hasTakenDeposit).toBe(true);
+    expect(beforeLatch.belowMinimumNow).toBe(true);
+
+    midnightStep(world);
+    expect(world.regulator.state).toBe('under-notice');
+    expect(getRegulatorStatus(world).clearMidnightsNeeded).toBe(3);
+
+    setOwnMoney(world, 12_000);
+    expect(getRegulatorStatus(world).belowMinimumNow).toBe(false);
+    midnightStep(world);
+    expect(getRegulatorStatus(world).clearMidnightsNeeded).toBe(2);
+
+    world.regulator.hasTakenDeposit = false;
+    expect(getRegulatorStatus(world).belowMinimumNow).toBe(false);
+  });
+
   it('lifts a notice only after three consecutive clear midnights', () => {
     const world = worldWithLoan(8_000, 200_000);
     const served = midnightStep(world);
