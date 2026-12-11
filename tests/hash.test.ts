@@ -24,6 +24,8 @@ import { createWorld, hashWorld, step } from '@reserve/sim';
 //   accounts gains recoveries. The legacy customer/town generator stream itself
 //   is deliberately unchanged. Verified deterministic; pins updated.
 // - risk-pricing milestone: the flat loan rate becomes three band rates and
+//   regulator last-lift day enters the world, so the hash input
+//   changes even before any notice is lifted;
 //   cumulative per-band lending statistics enter the world, so the hash input
 //   changes even before any command runs. The legacy generator draw order is
 //   deliberately unchanged. Verified deterministic; pins updated.
@@ -47,12 +49,12 @@ import { createWorld, hashWorld, step } from '@reserve/sim';
 //   byte-identical pace output. Pins updated for the shape change only.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('8dfaad8d2c6679ac');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('8e0e0726617aa0ef');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('6854c1d375df7ab1');
+    expect(hashWorld(world)).toBe('4d876cdc865e16ec');
   });
 });

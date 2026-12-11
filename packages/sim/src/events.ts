@@ -161,6 +161,7 @@ export interface RegulatorNoticeServedEvent {
   tick: number;
   day: number;
   deadlineDay: number;
+  repeat: boolean;
   ownMoneyPence: Money;
   amountLentPence: Money;
 }

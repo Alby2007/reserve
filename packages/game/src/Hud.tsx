@@ -80,6 +80,7 @@ import {
 import type { GameController } from './gameController';
 import {
   inMarketBorrowersText,
+  loanCapWipeOutWarning,
   applicationResultLabel,
   countLoansByRisk,
   freeToLendPence,
@@ -794,6 +795,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
     snapshot.regulatorSpareCashPence,
     snapshot.cashPolicy.enabled,
     mergedLoanWriteOff,
+    snapshot.regulatorNoticeRepeat,
   );
   const liftedCard = regulatorLiftedCardModel(snapshot.regulator, mergedLoanWriteOff);
   const loanWriteOffCard =
@@ -956,6 +958,12 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
     hasUsableLoanDesk: snapshot.hasUsableLoanDesk,
     freeToLendPence: freeToLend,
   });
+  const capWipeOutWarning = loanCapWipeOutWarning(
+    snapshot.loanBandCapsPence,
+    snapshot.loanStrictness,
+    snapshot.regulator.ownMoneyPence,
+  );
+  if (capWipeOutWarning !== null) lendingWarningList.push(capWipeOutWarning);
   const riskCounts = countLoansByRisk(snapshot.activeLoans);
   const recentApplications = [...snapshot.loanApplications].reverse().slice(0, 20);
 

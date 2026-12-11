@@ -159,7 +159,8 @@ reserves plus separate `recoveries` income; it never reduces the original `loan-
 so the written-off and recovered parts of the story both stay visible. Many defaults recover
 nothing or very little and a few recover much more, but never more than the write-off. The
 player sets three loan rates — low, medium and high risk, always ordered low ≤ medium ≤ high —
-plus a per-band loan cap, strictness and the minimum reserve. The low rate is the advertised "from" rate the town
+plus a per-band loan cap, strictness and the minimum reserve. The Lending panel warns when a
+cap accepted by the current strictness exceeds the bank's own money; it does not block lending. The low rate is the advertised "from" rate the town
 uses when deciding whether to come in. After the interview and the bank's strictness/reserve
 checks, the applicant is quoted their decision band's rate; a prior defaulter is always quoted
 high. If the quote is above what they will personally accept, they decline the terms, no loan
@@ -425,8 +426,8 @@ cushion is checked at the end of every midnight, after interest, collections, lo
 write-offs and recoveries. The cushion is the bank's own money compared with total outstanding
 loans; net worth is deliberately not used because buildings and equipment would make an insolvent
 bank look rich. At 8% or more the bank is healthy. Below 8% it is thin and receives a warning.
-Below 5%, or with negative own money, the regulator serves a notice giving 14 days. With nothing
-lent there is no ratio: non-negative own money is healthy and negative own money is under notice.
+Below 5%, or with negative own money, the regulator serves a notice giving 14 days. If the previous notice was lifted no more
+than 14 days earlier, the repeat notice gives 7 days instead. With nothing lent there is no ratio: non-negative own money is healthy and negative own money is under notice.
 
 A notice lifts only after three consecutive clear midnights. Being clear exactly on the deadline
 avoids closure for that midnight, but does not extend the deadline; any later failing midnight

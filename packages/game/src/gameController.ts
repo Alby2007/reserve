@@ -165,6 +165,7 @@ export interface HudSnapshot {
   drawerRefillShortfall: boolean;
   regulator: RegulatorStatus;
   regulatorNoticeOpen: boolean;
+  regulatorNoticeRepeat: boolean;
   regulatorLiftedOpen: boolean;
   loanWriteOffOpen: boolean;
   loanWriteOff: { count: number; totalWrittenOffPence: Money } | null;
@@ -495,6 +496,7 @@ export class GameController {
     controller.roomEvaluations = null;
     controller.cashRuleGuardActive = false;
     controller.regulatorNoticeOpen = false;
+    controller.regulatorNoticeRepeat = false;
     controller.regulatorLiftedOpen = false;
     controller.loanWriteOffOpen = false;
     controller.loanWriteOff = null;
@@ -866,9 +868,11 @@ export class GameController {
     if (events.some((event) => event.type === 'regulator.warned')) {
       this.lastMessage = { text: REGULATOR_THIN_WARNING_MESSAGE, tone: 'info' };
     }
-    if (events.some((event) => event.type === 'regulator.notice-served')) {
+    const noticeServed = events.find((event) => event.type === 'regulator.notice-served');
+    if (noticeServed?.type === 'regulator.notice-served') {
       this.speed = 0;
       this.regulatorNoticeOpen = true;
+      this.regulatorNoticeRepeat = noticeServed.repeat;
     }
     if (events.some((event) => event.type === 'regulator.notice-lifted')) {
       this.speed = 0;
@@ -934,6 +938,7 @@ export class GameController {
 
   private cashRuleGuardActive = false;
   private regulatorNoticeOpen = false;
+  private regulatorNoticeRepeat = false;
   private regulatorLiftedOpen = false;
   private loanWriteOffOpen = false;
   private loanWriteOff: { count: number; totalWrittenOffPence: Money } | null = null;
@@ -1003,6 +1008,7 @@ export class GameController {
       drawerRefillShortfall: drawersShortAtNextRefill(drawerCashByCounter, vaultCashPence),
       regulator: getRegulatorStatus(this.world),
       regulatorNoticeOpen: this.regulatorNoticeOpen,
+      regulatorNoticeRepeat: this.regulatorNoticeRepeat,
       regulatorLiftedOpen: this.regulatorLiftedOpen,
       loanWriteOffOpen: this.loanWriteOffOpen,
       loanWriteOff: this.loanWriteOff,

@@ -168,6 +168,19 @@ describe('regulator cards', () => {
     expect(card.paragraphs[1]).not.toContain('reduce what is out on loan');
   });
 
+  it('explains when a recently lifted repeat notice has less time', () => {
+    const card = regulatorNoticeCardModel(
+      status({ state: 'under-notice', daysLeft: 7 }),
+      toMoney(0),
+      false,
+      null,
+      true,
+    );
+    expect(card.paragraphs[0]).toContain('You have 7 days to repair it.');
+    expect(card.paragraphs[0]).toContain('last notice was lifted recently');
+    expect(card.paragraphs[0]).toContain('less time');
+  });
+
   it('adds the write-off line to a notice opening at the same midnight', () => {
     const writeOff = { count: 2, totalWrittenOffPence: toMoney(904_768) };
     const card = regulatorNoticeCardModel(
@@ -179,6 +192,12 @@ describe('regulator cards', () => {
     expect(card.paragraphs[2]).toBe(loanWriteOffLine(writeOff));
     expect(card.paragraphs[2]).toContain('came out of your money');
     expect(card.paragraphs[2]).toContain('recovered later');
+  });
+
+  it('warns after a lift that slipping again soon leaves less time', () => {
+    const card = regulatorLiftedCardModel(status({ state: 'healthy' }));
+    expect(card.paragraphs[0]).toContain('slips again soon');
+    expect(card.paragraphs[0]).toContain('less time');
   });
 
   it('says when a lifted notice leaves the cushion thin', () => {

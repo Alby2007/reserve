@@ -111,6 +111,7 @@ export function regulatorNoticeCardModel(
   spareCashPence: Money,
   cashRuleEnabled = false,
   writeOff: LoanWriteOffSummary | null = null,
+  repeat = false,
 ): RegulatorCardModel {
   const reason =
     status.ownMoneyPence < 0
@@ -133,7 +134,9 @@ export function regulatorNoticeCardModel(
   return {
     title: 'Regulator notice',
     paragraphs: [
-      `${reason} You have ${status.daysLeft ?? 0} days to repair it.`,
+      `${reason} You have ${status.daysLeft ?? 0} days to repair it.${
+        repeat ? ' The last notice was lifted recently, so there is less time.' : ''
+      }`,
       `You can ${joinActions(actions)}. Any of these may help; none is guaranteed to be enough.${reserveSentence}`,
       ...(writeOff === null ? [] : [loanWriteOffLine(writeOff)]),
     ],
@@ -149,7 +152,7 @@ export function regulatorLiftedCardModel(
   return {
     title: 'Regulator notice lifted',
     paragraphs: [
-      `The regulator has lifted the notice.${
+      `The regulator has lifted the notice. If the bank slips again soon, there will be less time to fix it.${
         status.state === 'thin'
           ? ' Your cushion is still thin.'
           : ' Your money is back above the healthy level.'

@@ -3,6 +3,8 @@ import {
   REGULATOR_HEALTHY_CUSHION_BPS,
   REGULATOR_NOTICE_CUSHION_BPS,
   REGULATOR_NOTICE_DAYS,
+  REGULATOR_REPEAT_NOTICE_DAYS,
+  REGULATOR_REPEAT_NOTICE_WINDOW_DAYS,
 } from './constants.js';
 import type { SimEvent } from './events.js';
 import { toMoney, type Money } from './money.js';
@@ -147,6 +149,7 @@ export function processRegulatorMidnight(world: World): SimEvent[] {
       world.regulator.state = healthy ? 'healthy' : 'thin';
       world.regulator.deadlineDay = null;
       world.regulator.clearMidnights = 0;
+      world.regulator.lastLiftedDay = day;
       events.push({
         type: 'regulator.notice-lifted',
         tick: world.tick,
@@ -170,12 +173,17 @@ export function processRegulatorMidnight(world: World): SimEvent[] {
   world.regulator.clearMidnights = 0;
   if (!clear) {
     world.regulator.state = 'under-notice';
-    world.regulator.deadlineDay = day + REGULATOR_NOTICE_DAYS;
+    const repeat =
+      world.regulator.lastLiftedDay !== null &&
+      day - world.regulator.lastLiftedDay <= REGULATOR_REPEAT_NOTICE_WINDOW_DAYS;
+    world.regulator.deadlineDay =
+      day + (repeat ? REGULATOR_REPEAT_NOTICE_DAYS : REGULATOR_NOTICE_DAYS);
     events.push({
       type: 'regulator.notice-served',
       tick: world.tick,
       day,
       deadlineDay: world.regulator.deadlineDay,
+      repeat,
       ownMoneyPence,
       amountLentPence,
     });
