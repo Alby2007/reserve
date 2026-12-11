@@ -177,12 +177,15 @@ describe('selective demolition: demolish', () => {
     expect(wallTile.structure).toBe('wall');
     const bookBefore = wallTile.bookValue;
     expect(bookBefore).toBe(FLOOR_COST_PENCE + FOUNDATION_PREMIUM + WALL_COST_PENCE);
+    const premisesBefore = balance(world, ACCOUNT_IDS.premises);
     send(world, { type: 'build.demolish', x: 2, y: 3, width: 1, height: 1 });
     const tile = tileAt(world, 2, 3);
     expect(tile.structure).toBe('none');
     expect(tile.floor).toBe('indoor');
     expect(tile.foundation).toBe(true);
     expect(tile.bookValue).toBe(FLOOR_COST_PENCE + FOUNDATION_PREMIUM);
+    // Demolishing one wall removes exactly its £350 (35,000 pence) from premises.
+    expect(balance(world, ACCOUNT_IDS.premises)).toBe(premisesBefore - 35_000);
     expectLedgerIntegrity(world);
   });
 

@@ -49,6 +49,10 @@ describe('explicit foundations', () => {
     expect(FLOOR_COST_PENCE).toBe(10_000);
   });
 
+  it('exports WALL_COST_PENCE as the wall cost of 35,000 pence', () => {
+    expect(WALL_COST_PENCE).toBe(35_000);
+  });
+
   it('sets the foundation flag on every tile of a new foundation, including walls', () => {
     const world = createWorld({ seed: 5 });
     send(world, { type: 'build.foundation', x: 1, y: 1, width: 4, height: 4 });
@@ -72,8 +76,10 @@ describe('explicit foundations', () => {
       width: 3,
       height: 3,
     });
-    // 9 tiles x (10,000 floor + 10,000 premium) + 8 perimeter walls x 50,000
+    // 9 tiles x (10,000 floor + 10,000 premium) + 8 perimeter walls x 35,000:
+    // 180,000 + 280,000 = 460,000 pence = £4,600 for the 3 x 3 foundation.
     expect(quote).toMatchObject({ ok: true, cost: 9 * 20_000 + 8 * WALL_COST_PENCE });
+    expect(quote).toMatchObject({ ok: true, cost: 460_000 });
   });
 
   it('charges only missing components when overlaying foundation on ordinary floor', () => {
@@ -86,7 +92,7 @@ describe('explicit foundations', () => {
       width: 3,
       height: 3,
     });
-    // floor already present: only 9 x 10,000 premium + 8 x 50,000 walls
+    // floor already present: only 9 x 10,000 premium + 8 x 35,000 walls
     expect(quote).toMatchObject({ ok: true, cost: 9 * 10_000 + 8 * WALL_COST_PENCE });
     send(world, { type: 'build.foundation', x: 1, y: 1, width: 3, height: 3 });
     expect(tileAt(world, 2, 2).foundation).toBe(true);

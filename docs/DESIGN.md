@@ -371,7 +371,7 @@ foundations are now built; licences, extra towns, services, cash vans and branch
   height or rectangle, so irregular rooms use their actual tile count. Undersized rooms can still
   be zoned but are invalid, so they cannot support opening, vault cash capacity or filing-cabinet
   account capacity. Every room must also lie within a building foundation: the Foundation tool
-  creates a building pad (floor, roof and perimeter walls) for £200 per interior tile and £700
+  creates a building pad (floor, roof and perimeter walls) for £200 per interior tile and £550
   per perimeter tile, while the cheaper Floor tool only lays outdoor paving at £100 per tile.
   Walls drawn by hand never make a building by themselves, but a manually walled and paved shell
   can be upgraded later by drawing a foundation over it; items such as counters, desks and safes

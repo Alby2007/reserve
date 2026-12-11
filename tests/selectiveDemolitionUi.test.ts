@@ -112,11 +112,11 @@ describe('quote write-off preview text', () => {
     const demolish = { type: 'build.demolish', x: 2, y: 3, width: 1, height: 1 } as const;
     const demolishQuote = quoteCommand(world, demolish);
     if (!demolishQuote.ok) throw new Error('expected quote');
-    expect(formatQuotePreviewText(demolish, demolishQuote)).toBe('No refund, write-off £500.00');
+    expect(formatQuotePreviewText(demolish, demolishQuote)).toBe('No refund, write-off £350.00');
     const bulldoze = { type: 'build.bulldoze', x: 2, y: 3, width: 1, height: 1 } as const;
     const bulldozeQuote = quoteCommand(world, bulldoze);
     if (!bulldozeQuote.ok) throw new Error('expected quote');
-    expect(formatQuotePreviewText(bulldoze, bulldozeQuote)).toBe('No refund, write-off £700.00');
+    expect(formatQuotePreviewText(bulldoze, bulldozeQuote)).toBe('No refund, write-off £550.00');
   });
 
   it('shows refund and write-off text for sales', () => {
@@ -124,7 +124,7 @@ describe('quote write-off preview text', () => {
     const command = { type: 'asset.sell', x: 2, y: 3 } as const;
     const quote = quoteCommand(world, command);
     if (!quote.ok) throw new Error('expected quote');
-    expect(formatQuotePreviewText(command, quote)).toBe('Refund £250.00, write-off £250.00');
+    expect(formatQuotePreviewText(command, quote)).toBe('Refund £175.00, write-off £175.00');
   });
 
   it('appends honest item destruction counts for bulldoze only', () => {

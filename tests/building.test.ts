@@ -109,12 +109,14 @@ function randomWall(random: { state: number }, maxX: number, maxY: number): Buil
 }
 
 describe('construction commands', () => {
-  it('builds a 10 x 8 foundation and door for the expected £27,100', () => {
+  it('builds a 10 x 8 foundation and door for the expected £28,700', () => {
     const world = createWorld({ seed: 42 });
     const foundationCommand = foundation(2, 2, 10, 8);
     const foundationQuote = quoteCommand(world, foundationCommand);
 
-    expect(foundationQuote).toMatchObject({ ok: true, cost: 3_200_000, refund: 0 });
+    // 48 interior tiles at £200 (floor + premium) plus 32 perimeter tiles at
+    // £550 (floor + premium + £350 wall) = £27,200 for the foundation.
+    expect(foundationQuote).toMatchObject({ ok: true, cost: 2_720_000, refund: 0 });
     if (foundationQuote.ok) {
       expect(foundationQuote.affectedTiles).toHaveLength(80);
     }
@@ -122,7 +124,7 @@ describe('construction commands', () => {
     const cashBeforeFoundation = getCashBalance(world);
     const events = expectAccepted(world, foundationCommand);
     expect(events.some((event) => event.type === 'world.tiles-changed')).toBe(true);
-    expect(getCashBalance(world)).toBe(cashBeforeFoundation - 3_200_000);
+    expect(getCashBalance(world)).toBe(cashBeforeFoundation - 2_720_000);
     expect(tileAt(world, 2, 2).structure).toBe('wall');
     expect(tileAt(world, 3, 3).floor).toBe('indoor');
     expect(tileAt(world, 3, 3).structure).toBe('none');
@@ -133,8 +135,9 @@ describe('construction commands', () => {
 
     expect(tileAt(world, 7, 9).structure).toBe('door');
     expect(tileAt(world, 7, 9).bookValue).toBe(20_000 + WALL_COST_PENCE + DOOR_COST_PREMIUM_PENCE);
-    expect(world.ledger.balances[ACCOUNT_IDS.premises]).toBe(3_350_000);
-    expect(getCashBalance(world)).toBe(11_650_000);
+    // £27,200 foundation plus the £1,500 door premium = £28,700 capitalised.
+    expect(world.ledger.balances[ACCOUNT_IDS.premises]).toBe(2_870_000);
+    expect(getCashBalance(world)).toBe(12_130_000);
     expectPremisesInvariant(world);
     expect(ledgerTotal(world)).toBe(0);
   });
@@ -159,7 +162,9 @@ describe('construction commands', () => {
     expectAccepted(world, foundation(1, 1, 5, 5));
 
     const quote = quoteCommand(world, foundation(5, 1, 5, 5));
-    expect(quote).toMatchObject({ ok: true, cost: 950_000 });
+    // 9 interior tiles at £200 plus 11 new perimeter tiles at £550; the 5
+    // shared perimeter tiles already carry floor, premium and wall.
+    expect(quote).toMatchObject({ ok: true, cost: 785_000 });
     expectAccepted(world, foundation(5, 1, 5, 5));
 
     expect(tileAt(world, 5, 2).bookValue).toBe(20_000 + WALL_COST_PENCE);
@@ -350,7 +355,7 @@ describe('construction rejection and quoting', () => {
 
     expect(quote.ok).toBe(false);
     if (!quote.ok) {
-      expect(quote.reason).toBe('insufficient cash: cost is £500.00 but only £1.00 is available');
+      expect(quote.reason).toBe('insufficient cash: cost is £350.00 but only £1.00 is available');
     }
   });
 
