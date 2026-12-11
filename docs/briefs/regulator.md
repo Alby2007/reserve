@@ -106,4 +106,4 @@ PR link; answers to the three checks in section 1 and anything you fixed; the se
 - [x] Section 3 measurements
 - [x] Section 4 screen
 - [x] Section 5 docs
-- [ ] Verification and PR ready
+- [x] Verification and PR ready
