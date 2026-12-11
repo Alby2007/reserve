@@ -16,6 +16,7 @@ import {
   personInitials,
   reconcileStaffCandidateSelection,
   selectionToggles,
+  staffArrivalText,
   staffPortraitSpriteArea,
   staffStatBars,
   STAFF_RARITY_COLOURS,
@@ -231,10 +232,7 @@ export function StaffMenu(props: StaffMenuProps) {
                 return (
                   <div className="candidate-slot empty" key={slot.slotIndex}>
                     <span className="candidate-empty-box">Empty</span>
-                    <small>
-                      Arriving in {slot.daysUntilRefill ?? 0}{' '}
-                      {(slot.daysUntilRefill ?? 0) === 1 ? 'day' : 'days'}
-                    </small>
+                    <small>{staffArrivalText(slot.daysUntilRefill ?? 0)}</small>
                   </div>
                 );
               }
