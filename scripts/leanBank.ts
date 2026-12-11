@@ -21,10 +21,12 @@ interface HarnessConfig {
   lending: boolean;
   officer: OfficerMode;
   careful: boolean;
+  carefulCushionBps: number;
   current: boolean;
   strictness: Strictness | null;
   minimumReservePence: number | null;
   loanRateBps: number | null;
+  loanCapPence: number | null;
   savingsRateBps: number | null;
   label: string;
   json: boolean;
@@ -66,11 +68,13 @@ function usage(): string {
     '  --target-pence 635000        required Your-money target after the standard build',
     '  --lending on|off             personal loans at start (default on)',
     '  --officer start|delayed|never  loan officer timing (default start)',
-    '  --careful on|off             each morning, stop lending below a 10% cushion',
+    '  --careful on|off             each morning, stop lending below the careful cushion',
+    '  --careful-cushion-bps N      careful cushion (default 1000 = 10%)',
     '  --current on|off             build/enable current accounts (default off)',
     '  --strictness strict|normal|loose',
     '  --minimum-reserve-pence N',
     '  --loan-rate-bps N            sets all three band rates',
+    '  --loan-cap-pence N             sets all three band caps',
     '  --savings-rate-bps N',
     '  --label TEXT                 label included in output',
     '  --json                       machine-readable output only',
@@ -91,10 +95,12 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     lending: true,
     officer: 'start',
     careful: false,
+    carefulCushionBps: 1000,
     current: false,
     strictness: null,
     minimumReservePence: null,
     loanRateBps: null,
+    loanCapPence: null,
     savingsRateBps: null,
     label: 'custom',
     json: false,
@@ -131,6 +137,8 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     } else if (arg === '--careful') {
       if (value !== 'on' && value !== 'off') throw new Error('--careful must be on or off');
       config.careful = value === 'on';
+    } else if (arg === '--careful-cushion-bps') {
+      config.carefulCushionBps = parseInteger(value, arg);
     } else if (arg === '--current') {
       if (value !== 'on' && value !== 'off') throw new Error('--current must be on or off');
       config.current = value === 'on';
@@ -142,6 +150,7 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     } else if (arg === '--minimum-reserve-pence') {
       config.minimumReservePence = parseInteger(value, arg);
     } else if (arg === '--loan-rate-bps') config.loanRateBps = parseInteger(value, arg);
+    else if (arg === '--loan-cap-pence') config.loanCapPence = parseInteger(value, arg);
     else if (arg === '--savings-rate-bps') config.savingsRateBps = parseInteger(value, arg);
     else if (arg === '--label') config.label = value;
     else throw new Error(`Unknown argument: ${String(arg)}`);
@@ -193,11 +202,11 @@ function ledgerBalance(world: World, accountId: string): number {
   return world.ledger.balances[accountId] ?? 0;
 }
 
-function carefulShouldLend(world: World): boolean {
+function carefulShouldLend(world: World, cushionBps: number): boolean {
   const own = getYourMoneyBalance(world);
   if (own <= 0) return false;
   const loans = getTotalOutstandingLoans(world);
-  return loans === 0 || own * 10 >= loans;
+  return loans === 0 || own * 10_000 >= loans * cushionBps;
 }
 
 function configureWorld(world: World, config: HarnessConfig): void {
@@ -209,6 +218,11 @@ function configureWorld(world: World, config: HarnessConfig): void {
   }
   if (config.loanRateBps !== null) {
     send(world, { type: 'loans.set-rate', rateBps: config.loanRateBps });
+  }
+  if (config.loanCapPence !== null) {
+    for (const band of ['low', 'medium', 'high'] as const) {
+      send(world, { type: 'loans.set-band-cap', band, capPence: config.loanCapPence });
+    }
   }
   if (config.savingsRateBps !== null) {
     send(world, { type: 'savings.set-rate', rateBps: config.savingsRateBps });
@@ -247,7 +261,7 @@ function maintainMorning(world: World, config: HarnessConfig, officerActivated: 
     send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
   }
   if (config.careful && config.lending) {
-    const shouldLend = carefulShouldLend(world);
+    const shouldLend = carefulShouldLend(world, config.carefulCushionBps);
     if (world.services['personal-loans'] !== shouldLend) {
       send(world, { type: 'service.set', service: 'personal-loans', enabled: shouldLend });
     }
