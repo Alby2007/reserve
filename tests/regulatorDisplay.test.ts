@@ -110,7 +110,7 @@ describe('regulator cards', () => {
         ownMoneyPence: toMoney(-100),
         amountLentPence: toMoney(0),
       }),
-      0,
+      toMoney(0),
     );
     expect(card.paragraphs[0]).toContain('your money is below zero');
     expect(card.paragraphs[1]).not.toContain('lending');
@@ -118,7 +118,10 @@ describe('regulator cards', () => {
   });
 
   it('mentions loans and the reserve account only when they apply', () => {
-    const card = regulatorNoticeCardModel(status({ state: 'under-notice', daysLeft: 14 }), 500_000);
+    const card = regulatorNoticeCardModel(
+      status({ state: 'under-notice', daysLeft: 14 }),
+      toMoney(500_000),
+    );
     expect(card.paragraphs[0]).toContain('behind your loans');
     expect(card.paragraphs[1]).toContain('stop new lending');
     expect(card.paragraphs[1]).toContain('reserve account');
@@ -127,14 +130,20 @@ describe('regulator cards', () => {
     );
   });
 
-  it('omits the reserve-collection suggestion just below £5,000 of vault cash', () => {
-    const card = regulatorNoticeCardModel(status({ state: 'under-notice', daysLeft: 14 }), 499_999);
+  it('omits the reserve-collection suggestion just below £5,000 of spare cash', () => {
+    const card = regulatorNoticeCardModel(
+      status({ state: 'under-notice', daysLeft: 14 }),
+      toMoney(499_999),
+    );
     expect(card.paragraphs[1]).not.toContain('collection fee');
     expect(card.paragraphs[1]).not.toContain('reserve account,');
   });
 
-  it('includes the reserve-collection suggestion at £5,000 of vault cash', () => {
-    const card = regulatorNoticeCardModel(status({ state: 'under-notice', daysLeft: 14 }), 500_000);
+  it('includes the reserve-collection suggestion at £5,000 of spare cash', () => {
+    const card = regulatorNoticeCardModel(
+      status({ state: 'under-notice', daysLeft: 14 }),
+      toMoney(500_000),
+    );
     expect(card.paragraphs[1]).toContain(
       `${formatMoney(toMoney(TRANSIT_FEE_PENCE))} collection fee`,
     );
@@ -143,14 +152,17 @@ describe('regulator cards', () => {
   it('omits the reserve-collection suggestion when the standing cash rule is on', () => {
     const card = regulatorNoticeCardModel(
       status({ state: 'under-notice', daysLeft: 14 }),
-      500_000,
+      toMoney(500_000),
       true,
     );
     expect(card.paragraphs[1]).not.toContain('collection fee');
   });
 
   it('says to stop new lending and let repayments reduce the loan book', () => {
-    const card = regulatorNoticeCardModel(status({ state: 'under-notice', daysLeft: 14 }), 0);
+    const card = regulatorNoticeCardModel(
+      status({ state: 'under-notice', daysLeft: 14 }),
+      toMoney(0),
+    );
     expect(card.paragraphs[1]).toContain('stop new lending (Personal loans in Services)');
     expect(card.paragraphs[1]).toContain('repayments bring the loan book down');
     expect(card.paragraphs[1]).not.toContain('reduce what is out on loan');
@@ -160,7 +172,7 @@ describe('regulator cards', () => {
     const writeOff = { count: 2, totalWrittenOffPence: toMoney(904_768) };
     const card = regulatorNoticeCardModel(
       status({ state: 'under-notice', daysLeft: 14 }),
-      0,
+      toMoney(0),
       false,
       writeOff,
     );

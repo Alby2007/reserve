@@ -168,7 +168,7 @@ export interface HudSnapshot {
   regulatorLiftedOpen: boolean;
   loanWriteOffOpen: boolean;
   loanWriteOff: { count: number; totalWrittenOffPence: Money } | null;
-  regulatorSpareCashPence: number;
+  regulatorSpareCashPence: Money;
   regulatorEndOpen: boolean;
   savingsRateBps: number;
   rivalSavingsRateBps: number;

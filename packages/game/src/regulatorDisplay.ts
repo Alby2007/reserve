@@ -108,7 +108,7 @@ export function loanWriteOffCardModel(writeOff: LoanWriteOffSummary): RegulatorC
 /** Cause-specific wording for the notice-served interruption. */
 export function regulatorNoticeCardModel(
   status: RegulatorStatus,
-  spareCashPence: number,
+  spareCashPence: Money,
   cashRuleEnabled = false,
   writeOff: LoanWriteOffSummary | null = null,
 ): RegulatorCardModel {
