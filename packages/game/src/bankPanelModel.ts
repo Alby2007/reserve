@@ -489,7 +489,7 @@ export function depositCostView(input: {
   const avgPct = (input.averageDepositRateBps / 100).toFixed(2);
   const lines = [
     `Deposits: ${formatWholePounds(input.totalDepositsPence)} (savings ${formatWholePounds(input.savingsBalancePence)} at ${ratePct}%, current ${formatWholePounds(input.currentBalancePence)} at 0%). Average cost ${avgPct}%.`,
-    `Lent out: ${formatWholePounds(input.loansOutstandingPence)}. Not lent: ${formatWholePounds(input.unlentDepositsPence)} — ${formatWholePounds(input.unlentInReservesPence)} in reserves earning 2.00%, ${formatWholePounds(input.unlentIdleCashPence)} in vaults and drawers earning nothing.`,
+    `Lent out: ${formatWholePounds(input.loansOutstandingPence)}. Not lent: ${formatWholePounds(input.unlentDepositsPence)} — ${formatWholePounds(input.unlentInReservesPence)} in the reserve account earning 2.00%, ${formatWholePounds(input.unlentIdleCashPence)} as idle cash earning nothing.`,
   ];
   if (input.totalDepositsPence === 0) {
     return { lines, carryLine: 'No deposits yet.', carryIsWarning: false };

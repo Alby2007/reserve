@@ -505,7 +505,7 @@ describe('deposit cost view', () => {
       'Deposits: £8,000 (savings £6,000 at 3.00%, current £2,000 at 0%). Average cost 2.25%.',
     );
     expect(view.lines[1]).toBe(
-      'Lent out: £0. Not lent: £8,000 — £2,000 in reserves earning 2.00%, £6,000 in vaults and drawers earning nothing.',
+      'Lent out: £0. Not lent: £8,000 — £2,000 in the reserve account earning 2.00%, £6,000 as idle cash earning nothing.',
     );
   });
   it('warns when carry costs money', () => {

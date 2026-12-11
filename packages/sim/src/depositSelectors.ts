@@ -8,9 +8,12 @@ import { toMoney } from './money.js';
 import { productPricePart, townServiceSummary } from './town.js';
 import { trustAppealFactor } from './trust.js';
 import {
+  carriedCashAccountId,
+  collectionTransitAccountId,
   getDrawerCashBalance,
   getReservesBalance,
   getTotalVaultCashBalance,
+  rushTransitAccountId,
   type DepositProduct,
   type World,
 } from './world.js';
@@ -49,7 +52,7 @@ export function unlentDepositsPence(world: World): number {
 }
 
 /** Where the unlent deposit pile is sitting for display: reserve-account money
- * earns the reserve rate, while vault and drawer cash earns nothing. Amounts
+ * earns the reserve rate, while cash outside the reserve account earns nothing. Amounts
  * are capped at the unlent pile; they are an explanatory allocation, not a
  * behavioural claim about tagged money. */
 export function unlentDepositStoragePence(world: World): {
@@ -58,12 +61,22 @@ export function unlentDepositStoragePence(world: World): {
 } {
   const unlent = unlentDepositsPence(world);
   const reservesPence = Math.min(unlent, getReservesBalance(world));
-  const vaultAndDrawerCashPence =
+  const cashOutsideReservesPence =
     getTotalVaultCashBalance(world) +
-    world.branches.reduce((total, branch) => total + getDrawerCashBalance(world, branch), 0);
+    world.branches.reduce((total, branch) => {
+      const drawerCash = getDrawerCashBalance(world, branch);
+      const carriedCash = branch.staff.reduce(
+        (carried, staff) => carried + (world.ledger.balances[carriedCashAccountId(staff.id)] ?? 0),
+        0,
+      );
+      const transitCash =
+        (world.ledger.balances[collectionTransitAccountId(branch)] ?? 0) +
+        (world.ledger.balances[rushTransitAccountId(branch)] ?? 0);
+      return total + drawerCash + carriedCash + transitCash;
+    }, 0);
   return {
     reservesPence,
-    idleCashPence: Math.min(unlent - reservesPence, vaultAndDrawerCashPence),
+    idleCashPence: Math.min(unlent - reservesPence, cashOutsideReservesPence),
   };
 }
 
