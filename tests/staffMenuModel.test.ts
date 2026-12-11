@@ -7,6 +7,7 @@ import {
   personInitials,
   reconcileStaffCandidateSelection,
   selectionToggles,
+  staffArrivalText,
   staffPortraitSpriteArea,
   staffStatBars,
   STAFF_RARITY_COLOURS,
@@ -114,6 +115,12 @@ describe('staff menu view model', () => {
     expect(staffPortraitSpriteArea(36)).toEqual({ insetPx: 2.16, contentPx: 31.68 });
     expect(staffPortraitSpriteArea(76).contentPx / 76).toBeCloseTo(0.88);
     expect(staffPortraitSpriteArea(36).contentPx / 36).toBeCloseTo(0.88);
+  });
+
+  it('uses the singular for a one-day staff candidate refill', () => {
+    expect(staffArrivalText(0)).toBe('Arriving in 0 days');
+    expect(staffArrivalText(1)).toBe('Arriving in 1 day');
+    expect(staffArrivalText(2)).toBe('Arriving in 2 days');
   });
 
   it('emphasises two or fewer days left and extracts initials for flat fallback portraits', () => {

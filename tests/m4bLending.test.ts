@@ -15,7 +15,9 @@ import {
   countInMarketBorrowers,
   processLoansMidnight,
   serialise,
+  step,
   toMoney,
+  worldTimeAtTick,
   type ActiveLoan,
   type Command,
   type World,
@@ -258,7 +260,9 @@ describe('M4b part 2: repayments and defaults', () => {
     expect(world.loans).toHaveLength(1);
     const afterFirst = { ...world.lendingFiguresToday };
     expect(afterFirst.principalRepaid).toBeGreaterThan(0);
-    processLoansMidnight(world);
+    const writeOffEvent = processLoansMidnight(world);
+    expect(writeOffEvent).toMatchObject({ type: 'loan.written-off', count: 1 });
+    expect(writeOffEvent?.totalWrittenOffPence).toBe(280_000 - afterFirst.principalRepaid);
     expect(world.loans).toHaveLength(0);
     const figures = world.lendingFiguresToday;
     expect(figures.defaults).toBe(1);
@@ -266,6 +270,40 @@ describe('M4b part 2: repayments and defaults', () => {
     expect(figures.principalRepaid).toBe(afterFirst.principalRepaid);
     expect(world.ledger.balances[ACCOUNT_IDS.loans]).toBe(0);
     expect(world.ledger.balances[ACCOUNT_IDS.loanLosses]).toBe(figures.amountWrittenOff);
+  });
+
+  it('raises one aggregated event when several loans are written off at the same midnight', () => {
+    const world = fundedWorld(7);
+    fundLoan(
+      world,
+      makeLoan({
+        id: 'loan-1',
+        stressValue: 0,
+        troubleDayOfTerm: 1,
+        amount: toMoney(100_000),
+        outstanding: toMoney(100_000),
+      }),
+    );
+    fundLoan(
+      world,
+      makeLoan({
+        id: 'loan-2',
+        stressValue: 0,
+        troubleDayOfTerm: 1,
+        amount: toMoney(150_000),
+        outstanding: toMoney(150_000),
+      }),
+    );
+
+    const minute = worldTimeAtTick(world.tick).minuteOfDay;
+    world.tick += (minute === 0 ? 1440 : 1440 - minute) - 1;
+    const event = step(world).find((candidate) => candidate.type === 'loan.written-off');
+    expect(event).toEqual({
+      type: 'loan.written-off',
+      tick: world.tick,
+      count: 2,
+      totalWrittenOffPence: 250_000,
+    });
   });
 
   it('accrues interest with remainder handling across midnights', () => {

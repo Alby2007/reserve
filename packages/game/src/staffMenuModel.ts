@@ -110,6 +110,10 @@ export function daysLeftUrgent(daysUntilLeave: number): boolean {
   return daysUntilLeave <= 2;
 }
 
+export function staffArrivalText(daysUntilRefill: number): string {
+  return `Arriving in ${daysUntilRefill} ${daysUntilRefill === 1 ? 'day' : 'days'}`;
+}
+
 export function personInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   const initials = parts
