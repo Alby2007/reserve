@@ -7,6 +7,7 @@ import {
   step,
   worldTimeAtTick,
   type StaffRole,
+  type StaffRarity,
   type World,
 } from '@reserve/sim';
 import { buildPaceBank, send } from './paceBank.ts';
@@ -20,6 +21,9 @@ interface HarnessConfig {
   seedCount: number;
   lending: boolean;
   officer: OfficerMode;
+  officerRarity: StaffRarity;
+  officerAccuracy: number;
+  officerSpeed: number;
   careful: boolean;
   carefulCushionBps: number;
   current: boolean;
@@ -68,6 +72,9 @@ function usage(): string {
     '  --target-pence 635000        required Your-money target after the standard build',
     '  --lending on|off             personal loans at start (default on)',
     '  --officer start|delayed|never  loan officer timing (default start)',
+    '  --officer-rarity common|skilled|rare|legendary',
+    '  --officer-accuracy N           default 50',
+    '  --officer-speed N              default 50',
     '  --careful on|off             each morning, stop lending below the careful cushion',
     '  --careful-cushion-bps N      careful cushion (default 1000 = 10%)',
     '  --current on|off             build/enable current accounts (default off)',
@@ -94,6 +101,9 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     seedCount: 50,
     lending: true,
     officer: 'start',
+    officerRarity: 'common',
+    officerAccuracy: 50,
+    officerSpeed: 50,
     careful: false,
     carefulCushionBps: 1000,
     current: false,
@@ -134,6 +144,15 @@ function parseArgs(args: readonly string[]): HarnessConfig {
         throw new Error('--officer must be start, delayed or never');
       }
       config.officer = value;
+    } else if (arg === '--officer-rarity') {
+      if (value !== 'common' && value !== 'skilled' && value !== 'rare' && value !== 'legendary') {
+        throw new Error('--officer-rarity must be common, skilled, rare or legendary');
+      }
+      config.officerRarity = value;
+    } else if (arg === '--officer-accuracy') {
+      config.officerAccuracy = parseInteger(value, arg);
+    } else if (arg === '--officer-speed') {
+      config.officerSpeed = parseInteger(value, arg);
     } else if (arg === '--careful') {
       if (value !== 'on' && value !== 'off') throw new Error('--careful must be on or off');
       config.careful = value === 'on';
@@ -209,6 +228,22 @@ function carefulShouldLend(world: World, cushionBps: number): boolean {
   return loans === 0 || own * 10_000 >= loans * cushionBps;
 }
 
+function loanOfficerProfile(config: HarnessConfig) {
+  return {
+    rarity: config.officerRarity,
+    ratings: { accuracy: config.officerAccuracy, speed: config.officerSpeed },
+  };
+}
+
+function hireLoanOfficer(world: World, config: HarnessConfig, branchId?: string): void {
+  send(world, {
+    type: 'staff.hire',
+    role: 'loan-officer',
+    profile: loanOfficerProfile(config),
+    ...(branchId === undefined ? {} : { branchId }),
+  });
+}
+
 function configureWorld(world: World, config: HarnessConfig): void {
   if (config.strictness !== null) {
     send(world, { type: 'loans.set-strictness', strictness: config.strictness });
@@ -230,7 +265,7 @@ function configureWorld(world: World, config: HarnessConfig): void {
   if (config.current) send(world, { type: 'service.set', service: 'current', enabled: true });
   if (config.lending)
     send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
-  if (config.officer === 'start') send(world, { type: 'staff.hire', role: 'loan-officer' });
+  if (config.officer === 'start') hireLoanOfficer(world, config);
   send(world, {
     type: 'cash.set-policy',
     enabled: true,
@@ -250,7 +285,7 @@ function maintainMorning(world: World, config: HarnessConfig, officerActivated: 
   }
   const wantsOfficer = config.officer === 'start' || nextOfficerActivated;
   if (wantsOfficer && activeStaffCount(world, 'loan-officer') === 0) {
-    send(world, { type: 'staff.hire', role: 'loan-officer', branchId });
+    hireLoanOfficer(world, config, branchId);
   }
   if (
     config.officer === 'delayed' &&
