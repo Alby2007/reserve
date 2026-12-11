@@ -191,15 +191,17 @@ only on the relevant change. Once closed, `applyCommand` rejects every command w
 "The regulator has closed this bank." and `step` returns after advancing only the tick.
 
 `getRegulatorStatus` is the single screen-facing query. It returns the rating, days left, own
-money, amount lent, and the own-money or lending reduction needed to reach either the 5% notice
-minimum or the 8% healthy cushion. Emergency borrowing is cushion-neutral by construction because
-reserves rise while the central-bank liability is subtracted in own money.
+money, amount lent, the own-money or lending reduction needed to reach either the 5% notice
+minimum or the 8% healthy cushion, the count of clear midnights still needed, whether the check is
+active, and whether current figures would fail that minimum intraday. Emergency borrowing is
+cushion-neutral by construction because reserves rise while the central-bank liability is
+subtracted in own money.
 
 `SAVE_VERSION` 38 adds regulator state without migration. The stress runner accepts closure as a
 valid terminal state and reports the closure day rather than expecting further loan processing.
-The game controller copies the query result into the HUD snapshot, pauses on notice or closure,
-blocks manual saves and autosaves once closed, and drives the notice card, Bank-panel regulator
-section and end screen from snapshot values only.
+The game controller copies the query result into the HUD snapshot, pauses on notice, notice-lift or
+closure, blocks manual saves and autosaves once closed, and drives the notice and lifted cards,
+thin-cushion message, Bank-panel regulator section and end screen from snapshot values only.
 
 ## Tile capital components, quotes and removal economics
 
@@ -1032,9 +1034,9 @@ The game is always in exactly one of two states: neutral inspect mode (no tool a
 active build tool. Neutral is the default when a new game starts and is the absence of a tool —
 it never appears as a menu entry, category or button. In neutral, map clicks and drags do nothing
 (no commands, ghosts or cursor quotes), pressing R does nothing, no category is highlighted, and
-the rail's active-tool summary reads `Inspect`. Hover inspection is tool-independent and keeps
-working in neutral: hovering a derived room still shows its live requirements popup and hovering
-a person still shows their text. Neutral is entered three ways: clicking the active tool's entry
+the rail's active-tool summary reads `Inspect`. Person hover inspection is tool-independent and
+keeps working in neutral, while room requirement popups belong to an armed build tool and clear in
+neutral. Neutral is entered three ways: clicking the active tool's entry
 in its flyout toggles it off; layered Escape closes the open flyout first or otherwise deselects
 the active tool (exactly one layer per press, and never while typing in an editable input); and a
 clean right-click — press and release on the canvas without meaningful movement — deselects. A
@@ -1065,7 +1067,8 @@ underneath.
 The room-requirements popup is driven by the shared simulation requirement definitions. Selecting
 a room tool shows the neutral static rows, including the minimum-area rows; hovering a derived
 room replaces them with that room's live evaluation, so an undersized room shows its current
-interior-tile count. The panel is constrained inside the flexible stage at small viewport sizes
+interior-tile count. Putting the tool away hides the panel even if the pointer remains over the
+room. The panel is constrained inside the flexible stage at small viewport sizes
 and does not cover the toolbar.
 
 The pre-opening checklist card is anchored to the top-left of the play area, just below the
