@@ -38,7 +38,7 @@ function send(world: World, command: Command): void {
 
 function setup(world: World, profile: Profile): void {
   const greedy = profile === 'greedy';
-  buildPaceBank(world, greedy, { completeLoanDesk: true, tellerCount: greedy ? 3 : 2 });
+  buildPaceBank(world, greedy, { completeLoanDesk: true, tellerCount: 2 });
   if (greedy) {
     // Same starting capital as the careful bank: the greedy strategy spends the
     // difference on a separate large building rather than beginning richer.
@@ -187,15 +187,11 @@ for (const profile of ['careful', 'greedy', 'never-lends'] as const) {
   const natural = allResults[0]?.filter((result) => result.profile === profile) ?? [];
   const recovered = allResults[1]?.filter((result) => result.profile === profile) ?? [];
   const noticed = recovered.filter((result) => result.firstNoticeDay !== null);
-  const recoveredWithinDeadline = noticed.filter(
-    (result) =>
-      result.closedDay === null &&
-      result.liftedDay !== null &&
-      result.firstNoticeDay !== null &&
-      result.liftedDay - result.firstNoticeDay <= 14,
+  const recoveredAndSurvived = noticed.filter(
+    (result) => result.closedDay === null && result.liftedDay !== null,
   ).length;
   console.log(
     `${profile}: natural closed ${natural.filter((result) => result.closedDay !== null).length}/${natural.length}; ` +
-      `noticed in recovery run ${noticed.length}/${recovered.length}; recovered within 14 days ${recoveredWithinDeadline}/${noticed.length}`,
+      `noticed in recovery run ${noticed.length}/${recovered.length}; recovered and survived to day 56 ${recoveredAndSurvived}/${noticed.length}`,
   );
 }
