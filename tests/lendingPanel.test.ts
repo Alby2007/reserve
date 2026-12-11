@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOAN_MIN_AMOUNT_PENCE } from '@reserve/sim';
+import { LOAN_MIN_AMOUNT_PENCE, toMoney } from '@reserve/sim';
 import {
   inMarketBorrowersText,
   loanCapWipeOutWarning,
@@ -73,22 +73,22 @@ describe('lendingWarnings', () => {
 });
 
 describe('loanCapWipeOutWarning', () => {
-  const caps = { low: 100_000, medium: 200_000, high: 300_000 };
+  const caps = { low: toMoney(100_000), medium: toMoney(200_000), high: toMoney(300_000) };
 
   it('checks only the bands each strictness accepts', () => {
-    expect(loanCapWipeOutWarning(caps, 'strict', 150_000)).toBeNull();
-    expect(loanCapWipeOutWarning(caps, 'normal', 150_000)).toBe(
+    expect(loanCapWipeOutWarning(caps, 'strict', toMoney(150_000))).toBeNull();
+    expect(loanCapWipeOutWarning(caps, 'normal', toMoney(150_000))).toBe(
       'One bad loan at this cap could wipe out your own money.',
     );
-    expect(loanCapWipeOutWarning(caps, 'loose', 250_000)).toBe(
+    expect(loanCapWipeOutWarning(caps, 'loose', toMoney(250_000))).toBe(
       'One bad loan at this cap could wipe out your own money.',
     );
   });
 
   it('uses strict inequality and hides the warning at zero or negative own money', () => {
-    expect(loanCapWipeOutWarning(caps, 'strict', 100_000)).toBeNull();
-    expect(loanCapWipeOutWarning(caps, 'strict', 0)).toBeNull();
-    expect(loanCapWipeOutWarning(caps, 'strict', -1)).toBeNull();
+    expect(loanCapWipeOutWarning(caps, 'strict', toMoney(100_000))).toBeNull();
+    expect(loanCapWipeOutWarning(caps, 'strict', toMoney(0))).toBeNull();
+    expect(loanCapWipeOutWarning(caps, 'strict', toMoney(-1))).toBeNull();
   });
 });
 
