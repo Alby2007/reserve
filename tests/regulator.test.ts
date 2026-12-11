@@ -90,6 +90,24 @@ function midnightStep(world: World): SimEvent[] {
   return step(world);
 }
 
+function stepMidnightOnDay(world: World, day: number): SimEvent[] {
+  // Tick zero is 08:00 on day 1; place the fixture one minute before the chosen midnight.
+  world.tick = (day - 1) * 1440 - 481;
+  const events = midnightStep(world);
+  expect(worldTimeAtTick(world.tick).day).toBe(day);
+  return events;
+}
+
+function liftFirstNotice(world: World): void {
+  expect(eventsOfType(stepMidnightOnDay(world, 2), 'regulator.notice-served')).toHaveLength(1);
+  setOwnMoney(world, 12_000);
+  stepMidnightOnDay(world, 3);
+  stepMidnightOnDay(world, 4);
+  const lifted = stepMidnightOnDay(world, 5);
+  expect(eventsOfType(lifted, 'regulator.notice-lifted')).toHaveLength(1);
+  expect(world.regulator.lastLiftedDay).toBe(5);
+}
+
 function eventsOfType(events: SimEvent[], type: SimEvent['type']): SimEvent[] {
   return events.filter((event) => event.type === type);
 }
@@ -227,6 +245,56 @@ describe('regulator', () => {
     for (let index = 0; index < 5; index += 1) expect(step(world)).toEqual([]);
     expect(world.tick).toBe(beforeTick + 5);
     expect(JSON.stringify(world.ledger.balances)).toBe(beforeBalances);
+  });
+
+  it('gives seven days for a repeat notice 14 days after a lift', () => {
+    const world = worldWithLoan(8_000, 200_000);
+    liftFirstNotice(world);
+    setOwnMoney(world, 8_000);
+
+    const events = stepMidnightOnDay(world, 19);
+    const served = eventsOfType(events, 'regulator.notice-served')[0];
+    expect(served).toMatchObject({ repeat: true, deadlineDay: 26 });
+    expect(world.regulator.deadlineDay).toBe(26);
+  });
+
+  it('gives fourteen days for a repeat notice 15 days after a lift', () => {
+    const world = worldWithLoan(8_000, 200_000);
+    liftFirstNotice(world);
+    setOwnMoney(world, 8_000);
+
+    const events = stepMidnightOnDay(world, 20);
+    const served = eventsOfType(events, 'regulator.notice-served')[0];
+    expect(served).toMatchObject({ repeat: false, deadlineDay: 34 });
+    expect(world.regulator.deadlineDay).toBe(34);
+  });
+
+  it('uses the most recent lift for every repeat notice', () => {
+    const world = worldWithLoan(8_000, 200_000);
+    liftFirstNotice(world);
+    setOwnMoney(world, 8_000);
+    expect(eventsOfType(stepMidnightOnDay(world, 19), 'regulator.notice-served')).toHaveLength(1);
+
+    setOwnMoney(world, 12_000);
+    stepMidnightOnDay(world, 20);
+    stepMidnightOnDay(world, 21);
+    expect(eventsOfType(stepMidnightOnDay(world, 22), 'regulator.notice-lifted')).toHaveLength(1);
+    expect(world.regulator.lastLiftedDay).toBe(22);
+
+    setOwnMoney(world, 8_000);
+    const third = stepMidnightOnDay(world, 36);
+    expect(eventsOfType(third, 'regulator.notice-served')[0]).toMatchObject({
+      repeat: true,
+      deadlineDay: 43,
+    });
+  });
+
+  it('keeps the last lift day through save and load', () => {
+    const world = worldWithLoan(0, 0);
+    world.regulator.lastLiftedDay = 5;
+    const loaded = deserialise(serialise(world));
+    expect(loaded.regulator.lastLiftedDay).toBe(5);
+    expect(loaded.regulator).toEqual(world.regulator);
   });
 
   it('save and load accepts a closed bank', () => {

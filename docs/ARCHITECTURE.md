@@ -185,7 +185,8 @@ return to zero.
 
 `step.ts` calls `processRegulatorMidnight` only at midnight and after every other midnight system,
 including loan recovery processing. The assessment compares `getYourMoneyBalance` with
-`getTotalOutstandingLoans` using the named 8%, 5%, 14-day and 3-clear-midnight constants. It emits
+`getTotalOutstandingLoans` using the named 8%, 5%, 14-day, 14-day repeat-window, 7-day repeat-notice and 3-clear-midnight
+constants. Regulator state stores the latest lift day. It emits
 `regulator.warned`, `regulator.notice-served`, `regulator.notice-lifted` and `regulator.closed`
 only on the relevant change. Once closed, `applyCommand` rejects every command with exactly
 "The regulator has closed this bank." and `step` returns after advancing only the tick.
@@ -197,7 +198,7 @@ active, and whether current figures would fail that minimum intraday. Emergency 
 cushion-neutral by construction because reserves rise while the central-bank liability is
 subtracted in own money.
 
-`SAVE_VERSION` 38 adds regulator state without migration. The stress runner accepts closure as a
+`SAVE_VERSION` 39 adds the regulator last-lift day without migration; version 38 added the initial regulator state. The stress runner accepts closure as a
 valid terminal state and reports the closure day rather than expecting further loan processing.
 The game controller copies the query result into the HUD snapshot, pauses on notice, notice-lift or
 closure, blocks manual saves and autosaves once closed, and drives the notice and lifted cards,
@@ -205,7 +206,8 @@ thin-cushion message, Bank-panel regulator section and end screen from snapshot 
 standalone write-off pauses into its own card; when a regulator card opens at the same midnight
 the write-off line is merged into that card instead of stacking cards. The reserve-collection
 suggestion uses cash left after the staffed drawers' next refill, appears only at £5,000 or more,
-and is suppressed while the standing cash rule is enabled.
+and is suppressed while the standing cash rule is enabled. The Lending panel's cap warning is a
+pure read of band caps, strictness and own money.
 
 ## Tile capital components, quotes and removal economics
 

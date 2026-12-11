@@ -1737,11 +1737,19 @@ function normalizeWorld(value: unknown): World {
     invalid();
   }
   if (typeof regulatorRecord['hasTakenDeposit'] !== 'boolean') invalid();
+  const regulatorLastLiftedDay = regulatorRecord['lastLiftedDay'];
+  if (
+    regulatorLastLiftedDay !== null &&
+    (!Number.isSafeInteger(regulatorLastLiftedDay) || (regulatorLastLiftedDay as number) < 1)
+  ) {
+    invalid();
+  }
   const regulator: World['regulator'] = {
     state: regulatorState as World['regulator']['state'],
     deadlineDay: regulatorDeadlineDay as number | null,
     clearMidnights: regulatorClearMidnights as number,
     hasTakenDeposit: regulatorRecord['hasTakenDeposit'] as boolean,
+    lastLiftedDay: regulatorLastLiftedDay as number | null,
   };
   if (
     regulator.state !== 'under-notice' &&

@@ -51,6 +51,8 @@ export interface RegulatorState {
   deadlineDay: number | null;
   clearMidnights: number;
   hasTakenDeposit: boolean;
+  /** Day the latest notice was lifted; null before the first lift. */
+  lastLiftedDay: number | null;
 }
 
 export type { LocalEconomyCondition, LocalEconomyState } from './localEconomy.js';
@@ -811,7 +813,13 @@ export function createWorld(config: WorldConfig): World {
     pendingSimEvents: [],
     reserveInterestRemainder: 0,
     emergencyBorrowingInterestRemainder: 0,
-    regulator: { state: 'healthy', deadlineDay: null, clearMidnights: 0, hasTakenDeposit: false },
+    regulator: {
+      state: 'healthy',
+      deadlineDay: null,
+      clearMidnights: 0,
+      hasTakenDeposit: false,
+      lastLiftedDay: null,
+    },
     staffPool: createStaffPoolState(config.seed),
     ledger,
   };

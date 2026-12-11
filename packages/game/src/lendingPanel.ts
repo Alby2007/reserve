@@ -1,4 +1,9 @@
-import { LOAN_MIN_AMOUNT_PENCE, type LoanApplication } from '@reserve/sim';
+import {
+  LOAN_MIN_AMOUNT_PENCE,
+  type LoanApplication,
+  type LoanRisk,
+  type Money,
+} from '@reserve/sim';
 
 /** Free to lend: reserves minus any pending cash order minus the minimum reserve, floored at 0. */
 export function freeToLendPence(
@@ -30,6 +35,24 @@ export function lendingWarnings(input: LendingWarningInput): string[] {
     );
   }
   return warnings;
+}
+
+const STRICTNESS_ACCEPTED_BANDS: Record<'strict' | 'normal' | 'loose', readonly LoanRisk[]> = {
+  strict: ['low'],
+  normal: ['low', 'medium'],
+  loose: ['low', 'medium', 'high'],
+};
+
+/** Warning when one capped loan accepted by the current strictness exceeds own money. */
+export function loanCapWipeOutWarning(
+  capsPence: Record<LoanRisk, Money>,
+  strictness: 'strict' | 'normal' | 'loose',
+  ownMoneyPence: Money,
+): string | null {
+  if (ownMoneyPence <= 0) return null;
+  return STRICTNESS_ACCEPTED_BANDS[strictness].some((band) => capsPence[band] > ownMoneyPence)
+    ? 'One bad loan at this cap could wipe out your own money.'
+    : null;
 }
 
 /** Which risks a strictness accepts, for the control labels. */
