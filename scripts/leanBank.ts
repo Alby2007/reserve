@@ -32,6 +32,8 @@ interface HarnessConfig {
   loanRateBps: number | null;
   loanCapPence: number | null;
   savingsRateBps: number | null;
+  savingsCutRateBps: number | null;
+  savingsCutDepositsPence: number | null;
   label: string;
   json: boolean;
 }
@@ -83,6 +85,8 @@ function usage(): string {
     '  --loan-rate-bps N            sets all three band rates',
     '  --loan-cap-pence N             sets all three band caps',
     '  --savings-rate-bps N',
+    '  --savings-cut-rate-bps N   after deposits pass the cut threshold',
+    '  --savings-cut-deposits-pence N',
     '  --label TEXT                 label included in output',
     '  --json                       machine-readable output only',
   ].join('\n');
@@ -112,6 +116,8 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     loanRateBps: null,
     loanCapPence: null,
     savingsRateBps: null,
+    savingsCutRateBps: null,
+    savingsCutDepositsPence: null,
     label: 'custom',
     json: false,
   };
@@ -171,11 +177,20 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     } else if (arg === '--loan-rate-bps') config.loanRateBps = parseInteger(value, arg);
     else if (arg === '--loan-cap-pence') config.loanCapPence = parseInteger(value, arg);
     else if (arg === '--savings-rate-bps') config.savingsRateBps = parseInteger(value, arg);
-    else if (arg === '--label') config.label = value;
+    else if (arg === '--savings-cut-rate-bps') {
+      config.savingsCutRateBps = parseInteger(value, arg);
+    } else if (arg === '--savings-cut-deposits-pence') {
+      config.savingsCutDepositsPence = parseInteger(value, arg);
+    } else if (arg === '--label') config.label = value;
     else throw new Error(`Unknown argument: ${String(arg)}`);
   }
   if (!Number.isSafeInteger(config.targetPence) || config.targetPence < 0) {
     throw new Error('Missing or invalid --target-pence');
+  }
+  if ((config.savingsCutRateBps === null) !== (config.savingsCutDepositsPence === null)) {
+    throw new Error(
+      '--savings-cut-rate-bps and --savings-cut-deposits-pence must be used together',
+    );
   }
   return config;
 }
@@ -300,6 +315,14 @@ function maintainMorning(world: World, config: HarnessConfig, officerActivated: 
     if (world.services['personal-loans'] !== shouldLend) {
       send(world, { type: 'service.set', service: 'personal-loans', enabled: shouldLend });
     }
+  }
+  if (
+    config.savingsCutRateBps !== null &&
+    config.savingsCutDepositsPence !== null &&
+    getDepositsBalance(world) >= config.savingsCutDepositsPence &&
+    world.savingsRateBps !== config.savingsCutRateBps
+  ) {
+    send(world, { type: 'savings.set-rate', rateBps: config.savingsCutRateBps });
   }
   return nextOfficerActivated;
 }
