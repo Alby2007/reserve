@@ -1,6 +1,7 @@
 import {
   ACCOUNT_IDS,
   createWorld,
+  getActiveBranch,
   getDepositsBalance,
   getTotalOutstandingLoans,
   getYourMoneyBalance,
@@ -229,7 +230,7 @@ function snapshot(world: World): DaySnapshot {
 }
 
 function activeStaffCount(world: World, role: StaffRole): number {
-  return world.branches[0].staff.filter((staff) => staff.role === role && !staff.fired).length;
+  return getActiveBranch(world).staff.filter((staff) => staff.role === role && !staff.fired).length;
 }
 
 function ledgerBalance(world: World, accountId: string): number {
@@ -290,7 +291,7 @@ function configureWorld(world: World, config: HarnessConfig): void {
 }
 
 function maintainMorning(world: World, config: HarnessConfig, officerActivated: boolean): boolean {
-  const branchId = world.branches[0].id;
+  const branchId = getActiveBranch(world).id;
   if (activeStaffCount(world, 'teller') === 0) {
     send(world, { type: 'staff.hire', role: 'teller', branchId });
   }
