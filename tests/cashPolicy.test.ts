@@ -114,6 +114,9 @@ function createVaultedWorld(orderAmount = 500_000): World {
 
 function stripCashPolicy(world: World): World {
   const clone = structuredClone(world);
+  // regulatorEnabled entered the world for the free-run choice; stripping it keeps
+  // the comparison exact. It changes no behaviour while the regulator stays enabled.
+  delete (clone as unknown as Record<string, unknown>)['regulatorEnabled'];
   // Current main already carries every earlier feature's state; the only
   // field missing there is withdrawalsServed in the customer figures, so
   // stripping exactly that keeps the parity comparison exact.

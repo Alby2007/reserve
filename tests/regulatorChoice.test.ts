@@ -13,6 +13,7 @@ import {
   serialise,
   step,
   toMoney,
+  worldTimeAtTick,
   type SimEvent,
   type World,
 } from '@reserve/sim';
@@ -79,18 +80,27 @@ describe('regulator choice: world flag', () => {
     const make = (enabled: boolean): World => {
       const world = createWorld({ seed: 301, startingCash: 200_000, regulatorEnabled: enabled });
       post(world, [
-        { accountId: ACCOUNT_IDS.miscellaneousExpense, amount: 190_000 },
-        { accountId: ACCOUNT_IDS.reserves, amount: -190_000 },
+        { accountId: ACCOUNT_IDS.miscellaneousExpense, amount: 250_000 },
+        { accountId: ACCOUNT_IDS.centralBankBorrowing, amount: -250_000 },
       ]);
+      expect(getYourMoneyBalance(world)).toBeLessThan(0);
       world.regulator.hasTakenDeposit = true;
       return world;
     };
     const on = make(true);
     const off = make(false);
+    // Step only the midnight ticks, as in tests/regulator.test.ts: day-internal
+    // ticks are identical in both worlds by construction and cost minutes to run.
+    const midnightStep = (world: World): SimEvent[] => {
+      const minute = worldTimeAtTick(world.tick).minuteOfDay;
+      const ticksToMidnight = minute === 0 ? TICKS_PER_DAY : TICKS_PER_DAY - minute;
+      world.tick += ticksToMidnight - 1;
+      return step(world);
+    };
     let firstAction: SimEvent | null = null;
-    for (let tick = 0; tick < 5 * TICKS_PER_DAY && firstAction === null; tick += 1) {
-      const onEvents = step(on);
-      const offEvents = step(off);
+    for (let day = 0; day < 20 && firstAction === null; day += 1) {
+      const onEvents = midnightStep(on);
+      const offEvents = midnightStep(off);
       expect(offEvents.filter(isRegulatorEvent)).toEqual([]);
       firstAction = onEvents.find(isRegulatorEvent) ?? null;
       expect(offEvents).toEqual(onEvents.filter((event) => !isRegulatorEvent(event)));
