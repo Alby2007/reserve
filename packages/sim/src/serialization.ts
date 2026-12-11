@@ -1007,6 +1007,8 @@ function normalizeWorld(value: unknown): World {
   }
 
   const seed = requireSafeInteger(value['seed'], 'world seed', Number.MIN_SAFE_INTEGER);
+  const regulatorEnabled = value['regulatorEnabled'];
+  if (typeof regulatorEnabled !== 'boolean') fail('world regulatorEnabled must be a boolean');
   const tick = requireSafeInteger(value['tick'], 'world tick');
 
   if (!isRecord(value['prng'])) {
@@ -1744,6 +1746,7 @@ function normalizeWorld(value: unknown): World {
   ) {
     invalid();
   }
+  if (!regulatorEnabled && regulatorState !== 'healthy') invalid();
   const regulator: World['regulator'] = {
     state: regulatorState as World['regulator']['state'],
     deadlineDay: regulatorDeadlineDay as number | null,
@@ -2264,6 +2267,7 @@ function normalizeWorld(value: unknown): World {
 
   const normalized: World = {
     seed,
+    regulatorEnabled: regulatorEnabled,
     tick,
     prng,
     creditPrng,

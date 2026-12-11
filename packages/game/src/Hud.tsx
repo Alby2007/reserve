@@ -70,9 +70,9 @@ import { DRAWERS_SHORT_WARNING, drawerCashTooltip } from './drawerCashDisplay';
 import {
   loanWriteOffCardModel,
   loanWriteOffLine,
-  regulatorFailingNowLine,
+  CUSHION_NO_REGULATOR_LABEL,
   REGULATOR_FAILING_NOW_HEADER,
-  regulatorGuidanceLine,
+  regulatorHudView,
   regulatorLiftedCardModel,
   regulatorNoticeCardModel,
   regulatorStateLabel,
@@ -787,8 +787,10 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
     unlentIdleCashPence: snapshot.depositCost.unlentIdleCashPence,
     dailyCarryPence: snapshot.depositCost.dailyCarryPence,
   });
-  const failingNowLine = regulatorFailingNowLine(snapshot.regulator);
-  const guidanceLine = regulatorGuidanceLine(snapshot.regulator);
+  const { failingNowLine, guidanceLine, modeLabel, cushionText } = regulatorHudView(
+    snapshot.regulatorEnabled,
+    snapshot.regulator,
+  );
   const mergedLoanWriteOff = snapshot.loanWriteOffOpen ? null : snapshot.loanWriteOff;
   const noticeCard = regulatorNoticeCardModel(
     snapshot.regulator,
@@ -1030,6 +1032,11 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
     <>
       <header ref={headerRef} className="status-bar" aria-label="Bank status">
         <h1>Reserve</h1>
+        {modeLabel !== null && (
+          <span className="mode-badge" title="No regulator: this bank cannot be closed.">
+            {modeLabel}
+          </span>
+        )}
         <span>
           Day {snapshot.day} — {dayKindLabel(snapshot.dayKind)} · {snapshot.weatherToday}
         </span>
@@ -1054,9 +1061,9 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
         <span>Served {snapshot.servedToday}</span>
         <span>Gave up {snapshot.gaveUpToday}</span>
         <span>Queuing {snapshot.queuingCustomers}</span>
-        {snapshot.regulator.state === 'thin' && failingNowLine === null && (
-          <span className="regulator-warning">Thin cushion</span>
-        )}
+        {snapshot.regulatorEnabled &&
+          snapshot.regulator.state === 'thin' &&
+          failingNowLine === null && <span className="regulator-warning">Thin cushion</span>}
         {snapshot.regulator.state === 'under-notice' && (
           <button
             className="regulator-warning"
@@ -1299,17 +1306,26 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                 </div>
               </dl>
 
-              <section className="regulator-section" aria-label="Regulator">
-                <h3>Regulator</h3>
+              {snapshot.regulatorEnabled ? (
+                <section className="regulator-section" aria-label="Regulator">
+                  <h3>Regulator</h3>
+                  <dl className="panel-grid">
+                    <div>
+                      <dt>Rating</dt>
+                      <dd>{regulatorStateLabel(snapshot.regulator)}</dd>
+                    </div>
+                  </dl>
+                  {failingNowLine !== null && <p className="panel-note">{failingNowLine}</p>}
+                  {guidanceLine !== null && <p className="panel-note">{guidanceLine}</p>}
+                </section>
+              ) : (
                 <dl className="panel-grid">
                   <div>
-                    <dt>Rating</dt>
-                    <dd>{regulatorStateLabel(snapshot.regulator)}</dd>
+                    <dt>{CUSHION_NO_REGULATOR_LABEL}</dt>
+                    <dd>{cushionText}</dd>
                   </div>
                 </dl>
-                {failingNowLine !== null && <p className="panel-note">{failingNowLine}</p>}
-                {guidanceLine !== null && <p className="panel-note">{guidanceLine}</p>}
-              </section>
+              )}
 
               <form className="panel-form" onSubmit={submitAccountLimit}>
                 <label>
@@ -2260,7 +2276,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
         </div>
       )}
 
-      {snapshot.regulatorNoticeOpen && (
+      {snapshot.regulatorEnabled && snapshot.regulatorNoticeOpen && (
         <div className="regulator-card" role="alert">
           <h2>{noticeCard.title}</h2>
           {noticeCard.paragraphs.map((paragraph) => (
@@ -2272,7 +2288,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
         </div>
       )}
 
-      {snapshot.regulatorLiftedOpen && (
+      {snapshot.regulatorEnabled && snapshot.regulatorLiftedOpen && (
         <div className="regulator-card" role="alert">
           <h2>{liftedCard.title}</h2>
           {liftedCard.paragraphs.map((paragraph) => (
@@ -2296,7 +2312,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
         </div>
       )}
 
-      {snapshot.regulatorEndOpen && (
+      {snapshot.regulatorEnabled && snapshot.regulatorEndOpen && (
         <div className="regulator-card end" role="alert">
           <h2>The regulator has closed this bank</h2>
           <p>

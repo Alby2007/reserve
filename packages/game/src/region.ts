@@ -80,3 +80,21 @@ export function licenceText(town: RegionTown): string {
 export function moneyLeftAfterPlot(plot: PlotDefinition): number {
   return DEFAULT_STARTING_CASH_PENCE - plot.pricePence;
 }
+
+/** The new-game regulator choice; Regulated is the default. */
+export const REGULATOR_CHOICES = [
+  {
+    enabled: true,
+    label: 'Regulated',
+    description:
+      "The regulator watches your bank's own money and can close it if you let it run too low.",
+  },
+  {
+    enabled: false,
+    label: 'Free run',
+    description:
+      "No regulator. Your bank can't be closed, so you can learn and build at your own pace.",
+  },
+] as const;
+
+export const DEFAULT_REGULATOR_ENABLED = true;

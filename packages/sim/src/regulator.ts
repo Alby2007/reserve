@@ -115,6 +115,7 @@ export function noteRegulatorDeposit(world: World): void {
  * recoveries are already reflected in the ledger.
  */
 export function processRegulatorMidnight(world: World): SimEvent[] {
+  if (!world.regulatorEnabled) return [];
   if (world.regulator.state === 'closed') return [];
   if (!world.regulator.hasTakenDeposit) return [];
 

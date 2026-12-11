@@ -1573,3 +1573,10 @@ button:disabled {
 .regulator-card.end {
   border-color: #e76f51;
 }
+
+.mode-badge {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid #aab7ad;
+  border-radius: 999px;
+  font-size: 0.78rem;
+}

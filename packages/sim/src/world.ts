@@ -554,10 +554,14 @@ export interface WorldConfig {
   width?: number;
   height?: number;
   plotId?: PlotId;
+  /** Fixed at creation; defaults to true. */
+  regulatorEnabled?: boolean;
 }
 
 export interface World {
   seed: number;
+  /** Whether the regulator can act. Set at creation and never changed by any command. */
+  regulatorEnabled: boolean;
   tick: number;
   prng: PrngState;
   /** Independent seeded stream for hidden borrower means and recovery inputs.
@@ -696,6 +700,11 @@ export function createWorld(config: WorldConfig): World {
     throw new Error('Plot width and height cannot be passed when plotId is given');
   }
 
+  const regulatorEnabled = config.regulatorEnabled ?? true;
+  if (typeof regulatorEnabled !== 'boolean') {
+    throw new Error('regulatorEnabled must be a boolean');
+  }
+
   const plot = config.plotId === undefined ? undefined : getPlotDefinition(config.plotId);
   const width = requireDimension(plot?.width ?? config.width ?? DEFAULT_PLOT_WIDTH, 'Plot width');
   const height = requireDimension(
@@ -747,6 +756,7 @@ export function createWorld(config: WorldConfig): World {
 
   return {
     seed: config.seed,
+    regulatorEnabled,
     tick: 0,
     prng,
     creditPrng,

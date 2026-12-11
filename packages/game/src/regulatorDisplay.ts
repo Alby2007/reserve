@@ -162,3 +162,41 @@ export function regulatorLiftedCardModel(
     buttonText: 'Keep going',
   };
 }
+
+export interface RegulatorHudView {
+  failingNowLine: string | null;
+  guidanceLine: string | null;
+  modeLabel: string | null;
+  cushionText: string | null;
+}
+
+/** What the HUD shows about the regulator. A free run shows plain figures and no regulator wording. */
+export function regulatorHudView(
+  regulatorEnabled: boolean,
+  status: RegulatorStatus,
+): RegulatorHudView {
+  if (regulatorEnabled) {
+    return {
+      failingNowLine: regulatorFailingNowLine(status),
+      guidanceLine: regulatorGuidanceLine(status),
+      modeLabel: null,
+      cushionText: null,
+    };
+  }
+  return {
+    failingNowLine: null,
+    guidanceLine: null,
+    modeLabel: FREE_RUN_LABEL,
+    cushionText: cushionNoRegulatorText(status.ownMoneyPence, status.amountLentPence),
+  };
+}
+
+export const FREE_RUN_LABEL = 'Free run';
+export const CUSHION_NO_REGULATOR_LABEL = 'Cushion (no regulator)';
+
+/** Plain information for a free-run bank: own money as a share of what is lent out. */
+export function cushionNoRegulatorText(ownMoneyPence: number, amountLentPence: number): string {
+  if (amountLentPence <= 0) return 'Nothing lent out';
+  if (ownMoneyPence < 0) return 'Below zero';
+  return `${((ownMoneyPence * 100) / amountLentPence).toFixed(1)}% of lent out`;
+}
