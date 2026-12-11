@@ -144,12 +144,12 @@ describe('clean right-click tracking', () => {
   });
 });
 
-describe('hover inspection is tool-independent', () => {
+describe('room popup tool clearing', () => {
   it('room popup model for a null tool with no hovered room is empty', () => {
     expect(roomPanelModel(null, null)).toBeNull();
   });
 
-  it('room popup model still renders for a hovered room in neutral', () => {
+  it('room popup model clears for a hovered room once the tool is put away', () => {
     const hovered = {
       roomType: 'banking-hall' as const,
       valid: false,
@@ -159,9 +159,7 @@ describe('hover inspection is tool-independent', () => {
         { id: 'area', text: 'At least 20 interior tiles (currently 4)', met: false },
       ],
     };
-    const model = roomPanelModel(null, hovered as never);
-    expect(model).not.toBeNull();
-    expect(model?.rows).toHaveLength(2);
+    expect(roomPanelModel(null, hovered as never)).toBeNull();
   });
 });
 

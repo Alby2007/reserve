@@ -599,6 +599,17 @@ describe('deposit movement view', () => {
     expect(view.summaryLine).toContain('took out £2,000.');
     expect(view.summaryLine).not.toContain('including');
   });
+  it('does not attribute leavers when nobody closed an account', () => {
+    const view = depositMovementView({
+      ...base,
+      savingsClosed: 0,
+      currentClosed: 0,
+      priceFactor: 0.5,
+      serviceFactor: 0.6,
+      trustFactor: 0.7,
+    });
+    expect(view.pushLine).toBe('No customers closed accounts in the last 7 days.');
+  });
   it('picks trust when the trust factor is furthest below neutral', () => {
     expect(
       depositMovementView({ ...base, priceFactor: 0.95, serviceFactor: 0.95, trustFactor: 0.4 })

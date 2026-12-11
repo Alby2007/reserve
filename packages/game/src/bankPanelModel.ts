@@ -590,13 +590,16 @@ export function depositMovementView(input: {
   ];
   gaps.sort((a, b) => b[1] - a[1]);
   const [worst, gap] = gaps[0]!;
+  const closures = input.savingsClosed + input.currentClosed;
   const pushLine =
-    gap <= 0
-      ? 'Nothing is pushing savers away right now.'
-      : worst === 'service'
-        ? 'Most leavers are reacting to service.'
-        : worst === 'rate'
-          ? 'Most leavers are reacting to your rate.'
-          : 'Most leavers are reacting to trust.';
+    closures === 0
+      ? 'No customers closed accounts in the last 7 days.'
+      : gap <= 0
+        ? 'Nothing is pushing savers away right now.'
+        : worst === 'service'
+          ? 'Most leavers are reacting to service.'
+          : worst === 'rate'
+            ? 'Most leavers are reacting to your rate.'
+            : 'Most leavers are reacting to trust.';
   return { summaryLine, rateLine, serviceLine, trustLine, pushLine };
 }
