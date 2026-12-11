@@ -779,6 +779,8 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
     averageDepositRateBps: snapshot.depositCost.averageDepositRateBps,
     loansOutstandingPence: snapshot.depositCost.loansOutstandingPence,
     unlentDepositsPence: snapshot.depositCost.unlentDepositsPence,
+    unlentInReservesPence: snapshot.depositCost.unlentInReservesPence,
+    unlentIdleCashPence: snapshot.depositCost.unlentIdleCashPence,
     dailyCarryPence: snapshot.depositCost.dailyCarryPence,
   });
   const failingNowLine = regulatorFailingNowLine(snapshot.regulator);

@@ -415,6 +415,7 @@ type WorldTilesChangedEvent
 type WorldTime
 typicalDailyWithdrawalsPence
 unlentDepositsPence
+unlentDepositStoragePence
 vaultCashAccountId
 vaultRemainingCapacity
 visitDayMultiplier

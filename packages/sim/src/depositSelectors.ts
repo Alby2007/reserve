@@ -7,7 +7,13 @@ import { ACCOUNT_IDS } from './ledger.js';
 import { toMoney } from './money.js';
 import { productPricePart, townServiceSummary } from './town.js';
 import { trustAppealFactor } from './trust.js';
-import type { DepositProduct, World } from './world.js';
+import {
+  getDrawerCashBalance,
+  getReservesBalance,
+  getTotalVaultCashBalance,
+  type DepositProduct,
+  type World,
+} from './world.js';
 
 export function savingsBalancePence(world: World): number {
   return world.savingsAccounts
@@ -42,12 +48,39 @@ export function unlentDepositsPence(world: World): number {
   return Math.max(0, totalDepositsPence(world) - loansOutstandingPence(world));
 }
 
+/** Where the unlent deposit pile is sitting for display: reserve-account money
+ * earns the reserve rate, while vault and drawer cash earns nothing. Amounts
+ * are capped at the unlent pile; they are an explanatory allocation, not a
+ * behavioural claim about tagged money. */
+export function unlentDepositStoragePence(world: World): {
+  reservesPence: number;
+  idleCashPence: number;
+} {
+  const unlent = unlentDepositsPence(world);
+  const reservesPence = Math.min(unlent, getReservesBalance(world));
+  const vaultAndDrawerCashPence =
+    getTotalVaultCashBalance(world) +
+    world.branches.reduce((total, branch) => total + getDrawerCashBalance(world, branch), 0);
+  return {
+    reservesPence,
+    idleCashPence: Math.min(unlent - reservesPence, vaultAndDrawerCashPence),
+  };
+}
+
 /** Daily carry of the unlent deposit pile in pence, rounded toward zero.
- * Positive means a cost: savers are being paid more than the reserve rate the
- * pile earns. Negative means the pile earns the bank money. */
+ * Positive means a cost. Deposit interest is paid on the whole unlent pile;
+ * only the portion actually sitting in the reserve account earns the reserve
+ * rate. Vault and drawer cash earns nothing. */
 export function dailyCarryPence(world: World): number {
-  const spreadBps = averageDepositRateBps(world) - RESERVE_ANNUAL_RATE_BPS;
-  return Math.trunc((unlentDepositsPence(world) * spreadBps) / 10_000 / DAYS_PER_YEAR);
+  const unlent = unlentDepositsPence(world);
+  if (unlent === 0) return 0;
+  const depositCost = Math.trunc((unlent * averageDepositRateBps(world)) / 10_000 / DAYS_PER_YEAR);
+  const reserveEarnings = Math.trunc(
+    (unlentDepositStoragePence(world).reservesPence * RESERVE_ANNUAL_RATE_BPS) /
+      10_000 /
+      DAYS_PER_YEAR,
+  );
+  return depositCost - reserveEarnings;
 }
 
 /** The appeal decomposition exactly as the town computes it, reusing the same

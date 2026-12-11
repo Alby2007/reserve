@@ -87,6 +87,7 @@ import {
   savingsBalancePence,
   totalDepositsPence,
   unlentDepositsPence,
+  unlentDepositStoragePence,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
@@ -236,6 +237,8 @@ export interface HudSnapshot {
     averageDepositRateBps: number;
     loansOutstandingPence: number;
     unlentDepositsPence: number;
+    unlentInReservesPence: number;
+    unlentIdleCashPence: number;
     dailyCarryPence: number;
   };
   depositMovement: {
@@ -948,6 +951,7 @@ export class GameController {
     const branch = getActiveBranch(this.world);
     const vaultCashPence = getVaultCashBalance(this.world, branch);
     const drawerCashByCounter = drawerCashEntries(this.world, branch);
+    const depositStorage = unlentDepositStoragePence(this.world);
 
     return {
       day: time.day,
@@ -1085,6 +1089,8 @@ export class GameController {
         averageDepositRateBps: averageDepositRateBps(this.world),
         loansOutstandingPence: loansOutstandingPence(this.world),
         unlentDepositsPence: unlentDepositsPence(this.world),
+        unlentInReservesPence: depositStorage.reservesPence,
+        unlentIdleCashPence: depositStorage.idleCashPence,
         dailyCarryPence: dailyCarryPence(this.world),
       },
       depositMovement: {
