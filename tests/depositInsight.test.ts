@@ -20,6 +20,7 @@ import {
   toMoney,
   totalDepositsPence,
   townServiceSummary,
+  unlentDepositStoragePence,
   trustAppealFactor,
   unlentDepositsPence,
   type World,
@@ -65,6 +66,17 @@ function addAccount(
   world.nextSavingsAccountNumber = Math.max(world.nextSavingsAccountNumber, highest + 1);
 }
 
+function leaveReservesPence(world: World, leavePence: number): void {
+  const current = world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0;
+  const move = current - leavePence;
+  if (move <= 0) return;
+  const result = postTransaction(world.ledger, world.tick, 'Move reserves to vault', [
+    { accountId: 'cash-branch-1', amount: toMoney(move) },
+    { accountId: ACCOUNT_IDS.reserves, amount: toMoney(-move) },
+  ]);
+  expect(result.ok).toBe(true);
+}
+
 describe('deposit cost selectors', () => {
   it('computes balances by product and the weighted average rate', () => {
     const world = bankWorld();
@@ -98,6 +110,40 @@ describe('deposit cost selectors', () => {
     world.savingsRateBps = 100;
     addAccount(world, 'account-1', 'savings', 280_000);
     expect(dailyCarryPence(world)).toBeLessThan(0);
+  });
+
+  it('mostly vault cash earns nothing: the playtest example costs about £60 a day', () => {
+    const world = bankWorld();
+    world.savingsRateBps = 200;
+    leaveReservesPence(world, 25_300);
+    addAccount(world, 'account-1', 'savings', 8_438_400);
+
+    expect(unlentDepositsPence(world)).toBe(8_438_400);
+    expect(unlentDepositStoragePence(world)).toEqual({
+      reservesPence: 25_300,
+      idleCashPence: 8_413_100,
+    });
+    // £84,384 of 2% deposits cost £60.27/day; £253 in reserves earns £0.18/day.
+    expect(dailyCarryPence(world)).toBe(6_009);
+  });
+
+  it('mostly reserves earns the reserve rate on the unlent pile', () => {
+    const world = bankWorld();
+    world.savingsRateBps = 200;
+    addAccount(world, 'account-1', 'savings', 280_000);
+
+    expect(unlentDepositStoragePence(world)).toEqual({
+      reservesPence: 280_000,
+      idleCashPence: 0,
+    });
+    expect(dailyCarryPence(world)).toBe(0);
+  });
+
+  it('no deposits have no unlent storage or carry', () => {
+    const world = bankWorld();
+    expect(totalDepositsPence(world)).toBe(0);
+    expect(unlentDepositStoragePence(world)).toEqual({ reservesPence: 0, idleCashPence: 0 });
+    expect(dailyCarryPence(world)).toBe(0);
   });
 
   it('carry is zero when nothing is unlent, and every-deposit-lent means zero unlent', () => {

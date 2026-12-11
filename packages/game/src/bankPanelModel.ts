@@ -481,14 +481,19 @@ export function depositCostView(input: {
   averageDepositRateBps: number;
   loansOutstandingPence: number;
   unlentDepositsPence: number;
+  unlentInReservesPence: number;
+  unlentIdleCashPence: number;
   dailyCarryPence: number;
 }): DepositCostView {
   const ratePct = (input.savingsRateBps / 100).toFixed(2);
   const avgPct = (input.averageDepositRateBps / 100).toFixed(2);
   const lines = [
     `Deposits: ${formatWholePounds(input.totalDepositsPence)} (savings ${formatWholePounds(input.savingsBalancePence)} at ${ratePct}%, current ${formatWholePounds(input.currentBalancePence)} at 0%). Average cost ${avgPct}%.`,
-    `Lent out: ${formatWholePounds(input.loansOutstandingPence)}. Not lent: ${formatWholePounds(input.unlentDepositsPence)}, earning the reserve rate of 2.00%.`,
+    `Lent out: ${formatWholePounds(input.loansOutstandingPence)}. Not lent: ${formatWholePounds(input.unlentDepositsPence)} — ${formatWholePounds(input.unlentInReservesPence)} in the reserve account earning 2.00%, ${formatWholePounds(input.unlentIdleCashPence)} as idle cash earning nothing.`,
   ];
+  if (input.totalDepositsPence === 0) {
+    return { lines, carryLine: 'No deposits yet.', carryIsWarning: false };
+  }
   if (input.unlentDepositsPence === 0) {
     return { lines, carryLine: 'Every deposit is lent out.', carryIsWarning: false };
   }
@@ -585,13 +590,16 @@ export function depositMovementView(input: {
   ];
   gaps.sort((a, b) => b[1] - a[1]);
   const [worst, gap] = gaps[0]!;
+  const closures = input.savingsClosed + input.currentClosed;
   const pushLine =
-    gap <= 0
-      ? 'Nothing is pushing savers away right now.'
-      : worst === 'service'
-        ? 'Most leavers are reacting to service.'
-        : worst === 'rate'
-          ? 'Most leavers are reacting to your rate.'
-          : 'Most leavers are reacting to trust.';
+    closures === 0
+      ? 'No customers closed accounts in the last 7 days.'
+      : gap <= 0
+        ? 'Nothing is pushing savers away right now.'
+        : worst === 'service'
+          ? 'Most leavers are reacting to service.'
+          : worst === 'rate'
+            ? 'Most leavers are reacting to your rate.'
+            : 'Most leavers are reacting to trust.';
   return { summaryLine, rateLine, serviceLine, trustLine, pushLine };
 }

@@ -495,6 +495,8 @@ describe('deposit cost view', () => {
     averageDepositRateBps: 225,
     loansOutstandingPence: 0,
     unlentDepositsPence: 800_000,
+    unlentInReservesPence: 200_000,
+    unlentIdleCashPence: 600_000,
     dailyCarryPence: 100,
   };
   it('formats the deposit lines', () => {
@@ -503,7 +505,7 @@ describe('deposit cost view', () => {
       'Deposits: £8,000 (savings £6,000 at 3.00%, current £2,000 at 0%). Average cost 2.25%.',
     );
     expect(view.lines[1]).toBe(
-      'Lent out: £0. Not lent: £8,000, earning the reserve rate of 2.00%.',
+      'Lent out: £0. Not lent: £8,000 — £2,000 in the reserve account earning 2.00%, £6,000 as idle cash earning nothing.',
     );
   });
   it('warns when carry costs money', () => {
@@ -520,6 +522,10 @@ describe('deposit cost view', () => {
     const view = depositCostView({ ...base, unlentDepositsPence: 0 });
     expect(view.carryLine).toBe('Every deposit is lent out.');
     expect(view.carryIsWarning).toBe(false);
+  });
+  it('does not claim every deposit is lent when there are no deposits', () => {
+    const view = depositCostView({ ...base, totalDepositsPence: 0, unlentDepositsPence: 0 });
+    expect(view.carryLine).toBe('No deposits yet.');
   });
   it('roughly break even when carry is exactly zero with unlent deposits', () => {
     const view = depositCostView({ ...base, dailyCarryPence: 0 });
@@ -592,6 +598,17 @@ describe('deposit movement view', () => {
     const view = depositMovementView({ ...base, closedPence: 0 });
     expect(view.summaryLine).toContain('took out £2,000.');
     expect(view.summaryLine).not.toContain('including');
+  });
+  it('does not attribute leavers when nobody closed an account', () => {
+    const view = depositMovementView({
+      ...base,
+      savingsClosed: 0,
+      currentClosed: 0,
+      priceFactor: 0.5,
+      serviceFactor: 0.6,
+      trustFactor: 0.7,
+    });
+    expect(view.pushLine).toBe('No customers closed accounts in the last 7 days.');
   });
   it('picks trust when the trust factor is furthest below neutral', () => {
     expect(

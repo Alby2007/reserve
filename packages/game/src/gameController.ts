@@ -87,9 +87,11 @@ import {
   savingsBalancePence,
   totalDepositsPence,
   unlentDepositsPence,
+  unlentDepositStoragePence,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
+import { REGULATOR_THIN_WARNING_MESSAGE } from './regulatorDisplay';
 import { normaliseSaveName, type ReserveSaveFile, type SaveKind } from './saveFormat';
 import { defaultSaveName } from './saveViewModel';
 import { plotJoinerEffectText } from './plotText';
@@ -162,6 +164,7 @@ export interface HudSnapshot {
   drawerRefillShortfall: boolean;
   regulator: RegulatorStatus;
   regulatorNoticeOpen: boolean;
+  regulatorLiftedOpen: boolean;
   regulatorEndOpen: boolean;
   savingsRateBps: number;
   rivalSavingsRateBps: number;
@@ -234,6 +237,8 @@ export interface HudSnapshot {
     averageDepositRateBps: number;
     loansOutstandingPence: number;
     unlentDepositsPence: number;
+    unlentInReservesPence: number;
+    unlentIdleCashPence: number;
     dailyCarryPence: number;
   };
   depositMovement: {
@@ -340,7 +345,7 @@ function cloneCommand(command: Command): Command {
   return jsonClone(command);
 }
 
-function commandLabel(command: Command): string {
+function commandLabel(command: Command, world: World): string {
   switch (command.type) {
     case 'build.foundation':
       return 'Foundation';
@@ -406,8 +411,12 @@ function commandLabel(command: Command): string {
       return command.role === 'loan-officer' ? 'Hire loan officer' : 'Hire teller';
     case 'staff.pass':
       return 'Pass candidate';
-    case 'staff.fire':
-      return 'Fire teller';
+    case 'staff.fire': {
+      const role = world.branches
+        .flatMap((branch) => branch.staff)
+        .find((staff) => staff.id === command.staffId)?.role;
+      return role === 'loan-officer' ? 'Fire loan officer' : 'Fire teller';
+    }
     case 'counter.set-cash-band':
       return 'Counter cash band';
   }
@@ -482,6 +491,7 @@ export class GameController {
     controller.roomEvaluations = null;
     controller.cashRuleGuardActive = false;
     controller.regulatorNoticeOpen = false;
+    controller.regulatorLiftedOpen = false;
     controller.regulatorEndOpen = controller.world.regulator.state === 'closed';
     controller.snapshot = controller.createSnapshot();
     return controller;
@@ -696,6 +706,7 @@ export class GameController {
 
   public sendCommand(command: Command): SimEvent[] {
     this.commandLog.push({ tick: this.world.tick, command: cloneCommand(command) });
+    const label = commandLabel(command, this.world);
     const events = applyCommand(this.world, command);
     this.invalidateDerivedWorldState(events);
     const rejection = events.find(
@@ -707,7 +718,7 @@ export class GameController {
         rejection === undefined
           ? command.type === 'branch.open'
             ? 'Open. Customers can join from tomorrow.'
-            : `${commandLabel(command)} accepted`
+            : `${label} accepted`
           : `Rejected: ${rejection.reason}`,
       tone: 'info',
     };
@@ -828,19 +839,32 @@ export class GameController {
   };
 
   private noteRegulatorEvent(events: readonly SimEvent[]): void {
+    if (events.some((event) => event.type === 'regulator.warned')) {
+      this.lastMessage = { text: REGULATOR_THIN_WARNING_MESSAGE, tone: 'info' };
+    }
     if (events.some((event) => event.type === 'regulator.notice-served')) {
       this.speed = 0;
       this.regulatorNoticeOpen = true;
     }
+    if (events.some((event) => event.type === 'regulator.notice-lifted')) {
+      this.speed = 0;
+      this.regulatorLiftedOpen = true;
+    }
     if (events.some((event) => event.type === 'regulator.closed')) {
       this.speed = 0;
       this.regulatorNoticeOpen = false;
+      this.regulatorLiftedOpen = false;
       this.regulatorEndOpen = true;
     }
   }
 
   public dismissRegulatorNotice(): void {
     this.regulatorNoticeOpen = false;
+    this.notify();
+  }
+
+  public dismissRegulatorLifted(): void {
+    this.regulatorLiftedOpen = false;
     this.notify();
   }
 
@@ -878,6 +902,7 @@ export class GameController {
 
   private cashRuleGuardActive = false;
   private regulatorNoticeOpen = false;
+  private regulatorLiftedOpen = false;
   private regulatorEndOpen = false;
 
   private noteCashPolicyEvent(events: readonly SimEvent[]): void {
@@ -926,6 +951,7 @@ export class GameController {
     const branch = getActiveBranch(this.world);
     const vaultCashPence = getVaultCashBalance(this.world, branch);
     const drawerCashByCounter = drawerCashEntries(this.world, branch);
+    const depositStorage = unlentDepositStoragePence(this.world);
 
     return {
       day: time.day,
@@ -943,6 +969,7 @@ export class GameController {
       drawerRefillShortfall: drawersShortAtNextRefill(drawerCashByCounter, vaultCashPence),
       regulator: getRegulatorStatus(this.world),
       regulatorNoticeOpen: this.regulatorNoticeOpen,
+      regulatorLiftedOpen: this.regulatorLiftedOpen,
       regulatorEndOpen: this.regulatorEndOpen,
       savingsRateBps: this.world.savingsRateBps,
       rivalSavingsRateBps: this.world.town.rivalSavingsRateBps,
@@ -1062,6 +1089,8 @@ export class GameController {
         averageDepositRateBps: averageDepositRateBps(this.world),
         loansOutstandingPence: loansOutstandingPence(this.world),
         unlentDepositsPence: unlentDepositsPence(this.world),
+        unlentInReservesPence: depositStorage.reservesPence,
+        unlentIdleCashPence: depositStorage.idleCashPence,
         dailyCarryPence: dailyCarryPence(this.world),
       },
       depositMovement: {

@@ -191,15 +191,17 @@ only on the relevant change. Once closed, `applyCommand` rejects every command w
 "The regulator has closed this bank." and `step` returns after advancing only the tick.
 
 `getRegulatorStatus` is the single screen-facing query. It returns the rating, days left, own
-money, amount lent, and the own-money or lending reduction needed to reach either the 5% notice
-minimum or the 8% healthy cushion. Emergency borrowing is cushion-neutral by construction because
-reserves rise while the central-bank liability is subtracted in own money.
+money, amount lent, the own-money or lending reduction needed to reach either the 5% notice
+minimum or the 8% healthy cushion, the count of clear midnights still needed, whether the check is
+active, and whether current figures would fail that minimum intraday. Emergency borrowing is
+cushion-neutral by construction because reserves rise while the central-bank liability is
+subtracted in own money.
 
 `SAVE_VERSION` 38 adds regulator state without migration. The stress runner accepts closure as a
 valid terminal state and reports the closure day rather than expecting further loan processing.
-The game controller copies the query result into the HUD snapshot, pauses on notice or closure,
-blocks manual saves and autosaves once closed, and drives the notice card, Bank-panel regulator
-section and end screen from snapshot values only.
+The game controller copies the query result into the HUD snapshot, pauses on notice, notice-lift or
+closure, blocks manual saves and autosaves once closed, and drives the notice and lifted cards,
+thin-cushion message, Bank-panel regulator section and end screen from snapshot values only.
 
 ## Tile capital components, quotes and removal economics
 

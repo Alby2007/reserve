@@ -330,6 +330,7 @@ export {
   savingsBalancePence,
   totalDepositsPence,
   unlentDepositsPence,
+  unlentDepositStoragePence,
 } from './depositSelectors.js';
 export { getRegulatorStatus } from './regulator.js';
 export type { RegulatorStatus } from './regulator.js';

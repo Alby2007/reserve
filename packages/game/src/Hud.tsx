@@ -67,6 +67,13 @@ import {
 } from './bankPanelModel';
 import { clampedHoverCardLeft } from './staffMenuModel';
 import { DRAWERS_SHORT_WARNING, drawerCashTooltip } from './drawerCashDisplay';
+import {
+  regulatorFailingNowLine,
+  regulatorGuidanceLine,
+  regulatorLiftedCardModel,
+  regulatorNoticeCardModel,
+  regulatorStateLabel,
+} from './regulatorDisplay';
 import type { GameController } from './gameController';
 import {
   inMarketBorrowersText,
@@ -772,8 +779,14 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
     averageDepositRateBps: snapshot.depositCost.averageDepositRateBps,
     loansOutstandingPence: snapshot.depositCost.loansOutstandingPence,
     unlentDepositsPence: snapshot.depositCost.unlentDepositsPence,
+    unlentInReservesPence: snapshot.depositCost.unlentInReservesPence,
+    unlentIdleCashPence: snapshot.depositCost.unlentIdleCashPence,
     dailyCarryPence: snapshot.depositCost.dailyCarryPence,
   });
+  const failingNowLine = regulatorFailingNowLine(snapshot.regulator);
+  const guidanceLine = regulatorGuidanceLine(snapshot.regulator);
+  const noticeCard = regulatorNoticeCardModel(snapshot.regulator, snapshot.vaultCashPence);
+  const liftedCard = regulatorLiftedCardModel(snapshot.regulator);
   const depositMovement = depositMovementView({
     savingsOpened: snapshot.depositMovement.savings.opened,
     savingsClosed: snapshot.depositMovement.savings.closed,
@@ -1022,7 +1035,16 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
         <span>Served {snapshot.servedToday}</span>
         <span>Gave up {snapshot.gaveUpToday}</span>
         <span>Queuing {snapshot.queuingCustomers}</span>
-        {snapshot.regulator.state === 'thin' && (
+        {failingNowLine !== null && (
+          <button
+            className="regulator-warning"
+            type="button"
+            onClick={() => controller.setOpenPanel('bank')}
+          >
+            {failingNowLine}
+          </button>
+        )}
+        {snapshot.regulator.state === 'thin' && failingNowLine === null && (
           <span className="regulator-warning">Thin cushion</span>
         )}
         {snapshot.regulator.state === 'under-notice' && (
@@ -1262,43 +1284,12 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                 <h3>Regulator</h3>
                 <dl className="panel-grid">
                   <div>
-                    <dt>Own money</dt>
-                    <dd>{formatMoney(snapshot.regulator.ownMoneyPence)}</dd>
-                  </div>
-                  <div>
-                    <dt>Lent out</dt>
-                    <dd>{formatMoney(snapshot.regulator.amountLentPence)}</dd>
-                  </div>
-                  <div>
                     <dt>Rating</dt>
-                    <dd>
-                      {snapshot.regulator.state === 'under-notice'
-                        ? 'Under notice'
-                        : snapshot.regulator.state[0]?.toUpperCase() +
-                          snapshot.regulator.state.slice(1)}
-                    </dd>
+                    <dd>{regulatorStateLabel(snapshot.regulator)}</dd>
                   </div>
                 </dl>
-                {(snapshot.regulator.state === 'thin' ||
-                  snapshot.regulator.state === 'under-notice') &&
-                  (() => {
-                    const ownNeeded =
-                      snapshot.regulator.state === 'thin'
-                        ? snapshot.regulator.ownMoneyNeededForHealthyPence
-                        : snapshot.regulator.ownMoneyNeededForMinimumPence;
-                    const lendingReduction =
-                      snapshot.regulator.state === 'thin'
-                        ? snapshot.regulator.lendingReductionForHealthyPence
-                        : snapshot.regulator.lendingReductionForMinimumPence;
-                    return (
-                      <p className="panel-note">
-                        Needs {formatMoney(ownNeeded)} more of your own money
-                        {lendingReduction > 0
-                          ? `, or ${formatMoney(lendingReduction)} less out on loan.`
-                          : '.'}
-                      </p>
-                    );
-                  })()}
+                {failingNowLine !== null && <p className="panel-note">{failingNowLine}</p>}
+                {guidanceLine !== null && <p className="panel-note">{guidanceLine}</p>}
               </section>
 
               <form className="panel-form" onSubmit={submitAccountLimit}>
@@ -2252,17 +2243,24 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
 
       {snapshot.regulatorNoticeOpen && (
         <div className="regulator-card" role="alert">
-          <h2>Regulator notice</h2>
-          <p>
-            The regulator is worried that your bank does not have enough of its own money behind its
-            loans. You have {snapshot.regulator.daysLeft ?? 0} days to repair it.
-          </p>
-          <p>
-            You can stop new lending, cut staff, sell what you do not need, or earn more from rates
-            and fees. Any of these may help; none is guaranteed to be enough.
-          </p>
+          <h2>{noticeCard.title}</h2>
+          {noticeCard.paragraphs.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
           <button type="button" onClick={() => controller.dismissRegulatorNotice()}>
-            Keep going
+            {noticeCard.buttonText}
+          </button>
+        </div>
+      )}
+
+      {snapshot.regulatorLiftedOpen && (
+        <div className="regulator-card" role="alert">
+          <h2>{liftedCard.title}</h2>
+          {liftedCard.paragraphs.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+          <button type="button" onClick={() => controller.dismissRegulatorLifted()}>
+            {liftedCard.buttonText}
           </button>
         </div>
       )}
@@ -2271,7 +2269,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
         <div className="regulator-card end" role="alert">
           <h2>The regulator has closed this bank</h2>
           <p>
-            Day {snapshot.day}. Own money {formatMoney(snapshot.regulator.ownMoneyPence)}; lent out{' '}
+            Day {snapshot.day}. Your money {formatMoney(snapshot.regulator.ownMoneyPence)}; lent out{' '}
             {formatMoney(snapshot.regulator.amountLentPence)}.
           </p>
           <div className="form-buttons">
