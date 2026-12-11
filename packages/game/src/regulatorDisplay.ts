@@ -68,7 +68,7 @@ export function regulatorNoticeCardModel(
   const reason =
     status.ownMoneyPence < 0
       ? 'The regulator is worried that your money is below zero.'
-      : 'The regulator is worried that you do not have enough of your money behind your loans.';
+      : 'The regulator is worried that too little of your money is behind your loans.';
   const actions = [
     ...(status.amountLentPence > 0 ? ['stop new lending or reduce what is out on loan'] : []),
     'cut staff',
