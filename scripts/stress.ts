@@ -776,7 +776,8 @@ function runWorld(
     // Midnight processing happens inside the step that reaches minuteOfDay 0
     // (tick 0 is 08:00, so this is not a round multiple of 1440).
     const midnightAhead = worldTimeAtTick(world.tick + 1).minuteOfDay === 0;
-    const closedBeforeStep = world.regulator.state === 'closed';
+    const closedBeforeStep =
+      world.regulator.state === 'closed' || world.insolvency.state === 'administration';
     const loansBefore = midnightAhead && !closedBeforeStep ? snapshotLoans(world) : null;
 
     step(world);

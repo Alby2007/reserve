@@ -17,6 +17,7 @@ import {
   type SimEvent,
   type World,
 } from '@reserve/sim';
+import { stripInsolvencyState } from './helpers/stripInsolvency.js';
 import { buildPaceBank, paceBankCommands } from '../scripts/paceBank.ts';
 
 // Hashes captured on main (ac75dd1, post return-cooling-off) by
@@ -71,7 +72,7 @@ function buildOperatingBank(world: World, enableLoans = true): void {
 }
 
 function stripDisplayOnlyFields(world: World): World {
-  const clone = structuredClone(world);
+  const clone = structuredClone(stripInsolvencyState(world));
   // regulatorEnabled entered the world for the free-run choice; stripping it keeps
   // the comparison exact. It changes no behaviour while the regulator stays enabled.
   delete (clone as unknown as Record<string, unknown>)['regulatorEnabled'];

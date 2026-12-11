@@ -18,6 +18,9 @@ export {
   MINUTES_PER_TICK,
   SAFE_COST_PENCE,
   SAVE_VERSION,
+  INSOLVENCY_CLEAR_MIDNIGHTS,
+  INSOLVENCY_WARNING_DAYS,
+  STAFF_QUIT_UNPAID_DAYS,
   REGULATOR_CLEAR_MIDNIGHTS,
   REGULATOR_HEALTHY_CUSHION_BPS,
   REGULATOR_NOTICE_CUSHION_BPS,
@@ -143,7 +146,11 @@ export type {
 
 export type {
   CashPolicyCollectEvent,
+  InsolvencyAdministrationEvent,
+  InsolvencyLiftedEvent,
+  InsolvencyWarnedEvent,
   RegulatorClosedEvent,
+  StaffQuitEvent,
   RegulatorNoticeLiftedEvent,
   RegulatorNoticeServedEvent,
   RegulatorWarnedEvent,
@@ -275,6 +282,8 @@ export type {
   Tile,
   Weather,
   WeatherState,
+  InsolvencyState,
+  InsolvencyStateName,
   RegulatorState,
   RegulatorStateName,
   World,
@@ -335,6 +344,8 @@ export {
   unlentDepositsPence,
   unlentDepositStoragePence,
 } from './depositSelectors.js';
+export { getInsolvencyStatus } from './insolvency.js';
+export type { InsolvencyStatus } from './insolvency.js';
 export { getRegulatorStatus } from './regulator.js';
 export type { RegulatorStatus } from './regulator.js';
 export { step } from './step.js';

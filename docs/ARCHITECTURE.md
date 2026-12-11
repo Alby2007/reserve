@@ -204,6 +204,22 @@ state stays `healthy`, no regulator events fire and the bank is never closed; a 
 other state with the flag off is rejected. The HUD then hides regulator cards and shows a "Free run"
 badge and a plain "Cushion (no regulator)" figure. `SAVE_VERSION` 41 adds the flag without migration.
 
+`insolvency.ts` owns the second way a bank ends. World state carries a plain-JSON `insolvency`
+object (`none`, `warned` or `administration`, the deadline, the clear-midnight count, the day's two
+missed-payment flags and the reasons for the latest insolvent night). It applies with the regulator on
+and off. `processInsolvencyMidnight` runs last in the midnight order, after the regulator. A bank is
+insolvent that night if net worth (`getNetWorthBalance`) is below zero, a wage could not be paid
+(`payTeller` in `staff.ts`), or a withdrawal was refused for lack of cash (the `deskCash <
+servedAmount` branch in `banking.ts`, deliberately not the shut-doors refusal in `customers.ts`).
+Nothing is checked before the first deposit, and a regulator closure on the same midnight stands.
+The first insolvent night serves `insolvency.warned` with a deadline `INSOLVENCY_WARNING_DAYS` (5)
+later; `INSOLVENCY_CLEAR_MIDNIGHTS` (2) consecutive clear midnights lift it
+(`insolvency.lifted`); otherwise at the deadline midnight the state becomes `administration`
+(`insolvency.administration`), after which `step` only advances the tick and `applyCommand` rejects
+with "This bank is in administration." A staff member unpaid `STAFF_QUIT_UNPAID_DAYS` (3) days in a
+row leaves the roster with `staff.quit`; any paid day resets `unpaidDays`. A save in administration
+must not also be regulator-closed. `SAVE_VERSION` 42 adds this state without migration.
+
 `SAVE_VERSION` 39 adds the regulator last-lift day without migration; version 38 added the initial regulator state. The stress runner accepts closure as a
 valid terminal state and reports the closure day rather than expecting further loan processing.
 The game controller copies the query result into the HUD snapshot, pauses on notice, notice-lift or

@@ -77,6 +77,12 @@ import {
   regulatorNoticeCardModel,
   regulatorStateLabel,
 } from './regulatorDisplay';
+import {
+  insolvencyEndCardModel,
+  insolvencyLiftedCardModel,
+  insolvencyStatusBarText,
+  insolvencyWarningCardModel,
+} from './insolvencyDisplay';
 import type { GameController } from './gameController';
 import {
   inMarketBorrowersText,
@@ -389,7 +395,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
       getTick: () => controller.getWorld().tick,
       isExternalSaveInFlight: () => manualSaveInFlightRef.current !== null,
       save: async () => {
-        if (snapshot.regulator.state === 'closed') return;
+        if (snapshot.bankEnded) return;
         try {
           await postSave(controller.createSaveFile('', 'autosave'));
           controller.showMessage('Autosaved', 'info');
@@ -800,6 +806,14 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
     snapshot.regulatorNoticeRepeat,
   );
   const liftedCard = regulatorLiftedCardModel(snapshot.regulator, mergedLoanWriteOff);
+  const insolvencyBarText = insolvencyStatusBarText(snapshot.insolvency);
+  const insolvencyWarningCard = insolvencyWarningCardModel(snapshot.insolvency);
+  const insolvencyLiftedCard = insolvencyLiftedCardModel();
+  const insolvencyEndCard = insolvencyEndCardModel(
+    snapshot.day,
+    snapshot.insolvency.netWorthPence,
+    snapshot.totalDepositsPence,
+  );
   const loanWriteOffCard =
     snapshot.loanWriteOff === null ? null : loanWriteOffCardModel(snapshot.loanWriteOff);
   const depositMovement = depositMovementView({
@@ -976,8 +990,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
 
   const submitSaveForm = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    if (saveBusy || manualSaveInFlightRef.current !== null || snapshot.regulator.state === 'closed')
-      return;
+    if (saveBusy || manualSaveInFlightRef.current !== null || snapshot.bankEnded) return;
     const tick = controller.getWorld().tick;
     // Construct before the await: the saved world is the moment Save was pressed,
     // not whatever the running simulation reaches while the network write waits.
@@ -1073,8 +1086,19 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
             Regulator notice: {snapshot.regulator.daysLeft ?? 0} days left
           </button>
         )}
-        {snapshot.regulator.state === 'closed' && (
-          <span className="regulator-warning">Bank closed</span>
+        {insolvencyBarText !== null && (
+          <button
+            className="regulator-warning"
+            type="button"
+            onClick={() => controller.reopenInsolvencyWarning()}
+          >
+            {insolvencyBarText}
+          </button>
+        )}
+        {snapshot.bankEnded && (
+          <span className="regulator-warning">
+            {snapshot.insolvency.state === 'administration' ? 'In administration' : 'Bank closed'}
+          </span>
         )}
         <button
           aria-pressed={openPanel === 'staff'}
@@ -2331,6 +2355,44 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
         </div>
       )}
 
+      {snapshot.insolvencyWarningOpen && snapshot.insolvency.state === 'warned' && (
+        <div className="regulator-card" role="alert">
+          <h2>{insolvencyWarningCard.title}</h2>
+          {insolvencyWarningCard.paragraphs.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+          <button type="button" onClick={() => controller.dismissInsolvencyWarning()}>
+            {insolvencyWarningCard.buttonText}
+          </button>
+        </div>
+      )}
+
+      {snapshot.insolvencyLiftedOpen && (
+        <div className="regulator-card" role="alert">
+          <h2>{insolvencyLiftedCard.title}</h2>
+          <button type="button" onClick={() => controller.dismissInsolvencyLifted()}>
+            {insolvencyLiftedCard.buttonText}
+          </button>
+        </div>
+      )}
+
+      {snapshot.insolvencyEndOpen && (
+        <div className="regulator-card end" role="alert">
+          <h2>{insolvencyEndCard.title}</h2>
+          {insolvencyEndCard.paragraphs.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+          <div className="form-buttons">
+            <button type="button" onClick={onChooseSave}>
+              Choose a save
+            </button>
+            <button type="button" onClick={onMainMenu}>
+              Back to the map
+            </button>
+          </div>
+        </div>
+      )}
+
       {leaveConfirmOpen && (
         <div className="leave-confirm" role="alert">
           <strong>Couldn't save. Leave anyway? Unsaved progress will be lost.</strong>
@@ -2454,7 +2516,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
               Main menu
             </button>
             <button
-              disabled={saveBusy || mainMenuBusy || snapshot.regulator.state === 'closed'}
+              disabled={saveBusy || mainMenuBusy || snapshot.bankEnded}
               type="button"
               onClick={openSaveForm}
             >

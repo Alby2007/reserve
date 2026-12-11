@@ -423,3 +423,14 @@ vaultCashAccountId
 vaultRemainingCapacity
 visitDayMultiplier
 worldTimeAtTick
+INSOLVENCY_CLEAR_MIDNIGHTS
+INSOLVENCY_WARNING_DAYS
+STAFF_QUIT_UNPAID_DAYS
+getInsolvencyStatus
+type InsolvencyAdministrationEvent
+type InsolvencyLiftedEvent
+type InsolvencyState
+type InsolvencyStateName
+type InsolvencyStatus
+type InsolvencyWarnedEvent
+type StaffQuitEvent

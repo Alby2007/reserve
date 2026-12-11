@@ -14,6 +14,7 @@ import {
   VAULT_CAPACITY_PER_SAFE_PENCE,
 } from './constants.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
+import { noteMissedWithdrawal } from './insolvency.js';
 import { noteRegulatorDeposit } from './regulator.js';
 import { deskCashAccountId, ensureAssetAccount } from './world.js';
 import { toMoney, type Money } from './money.js';
@@ -524,6 +525,7 @@ export function completeCustomerTransaction(
   const deskCash = world.ledger.balances[cashAccount] ?? toMoney(0);
   if (deskCash < servedAmount) {
     figures.withdrawalsRefused += 1;
+    noteMissedWithdrawal(world);
     // A collection that cannot be paid rolls to the next day; the customer
     // keeps coming back until the cash is there.
     if (isCollection) {
