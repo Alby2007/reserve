@@ -181,6 +181,7 @@ function formatDuration(milliseconds: number): string {
 function printWorldSummary(
   world: ReturnType<typeof createWorld>,
   durationMilliseconds: number,
+  regulatorClosedDay: number | null,
 ): void {
   const time = worldTimeAtTick(world.tick);
   console.log(`Final time: ${formatWorldTime(time)}`);
@@ -188,6 +189,13 @@ function printWorldSummary(
   for (const branch of world.branches) {
     console.log(
       `${branch.id} vault cash: ${formatMoney(getVaultCashBalance(world, branch))}; pending order: ${formatMoney(branch.pendingCashOrderPence)}`,
+    );
+  }
+  if (world.regulator.state === 'closed') {
+    console.log(
+      regulatorClosedDay === null
+        ? 'Regulator: closed (closure day not seen while running)'
+        : `Regulator: closed on day ${regulatorClosedDay}`,
     );
   }
   console.log(`State hash: ${hashWorld(world)}`);
@@ -202,17 +210,28 @@ try {
     // Wall-clock measurement is deliberately kept in this runner, outside packages/sim.
     const world = createWorld({ seed: options.seed });
 
+    let regulatorClosedDay: number | null = null;
     for (let tick = 0; tick < options.ticks; tick += 1) {
-      step(world);
+      const events = step(world);
+      if (
+        regulatorClosedDay === null &&
+        events.some((event) => event.type === 'regulator.closed')
+      ) {
+        regulatorClosedDay = worldTimeAtTick(world.tick).day;
+      }
     }
 
-    printWorldSummary(world, Number(process.hrtime.bigint() - started) / 1_000_000);
+    printWorldSummary(
+      world,
+      Number(process.hrtime.bigint() - started) / 1_000_000,
+      regulatorClosedDay,
+    );
   } else {
     const replayFile = readReplayFile(options.file);
     const result = replay(replayFile.config, replayFile.commandLog, replayFile.finalTick);
     const durationMilliseconds = Number(process.hrtime.bigint() - started) / 1_000_000;
 
-    printWorldSummary(result.world, durationMilliseconds);
+    printWorldSummary(result.world, durationMilliseconds, result.regulatorClosedDay);
     console.log(`Expected replay hash: ${replayFile.finalHash}`);
     if (result.hash !== replayFile.finalHash) {
       throw new Error(`Replay hash mismatch: expected ${replayFile.finalHash}, got ${result.hash}`);

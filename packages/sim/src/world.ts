@@ -41,6 +41,18 @@ export type ServiceId = 'savings' | 'current' | 'personal-loans';
 export type { Personality, Person } from './people.js';
 import type { Person } from './people.js';
 export type Weather = 'fine' | 'bad';
+export type RegulatorStateName = 'healthy' | 'thin' | 'under-notice' | 'closed';
+
+/** Plain-JSON regulator state. The deadline and clear count matter only while
+ * under notice; hasTakenDeposit latches the first customer deposit so the
+ * regulator keeps checking even if every deposit later leaves. */
+export interface RegulatorState {
+  state: RegulatorStateName;
+  deadlineDay: number | null;
+  clearMidnights: number;
+  hasTakenDeposit: boolean;
+}
+
 export type { LocalEconomyCondition, LocalEconomyState } from './localEconomy.js';
 
 export interface WeatherState {
@@ -597,6 +609,7 @@ export interface World {
   pendingSimEvents: unknown[];
   reserveInterestRemainder: number;
   emergencyBorrowingInterestRemainder: number;
+  regulator: RegulatorState;
   /** Independent deterministic hiring market. Hidden internals stay out of HUD snapshots. */
   staffPool: StaffPoolState;
   ledger: LedgerState;
@@ -798,6 +811,7 @@ export function createWorld(config: WorldConfig): World {
     pendingSimEvents: [],
     reserveInterestRemainder: 0,
     emergencyBorrowingInterestRemainder: 0,
+    regulator: { state: 'healthy', deadlineDay: null, clearMidnights: 0, hasTakenDeposit: false },
     staffPool: createStaffPoolState(config.seed),
     ledger,
   };

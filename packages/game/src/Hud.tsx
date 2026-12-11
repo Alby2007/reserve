@@ -103,6 +103,7 @@ import { postSave } from './saveClient';
 interface HudProps {
   controller: GameController;
   onMainMenu: () => void;
+  onChooseSave: () => void;
 }
 
 type PanelId = 'staff' | 'today' | 'bank' | 'services' | 'town' | 'lending';
@@ -307,7 +308,7 @@ function InfoTooltip({ id, text }: { id: string; text: string }): ReactElement {
   );
 }
 
-export function Hud({ controller, onMainMenu }: HudProps) {
+export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [artVisible, setArtVisible] = useState(isArtLoaded());
   const [artOn, setArtOn] = useState(readArtEnabled());
@@ -377,6 +378,7 @@ export function Hud({ controller, onMainMenu }: HudProps) {
       getTick: () => controller.getWorld().tick,
       isExternalSaveInFlight: () => manualSaveInFlightRef.current !== null,
       save: async () => {
+        if (snapshot.regulator.state === 'closed') return;
         try {
           await postSave(controller.createSaveFile('', 'autosave'));
           controller.showMessage('Autosaved', 'info');
@@ -940,7 +942,8 @@ export function Hud({ controller, onMainMenu }: HudProps) {
 
   const submitSaveForm = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    if (saveBusy || manualSaveInFlightRef.current !== null) return;
+    if (saveBusy || manualSaveInFlightRef.current !== null || snapshot.regulator.state === 'closed')
+      return;
     const tick = controller.getWorld().tick;
     // Construct before the await: the saved world is the moment Save was pressed,
     // not whatever the running simulation reaches while the network write waits.
@@ -1019,6 +1022,21 @@ export function Hud({ controller, onMainMenu }: HudProps) {
         <span>Served {snapshot.servedToday}</span>
         <span>Gave up {snapshot.gaveUpToday}</span>
         <span>Queuing {snapshot.queuingCustomers}</span>
+        {snapshot.regulator.state === 'thin' && (
+          <span className="regulator-warning">Thin cushion</span>
+        )}
+        {snapshot.regulator.state === 'under-notice' && (
+          <button
+            className="regulator-warning"
+            type="button"
+            onClick={() => controller.setOpenPanel('bank')}
+          >
+            Regulator notice: {snapshot.regulator.daysLeft ?? 0} days left
+          </button>
+        )}
+        {snapshot.regulator.state === 'closed' && (
+          <span className="regulator-warning">Bank closed</span>
+        )}
         <button
           aria-pressed={openPanel === 'staff'}
           className={openPanel === 'staff' ? 'active' : ''}
@@ -1239,6 +1257,49 @@ export function Hud({ controller, onMainMenu }: HudProps) {
                   <dd>{formatMoney(snapshot.totalOutstandingLoansPence)}</dd>
                 </div>
               </dl>
+
+              <section className="regulator-section" aria-label="Regulator">
+                <h3>Regulator</h3>
+                <dl className="panel-grid">
+                  <div>
+                    <dt>Own money</dt>
+                    <dd>{formatMoney(snapshot.regulator.ownMoneyPence)}</dd>
+                  </div>
+                  <div>
+                    <dt>Lent out</dt>
+                    <dd>{formatMoney(snapshot.regulator.amountLentPence)}</dd>
+                  </div>
+                  <div>
+                    <dt>Rating</dt>
+                    <dd>
+                      {snapshot.regulator.state === 'under-notice'
+                        ? 'Under notice'
+                        : snapshot.regulator.state[0]?.toUpperCase() +
+                          snapshot.regulator.state.slice(1)}
+                    </dd>
+                  </div>
+                </dl>
+                {(snapshot.regulator.state === 'thin' ||
+                  snapshot.regulator.state === 'under-notice') &&
+                  (() => {
+                    const ownNeeded =
+                      snapshot.regulator.state === 'thin'
+                        ? snapshot.regulator.ownMoneyNeededForHealthyPence
+                        : snapshot.regulator.ownMoneyNeededForMinimumPence;
+                    const lendingReduction =
+                      snapshot.regulator.state === 'thin'
+                        ? snapshot.regulator.lendingReductionForHealthyPence
+                        : snapshot.regulator.lendingReductionForMinimumPence;
+                    return (
+                      <p className="panel-note">
+                        Needs {formatMoney(ownNeeded)} more of your own money
+                        {lendingReduction > 0
+                          ? `, or ${formatMoney(lendingReduction)} less out on loan.`
+                          : '.'}
+                      </p>
+                    );
+                  })()}
+              </section>
 
               <form className="panel-form" onSubmit={submitAccountLimit}>
                 <label>
@@ -2189,6 +2250,41 @@ export function Hud({ controller, onMainMenu }: HudProps) {
         </div>
       )}
 
+      {snapshot.regulatorNoticeOpen && (
+        <div className="regulator-card" role="alert">
+          <h2>Regulator notice</h2>
+          <p>
+            The regulator is worried that your bank does not have enough of its own money behind its
+            loans. You have {snapshot.regulator.daysLeft ?? 0} days to repair it.
+          </p>
+          <p>
+            You can stop new lending, cut staff, sell what you do not need, or earn more from rates
+            and fees. Any of these may help; none is guaranteed to be enough.
+          </p>
+          <button type="button" onClick={() => controller.dismissRegulatorNotice()}>
+            Keep going
+          </button>
+        </div>
+      )}
+
+      {snapshot.regulatorEndOpen && (
+        <div className="regulator-card end" role="alert">
+          <h2>The regulator has closed this bank</h2>
+          <p>
+            Day {snapshot.day}. Own money {formatMoney(snapshot.regulator.ownMoneyPence)}; lent out{' '}
+            {formatMoney(snapshot.regulator.amountLentPence)}.
+          </p>
+          <div className="form-buttons">
+            <button type="button" onClick={onChooseSave}>
+              Choose a save
+            </button>
+            <button type="button" onClick={onMainMenu}>
+              Back to the map
+            </button>
+          </div>
+        </div>
+      )}
+
       {leaveConfirmOpen && (
         <div className="leave-confirm" role="alert">
           <strong>Couldn't save. Leave anyway? Unsaved progress will be lost.</strong>
@@ -2311,7 +2407,11 @@ export function Hud({ controller, onMainMenu }: HudProps) {
             <button disabled={mainMenuBusy} type="button" onClick={requestMainMenu}>
               Main menu
             </button>
-            <button disabled={saveBusy || mainMenuBusy} type="button" onClick={openSaveForm}>
+            <button
+              disabled={saveBusy || mainMenuBusy || snapshot.regulator.state === 'closed'}
+              type="button"
+              onClick={openSaveForm}
+            >
               Save game
             </button>
             <button onClick={() => downloadReplay(controller)} type="button">

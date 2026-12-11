@@ -175,6 +175,32 @@ with `command.accepted`. Rejections emit only `command.rejected` with a reason.
 `step(world)` advances exactly one tick and returns time-driven events. Staff wages can post
 ledger events and unpaid-wage events during a step.
 
+## Regulator
+
+`regulator.ts` owns the slow failure rule. World state carries a plain-JSON `regulator` object:
+current rating (`healthy`, `thin`, `under-notice` or `closed`), the notice deadline day, the count
+of consecutive clear midnights, and a latched `hasTakenDeposit` flag. Completed customer deposits
+set the latch in `banking.ts`; after that the regulator continues checking even if deposits later
+return to zero.
+
+`step.ts` calls `processRegulatorMidnight` only at midnight and after every other midnight system,
+including loan recovery processing. The assessment compares `getYourMoneyBalance` with
+`getTotalOutstandingLoans` using the named 8%, 5%, 14-day and 3-clear-midnight constants. It emits
+`regulator.warned`, `regulator.notice-served`, `regulator.notice-lifted` and `regulator.closed`
+only on the relevant change. Once closed, `applyCommand` rejects every command with exactly
+"The regulator has closed this bank." and `step` returns after advancing only the tick.
+
+`getRegulatorStatus` is the single screen-facing query. It returns the rating, days left, own
+money, amount lent, and the own-money or lending reduction needed to reach either the 5% notice
+minimum or the 8% healthy cushion. Emergency borrowing is cushion-neutral by construction because
+reserves rise while the central-bank liability is subtracted in own money.
+
+`SAVE_VERSION` 38 adds regulator state without migration. The stress runner accepts closure as a
+valid terminal state and reports the closure day rather than expecting further loan processing.
+The game controller copies the query result into the HUD snapshot, pauses on notice or closure,
+blocks manual saves and autosaves once closed, and drives the notice card, Bank-panel regulator
+section and end screen from snapshot values only.
+
 ## Tile capital components, quotes and removal economics
 
 Every tile's `bookValue` is exactly the sum of its present capital components: indoor floor

@@ -89,8 +89,8 @@ by the savings rate and make first deposits of £100 to £2,000; current applica
 weekly fee with Castlegate's and deposit £50 to £800. Existing holders visit occasionally, pay in
 or withdraw product-sized amounts fixed on arrival. Account closures come from Castlegate
 switching rather than random holder decisions. Withdrawals and closures are refused in full when
-the serving desk lacks cash and no fetch can cover them. These are placeholder systems, not final economic balance: confidence,
-bank runs, winning and losing are still out of scope.
+the serving desk lacks cash and no fetch can cover them. These are placeholder systems, not final economic balance: confidence and
+bank runs are still out of scope. Winning is also still out of scope.
 
 Teller counters are two tiles wide like office desks and face their staff side: a chair one tile into the faced direction of either half staffs the counter, while customers interact at the anchor tile's opposite side. A chair never serves two workstations at once: the counter or desk placed first keeps a shared
 chair, and the other one does not work — the same goes for queue floor tiles, which each belong to
@@ -416,10 +416,28 @@ player start elsewhere, buy additional land and run second branches. Towns shoul
 branches can do different jobs: one town's deposits can fund another's loans, with cash moved
 by van.
 
+### Regulator
+
+The regulator is the slow way to lose. Once the bank has taken its first customer deposit, its
+cushion is checked at the end of every midnight, after interest, collections, loan payments,
+write-offs and recoveries. The cushion is the bank's own money compared with total outstanding
+loans; net worth is deliberately not used because buildings and equipment would make an insolvent
+bank look rich. At 8% or more the bank is healthy. Below 8% it is thin and receives a warning.
+Below 5%, or with negative own money, the regulator serves a notice giving 14 days. With nothing
+lent there is no ratio: non-negative own money is healthy and negative own money is under notice.
+
+A notice lifts only after three consecutive clear midnights. Being clear exactly on the deadline
+avoids closure for that midnight, but does not extend the deadline; any later failing midnight
+closes the bank. Closure pauses the game, blocks further commands and saves, and leaves earlier
+saves available to reload. Emergency borrowing does not improve the cushion because both the cash
+and the matching central-bank liability are counted. The regulator does not freeze lending while
+the bank is open: stopping lending is one of the player's ways out, alongside cutting staff,
+selling unneeded assets and changing rates and fees.
+
 ### Proposed, may change
 
 - Playing well means balancing cash, cushion (own money compared with money lent) and trust.
-- Losing: a bank run (fast) or the regulator (slow), each with a warning, time to act and a way
-  out. Luck can start trouble; the player's earlier choices decide whether it ends the bank.
+- Losing: a bank run (fast), with a warning, time to act and a way out. Luck can start trouble;
+  the player's earlier choices decide whether it ends the bank.
 - Money will be retuned so sensible play earns steadily and a first expansion comes within the
   first hour.

@@ -23,6 +23,7 @@ import {
   getDrawerCashBalance,
   getCashOnHand,
   getNetWorthBalance,
+  getRegulatorStatus,
   getYourMoneyBalance,
   getActiveLoans,
   getTotalOutstandingLoans,
@@ -53,6 +54,7 @@ import {
   type GameSpeed,
   type Money,
   type SimEvent,
+  type RegulatorStatus,
   type ActiveLoan,
   type World,
   type WorldConfig,
@@ -158,6 +160,9 @@ export interface HudSnapshot {
   cashOnHandPence: Money;
   drawerCashByCounter: readonly DrawerCashEntry[];
   drawerRefillShortfall: boolean;
+  regulator: RegulatorStatus;
+  regulatorNoticeOpen: boolean;
+  regulatorEndOpen: boolean;
   savingsRateBps: number;
   rivalSavingsRateBps: number;
   savingsAccountsOpen: number;
@@ -476,6 +481,8 @@ export class GameController {
     controller.refusalWatch = initialRefusalWatch;
     controller.roomEvaluations = null;
     controller.cashRuleGuardActive = false;
+    controller.regulatorNoticeOpen = false;
+    controller.regulatorEndOpen = controller.world.regulator.state === 'closed';
     controller.snapshot = controller.createSnapshot();
     return controller;
   }
@@ -719,6 +726,9 @@ export class GameController {
 
   /** Construct the disk save format at this exact world tick. */
   public createSaveFile(name: string, kind: SaveKind): ReserveSaveFile {
+    if (this.world.regulator.state === 'closed') {
+      throw new Error('The regulator has closed this bank.');
+    }
     const time = worldTimeAtTick(this.world.tick);
     const branch = getActiveBranch(this.world);
     const plot = getPlotDefinition(branch.plotId);
@@ -798,6 +808,7 @@ export class GameController {
       this.invalidateDerivedWorldState(events);
       this.noteStaffPoolEvent(events);
       this.noteCashPolicyEvent(events);
+      this.noteRegulatorEvent(events);
       if (refusalAlertFired) {
         // Written last so the alert is not overwritten by a routine message
         // from the same batch.
@@ -815,6 +826,23 @@ export class GameController {
 
     this.animationFrameHandle = requestAnimationFrame(this.onFrame);
   };
+
+  private noteRegulatorEvent(events: readonly SimEvent[]): void {
+    if (events.some((event) => event.type === 'regulator.notice-served')) {
+      this.speed = 0;
+      this.regulatorNoticeOpen = true;
+    }
+    if (events.some((event) => event.type === 'regulator.closed')) {
+      this.speed = 0;
+      this.regulatorNoticeOpen = false;
+      this.regulatorEndOpen = true;
+    }
+  }
+
+  public dismissRegulatorNotice(): void {
+    this.regulatorNoticeOpen = false;
+    this.notify();
+  }
 
   private noteStaffPoolEvent(events: readonly SimEvent[]): void {
     let event:
@@ -849,6 +877,8 @@ export class GameController {
   }
 
   private cashRuleGuardActive = false;
+  private regulatorNoticeOpen = false;
+  private regulatorEndOpen = false;
 
   private noteCashPolicyEvent(events: readonly SimEvent[]): void {
     let event: Extract<SimEvent, { type: 'cash.policy-collect' | 'cash.policy-order' }> | undefined;
@@ -911,6 +941,9 @@ export class GameController {
       cashOnHandPence: getCashOnHand(this.world, branch),
       drawerCashByCounter,
       drawerRefillShortfall: drawersShortAtNextRefill(drawerCashByCounter, vaultCashPence),
+      regulator: getRegulatorStatus(this.world),
+      regulatorNoticeOpen: this.regulatorNoticeOpen,
+      regulatorEndOpen: this.regulatorEndOpen,
       savingsRateBps: this.world.savingsRateBps,
       rivalSavingsRateBps: this.world.town.rivalSavingsRateBps,
       savingsAccountsOpen: this.world.savingsAccounts.length,

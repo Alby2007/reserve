@@ -1,6 +1,7 @@
 import { applyCommand, type Command } from './commands.js';
 import { hashWorld } from './hash.js';
 import { step } from './step.js';
+import { worldTimeAtTick } from './time.js';
 import { createWorld, type World, type WorldConfig } from './world.js';
 
 export interface CommandLogEntry {
@@ -11,6 +12,8 @@ export interface CommandLogEntry {
 export interface ReplayResult {
   world: World;
   hash: string;
+  /** Day on which the regulator closed the bank during this replay, if it did. */
+  regulatorClosedDay: number | null;
 }
 
 function validateCommandLog(commandLog: readonly CommandLogEntry[]): void {
@@ -45,6 +48,7 @@ export function replay(
   validateCommandLog(commandLog);
 
   const world = createWorld(config);
+  let regulatorClosedDay: number | null = null;
   let commandIndex = 0;
 
   for (let stepIndex = 0; stepIndex <= ticks; stepIndex += 1) {
@@ -57,7 +61,13 @@ export function replay(
     }
 
     if (stepIndex < ticks) {
-      step(world);
+      const events = step(world);
+      if (
+        regulatorClosedDay === null &&
+        events.some((event) => event.type === 'regulator.closed')
+      ) {
+        regulatorClosedDay = worldTimeAtTick(world.tick).day;
+      }
     }
   }
 
@@ -65,5 +75,5 @@ export function replay(
     throw new Error('Command log contains commands after the replay horizon');
   }
 
-  return { world, hash: hashWorld(world) };
+  return { world, hash: hashWorld(world), regulatorClosedDay };
 }

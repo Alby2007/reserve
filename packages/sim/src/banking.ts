@@ -14,6 +14,7 @@ import {
   VAULT_CAPACITY_PER_SAFE_PENCE,
 } from './constants.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
+import { noteRegulatorDeposit } from './regulator.js';
 import { deskCashAccountId, ensureAssetAccount } from './world.js';
 import { toMoney, type Money } from './money.js';
 import { reachableMovementTiles } from './movement.js';
@@ -432,6 +433,7 @@ export function completeCustomerTransaction(
         { accountId: depositLedgerAccount(product), amount: toMoney(0 - amount) },
       ],
     );
+    noteRegulatorDeposit(world);
     figures.accountsOpened += 1;
     figures.paidIn = toMoney(figures.paidIn + amount);
     world.town.depositMovementToday[product].paidInPence += amount;
@@ -460,6 +462,7 @@ export function completeCustomerTransaction(
       { accountId: settlementCashAccount(world, branch, customer), amount },
       { accountId: depositLedgerAccount(product), amount: toMoney(0 - amount) },
     ]);
+    noteRegulatorDeposit(world);
     figures.paidIn = toMoney(figures.paidIn + amount);
     return;
   }
