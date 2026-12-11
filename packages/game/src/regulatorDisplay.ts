@@ -1,4 +1,10 @@
-import { formatMoney, type Money, type RegulatorStatus } from '@reserve/sim';
+import {
+  formatMoney,
+  toMoney,
+  TRANSIT_FEE_PENCE,
+  type Money,
+  type RegulatorStatus,
+} from '@reserve/sim';
 
 export const REGULATOR_THIN_WARNING_MESSAGE = 'Regulator warning: your cushion is thin.';
 export const REGULATOR_FAILING_NOW_LINE = 'Below the minimum. The regulator checks at midnight.';
@@ -76,8 +82,8 @@ export function regulatorNoticeCardModel(
     'earn more from rates and fees',
   ];
   const reserveSentence =
-    vaultCashPence > 0
-      ? ' If there is spare cash in the vault, send it to the reserve account, where it earns interest.'
+    vaultCashPence >= 500_000
+      ? ` If there is spare cash in the vault, sending it to the reserve account costs a ${formatMoney(toMoney(TRANSIT_FEE_PENCE))} collection fee, but the cash then earns interest.`
       : '';
   return {
     title: 'Regulator notice',

@@ -1034,9 +1034,9 @@ The game is always in exactly one of two states: neutral inspect mode (no tool a
 active build tool. Neutral is the default when a new game starts and is the absence of a tool —
 it never appears as a menu entry, category or button. In neutral, map clicks and drags do nothing
 (no commands, ghosts or cursor quotes), pressing R does nothing, no category is highlighted, and
-the rail's active-tool summary reads `Inspect`. Person hover inspection is tool-independent and
-keeps working in neutral, while room requirement popups belong to an armed build tool and clear in
-neutral. Neutral is entered three ways: clicking the active tool's entry
+the rail's active-tool summary reads `Inspect`. Hover inspection is tool-independent and keeps
+working in neutral: hovering a derived room still shows its live requirements popup and hovering
+a person still shows their text. Neutral is entered three ways: clicking the active tool's entry
 in its flyout toggles it off; layered Escape closes the open flyout first or otherwise deselects
 the active tool (exactly one layer per press, and never while typing in an editable input); and a
 clean right-click — press and release on the canvas without meaningful movement — deselects. A
@@ -1067,8 +1067,7 @@ underneath.
 The room-requirements popup is driven by the shared simulation requirement definitions. Selecting
 a room tool shows the neutral static rows, including the minimum-area rows; hovering a derived
 room replaces them with that room's live evaluation, so an undersized room shows its current
-interior-tile count. Putting the tool away hides the panel even if the pointer remains over the
-room. The panel is constrained inside the flexible stage at small viewport sizes
+interior-tile count. The panel is constrained inside the flexible stage at small viewport sizes
 and does not cover the toolbar.
 
 The pre-opening checklist card is anchored to the top-left of the play area, just below the

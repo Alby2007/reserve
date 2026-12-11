@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { toMoney, type RegulatorStatus } from '@reserve/sim';
+import { formatMoney, TRANSIT_FEE_PENCE, toMoney, type RegulatorStatus } from '@reserve/sim';
 import {
   regulatorFailingNowLine,
   regulatorGuidanceLine,
@@ -92,6 +92,22 @@ describe('regulator cards', () => {
     expect(card.paragraphs[0]).toContain('behind your loans');
     expect(card.paragraphs[1]).toContain('stop new lending');
     expect(card.paragraphs[1]).toContain('reserve account');
+    expect(card.paragraphs[1]).toContain(
+      `${formatMoney(toMoney(TRANSIT_FEE_PENCE))} collection fee`,
+    );
+  });
+
+  it('omits the reserve-collection suggestion just below £5,000 of vault cash', () => {
+    const card = regulatorNoticeCardModel(status({ state: 'under-notice', daysLeft: 14 }), 499_999);
+    expect(card.paragraphs[1]).not.toContain('collection fee');
+    expect(card.paragraphs[1]).not.toContain('reserve account,');
+  });
+
+  it('includes the reserve-collection suggestion at £5,000 of vault cash', () => {
+    const card = regulatorNoticeCardModel(status({ state: 'under-notice', daysLeft: 14 }), 500_000);
+    expect(card.paragraphs[1]).toContain(
+      `${formatMoney(toMoney(TRANSIT_FEE_PENCE))} collection fee`,
+    );
   });
 
   it('says when a lifted notice leaves the cushion thin', () => {

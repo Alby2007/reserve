@@ -231,8 +231,7 @@ clicks and drags for building — but a click on a teller counter pins open its 
 where the counter's cash band (capacity and float) can be read and adjusted in steps; the panel
 closes on its ×, on Escape, or on a click anywhere else. R does nothing, no category is
 highlighted, the rail reads `Inspect`, and
-person hover inspection keeps working. Room requirement popups belong to an armed build tool and
-clear in neutral. Neutral is entered
+hover inspection (room requirement popups, person hover text) keeps working. Neutral is entered
 three ways: clicking the active tool's entry in its flyout toggles it off; Escape is layered,
 closing an open flyout first and otherwise deselecting the active tool, one layer per press; and
 a clean right-click on the canvas deselects, while a right-click that cancels an in-progress

@@ -29,7 +29,6 @@ export function roomPanelModel(
   tool: BuildTool | null,
   hoveredRoom: RoomEvaluation | null,
 ): RoomPanelModel | null {
-  if (tool === null) return null;
   if (hoveredRoom !== null) {
     return {
       title: `${roomTypeLabel(hoveredRoom.roomType)} ${hoveredRoom.valid ? 'valid' : 'invalid'}`,
