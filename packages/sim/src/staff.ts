@@ -3,11 +3,13 @@ import {
   LOAN_OFFICER_DAILY_WAGE_PENCE,
   SHIFT_END_MINUTE,
   SHIFT_START_MINUTE,
+  STAFF_QUIT_UNPAID_DAYS,
   TELLER_DAILY_WAGE_PENCE,
 } from './constants.js';
 import type { SimEvent } from './events.js';
 import type { TilePosition } from './grid.js';
 import { paymentEntries } from './banking.js';
+import { noteMissedWage } from './insolvency.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import {
   counterCashCapacity,
@@ -130,11 +132,31 @@ export function staffDailyWage(role: StaffRole): number {
   return role === 'loan-officer' ? LOAN_OFFICER_DAILY_WAGE_PENCE : TELLER_DAILY_WAGE_PENCE;
 }
 
+/** Unpaid staff are off the plot at shift start, so they simply leave the roster. */
+function quitUnpaid(branch: Branch, staff: StaffMember, tick: number, events: SimEvent[]): void {
+  events.push({
+    type: 'staff.quit',
+    tick,
+    staffId: staff.id,
+    staffName: staff.name,
+    unpaidDays: staff.unpaidDays,
+  });
+  if (staff.x < 0) {
+    branch.staff = branch.staff.filter((candidate) => candidate.id !== staff.id);
+    return;
+  }
+  staff.fired = true;
+  staff.counterId = null;
+  staff.status = 'leaving';
+  staff.leavingSinceTick = tick;
+}
+
 function payTeller(world: World, branch: Branch, staff: StaffMember, events: SimEvent[]): void {
   const result = postTransaction(world.ledger, world.tick, `Wages for ${staff.name}`, [
     ...paymentEntries(world, branch, ACCOUNT_IDS.wages, staff.dailyWagePence),
   ]);
   if (result.ok) {
+    staff.unpaidDays = 0;
     staff.paidDay = currentDay(world);
     staff.status = 'walking-in';
     events.push({
@@ -145,12 +167,15 @@ function payTeller(world: World, branch: Branch, staff: StaffMember, events: Sim
     });
   } else {
     staff.status = 'unpaid';
+    staff.unpaidDays += 1;
+    noteMissedWage(world);
     events.push({
       type: 'staff.unpaid',
       tick: world.tick,
       staffId: staff.id,
       staffName: staff.name,
     });
+    if (staff.unpaidDays >= STAFF_QUIT_UNPAID_DAYS) quitUnpaid(branch, staff, world.tick, events);
   }
 }
 
@@ -566,6 +591,7 @@ export function createStaffMember(
     status: 'off-shift',
     counterId: null,
     paidDay: null,
+    unpaidDays: 0,
     path: [],
     pathTargetX: null,
     pathTargetY: null,

@@ -18,6 +18,8 @@ import {
   MAX_SAVINGS_RATE_BPS,
   MIN_LOAN_RATE_BPS,
   SAVE_VERSION,
+  STAFF_QUIT_UNPAID_DAYS,
+  INSOLVENCY_CLEAR_MIDNIGHTS,
   SAVINGS_RATE_STEP_BPS,
 } from './constants.js';
 import { getBranchVaultCashCapacity } from './banking.js';
@@ -547,6 +549,8 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       fail(`staff ${index} references an unknown counter`);
     if (staffValue['paidDay'] !== null)
       requireSafeInteger(staffValue['paidDay'], `staff ${index} paid day`, 1);
+    const unpaidDays = requireSafeInteger(staffValue['unpaidDays'], `staff ${index} unpaid days`);
+    if (unpaidDays >= STAFF_QUIT_UNPAID_DAYS) fail(`staff ${index} unpaid days are out of range`);
     if (!Array.isArray(staffValue['path'])) fail(`staff ${index} path must be an array`);
     const path = staffValue['path'].map((position, pathIndex) => {
       if (!isRecord(position)) fail(`staff ${index} path position ${pathIndex} must be an object`);
@@ -606,6 +610,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       status: staffValue['status'] as StaffStatus,
       counterId: staffValue['counterId'],
       paidDay: staffValue['paidDay'] as number | null,
+      unpaidDays,
       path,
       pathTargetX: staffValue['pathTargetX'] as number | null,
       pathTargetY: staffValue['pathTargetY'] as number | null,
@@ -1762,6 +1767,72 @@ function normalizeWorld(value: unknown): World {
   }
   if (regulator.state === 'under-notice' && regulator.deadlineDay === null) invalid();
 
+  const insolvencyValue = value['insolvency'];
+  if (!isRecord(insolvencyValue)) invalid();
+  const insolvencyRecord = insolvencyValue as Record<string, unknown>;
+  const insolvencyState = insolvencyRecord['state'];
+  if (
+    insolvencyState !== 'none' &&
+    insolvencyState !== 'warned' &&
+    insolvencyState !== 'administration'
+  ) {
+    invalid();
+  }
+  const insolvencyDeadlineDay = insolvencyRecord['deadlineDay'];
+  if (
+    insolvencyDeadlineDay !== null &&
+    (!Number.isSafeInteger(insolvencyDeadlineDay) || (insolvencyDeadlineDay as number) < 1)
+  ) {
+    invalid();
+  }
+  const insolvencyClearMidnights = insolvencyRecord['clearMidnights'];
+  if (
+    !Number.isSafeInteger(insolvencyClearMidnights) ||
+    (insolvencyClearMidnights as number) < 0 ||
+    (insolvencyClearMidnights as number) >= INSOLVENCY_CLEAR_MIDNIGHTS
+  ) {
+    invalid();
+  }
+  for (const flag of [
+    'missedWageToday',
+    'missedWithdrawalToday',
+    'reasonDebts',
+    'reasonWage',
+    'reasonWithdrawal',
+  ]) {
+    if (typeof insolvencyRecord[flag] !== 'boolean') invalid();
+  }
+  const insolvency: World['insolvency'] = {
+    state: insolvencyState as World['insolvency']['state'],
+    deadlineDay: insolvencyDeadlineDay as number | null,
+    clearMidnights: insolvencyClearMidnights as number,
+    missedWageToday: insolvencyRecord['missedWageToday'] as boolean,
+    missedWithdrawalToday: insolvencyRecord['missedWithdrawalToday'] as boolean,
+    reasonDebts: insolvencyRecord['reasonDebts'] as boolean,
+    reasonWage: insolvencyRecord['reasonWage'] as boolean,
+    reasonWithdrawal: insolvencyRecord['reasonWithdrawal'] as boolean,
+  };
+  if (
+    insolvency.state !== 'warned' &&
+    (insolvency.deadlineDay !== null || insolvency.clearMidnights !== 0)
+  ) {
+    invalid();
+  }
+  if (insolvency.state === 'warned' && insolvency.deadlineDay === null) invalid();
+  if (
+    insolvency.state === 'none' &&
+    (insolvency.reasonDebts || insolvency.reasonWage || insolvency.reasonWithdrawal)
+  ) {
+    invalid();
+  }
+  if (
+    insolvency.state === 'warned' &&
+    !(insolvency.reasonDebts || insolvency.reasonWage || insolvency.reasonWithdrawal)
+  ) {
+    invalid();
+  }
+  if (insolvency.state === 'administration' && regulator.state === 'closed') invalid();
+
   const loanRatesValue = value['loanRatesBps'];
   if (!isRecord(loanRatesValue)) invalid();
   const loanRatesRecord = loanRatesValue as Record<string, unknown>;
@@ -2316,6 +2387,7 @@ function normalizeWorld(value: unknown): World {
     reserveInterestRemainder: reserveInterestRemainder as number,
     emergencyBorrowingInterestRemainder: emergencyBorrowingInterestRemainder as number,
     regulator,
+    insolvency,
     staffPool: poolValidation.ok ? poolValidation.pool : invalid(),
     ledger: {
       accounts: Object.fromEntries(accountEntries),

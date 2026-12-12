@@ -2325,12 +2325,16 @@ export function quoteCommand(world: World, command: unknown): CommandQuote {
 }
 
 export function applyCommand(world: World, command: unknown): SimEvent[] {
-  if (world.regulator.state === 'closed') {
+  if (world.regulator.state === 'closed' || world.insolvency.state === 'administration') {
     const commandType =
       typeof command === 'object' && command !== null && 'type' in command
         ? String(command.type)
         : 'unknown';
-    return [rejection(world, commandType, 'The regulator has closed this bank.')];
+    const reason =
+      world.regulator.state === 'closed'
+        ? 'The regulator has closed this bank.'
+        : 'This bank is in administration.';
+    return [rejection(world, commandType, reason)];
   }
   const plan = planCommand(world, command);
   if (!plan.ok) {

@@ -182,6 +182,39 @@ export interface RegulatorClosedEvent {
   amountLentPence: Money;
 }
 
+export interface StaffQuitEvent {
+  type: 'staff.quit';
+  tick: number;
+  staffId: string;
+  staffName: string;
+  unpaidDays: number;
+}
+
+export interface InsolvencyWarnedEvent {
+  type: 'insolvency.warned';
+  tick: number;
+  day: number;
+  deadlineDay: number;
+  netWorthPence: Money;
+  owesMoreThanOwns: boolean;
+  missedWage: boolean;
+  missedWithdrawal: boolean;
+}
+
+export interface InsolvencyLiftedEvent {
+  type: 'insolvency.lifted';
+  tick: number;
+  day: number;
+  netWorthPence: Money;
+}
+
+export interface InsolvencyAdministrationEvent {
+  type: 'insolvency.administration';
+  tick: number;
+  day: number;
+  netWorthPence: Money;
+}
+
 export type SimEvent =
   | CommandAcceptedEvent
   | CommandRejectedEvent
@@ -189,6 +222,7 @@ export type SimEvent =
   | WorldTilesChangedEvent
   | WorldItemsChangedEvent
   | StaffUnpaidEvent
+  | StaffQuitEvent
   | StaffCandidatePoolEvent
   | CashDailyLimitSetEvent
   | CashPolicyCollectEvent
@@ -203,4 +237,7 @@ export type SimEvent =
   | RegulatorWarnedEvent
   | RegulatorNoticeServedEvent
   | RegulatorNoticeLiftedEvent
-  | RegulatorClosedEvent;
+  | RegulatorClosedEvent
+  | InsolvencyWarnedEvent
+  | InsolvencyLiftedEvent
+  | InsolvencyAdministrationEvent;

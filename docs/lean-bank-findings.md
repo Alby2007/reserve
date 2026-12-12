@@ -222,3 +222,35 @@ node scripts/leanBank.ts --target-pence 3670000 --seeds 1-50 --careful on --care
 ```
 
 The temporary number-change trials are intentionally not encoded as harness settings because they edit simulation constants rather than player-accessible settings. They were run by temporarily changing one constant at a time, rebuilding `@reserve/sim`, running the same baseline command, and then restoring the file.
+
+## Insolvency and administration: the effect on baseline play
+
+Method: `scripts/leanBank.ts`, extended to record insolvency warnings, the administration day and
+staff quits. Baseline settings, seeds 1-50, day 120, at £15,000 and £36,700, each with the regulator
+on and with it off. Nothing was tuned; this measures what the new endings do to play as it is.
+
+| Start   | Regulator | Closed by regulator | Median closing day\* | Insolvency warnings | Administrations | Runs with staff quits | Median money day 120 |
+| ------- | --------- | ------------------: | -------------------: | ------------------: | --------------: | --------------------: | -------------------: |
+| £15,000 | on        |               45/50 |                   47 |                0/50 |            0/50 |                  0/50 |               £8,681 |
+| £15,000 | off       |                   — |                    — |                0/50 |            0/50 |                  0/50 |              £13,602 |
+| £36,700 | on        |                8/50 |                   85 |                0/50 |            0/50 |                  0/50 |              £38,426 |
+| £36,700 | off       |                   — |                    — |                0/50 |            0/50 |                  0/50 |              £38,426 |
+
+\* Median closing day among the runs the regulator closed.
+
+What this shows:
+
+- **Insolvency never even warns in baseline play.** In all 200 runs no bank was warned, none went
+  into administration and no member of staff quit. The triggers rarely occur in ordinary play: net
+  worth includes the building, land and equipment, so it stays positive long after cash is tight;
+  a missed payment needs cash at exactly zero, which baseline banks do not reach within 120 days;
+  and a withdrawal refused only because the drawer is empty — while the vault or reserves hold the
+  money — is a logistics failure that correctly does not count. Administration is a backstop for
+  banks run into the ground, not a constraint on a reasonably-run one.
+- **The regulator is still what ends weak banks.** With it on, the closure counts and median closing
+  days reproduce the pre-insolvency measurements exactly (45/50 at median day 47 for £15,000; 8/50
+  at median day 85 for £36,700), confirming the insolvency pass changes nothing when a bank never
+  becomes insolvent.
+- **Free run is gentler, as designed.** Without the regulator the £15,000 median bank survives to
+  day 120 with £13,602 rather than being closed around day 47 — it can learn and build at its own
+  pace, and nothing artificial ends it.

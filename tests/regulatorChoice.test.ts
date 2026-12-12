@@ -6,6 +6,7 @@ import {
   createWorld,
   deserialise,
   getCashBalance,
+  getNetWorthBalance,
   getYourMoneyBalance,
   hashWorld,
   postTransaction,
@@ -42,13 +43,20 @@ function drivenIntoDebt(regulatorEnabled?: boolean): World {
     regulatorEnabled === undefined ? { seed: 77 } : { seed: 77, regulatorEnabled },
   );
   world.regulator.hasTakenDeposit = true;
-  const spend = applyCommand(world, { type: 'debug.spend', amount: getCashBalance(world) });
-  expect(spend.some((event) => event.type === 'command.accepted')).toBe(true);
+  // Cash moves into equipment first: own money can then go negative while net
+  // worth — own money plus what the bank owns — stays positive, so the
+  // insolvency check never fires and these tests pin the regulator alone.
+  const cash = getCashBalance(world);
+  post(world, [
+    { accountId: ACCOUNT_IDS.equipment, amount: cash },
+    { accountId: ACCOUNT_IDS.reserves, amount: 0 - cash },
+  ]);
   post(world, [
     { accountId: ACCOUNT_IDS.miscellaneousExpense, amount: 5_000_000 },
-    { accountId: ACCOUNT_IDS.centralBankBorrowing, amount: -5_000_000 },
+    { accountId: ACCOUNT_IDS.centralBankBorrowing, amount: toMoney(-5_000_000) },
   ]);
   expect(getYourMoneyBalance(world)).toBeLessThan(0);
+  expect(getNetWorthBalance(world)).toBeGreaterThan(0);
   return world;
 }
 

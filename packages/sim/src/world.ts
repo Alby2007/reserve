@@ -55,6 +55,22 @@ export interface RegulatorState {
   lastLiftedDay: number | null;
 }
 
+export type InsolvencyStateName = 'none' | 'warned' | 'administration';
+
+/** Plain-JSON insolvency state. The deadline and clear count matter only while
+ * warned. The two "today" flags collect the day's missed payments and are
+ * consumed and cleared at midnight; the reasons record the latest insolvent night. */
+export interface InsolvencyState {
+  state: InsolvencyStateName;
+  deadlineDay: number | null;
+  clearMidnights: number;
+  missedWageToday: boolean;
+  missedWithdrawalToday: boolean;
+  reasonDebts: boolean;
+  reasonWage: boolean;
+  reasonWithdrawal: boolean;
+}
+
 export type { LocalEconomyCondition, LocalEconomyState } from './localEconomy.js';
 
 export interface WeatherState {
@@ -149,6 +165,8 @@ export interface StaffMember {
   status: StaffStatus;
   counterId: string | null;
   paidDay: number | null;
+  /** Consecutive days a wage could not be paid; reset by any paid day. */
+  unpaidDays: number;
   path: Array<{ x: number; y: number }>;
   pathTargetX: number | null;
   pathTargetY: number | null;
@@ -616,6 +634,7 @@ export interface World {
   reserveInterestRemainder: number;
   emergencyBorrowingInterestRemainder: number;
   regulator: RegulatorState;
+  insolvency: InsolvencyState;
   /** Independent deterministic hiring market. Hidden internals stay out of HUD snapshots. */
   staffPool: StaffPoolState;
   ledger: LedgerState;
@@ -829,6 +848,16 @@ export function createWorld(config: WorldConfig): World {
       clearMidnights: 0,
       hasTakenDeposit: false,
       lastLiftedDay: null,
+    },
+    insolvency: {
+      state: 'none',
+      deadlineDay: null,
+      clearMidnights: 0,
+      missedWageToday: false,
+      missedWithdrawalToday: false,
+      reasonDebts: false,
+      reasonWage: false,
+      reasonWithdrawal: false,
     },
     staffPool: createStaffPoolState(config.seed),
     ledger,

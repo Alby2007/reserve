@@ -21,6 +21,7 @@ interface HarnessConfig {
   seedStart: number;
   seedCount: number;
   lending: boolean;
+  regulator: boolean;
   officer: OfficerMode;
   officerRarity: StaffRarity;
   officerAccuracy: number;
@@ -48,6 +49,9 @@ interface DaySnapshot {
 interface RunResult {
   seed: number;
   closedDay: number | null;
+  administrationDay: number | null;
+  insolvencyWarningDay: number | null;
+  staffQuits: number;
   elapsedDays: number;
   snapshots: Record<number, DaySnapshot>;
   perDayPence: {
@@ -74,6 +78,7 @@ function usage(): string {
     '  --seeds 1-50                 inclusive seed range (default 1-50)',
     '  --target-pence 635000        required Your-money target after the standard build',
     '  --lending on|off             personal loans at start (default on)',
+    '  --regulator on|off           play with the regulator (default on)',
     '  --officer start|delayed|never  loan officer timing (default start)',
     '  --officer-rarity common|skilled|rare|legendary',
     '  --officer-accuracy N           default 50',
@@ -105,6 +110,7 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     seedStart: 1,
     seedCount: 50,
     lending: true,
+    regulator: true,
     officer: 'start',
     officerRarity: 'common',
     officerAccuracy: 50,
@@ -146,6 +152,9 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     } else if (arg === '--lending') {
       if (value !== 'on' && value !== 'off') throw new Error('--lending must be on or off');
       config.lending = value === 'on';
+    } else if (arg === '--regulator') {
+      if (value !== 'on' && value !== 'off') throw new Error('--regulator must be on or off');
+      config.regulator = value === 'on';
     } else if (arg === '--officer') {
       if (value !== 'start' && value !== 'delayed' && value !== 'never') {
         throw new Error('--officer must be start, delayed or never');
@@ -329,7 +338,12 @@ function maintainMorning(world: World, config: HarnessConfig, officerActivated: 
 }
 
 function runSeed(seed: number, config: HarnessConfig, startingCashPence: number): RunResult {
-  const world = createWorld({ seed, startingCash: startingCashPence, plotId: 'high-street' });
+  const world = createWorld({
+    seed,
+    startingCash: startingCashPence,
+    plotId: 'high-street',
+    regulatorEnabled: config.regulator,
+  });
   if (config.current) {
     buildPaceBank(world, true, { completeLoanDesk: true, tellerCount: 1 });
   } else {
@@ -346,23 +360,36 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   const snapshots: Partial<Record<number, DaySnapshot>> = {};
   const sampleTicks = new Map(SAMPLE_DAYS.map((day) => [day * 1440, day]));
   let closedDay: number | null = null;
+  let administrationDay: number | null = null;
+  let insolvencyWarningDay: number | null = null;
+  let staffQuits = 0;
   let officerActivated = config.officer === 'start';
   const lastMaintenanceDay = { value: worldTimeAtTick(world.tick).day };
   const horizonTick = HORIZON_DAY * 1440;
 
-  while (world.tick < horizonTick && closedDay === null) {
+  while (world.tick < horizonTick && closedDay === null && administrationDay === null) {
     const events = step(world);
     const time = worldTimeAtTick(world.tick);
     if (events.some((event) => event.type === 'regulator.closed')) {
       closedDay = time.day;
     }
+    if (events.some((event) => event.type === 'insolvency.administration')) {
+      administrationDay = time.day;
+    }
+    if (
+      insolvencyWarningDay === null &&
+      events.some((event) => event.type === 'insolvency.warned')
+    ) {
+      insolvencyWarningDay = time.day;
+    }
+    staffQuits += events.filter((event) => event.type === 'staff.quit').length;
     if (time.minuteOfDay === 8 * 60 && time.day !== lastMaintenanceDay.value) {
       officerActivated = maintainMorning(world, config, officerActivated);
       lastMaintenanceDay.value = time.day;
     }
     const sampleDay = sampleTicks.get(world.tick);
     if (sampleDay !== undefined) snapshots[sampleDay] = snapshot(world);
-    if (closedDay !== null) break;
+    if (closedDay !== null || administrationDay !== null) break;
   }
 
   const finalSnapshot = snapshot(world);
@@ -374,6 +401,9 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   return {
     seed,
     closedDay,
+    administrationDay,
+    insolvencyWarningDay,
+    staffQuits,
     elapsedDays,
     snapshots: filledSnapshots,
     perDayPence: {
@@ -421,6 +451,15 @@ function summarise(results: readonly RunResult[]) {
       .length,
     closedBy120: results.filter((result) => result.closedDay !== null).length,
     medianClosingDay: median(closingDays),
+    closedByAdministration: results.filter((result) => result.administrationDay !== null).length,
+    insolvencyWarnings: results.filter((result) => result.insolvencyWarningDay !== null).length,
+    medianAdministrationDay: median(
+      results.flatMap((result) =>
+        result.administrationDay === null ? [] : [result.administrationDay],
+      ),
+    ),
+    runsWithStaffQuits: results.filter((result) => result.staffQuits > 0).length,
+    totalStaffQuits: results.reduce((total, result) => total + result.staffQuits, 0),
     ownMoneyPence: Object.fromEntries(
       SAMPLE_DAYS.map((day) => [
         day,
@@ -492,6 +531,9 @@ if (buildError !== null) {
     );
     console.log(
       `closed by 60/120: ${summary.closedBy60}/${summary.closedBy120} of ${summary.runs}; median closing day ${summary.medianClosingDay ?? '—'}`,
+    );
+    console.log(
+      `insolvency warnings: ${summary.insolvencyWarnings}/${summary.runs}; administration: ${summary.closedByAdministration}/${summary.runs}, median day ${summary.medianAdministrationDay ?? '—'}; staff quits: ${summary.totalStaffQuits} in ${summary.runsWithStaffQuits} runs`,
     );
     console.log(
       `median own money d14/35/60/120: ${SAMPLE_DAYS.map((day) =>

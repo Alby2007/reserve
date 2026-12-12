@@ -20,6 +20,7 @@ import {
   type SimEvent,
   type World,
 } from '@reserve/sim';
+import { stripInsolvencyState } from './helpers/stripInsolvency.js';
 import { paceBankCommands } from '../scripts/paceBank.ts';
 
 // Hashes captured on main (2cb8573) by .artifacts/rush/captureRushParity.ts.
@@ -88,7 +89,7 @@ function branch(world: World) {
 }
 
 function stripRushState(world: World): World {
-  const clone = structuredClone(world);
+  const clone = structuredClone(stripInsolvencyState(world));
   // regulatorEnabled entered the world for the free-run choice; stripping it keeps
   // the comparison exact. It changes no behaviour while the regulator stays enabled.
   delete (clone as unknown as Record<string, unknown>)['regulatorEnabled'];

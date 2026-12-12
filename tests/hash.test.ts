@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createWorld, hashWorld, step } from '@reserve/sim';
+import { stripInsolvencyState } from './helpers/stripInsolvency.js';
 
 // These pins lock the exact hash output for fixed worlds. The determinism
 // infrastructure's value is cross-version comparability — before/after evidence
@@ -50,15 +51,27 @@ import { createWorld, hashWorld, step } from '@reserve/sim';
 // - regulator-choice milestone: the world gains regulatorEnabled. Nothing else
 //   moved: with the flag stripped, both worlds hash exactly to the previous
 //   pins, verified by the stripped-flag regression test below. Pins updated.
+// - insolvency milestone: the world gains `insolvency` and each staff member
+//   `unpaidDays`. With both stripped, the previous pins (38260408347804dd,
+//   816072f447a5efd6) reproduce exactly, and with regulatorEnabled stripped too
+//   the two before them do. Pins updated.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('38260408347804dd');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('55d65b8dfd575594');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('816072f447a5efd6');
+    expect(hashWorld(world)).toBe('38b047615ed1b6c9');
+  });
+
+  it('reproduces the pre-insolvency pins exactly when the insolvency state is stripped', () => {
+    const fresh = stripInsolvencyState(createWorld({ seed: 1 }));
+    expect(hashWorld(fresh)).toBe('38260408347804dd');
+    const stepped = createWorld({ seed: 1 });
+    for (let index = 0; index < 50; index += 1) step(stepped);
+    expect(hashWorld(stripInsolvencyState(stepped))).toBe('816072f447a5efd6');
   });
 
   it('reproduces the previous pins exactly when the new flag is stripped', () => {
@@ -66,7 +79,7 @@ describe('hashWorld pinned values', () => {
     // pre-flag pins exactly. Kept as regression evidence for cross-version
     // comparisons, in the style of tests/cashPolicy.test.ts.
     const strip = (world: object): object => {
-      const clone = structuredClone(world) as Record<string, unknown>;
+      const clone = stripInsolvencyState(world as never) as unknown as Record<string, unknown>;
       delete clone['regulatorEnabled'];
       return clone;
     };
