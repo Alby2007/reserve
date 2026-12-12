@@ -1780,6 +1780,7 @@ function normalizeWorld(value: unknown): World {
     const offerRateBps = offerRecord['rateBps'];
     if (!Number.isSafeInteger(offerStartDay) || (offerStartDay as number) < 0) invalid();
     if (!Number.isSafeInteger(offerEndDay) || (offerEndDay as number) < 0) invalid();
+    if ((offerEndDay as number) <= (offerStartDay as number)) invalid();
     if (
       !Number.isSafeInteger(offerRateBps) ||
       (offerRateBps as number) < RIVAL_RULES.savingsMinBps ||
