@@ -593,14 +593,20 @@ the stripped-hash pins and the parity suites prove it.
 
 Reviews happen at the midnight of every seventh day (days 7, 14, 21 and so on) and judge the
 season just ended: net joiners reaching the larger of three people or 2% of the player's
-accounts means the society is losing. A losing society raises its savings rate a quarter point
-(cuts its current-account fee 25p); a comfortable society in a soft or slump economy trims the
-rate a quarter point (raises the fee 25p); otherwise it holds. A triggered move happens only a
-quarter of the time — it is a sleepy building society, and measurement moved the brief's
-half-chance starting point down: at a half the society moved six-plus times a quarter and the
-escalation was lethal, while a quarter centres the frequency in the brief's two-to-five band —
-and each price moves at most one step a
-review within its bounds (1% to 3.5%, 50p to £2). Moves and offers are written to the town log;
+accounts means the society is losing. The revision after the first measurement — the original
+rules ratcheted one way, because a service-led bank keeps winning customers at any rate:
+Castlegate now competes only when it is losing on price. A losing society raises its savings
+rate a quarter point only if the player pays more than it does, and cuts its fee 25p only if
+the player charges less; losing on service alone it holds. When it is not losing, competitive
+positions relax toward the normal terms (2% and £1) one step a review in any economy, and a
+comfortable society at or beyond its normal terms in a soft or slump economy shaves costs a
+further step — rate down toward the floor, fee up toward the cap. Otherwise it holds. Under the revised rules a trigger is scarce — a parity player
+almost never gives the society a price loss to answer — so every triggered review acts;
+the sleepiness lives in the trigger conditions and in each price moving at most one step a
+review within its bounds (1% to 3.5%, 50p to £2). Even so the frequency only reaches the
+bottom of the brief's two-to-five band, and a third or more of hands-off games see no moves
+at all — measurement moved the act chance back up from a quarter because anything lower sits
+under one move a quarter. Moves and offers are written to the town log;
 they produce no card, notice or pause.
 
 Offers start at a nightly 1/46 chance while none is running: the normal rate plus one point

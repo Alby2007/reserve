@@ -118,6 +118,21 @@ Store Castlegate's terms, offer, review state and random stream, each account's 
 
 Link the PR. Include the measurement table, a screenshot of the Town panel with the log, the Castlegate section and an offer showing, and any fixed-seed or replay changes with the reason.
 
+## Revision after the first measurement
+
+The first build showed a one-way ratchet: 183 raises against 29 cuts. Castlegate raised whenever it was losing savers, whatever the reason. A bank with good service wins customers even at the same rate, so Castlegate kept raising to the cap and never won them back. A hands-off bank at 2% then died far more often. Replace the review rules in section 1 with these:
+
+- **Raise only when losing on price.** Raise the savings rate by one step only if Castlegate is losing savers to you **and** your savings rate is higher than its own. If it is losing on service alone, it holds.
+- **Ease back when not losing.** If it is not losing and its savings rate is above its normal rate (2% in Ashcombe), cut by one step, in any economy.
+- **Weak economy.** If it is not losing, is at or below its normal rate, and the economy is soft or slump, it may cut by one step, as before, down to the floor.
+- **Current account fee:** the same rules, mirrored. Cut the fee only if losing **and** your fee is lower than its fee. Ease the fee back up towards £1 when not losing. Raise above £1 only in a weak economy.
+
+Bounds stay as they are. Retune the act chance so that moves per 120 days land in 2 to 5 again. With fewer triggers it may need to go back up. Redo the measurement on both seed sets, and add to the report:
+
+- the raise-to-cut ratio;
+- the hands-off row (a player who never changes rates), with closures plus administrations against the frozen-Castlegate run;
+- the competing-player row, as in the first report.
+
 ## Status
 
 - [x] Castlegate in town data, with its own random stream

@@ -276,12 +276,14 @@ export const RIVAL_RULES = {
   /** Days between reviews — one game season. */
   reviewPeriodDays: 7,
   /** Chance a triggered review actually moves; the rest of the time it holds.
-   * The brief's starting point was 0.5; measurement showed that moving every
-   * other trigger is not sleepy — six-plus moves a quarter against any healthy
-   * bank — and the escalation was lethal even for competitive play. A quarter
-   * centres the frequency in the target band (mean ~3.3 per 120 days, most
-   * games two to five) and keeps a competing bank survivable. */
-  reviewActChance: 0.25,
+   * Under the revised rules a trigger is scarce — the society only competes
+   * when it is losing on price, and against a parity player that barely
+   * happens — so every trigger acts. Even then the frequency only reaches the
+   * bottom of the brief's two-to-five band (mean ~1.7-2.1 per 120 days, with
+   * a third or more of games entirely static). Lower chances measured worse:
+   * a half sits under one move a quarter. The sleepiness now lives in the
+   * trigger conditions and the one-step-a-season bound, not the roll. */
+  reviewActChance: 1,
   /** A review counts as losing when net joiners that season reach whichever
    * is larger of this many people or the share of the player's accounts. */
   losingMinPeople: 3,

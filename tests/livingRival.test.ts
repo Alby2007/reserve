@@ -60,18 +60,49 @@ function addSavingsAccount(
 }
 
 describe('review rules', () => {
-  it('raises the savings rate when losing, cuts when comfortable in a weak economy, holds otherwise', () => {
-    expect(reviewDecision(true, false, 'rate')).toBe('raise');
-    expect(reviewDecision(true, true, 'rate')).toBe('raise');
-    expect(reviewDecision(false, true, 'rate')).toBe('cut');
-    expect(reviewDecision(false, false, 'rate')).toBe('hold');
+  it('raises the savings rate only when losing on price', () => {
+    // Losing while the player pays more: competition — raise.
+    expect(reviewDecision('rate', true, false, 250, 200, 200)).toBe('raise');
+    expect(reviewDecision('rate', true, true, 250, 200, 200)).toBe('raise');
+    // Losing at parity or while the player pays less: service alone — hold.
+    expect(reviewDecision('rate', true, false, 200, 200, 200)).toBe('hold');
+    expect(reviewDecision('rate', true, true, 150, 200, 200)).toBe('hold');
+    // And the hold is a rule hold: the easing branches are for a society that
+    // is not losing, so a service-loss never eases the rate back either.
+    expect(reviewDecision('rate', true, false, 200, 300, 200)).toBe('hold');
   });
 
-  it('cuts the fee when losing, raises when comfortable in a weak economy, holds otherwise', () => {
-    expect(reviewDecision(true, false, 'fee')).toBe('cut');
-    expect(reviewDecision(true, true, 'fee')).toBe('cut');
-    expect(reviewDecision(false, true, 'fee')).toBe('raise');
-    expect(reviewDecision(false, false, 'fee')).toBe('hold');
+  it('eases the savings rate back toward normal when not losing, in any economy', () => {
+    // Above normal and not losing: cut one step, weak economy or not.
+    expect(reviewDecision('rate', false, false, 200, 250, 200)).toBe('cut');
+    expect(reviewDecision('rate', false, true, 200, 250, 200)).toBe('cut');
+    // At normal in a normal economy there is nothing to do.
+    expect(reviewDecision('rate', false, false, 200, 200, 200)).toBe('hold');
+    // Below normal stays put in a normal economy: there is no reversion upward.
+    expect(reviewDecision('rate', false, false, 200, 150, 200)).toBe('hold');
+  });
+
+  it('cuts the savings rate in a weak economy when comfortable at or below normal', () => {
+    expect(reviewDecision('rate', false, true, 200, 200, 200)).toBe('cut');
+    expect(reviewDecision('rate', false, true, 200, 150, 200)).toBe('cut');
+    expect(reviewDecision('rate', false, false, 200, 200, 200)).toBe('hold');
+  });
+
+  it('cuts the fee only when losing on price, and mirrors the easing', () => {
+    // Losing while the player charges less: competition — cut.
+    expect(reviewDecision('fee', true, false, 75, 100, 100)).toBe('cut');
+    // Losing at parity or above: service alone — hold.
+    expect(reviewDecision('fee', true, false, 100, 100, 100)).toBe('hold');
+    expect(reviewDecision('fee', true, true, 125, 100, 100)).toBe('hold');
+    // Below normal and not losing: ease back up, in any economy.
+    expect(reviewDecision('fee', false, false, 100, 75, 100)).toBe('raise');
+    expect(reviewDecision('fee', false, true, 100, 75, 100)).toBe('raise');
+    // At normal in a normal economy: hold. Above normal stays put there too.
+    expect(reviewDecision('fee', false, false, 100, 100, 100)).toBe('hold');
+    expect(reviewDecision('fee', false, false, 100, 125, 100)).toBe('hold');
+    // Weak economy at or above normal: shave costs — raise.
+    expect(reviewDecision('fee', false, true, 100, 100, 100)).toBe('raise');
+    expect(reviewDecision('fee', false, true, 100, 150, 100)).toBe('raise');
   });
 
   it('counts as losing only when net joiners reach the threshold', () => {
@@ -87,9 +118,11 @@ describe('review rules', () => {
 
   it('reviews on season boundaries: rate moves only ever land on days divisible by 7', () => {
     const world = createWorld({ seed: 11 });
-    // Losing every season: keep the net joiner tally topped up so every review
-    // triggers. Eight seasons is long enough that the sleepy society acts at
-    // least once and never twice in one review.
+    // Losing every season on price: the player pays well over the society, and
+    // the net joiner tally stays topped up so every review is a genuine
+    // losing-on-price trigger. Eight seasons is long enough that the sleepy
+    // society acts at least once and never twice in one review.
+    world.savingsRateBps = 350;
     const moveDays: number[] = [];
     let lastRate = world.town.rivalSavingsRateBps;
     let logLength = 0;
@@ -137,6 +170,7 @@ describe('review rules', () => {
 
   it('never moves outside the rate bounds even under sustained pressure', () => {
     const world = createWorld({ seed: 17 });
+    world.savingsRateBps = 1000;
     for (let day = 1; day <= 56; day += 1) {
       world.town.rival.seasonJoiners.savings = 50;
       stepDays(world, 1);
@@ -157,6 +191,44 @@ describe('review rules', () => {
     }
   });
 
+  it('losing on service alone never raises: the price condition gates competition', () => {
+    const world = createWorld({ seed: 23 });
+    // The player pays exactly what Castlegate pays, so the society can never be
+    // losing on price however many savers switch for the counter's sake.
+    expect(world.savingsRateBps).toBe(world.town.rivalSavingsRateBps);
+    for (let day = 1; day <= 56; day += 1) {
+      world.town.rival.seasonJoiners.savings = 50;
+      stepDays(world, 1);
+    }
+    expect(world.town.rivalSavingsRateBps).toBe(200);
+  });
+
+  it('eases back toward normal when the pressure is off, in any economy', () => {
+    const world = createWorld({ seed: 31 });
+    // The society is up at 3% after earlier competition; the player pays less,
+    // so nothing is losing and the rate should bleed back down a step at a
+    // time — with the economy steady, which the old rules never allowed.
+    world.town.rivalSavingsRateBps = 300;
+    world.savingsRateBps = 150;
+    for (let day = 1; day <= 56; day += 1) {
+      stepDays(world, 1);
+    }
+    // The society ends lower than it started but never below normal — the
+    // easing acts through the sleepy filter, so the exact number of steps is
+    // random but the direction and the floor are not. Every log line confirms
+    // the moves were cuts on season boundaries.
+    expect(world.town.rivalSavingsRateBps).toBeLessThan(300);
+    expect(world.town.rivalSavingsRateBps).toBeGreaterThanOrEqual(200);
+    const moveLines = world.town.log.filter(
+      (entry) => entry.kind === 'castlegate' && entry.text.includes('savings rate'),
+    );
+    expect(moveLines.length).toBeGreaterThan(0);
+    for (const line of moveLines) {
+      expect(line.text).toContain('cut');
+      expect(line.day % 7).toBe(0);
+    }
+  });
+
   it('resets the season tallies at each review', () => {
     const world = createWorld({ seed: 23 });
     for (let day = 1; day <= 7; day += 1) {
@@ -170,6 +242,7 @@ describe('review rules', () => {
 
   it('the reserve rate never changes, whatever Castlegate does', () => {
     const world = createWorld({ seed: 29 });
+    world.savingsRateBps = 400;
     for (let day = 1; day <= 28; day += 1) {
       world.town.rival.seasonJoiners.savings = 50;
       stepDays(world, 1);

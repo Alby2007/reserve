@@ -653,108 +653,114 @@ measurement, and it is now clean.)
 
 ## Living rival (Castlegate responds)
 
-_Measurement rows for the living-rival feature: Castlegate reviews its terms weekly, runs
-temporary savings offers, and attracts part moves from bargain-hunting savers. Seeds 1-50
-tuning, seeds 51-100 confirmation, 120 elapsed days. The counterfactual rows freeze
-Castlegate at its opening terms — review act chance, offer inception and part moves all
-zeroed — and a frozen Castlegate consumes no randomness at all, so the frozen rows are
-bit-identical to the same code with the feature never written, and the comparison isolates
-the feature exactly._
+_Measurement rows for the living-rival feature, revised rules: Castlegate reviews its terms
+weekly, competing only when it is losing on price, easing back toward its normal terms when
+pressure is off, and shaving costs in weak economies. Seeds 1-50 tuning, seeds 51-100
+confirmation, 120 elapsed days. The counterfactual rows freeze Castlegate at its opening
+terms — review act chance, offer inception and part moves all zeroed — and a frozen
+Castlegate consumes no randomness at all, so the frozen rows are bit-identical to the same
+code with the feature never written, and the comparison isolates the feature exactly._
+
+### Why the rules were revised
+
+The first measurement exposed a one-way ratchet in the original rules: the society raised
+whenever it was losing accounts, whatever the reason — but a bank with good service wins
+customers even at the same rate, so the society marched toward the 3.5% cap against any
+healthy bank (183 raises to 29 cuts on seeds 1-50) without winning anyone back, and the
+escalation killed non-responsive banks at +41 endings in fifty. The revision: compete only
+when losing on price, relax toward normal terms when not losing, shave costs only in weak
+economies. Everything below is the re-measurement at the revised rules.
 
 ### Frequency, measured on immortal banks
 
 The frequency targets needed a measurement trick: the hands-off bank dies around day 78 on
 median, so raw per-game counts understate the rhythm — a game that ends at day 60 cannot
-produce a day-90 offer. The clean rows give the hands-off bank £1,000,000 of starting
-cash, which nothing in 120 days can kill (zero endings in 100 runs), and count over the
-full exposure. The naive count on mortal rows reads 1.40 offers and 4.24 moves — both
-truncation artifacts.
+produce a day-90 review. The clean rows give the hands-off bank £1,000,000 of starting cash,
+which nothing in 120 days can kill (zero endings in 100 runs), and count over the full
+exposure.
 
-At the brief's starting values the society moved **6.43 times per 120 days** — above the
-"typically 2 to 5" band the brief itself sets — so the act chance, which the brief marks
-as a starting point, was swept. Offers are unaffected by the act chance and land on target
-at every value.
+Under the revised rules a trigger is scarce: a parity player almost never gives the society
+a price loss to answer, so movement must bootstrap from weak-economy cost shaves. The act
+chance was swept — the response is linear, and even the maximum cannot centre the band:
 
-|  Review act chance | Moves per 120 days (immortal, both seed sets) | Survival delta seeds 1-50 | Survival delta seeds 51-100 |
-| -----------------: | --------------------------------------------: | ------------------------: | --------------------------: |
-|    0.50 (starting) |                                          6.43 |                        +4 |                          +6 |
-|               0.35 |                                          4.72 |                        +5 |                          +7 |
-| **0.25 (shipped)** |                                      **3.28** |                    **+4** |                      **+3** |
+|  Review act chance | Moves per 120 days, seeds 1-50 | seeds 51-100 | zero-move games |
+| -----------------: | -----------------------------: | -----------: | --------------: |
+|               0.50 |                           0.64 |         0.98 |         34 / 29 |
+|               0.75 |                           1.08 |         1.32 |         29 / 26 |
+|               0.90 |                           1.66 |         1.40 |         21 / 25 |
+| **1.00 (shipped)** |                       **2.06** |     **1.70** |     **17 / 21** |
 
-At the shipped 0.25 the frequency distribution centres in band: mean 3.48 (seeds 1-50) and
-3.08 (seeds 51-100), with 42/50 and 43/50 games inside two-to-five — sleepy, not static.
-Offers average **2.14 and 1.92 per 120 days**, on the "mean about 2" target. Below 0.25 the
-frequency mean falls toward two with a growing share of zero-move games — static, not
-sleepy — so the lever is exhausted here.
+The shipped value is 1.0 — every triggered review acts — because anything lower is static,
+not sleepy. Even so the frequency only reaches the bottom of the two-to-five band on the
+tuning set and sits under it on the confirmation set. The scarcity is structural, measured
+directly: in **38 of 100 games no review trigger fires at all** in 120 days — those seeds
+are static even when every trigger acts — and in the games that do bootstrap into the
+oscillation, the count lands inside the band (29/50 and 23/50 games). The distribution is
+bimodal, and the act-chance lever the brief names cannot deliver the band's centre because
+the trigger conditions, not the roll, are the binding constraint. Offers are unaffected by
+any of this and land on target: mean **1.80 and 1.96 per 120 days**.
+
+The ratchet — the revision's actual target — is fixed: move directions in the hands-off
+rows now run **47 raises to 56 cuts** (seeds 1-50) and **37 raises to 48 cuts** (seeds
+51-100), a slight bias toward easing, because a parity player never provokes a competitive
+raise at all and the weak-economy shaves must be repaid upward. Final rival rates no longer
+march to the cap.
 
 ### Price response and drain attribution
 
-| Check                                      | Target                                        |                   seeds 1-50 |                 seeds 51-100 |
-| ------------------------------------------ | --------------------------------------------- | ---------------------------: | ---------------------------: |
-| Savings at 3% from day 1                   | Castlegate raises at least once in most games | 50/50 games, mean 4.7 raises | 50/50 games, mean 4.7 raises |
-| Savings at 1% from day 1, day-120 deposits | drains faster than at 2%                      |          £73,649 vs £167,251 |          £74,621 vs £208,284 |
-| Log blame for the 1% drain                 | mostly the rate                               |                    98% price |                    98% price |
+| Check                                  | Target                                        |           seeds 1-50 |         seeds 51-100 |
+| -------------------------------------- | --------------------------------------------- | -------------------: | -------------------: |
+| Savings at 3% from day 1               | Castlegate raises at least once in most games |          50/50 games |          50/50 games |
+| Savings at 1% from day 1               | Castlegate never raises                       |           0/50 games |           0/50 games |
+| Savings at 1%, median day-120 deposits | drains faster than at 2%                      | £110,104 vs £335,894 | £113,104 vs £326,736 |
+| Log blame for the 1% drain             | mostly the rate                               |            76% price |            77% price |
 
-Drain attribution across the 1% rows: part moves carried a trickle (163 moves for £56,138
-across 50 games on seeds 1-50; 134 for £47,555 on 51-100) while outright closures carried
-£12,485,471 and £11,638,386 across the same games — over 99% of the drain is closures,
-because at a gap that large the rate-chasers simply leave. The part-move channel matters at
-small gaps, exactly where the design puts it: it only opens once the rival beats the player
-by half a point, and the offer premium is what opens it in competitive play. Cross-row
-drain totals are exposure-confounded (dead banks stop draining), so the honest comparison
-is the within-row split, which is what is reported here.
-
-### What the escalation looks like
-
-The design's feedback loop, measured at the starting values: the bank attracts savers,
-Castlegate loses them, and raises. Move directions in the hands-off rows run 183 raises to
-29 cuts (seeds 1-50) — the ratchet is nearly one-way, because the "comfortable" cut
-additionally requires a soft or slump economy while the "losing" trigger only requires the
-player's net joiners to beat a small threshold. A successful bank triggers it almost every
-season until its growth saturates the town; final rival rates in hands-off games centred on
-2.5-3.25% even against passive play. This is why the act chance mattered so much: the
-trigger is the design, the act chance is the throttle.
+The 3% row shows the breathing equilibrium the revision designed: the society raises in
+every game, but because the raise only fires while the player outbids it, the escalation
+overshoots and then relaxes — 44 of 50 games on both seed sets also see cuts, the move mix
+running to a mean 7.1 and 7.5 per 120 days of active competition, roughly one full
+overshoot-and-relax cycle a quarter. The 1% row is the mirror: never a single competitive
+raise anywhere, only weak-economy cost shaves (35/50 and 28/50 games see cuts), while the
+drain kills the hands-off bank in 45 and 43 of 50 games with price dominating the leaver
+blame. Drain attribution is unchanged in shape from the first measurement: outright
+closures carry over 99% of the money, part moves a trickle — at a gap that large the
+rate-chasers simply leave.
 
 ### Survival
 
 The survival target — closures plus administrations no more than 3 above the frozen
-counterfactual — needs an honest definition of "well-run" first, because the answer
-depends entirely on whether the bank responds to the rival:
+counterfactual — measured on the two rows the revision asks for:
 
-| Row                                                                 | seeds 1-50 endings delta | seeds 51-100 endings delta |
-| ------------------------------------------------------------------- | -----------------------: | -------------------------: |
-| Non-responsive (the legacy harness strategy)                        |                      +41 |                        +41 |
-| Competing (matches upward pressure, relaxes down) at shipped tuning |                       +4 |                         +3 |
+| Row                                                               | seeds 1-50 endings | seeds 51-100 endings |
+| ----------------------------------------------------------------- | -----------------: | -------------------: |
+| Hands-off (never touches a control), live versus frozen           |    13 vs 9, **+4** |     16 vs 18, **−2** |
+| Competing (matches upward pressure, relaxes down), live vs frozen |     7 vs 1, **+6** |       5 vs 4, **+1** |
 
-The non-responsive row fails catastrophically and by design: Castlegate's raises open a
-rate gap, price becomes the dominant leaver driver (184 versus 2 in the same seed frozen),
-attrition of 25-40 accounts a night follows, and the drain kills the bank, often without a
-run ever starting. A bank that ignores a competitor is supposed to die; the measurement
-confirms the teeth are real.
+The hands-off row is the revision's vindication: under the original rules the
+non-responsive catastrophe read +41, and under the revision even the fully passive bank is
+within noise of the counterfactual — plus four on the tuning set, and negative on the
+confirmation set, where the live rival coincides with slightly fewer deaths. The mechanism
+is exactly the design: at price parity the society has no competitive trigger at all, so
+nothing escalates, and in the weak economies that correlate with the bank's own bad seasons
+the society is if anything shaving its rate — a small accidental subsidy to the struggling
+player.
 
-The competing row never pays less than Castlegate when the society is above the bank's own
-target rate, and relaxes back down when pressure eases — the cheapest defensive posture,
-and what a human does without thinking. Competing removes the price-driven attrition
-almost entirely (the price driver count falls from 184 to 39 in seed 1) and at the shipped
-tuning the delta lands at **+4 and +3 against a target of no more than +3**: the
-confirmation set passes exactly, the tuning set misses by one ending in fifty games. The
-residual deaths are not rate wars — they cluster on livelihood-shock stress episodes
-(seed 45 dies with Castlegate never moving at all; seed 19 with the society only cutting),
-the feature compounding a bad season rather than creating one. Endings counts this small
-carry wide noise across the sweep (the 0.35 row reads worse than 0.5 on one set), and no
-tuning within the brief's letter pushes further: the act chance is already at the floor the
-frequency target allows, and the remaining pressure arrives through offers, whose frequency
-is on target. That is the honest position: everything the brief asked for either passes or
-misses by one death in fifty, and the miss is documented rather than tuned away because the
-tuning lever is exhausted.
+The competing row needs honest reading. The deltas are +6 and +1, and the deaths are not
+rate wars: every live-only death bar one happened with Castlegate never raising at all —
+the society only cut, or never moved — and the dead games share one signature, a trust
+collapse to zero that the same seed's frozen run never suffers (frozen minimum trust 40 in
+every case). The revised rival barely moves against a competing bank; what little it does
+perturbs migration noise during stress episodes, and marginal banks tip differently.
+Counts this small carry wide noise — the two seed sets bracket the target rather than
+missing it consistently — and the first measurement's residual deaths had the same shape
+under rules that moved far more. The honest position: the escalation lethality is gone,
+what remains is tail noise around stress episodes, and the tuning-set excess is documented
+rather than tuned away because no lever in the brief's letter reaches it.
 
-Median day-120 money, information only, competing rows: live £19,936 versus frozen £21,441
-on seeds 1-50 (ratio 0.930) and £16,903 versus £21,082 on seeds 51-100 (ratio 0.802). The
-cost of competition is real but survivable — paying the rival's rate on a deposit book that
-grows faster than the loan pipeline can deploy — and the drain split within the competing
-live rows runs £46-47 thousand of part moves against £24 million of closures across 50
-games: even in competitive play the part-move channel stays small, because matching keeps
-the gap at zero outside offer windows.
+Median day-120 money, information only: hands-off rows ratio 0.907 (seeds 1-50) and 1.011
+(seeds 51-100); competing rows ratio 1.124 and 1.092 — the competing bank ends slightly
+richer with the live rival than without, because the society's weak-economy shaves hand the
+player free price advantage exactly when times are hard.
 
 ### The force-offer lever
 

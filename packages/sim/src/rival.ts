@@ -175,17 +175,35 @@ export function reviewIsLosing(netJoiners: number, playerAccounts: number): bool
 
 export type ReviewMove = 'raise' | 'cut' | 'hold';
 
-/** What one review decides for one price, given the season and the economy.
- * Weak economies let a comfortable society shave its costs; losing to the
- * player forces it to compete. The sleepy act chance is rolled by the caller,
+/** What one review decides for one price, given the season, the economy and
+ * both sides' prices. The revision after the first measurement: Castlegate
+ * only competes when it is losing on price — losing on service alone it
+ * holds, because a better rate cannot win back customers who left for better
+ * service. When it is not losing, competitive positions relax back toward the
+ * society's normal terms in any economy, and in a weak economy a comfortable
+ * society at or beyond its normal terms shaves costs further. The mirror for
+ * the fee: competition is a cut, relaxation is a rise, because the attractive
+ * direction for a fee is down. The sleepy act chance is rolled by the caller,
  * so a hold here is a rule hold, not a sleepy one. */
 export function reviewDecision(
+  direction: 'rate' | 'fee',
   losing: boolean,
   economyWeak: boolean,
-  direction: 'rate' | 'fee',
+  playerPrice: number,
+  rivalPrice: number,
+  normalPrice: number,
 ): ReviewMove {
-  if (losing) return direction === 'rate' ? 'raise' : 'cut';
-  if (economyWeak) return direction === 'rate' ? 'cut' : 'raise';
+  const competitiveMove: ReviewMove = direction === 'rate' ? 'raise' : 'cut';
+  const relaxMove: ReviewMove = direction === 'rate' ? 'cut' : 'raise';
+  const playerWinsPrice =
+    direction === 'rate' ? playerPrice > rivalPrice : playerPrice < rivalPrice;
+  if (losing) return playerWinsPrice ? competitiveMove : 'hold';
+  const onCompetitiveSideOfNormal =
+    direction === 'rate' ? rivalPrice > normalPrice : rivalPrice < normalPrice;
+  if (onCompetitiveSideOfNormal) return relaxMove;
+  const atOrBeyondNormal =
+    direction === 'rate' ? rivalPrice <= normalPrice : rivalPrice >= normalPrice;
+  if (economyWeak && atOrBeyondNormal) return relaxMove;
   return 'hold';
 }
 

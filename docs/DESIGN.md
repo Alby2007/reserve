@@ -258,10 +258,14 @@ their × control or Escape.
 Ashcombe has 2,000 people. Every deposit-account customer banks with the player for either or
 both products; everyone else is counted with Castlegate Building Society, whose savings rate and
 current-account fee start at 2% and £1 and then move under its own review rules: every seventh
-midnight the society judges the season just ended, and a sleepy building society it acts only
-a quarter of the time when a rule fires. Losing enough customers to the player makes it raise its savings
-rate a quarter point or cut its fee 25p; being comfortable in a weak economy lets it trim the
-rate or nudge the fee up, within 1% to 3.5% and 50p to £2. Occasionally it runs a saver offer —
+midnight the society judges the season just ended. It is a sleepy building society: a rule must
+fire before it moves at all, it moves at most one step a season, and against a quiet bank
+seasons can pass with nothing to answer. Losing enough customers to the player makes it compete,
+but only when the player is winning on price: it raises its savings rate a quarter point only
+if the player pays more, and cuts its fee 25p only if the player charges less — losing on
+service alone it holds. When the pressure is off it eases back toward its normal 2% and £1 a
+step at a time in any economy, and a comfortable society in a weak economy shaves a little
+more cost, within 1% to 3.5% and 50p to £2. Occasionally it runs a saver offer —
 the normal rate plus a point for a fortnight — which tempts the player's own savers toward
 leaving or moving part of their money but means nothing to people joining. Bargain-hunting
 savers facing a gap of at least half a point move a quarter to a half of their balance to

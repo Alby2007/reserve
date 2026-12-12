@@ -16,6 +16,7 @@ import {
   rollOfferStarts,
   rollReviewActs,
   startOffer,
+  TOWN_RIVALS,
 } from './rival.js';
 import {
   blendedPricePart,
@@ -295,7 +296,15 @@ export function processTownMidnight(world: World): void {
       world.town.rival.seasonJoiners.savings - world.town.rival.seasonLeavers.savings,
       savingsAccounts,
     );
-    const savingsMove = reviewDecision(savingsLosing, economyWeak, 'rate');
+    const normalTerms = TOWN_RIVALS[world.town.id];
+    const savingsMove = reviewDecision(
+      'rate',
+      savingsLosing,
+      economyWeak,
+      world.savingsRateBps,
+      world.town.rivalSavingsRateBps,
+      normalTerms.savingsRateBps,
+    );
     if (savingsMove !== 'hold' && rollReviewActs(world.town.rival)) {
       const before = world.town.rivalSavingsRateBps;
       const after = applyReviewMove(before, savingsMove, 'rate');
@@ -317,7 +326,14 @@ export function processTownMidnight(world: World): void {
       world.town.rival.seasonJoiners.current - world.town.rival.seasonLeavers.current,
       currentAccounts,
     );
-    const feeMove = reviewDecision(feeLosing, economyWeak, 'fee');
+    const feeMove = reviewDecision(
+      'fee',
+      feeLosing,
+      economyWeak,
+      world.currentAccountFeePence,
+      world.town.rivalCurrentAccountFeePence,
+      normalTerms.currentAccountFeePence,
+    );
     if (feeMove !== 'hold' && rollReviewActs(world.town.rival)) {
       const before = world.town.rivalCurrentAccountFeePence;
       const after = applyReviewMove(before, feeMove, 'fee');
