@@ -364,9 +364,9 @@ describe('shock effects on loans and applicants', () => {
     expect(world.pendingRecoveries.some((recovery) => recovery.loanId === loan.id)).toBe(true);
     expect(outstandingBefore).toBeGreaterThan(0);
     // The check is one-shot: it leaves the state once processed.
-    expect(
-      world.livelihoodShocks.extraChecks.some((check) => check.loanId === loan.id),
-    ).toBe(false);
+    expect(world.livelihoodShocks.extraChecks.some((check) => check.loanId === loan.id)).toBe(
+      false,
+    );
   });
 
   it('a low-risk loan outside the hit group is untouched by the same check machinery', () => {
@@ -413,11 +413,7 @@ describe('lifelong-high borrowers under a shock', () => {
     );
     // After the window the multiplier lifts even though the shock record is
     // still present — coverage is date-driven.
-    const after = loanNightDefaultChance(
-      loan,
-      world,
-      1 + LIVELIHOOD_SHOCK_RULES.shockDurationDays,
-    );
+    const after = loanNightDefaultChance(loan, world, 1 + LIVELIHOOD_SHOCK_RULES.shockDurationDays);
     expect(after).toBeCloseTo(loan.baseDefaultChance, 10);
   });
 });

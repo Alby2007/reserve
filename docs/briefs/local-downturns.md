@@ -20,12 +20,12 @@ Keep the existing cycle. Shocks sit on top of it.
 
 Each person (borrowers and savers) gets a livelihood, drawn once when they are created and fixed for life. Four groups:
 
-| Group | Who | Ashcombe share |
-|---|---|---|
-| Trades and works | Builders, cleaners, gardeners, factory hands at the works | 45% |
-| Shops and market | Shopkeepers, market traders, pub and café staff | 25% |
-| Public jobs | School, council, surgery, post office | 15% |
-| Farming | Farms and farm workers around the town | 15% |
+| Group            | Who                                                       | Ashcombe share |
+| ---------------- | --------------------------------------------------------- | -------------- |
+| Trades and works | Builders, cleaners, gardeners, factory hands at the works | 45%            |
+| Shops and market | Shopkeepers, market traders, pub and café staff           | 25%            |
+| Public jobs      | School, council, surgery, post office                     | 15%            |
+| Farming          | Farms and farm workers around the town                    | 15%            |
 
 Ashcombe is a working town, so the blue-collar group is the largest. This matches the sprites, where everyday people outnumber suits about 10 to 1 at the counter.
 
@@ -76,13 +76,13 @@ A shock costs the bank no trust by itself. It's news about the town, not the ban
 
 Use `scripts/leanBank.ts`. Seeds 1 to 50 for any tuning, confirmed on 51 to 100. Report:
 
-| Check | Target |
-|---|---|
-| Shocks per 120 days, over 1,000 games | Mean about 1, with roughly a third of games having none |
-| Rumours that are false alarms | About one in three |
-| Write-offs from the hit group in the 28 days after a shock | Clearly higher than that group's write-offs in the 28 days before. Report the ratio. |
-| Well-run, £36,700, regulator on | Closures plus administrations no more than 3 more than without shocks, and median day-120 money within 10% |
-| Strict against Loose, £36,700 | Strict approves clearly fewer applicants from the hit group during a rumour or shock |
+| Check                                                      | Target                                                                                                     |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Shocks per 120 days, over 1,000 games                      | Mean about 1, with roughly a third of games having none                                                    |
+| Rumours that are false alarms                              | About one in three                                                                                         |
+| Write-offs from the hit group in the 28 days after a shock | Clearly higher than that group's write-offs in the 28 days before. Report the ratio.                       |
+| Well-run, £36,700, regulator on                            | Closures plus administrations no more than 3 more than without shocks, and median day-120 money within 10% |
+| Strict against Loose, £36,700                              | Strict approves clearly fewer applicants from the hit group during a rumour or shock                       |
 
 If the well-run row is hit too hard, lower the extra default chance in section 3 point 2 first and report what you chose. If it barely moves, report that too. Shocks are meant to hurt concentrated books, and a careful bank should notice them, not be wiped out.
 
@@ -124,10 +124,10 @@ Link the PR. Include the measurement table, screenshots of the rumour card, the 
 
 ## Status
 
-- [ ] Livelihoods and town mix
-- [ ] Rumours and shocks
-- [ ] Shock effects on borrowers, loans, applicants and savers
-- [ ] Cards and panels
-- [ ] Measurement
-- [ ] Saves and hash
+- [x] Livelihoods and town mix
+- [x] Rumours and shocks
+- [x] Shock effects on borrowers, loans, applicants and savers
+- [x] Cards and panels
+- [x] Measurement
+- [x] Saves and hash
 - [ ] Full tests, check and build pass

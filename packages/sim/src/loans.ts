@@ -35,7 +35,6 @@ import {
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import {
   effectiveCreditworthiness,
-  shockCoversDay,
   shockHighDefaultMultiplier,
   worsenBand,
 } from './livelihoods.js';

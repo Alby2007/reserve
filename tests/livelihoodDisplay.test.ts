@@ -14,7 +14,12 @@ import {
 
 describe('livelihood card copy', () => {
   it('every group has two story lines, each with a rumour and a shock phrasing', () => {
-    for (const group of ['trades-and-works', 'shops-and-market', 'public-jobs', 'farming'] as const) {
+    for (const group of [
+      'trades-and-works',
+      'shops-and-market',
+      'public-jobs',
+      'farming',
+    ] as const) {
       const lines = LIVELIHOOD_STORY_LINES[group];
       expect(lines).toHaveLength(2);
       for (const line of lines) {
@@ -95,7 +100,13 @@ describe('loan book split by livelihood', () => {
   });
 
   it('marks the group under rumour or shock, shock winning over rumour', () => {
-    const rumour = { group: 'farming' as const, startDay: 4, resolveDay: 9, falseAlarm: false, lineIndex: 0 };
+    const rumour = {
+      group: 'farming' as const,
+      startDay: 4,
+      resolveDay: 9,
+      falseAlarm: false,
+      lineIndex: 0,
+    };
     const shock = { group: 'trades-and-works' as const, startDay: 10, lineIndex: 1 };
     const rows = loanBookByGroup(loans, borrowers, rumour, shock);
     expect(rows.find((row) => row.group === 'farming')?.mark).toBe('rumour');
@@ -153,7 +164,9 @@ describe('livelihood events in the game controller', () => {
   }
 
   interface Internals {
-    noteLivelihoodEvent: (events: readonly { type: string; group: 'farming'; lineIndex: number }[]) => void;
+    noteLivelihoodEvent: (
+      events: readonly { type: string; group: 'farming'; lineIndex: number }[],
+    ) => void;
     snapshot: unknown;
     createSnapshot: () => unknown;
     speed: number;
@@ -172,7 +185,10 @@ describe('livelihood events in the game controller', () => {
     internals.snapshot = internals.createSnapshot();
     expect(internals.speed).toBe(0);
     expect(controller.getSnapshot().livelihoodRumourOpen).toBe(true);
-    expect(controller.getSnapshot().livelihoodRumourCard).toEqual({ group: 'farming', lineIndex: 0 });
+    expect(controller.getSnapshot().livelihoodRumourCard).toEqual({
+      group: 'farming',
+      lineIndex: 0,
+    });
     controller.dismissLivelihoodRumour();
     expect(controller.getSnapshot().livelihoodRumourOpen).toBe(false);
   });
@@ -195,7 +211,9 @@ describe('livelihood events in the game controller', () => {
     const controller = freshController();
     const internals = internalsOf(controller);
     internals.speed = 1;
-    internals.noteLivelihoodEvent([{ type: 'livelihood.rumour-faded', group: 'farming', lineIndex: 0 }]);
+    internals.noteLivelihoodEvent([
+      { type: 'livelihood.rumour-faded', group: 'farming', lineIndex: 0 },
+    ]);
     expect(internals.speed).toBe(1);
     expect(internals.lastMessage?.text).toBe('The talk about the farms came to nothing.');
     expect(internals.lastMessage?.tone).toBe('info');

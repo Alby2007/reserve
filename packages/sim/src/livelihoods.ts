@@ -206,7 +206,8 @@ function scheduleExtraChecks(world: LivelihoodShockWorldView, shock: LivelihoodS
     // One extra chance to go bad on a random day within the window, on top of
     // the loan's normal trouble day, so the shock is not diluted. Both inputs
     // are drawn now from the shock stream: the check itself is stored state.
-    const day = shock.startDay + 1 + Math.floor(nextPrng(world.livelihoodShocks.shockPrng) * window);
+    const day =
+      shock.startDay + 1 + Math.floor(nextPrng(world.livelihoodShocks.shockPrng) * window);
     const stressValue = nextPrng(world.livelihoodShocks.shockPrng);
     world.livelihoodShocks.extraChecks.push({ loanId: loan.id, day, stressValue });
   }
@@ -267,7 +268,11 @@ export function processLivelihoodShocksMidnight(
     const rumour = state.rumour;
     state.rumour = null;
     if (rumour.falseAlarm) {
-      events.push({ type: 'livelihood.rumour-faded', group: rumour.group, lineIndex: rumour.lineIndex });
+      events.push({
+        type: 'livelihood.rumour-faded',
+        group: rumour.group,
+        lineIndex: rumour.lineIndex,
+      });
     } else {
       startShock(world, rumour.group, rumour.lineIndex, day);
       events.push({ type: 'livelihood.shock', group: rumour.group, lineIndex: rumour.lineIndex });

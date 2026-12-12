@@ -217,7 +217,7 @@ function requirePerson(value: unknown, name: string): Person {
     fail(`${name} has an unknown personality`);
   }
   const livelihood = value['livelihood'];
-  if (typeof livelihood !== 'string' || !LIVELIHOOD_SET.has(livelihood as Livelihood)) {
+  if (typeof livelihood !== 'string' || !LIVELIHOOD_SET.has(livelihood)) {
     fail(`${name} has an unknown livelihood`);
   }
   return {
@@ -1927,12 +1927,10 @@ function normalizeWorld(value: unknown): World {
   );
   if (livelihoodCautionPrngState > 0xffffffff) invalid();
 
-  const requireLineIndex = (lineIndex: unknown): number => {
-    if (!Number.isSafeInteger(lineIndex) || (lineIndex as number) < 0) invalid();
-    return lineIndex as number;
-  };
+  const requireLineIndex = (lineIndex: unknown): number =>
+    requireSafeInteger(lineIndex, 'livelihood line index');
   const requireGroup = (group: unknown): Livelihood => {
-    if (typeof group !== 'string' || !LIVELIHOOD_SET.has(group as Livelihood)) invalid();
+    if (typeof group !== 'string' || !LIVELIHOOD_SET.has(group)) invalid();
     return group as Livelihood;
   };
 
@@ -1976,28 +1974,29 @@ function normalizeWorld(value: unknown): World {
 
   const extraChecksValue = livelihoodShocksRecord['extraChecks'];
   if (!Array.isArray(extraChecksValue)) invalid();
-  const extraChecks: LivelihoodShockState['extraChecks'] = (
-    extraChecksValue as unknown[]
-  ).map((checkValue) => {
-    if (!isRecord(checkValue)) invalid();
-    const checkRecord = checkValue as Record<string, unknown>;
-    if (typeof checkRecord['loanId'] !== 'string') invalid();
-    if (!Number.isSafeInteger(checkRecord['day']) || (checkRecord['day'] as number) < 0) invalid();
-    const stressValue = checkRecord['stressValue'];
-    if (
-      typeof stressValue !== 'number' ||
-      !Number.isFinite(stressValue) ||
-      stressValue < 0 ||
-      stressValue >= 1
-    ) {
-      invalid();
-    }
-    return {
-      loanId: checkRecord['loanId'] as string,
-      day: checkRecord['day'] as number,
-      stressValue: stressValue as number,
-    };
-  });
+  const extraChecks: LivelihoodShockState['extraChecks'] = (extraChecksValue as unknown[]).map(
+    (checkValue) => {
+      if (!isRecord(checkValue)) invalid();
+      const checkRecord = checkValue as Record<string, unknown>;
+      if (typeof checkRecord['loanId'] !== 'string') invalid();
+      if (!Number.isSafeInteger(checkRecord['day']) || (checkRecord['day'] as number) < 0)
+        invalid();
+      const stressValue = checkRecord['stressValue'];
+      if (
+        typeof stressValue !== 'number' ||
+        !Number.isFinite(stressValue) ||
+        stressValue < 0 ||
+        stressValue >= 1
+      ) {
+        invalid();
+      }
+      return {
+        loanId: checkRecord['loanId'] as string,
+        day: checkRecord['day'] as number,
+        stressValue: stressValue as number,
+      };
+    },
+  );
 
   const livelihoodShocks: LivelihoodShockState = {
     shockPrng: { state: livelihoodShockPrngState },

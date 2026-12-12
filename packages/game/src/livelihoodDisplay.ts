@@ -32,7 +32,10 @@ interface LivelihoodStoryLine {
 
 /** Two story lines per group, indexed by the sim's lineIndex. The shock lines
  * are the brief's verbatim; the rumour lines are their uncertain twins. */
-export const LIVELIHOOD_STORY_LINES: Record<Livelihood, readonly [LivelihoodStoryLine, LivelihoodStoryLine]> = {
+export const LIVELIHOOD_STORY_LINES: Record<
+  Livelihood,
+  readonly [LivelihoodStoryLine, LivelihoodStoryLine]
+> = {
   'trades-and-works': [
     {
       rumour: 'Talk in the market that the works may be cutting shifts.',
@@ -87,7 +90,10 @@ export interface LivelihoodCardModel {
 }
 
 /** The rumour card: the rumour line, and what it would mean if true. */
-export function livelihoodRumourCardModel(group: Livelihood, lineIndex: number): LivelihoodCardModel {
+export function livelihoodRumourCardModel(
+  group: Livelihood,
+  lineIndex: number,
+): LivelihoodCardModel {
   return {
     title: 'Talk around town',
     paragraphs: [
@@ -100,7 +106,10 @@ export function livelihoodRumourCardModel(group: Livelihood, lineIndex: number):
 
 /** The shock card: the news line, what it means for borrowers and savers, in
  * words only — never the numbers behind it. */
-export function livelihoodShockCardModel(group: Livelihood, lineIndex: number): LivelihoodCardModel {
+export function livelihoodShockCardModel(
+  group: Livelihood,
+  lineIndex: number,
+): LivelihoodCardModel {
   return {
     title: storyLine(group, lineIndex).shock,
     paragraphs: [
@@ -156,7 +165,8 @@ export function loanBookByGroup(
   const groups: Livelihood[] = ['trades-and-works', 'shops-and-market', 'public-jobs', 'farming'];
   const totals = new Map<Livelihood | 'other', { count: number; outstandingPence: number }>();
   for (const loan of loans) {
-    const livelihood = loan.borrowerId === null ? undefined : livelihoodByBorrower.get(loan.borrowerId);
+    const livelihood =
+      loan.borrowerId === null ? undefined : livelihoodByBorrower.get(loan.borrowerId);
     const key: Livelihood | 'other' = livelihood ?? 'other';
     const entry = totals.get(key) ?? { count: 0, outstandingPence: 0 };
     entry.count += 1;

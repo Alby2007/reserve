@@ -107,7 +107,7 @@ function addAccount(world: World, id: string, balancePence: number): void {
     id,
     product: 'savings',
     openedDay: 1,
-    person: { name: id, personality: 'worrier' , livelihood: 'trades-and-works' },
+    person: { name: id, personality: 'worrier', livelihood: 'trades-and-works' },
     mood: 70,
     balance: toMoney(balancePence),
     interestRemainder: 0,

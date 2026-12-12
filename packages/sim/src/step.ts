@@ -39,7 +39,10 @@ export function step(world: World): SimEvent[] {
     // Rumours and shocks first: a shock landing tonight tips the town's mood
     // before the loan trouble tests below read it, and its extra default
     // checks start counting from tomorrow.
-    for (const shockEvent of processLivelihoodShocksMidnight(world, worldTimeAtTick(world.tick).day)) {
+    for (const shockEvent of processLivelihoodShocksMidnight(
+      world,
+      worldTimeAtTick(world.tick).day,
+    )) {
       events.push({ ...shockEvent, tick: world.tick, day: worldTimeAtTick(world.tick).day });
     }
     const loanWriteOff = processLoansMidnight(world);

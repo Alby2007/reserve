@@ -2095,7 +2095,10 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                   <dt>Livelihoods</dt>
                   <dd>
                     {snapshot.livelihoodMix
-                      .map((entry) => `${LIVELIHOOD_DISPLAY_NAMES[entry.group]} ${Math.round(entry.share)}%`)
+                      .map(
+                        (entry) =>
+                          `${LIVELIHOOD_DISPLAY_NAMES[entry.group]} ${Math.round(entry.share)}%`,
+                      )
                       .join(' / ')}
                   </dd>
                 </div>

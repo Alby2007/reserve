@@ -194,7 +194,12 @@ function drawBorrower(
   // Only Ashcombe is playable; the mix lookup is keyed by town id so a new
   // town is a data change. Borrowers are Ashcombe people whatever branch they
   // visit.
-  const person = drawPerson(prng, BORROWER_PERSON_WEIGHTS, livelihoodPrng, TOWN_LIVELIHOOD_MIXES.ashcombe);
+  const person = drawPerson(
+    prng,
+    BORROWER_PERSON_WEIGHTS,
+    livelihoodPrng,
+    TOWN_LIVELIHOOD_MIXES.ashcombe,
+  );
   const rateThresholdBps = drawRateThresholdBps(prng);
   const creditworthiness = drawCreditworthiness(prng);
   return {

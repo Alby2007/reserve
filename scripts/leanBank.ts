@@ -466,8 +466,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   const groupOfBorrower = (borrowerId: string | null): string => {
     if (borrowerId === null) return 'other';
     return (
-      world.borrowers.find((candidate) => candidate.id === borrowerId)?.person.livelihood ??
-      'other'
+      world.borrowers.find((candidate) => candidate.id === borrowerId)?.person.livelihood ?? 'other'
     );
   };
   let minTrust = world.town.trust;
@@ -501,12 +500,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     // quiet town.
     if (!forceShockApplied && config.forceShockDay !== null && time.day === config.forceShockDay) {
       forceShockApplied = true;
-      forceLivelihoodShock(
-        world,
-        config.forceShockGroup as 'trades-and-works',
-        seed % 2,
-        time.day,
-      );
+      forceLivelihoodShock(world, config.forceShockGroup as 'trades-and-works', seed % 2, time.day);
       // Recorded like a natural shock so window reconstruction is uniform;
       // the forced flag keeps it out of the frequency measurement.
       livelihoodEvents.push({

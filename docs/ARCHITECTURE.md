@@ -652,7 +652,10 @@ independent `livelihoodPrng` stream and fixed for life. The group mix is town da
 id (`TOWN_LIVELIHOOD_MIXES` in `livelihoods.ts`, a leaf module), so adding a town is a data
 change; Ashcombe is 45/25/15/15, the working town's blue-collar majority. `world.livelihoodShocks`
 holds the downturn machinery: at most one rumour and one shock at a time, the scheduled extra
-default checks, and the scheduler's own `shockPrng` stream. `processLivelihoodShocksMidnight`
+default checks, and two independent streams: the scheduler's `shockPrng` and the caution roll's
+`cautionPrng`. The split matters because the caution roll fires once per hit-group applicant and
+applicant counts depend on how the bank lends — sharing the scheduler's stream would make the
+town's news schedule depend on player behaviour. `processLivelihoodShocksMidnight`
 runs first in the midnight pipeline, before loan trouble tests, so a shock landing tonight tips
 the town's mood before the economy-sensitive checks read it and its extra checks count full
 windows. While nothing is active a rumour can start at `rumourNightlyChance` per night and an
