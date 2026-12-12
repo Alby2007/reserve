@@ -76,7 +76,7 @@ export type TownLogKind = 'joined' | 'left' | 'moved' | 'castlegate';
 /**
  * One line in the town log. The text is written when the line is made; the
  * structured fields are what the season summary counts. `amountPence` is
- * present only on moved lines — the measurement reads it back for the drain
+ * present on moved and left lines — the measurement reads it back for the drain
  * attribution, but the panel never shows it.
  */
 export interface TownLogEntry {

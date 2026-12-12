@@ -1,9 +1,11 @@
 import {
   BANK_RUN_RULES,
   LIVELIHOOD_SHOCK_RULES,
+  RIVAL_RULES,
   ACCOUNT_IDS,
   createWorld,
   forceLivelihoodShock,
+  forceRivalOffer,
   getCashBalance,
   getActiveBranch,
   getDepositsBalance,
@@ -52,6 +54,10 @@ interface HarnessConfig {
   forceShockDay: number | null;
   bankRunRuleOverrides: Record<string, number>;
   livelihoodRuleOverrides: Record<string, number>;
+  rivalRuleOverrides: Record<string, number>;
+  /** Measurement-only: force a Castlegate offer starting this day, through
+   * the same machinery the nightly scheduler uses. */
+  forceOfferDay: number | null;
   label: string;
   json: boolean;
 }
@@ -85,6 +91,16 @@ interface RunResult {
   writeOffs: Array<{ day: number; group: string; amountPence: number }>;
   /** Every loan application with its borrower's group (walk-ins "other"). */
   applications: Array<{ day: number; group: string; result: string; assessment: string }>;
+  /** Castlegate's savings-rate moves, observed at the midnight they happen. */
+  rivalRateMoves: Array<{ day: number; direction: 'raise' | 'cut'; rateBps: number }>;
+  /** How often an offer started, observed at its first midnight. */
+  rivalOffersStarted: number;
+  /** Part-move drain: visits scheduled and the money they carried. */
+  partMoves: { count: number; amountPence: number };
+  /** Closure drain: accounts closed and the balances they took. */
+  closures: { count: number; amountPence: number };
+  /** What the log blamed for closures, for the attribution check. */
+  leaverDrivers: Record<string, number>;
   snapshots: Record<number, DaySnapshot>;
   perDayPence: {
     loanInterest: number;
@@ -133,6 +149,8 @@ function usage(): string {
     '  --force-shock-group GROUP    measurement only: force a livelihood shock on GROUP',
     '  --force-shock-day N          measurement only: the day the forced shock starts',
     '  --livelihood-rules k=v,k=v   override LIVELIHOOD_SHOCK_RULES entries (tuning only)',
+    '  --rival-rules k=v,k=v        override RIVAL_RULES entries (tuning only)',
+    '  --force-offer-day N          measurement only: force a Castlegate offer this day',
     '  --bank-run-rules k=v,k=v     override BANK_RUN_RULES entries (tuning only)',
     '  --label TEXT                 label included in output',
     '  --json                       machine-readable output only',
@@ -175,6 +193,8 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     forceShockDay: null,
     bankRunRuleOverrides: {},
     livelihoodRuleOverrides: {},
+    rivalRuleOverrides: {},
+    forceOfferDay: null,
     label: 'custom',
     json: false,
   };
@@ -262,6 +282,16 @@ function parseArgs(args: readonly string[]): HarnessConfig {
         if (key === undefined || raw === undefined) throw new Error(`bad override: ${pair}`);
         config.livelihoodRuleOverrides[key] = Number(raw);
       }
+    } else if (arg === '--rival-rules') {
+      for (const pair of value.split(',')) {
+        const [key, raw] = pair.split('=');
+        if (key === undefined || raw === undefined) throw new Error('--rival-rules expects k=v pairs');
+        const parsed = Number(raw);
+        if (!Number.isFinite(parsed)) throw new Error('--rival-rules values must be numbers');
+        config.rivalRuleOverrides[key] = parsed;
+      }
+    } else if (arg === '--force-offer-day') {
+      config.forceOfferDay = parseInteger(value, arg);
     } else if (arg === '--bank-run-rules') {
       for (const pair of value.split(',')) {
         const [key, raw] = pair.split('=');
@@ -460,6 +490,14 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   const livelihoodEvents: Array<{ type: string; day: number; group: string }> = [];
   const writeOffs: Array<{ day: number; group: string; amountPence: number }> = [];
   const seenRecoveryLoanIds = new Set<string>();
+  const rivalRateMoves: Array<{ day: number; direction: 'raise' | 'cut'; rateBps: number }> = [];
+  const partMoves = { count: 0, amountPence: 0 };
+  const closures = { count: 0, amountPence: 0 };
+  const leaverDrivers: Record<string, number> = {};
+  const seenLogEntries = new Set<object>();
+  let rivalOffersStarted = 0;
+  let lastRivalRateBps = world.town.rivalSavingsRateBps;
+  let offerWasActive = world.town.rival.offer !== null;
   const applications: Array<{ day: number; group: string; result: string; assessment: string }> =
     [];
   const seenApplicationIds = new Set<string>();
@@ -477,6 +515,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
 
   let shockApplied = false;
   let forceShockApplied = false;
+  let forceOfferApplied = false;
   let shockCashAfterPence: number | null = null;
   while (world.tick < horizonTick && closedDay === null && administrationDay === null) {
     const events = step(world);
@@ -498,6 +537,12 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     // path, replacing whatever is afoot. Natural scheduling keeps running too
     // — the override rows isolate the shock's effect, they do not need a
     // quiet town.
+    // Measurement-only forced offer: starts through the same machinery the
+    // nightly scheduler uses, standing in for a game that happens to draw one.
+    if (config.forceOfferDay !== null && time.day === config.forceOfferDay && !forceOfferApplied) {
+      forceOfferApplied = true;
+      forceRivalOffer(world.town.rival, time.day, world.town.rivalSavingsRateBps);
+    }
     if (!forceShockApplied && config.forceShockDay !== null && time.day === config.forceShockDay) {
       forceShockApplied = true;
       forceLivelihoodShock(world, config.forceShockGroup as 'trades-and-works', seed % 2, time.day);
@@ -569,6 +614,33 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
           });
         }
       }
+      // Castlegate telemetry. Rate moves come from the state diff; offers,
+      // part moves and closure drain come from the log's structured fields —
+      // entry objects are stable, so identity tracking survives the cap.
+      if (world.town.rivalSavingsRateBps !== lastRivalRateBps) {
+        rivalRateMoves.push({
+          day: time.day,
+          direction: world.town.rivalSavingsRateBps > lastRivalRateBps ? 'raise' : 'cut',
+          rateBps: world.town.rivalSavingsRateBps,
+        });
+        lastRivalRateBps = world.town.rivalSavingsRateBps;
+      }
+      const offerActive = world.town.rival.offer !== null;
+      if (offerActive && !offerWasActive) rivalOffersStarted += 1;
+      offerWasActive = offerActive;
+      for (const entry of world.town.log) {
+        if (seenLogEntries.has(entry)) continue;
+        seenLogEntries.add(entry);
+        if (entry.kind === 'moved' && entry.amountPence !== null) {
+          partMoves.count += 1;
+          partMoves.amountPence += entry.amountPence;
+        } else if (entry.kind === 'left') {
+          closures.count += 1;
+          if (entry.driver !== null) {
+            leaverDrivers[entry.driver] = (leaverDrivers[entry.driver] ?? 0) + 1;
+          }
+        }
+      }
       if (
         firstRunDay === null &&
         world.savingsAccounts.length > 0 &&
@@ -577,6 +649,14 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
       ) {
         firstRunDay = time.day;
       }
+    }
+    if (time.minuteOfDay === 1439) {
+      // Closure payouts accumulate per day and reset at the midnight rollover,
+      // so they are read at the day's last minute: exactly the money that left
+      // the bank with closed accounts, however the closing visits were paid.
+      closures.amountPence +=
+        world.town.depositMovementToday.savings.closedPence +
+        world.town.depositMovementToday.current.closedPence;
     }
     if (time.minuteOfDay === 8 * 60 && time.day !== lastMaintenanceDay.value) {
       officerActivated = maintainMorning(world, config, officerActivated);
@@ -604,6 +684,11 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     livelihoodEvents,
     writeOffs,
     applications,
+    rivalRateMoves,
+    rivalOffersStarted,
+    partMoves,
+    closures,
+    leaverDrivers,
     minTrust,
     staffQuits,
     elapsedDays,
@@ -695,6 +780,10 @@ for (const [key, value] of Object.entries(config.bankRunRuleOverrides)) {
 for (const [key, value] of Object.entries(config.livelihoodRuleOverrides)) {
   if (!(key in LIVELIHOOD_SHOCK_RULES)) throw new Error(`unknown livelihood rule: ${key}`);
   (LIVELIHOOD_SHOCK_RULES as unknown as Record<string, number>)[key] = value;
+}
+for (const [key, value] of Object.entries(config.rivalRuleOverrides)) {
+  if (!(key in RIVAL_RULES)) throw new Error(`unknown rival rule: ${key}`);
+  (RIVAL_RULES as unknown as Record<string, number>)[key] = value;
 }
 const costs = buildCostPence();
 const startingCashPence = config.targetPence + costs.standardPence;

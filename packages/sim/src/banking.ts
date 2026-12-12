@@ -639,7 +639,9 @@ export function completeCustomerTransaction(
       product,
       personName: account.person.name,
       driver: closedDriver,
-      amountPence: null,
+      // The closing balance, for the measurement's drain attribution; the
+      // panel never shows it.
+      amountPence: account.balance,
       text: leaverLogText(closedDay, account.person.name, product, closedDriver),
     });
     world.savingsAccounts = world.savingsAccounts.filter(
