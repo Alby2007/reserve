@@ -215,6 +215,51 @@ export interface InsolvencyAdministrationEvent {
   netWorthPence: Money;
 }
 
+export interface LenderRolledOverEvent {
+  type: 'lender.rolled-over';
+  tick: number;
+  day: number;
+  owedPence: Money;
+  dueDay: number;
+}
+
+export interface LenderCalledEvent {
+  type: 'lender.called';
+  tick: number;
+  day: number;
+  amountPence: Money;
+  deadlineDay: number;
+  reason: 'shortfall' | 'insolvent';
+}
+
+export interface LenderCallMetEvent {
+  type: 'lender.call-met';
+  tick: number;
+  day: number;
+  owedPence: Money;
+  /** The new due day, or null when nothing is left owed and the episode ends. */
+  dueDay: number | null;
+}
+
+export interface LenderLoansTakenEvent {
+  type: 'lender.loans-taken';
+  tick: number;
+  day: number;
+  loansTaken: number;
+  /** Debt cleared by the loans taken (security value applied to the call). */
+  clearedPence: Money;
+  /** Net worth lost: the loans' outstanding amount less what they cleared or paid out. */
+  lostPence: Money;
+  /** Surplus from the last loan taken, paid into reserves. */
+  surplusPence: Money;
+  /** What is still owed to the central bank after the taking. */
+  owedPence: Money;
+  /** The call amount that no loans were left to cover. */
+  stillUnpaidPence: Money;
+  /** The next due day for what is still owed, or null when nothing is. */
+  dueDay: number | null;
+}
+
 export type SimEvent =
   | CommandAcceptedEvent
   | CommandRejectedEvent
@@ -240,4 +285,8 @@ export type SimEvent =
   | RegulatorClosedEvent
   | InsolvencyWarnedEvent
   | InsolvencyLiftedEvent
-  | InsolvencyAdministrationEvent;
+  | InsolvencyAdministrationEvent
+  | LenderRolledOverEvent
+  | LenderCalledEvent
+  | LenderCallMetEvent
+  | LenderLoansTakenEvent;

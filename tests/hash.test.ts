@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createWorld, hashWorld, step } from '@reserve/sim';
-import { stripInsolvencyState } from './helpers/stripInsolvency.js';
+import { stripEmergencyLenderState, stripInsolvencyState } from './helpers/stripInsolvency.js';
 
 // These pins lock the exact hash output for fixed worlds. The determinism
 // infrastructure's value is cross-version comparability — before/after evidence
@@ -55,15 +55,26 @@ import { stripInsolvencyState } from './helpers/stripInsolvency.js';
 //   `unpaidDays`. With both stripped, the previous pins (38260408347804dd,
 //   816072f447a5efd6) reproduce exactly, and with regulatorEnabled stripped too
 //   the two before them do. Pins updated.
+// - emergency-lender milestone: the world gains `emergencyLender` and a zero
+//   `loans-seized` ledger account. With both stripped, the previous pins
+//   (55d65b8dfd575594, 38b047615ed1b6c9) reproduce exactly, and with the
+//   insolvency state stripped too the three generations before them do.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('55d65b8dfd575594');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('ce3a3c3b21b59cbb');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('38b047615ed1b6c9');
+    expect(hashWorld(world)).toBe('fc140287cadd5238');
+  });
+
+  it('reproduces the pre-lender pins exactly when the lender state is stripped', () => {
+    expect(hashWorld(stripEmergencyLenderState(createWorld({ seed: 1 })))).toBe('55d65b8dfd575594');
+    const stepped = createWorld({ seed: 1 });
+    for (let index = 0; index < 50; index += 1) step(stepped);
+    expect(hashWorld(stripEmergencyLenderState(stepped))).toBe('38b047615ed1b6c9');
   });
 
   it('reproduces the pre-insolvency pins exactly when the insolvency state is stripped', () => {

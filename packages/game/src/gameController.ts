@@ -23,6 +23,7 @@ import {
   getDrawerCashBalance,
   getCashOnHand,
   getNetWorthBalance,
+  getEmergencyLenderStatus,
   getInsolvencyStatus,
   getRegulatorStatus,
   getYourMoneyBalance,
@@ -55,7 +56,10 @@ import {
   type GameSpeed,
   type Money,
   type SimEvent,
+  type EmergencyLenderStatus,
   type InsolvencyStatus,
+  type LenderCalledEvent,
+  type LenderLoansTakenEvent,
   type RegulatorStatus,
   type ActiveLoan,
   type World,
@@ -94,6 +98,7 @@ import {
 
 import type { DeepReadonly } from './deepReadonly';
 import { staffQuitMessage } from './insolvencyDisplay';
+import { lenderCallMetMessage, lenderRolledOverMessage } from './lenderDisplay';
 import { REGULATOR_THIN_WARNING_MESSAGE } from './regulatorDisplay';
 import { regulatorSpareCashPence } from './regulatorSpareCash';
 import { normaliseSaveName, type ReserveSaveFile, type SaveKind } from './saveFormat';
@@ -179,6 +184,9 @@ export interface HudSnapshot {
   insolvencyWarningOpen: boolean;
   insolvencyLiftedOpen: boolean;
   insolvencyEndOpen: boolean;
+  lender: EmergencyLenderStatus;
+  lenderCall: LenderCalledEvent | null;
+  lenderTaken: LenderLoansTakenEvent | null;
   /** The bank has ended: closed by the regulator or in administration. */
   bankEnded: boolean;
   savingsRateBps: number;
@@ -517,6 +525,8 @@ export class GameController {
     controller.insolvencyWarningOpen = false;
     controller.insolvencyLiftedOpen = false;
     controller.insolvencyEndOpen = controller.world.insolvency.state === 'administration';
+    controller.lenderCall = null;
+    controller.lenderTaken = null;
     controller.snapshot = controller.createSnapshot();
     return controller;
   }
@@ -748,6 +758,7 @@ export class GameController {
     };
     this.noteStaffPoolEvent(events);
     this.noteCashPolicyEvent(events);
+    this.noteLenderEvent(events);
     this.emitEvents(events);
     this.notify();
     return events;
@@ -848,6 +859,7 @@ export class GameController {
       this.noteCashPolicyEvent(events);
       this.noteRegulatorEvent(events);
       this.noteInsolvencyEvent(events);
+      this.noteLenderEvent(events);
       if (refusalAlertFired) {
         // Written last so the alert is not overwritten by a routine message
         // from the same batch.
@@ -928,6 +940,48 @@ export class GameController {
     }
   }
 
+  private noteLenderEvent(events: readonly SimEvent[]): void {
+    for (const event of events) {
+      if (event.type === 'lender.rolled-over') {
+        this.lastMessage = { text: lenderRolledOverMessage(), tone: 'info' };
+      } else if (event.type === 'lender.call-met') {
+        this.lenderCall = null;
+        this.lastMessage = { text: lenderCallMetMessage(), tone: 'info' };
+      } else if (event.type === 'lender.called') {
+        this.speed = 0;
+        this.lenderCall = event;
+      } else if (event.type === 'lender.loans-taken') {
+        this.speed = 0;
+        this.lenderCall = null;
+        this.lenderTaken = event;
+      }
+    }
+  }
+
+  public reopenLenderCall(): void {
+    const call = this.world.emergencyLender.call;
+    if (call === null) return;
+    this.lenderCall = {
+      type: 'lender.called',
+      tick: this.world.tick,
+      day: worldTimeAtTick(this.world.tick).day,
+      amountPence: call.amountPence,
+      deadlineDay: call.deadlineDay,
+      reason: call.reason,
+    };
+    this.notify();
+  }
+
+  public dismissLenderCall(): void {
+    this.lenderCall = null;
+    this.notify();
+  }
+
+  public dismissLenderTaken(): void {
+    this.lenderTaken = null;
+    this.notify();
+  }
+
   public reopenInsolvencyWarning(): void {
     if (this.world.insolvency.state !== 'warned') return;
     this.insolvencyWarningOpen = true;
@@ -1004,6 +1058,8 @@ export class GameController {
   private insolvencyWarningOpen = false;
   private insolvencyLiftedOpen = false;
   private insolvencyEndOpen = false;
+  private lenderCall: LenderCalledEvent | null = null;
+  private lenderTaken: LenderLoansTakenEvent | null = null;
 
   private noteCashPolicyEvent(events: readonly SimEvent[]): void {
     let event: Extract<SimEvent, { type: 'cash.policy-collect' | 'cash.policy-order' }> | undefined;
@@ -1080,6 +1136,9 @@ export class GameController {
       insolvencyWarningOpen: this.insolvencyWarningOpen,
       insolvencyLiftedOpen: this.insolvencyLiftedOpen,
       insolvencyEndOpen: this.insolvencyEndOpen,
+      lender: getEmergencyLenderStatus(this.world),
+      lenderCall: this.lenderCall,
+      lenderTaken: this.lenderTaken,
       bankEnded:
         this.world.regulator.state === 'closed' || this.world.insolvency.state === 'administration',
       savingsRateBps: this.world.savingsRateBps,

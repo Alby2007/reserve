@@ -13,7 +13,7 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 15_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 42;
+export const SAVE_VERSION = 43;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -205,9 +205,16 @@ export const INTEREST_DENOMINATOR = 10_000 * DAYS_PER_YEAR;
 // deposits at the central bank becomes risk-free profit and removes the reason to lend.
 export const RESERVE_ANNUAL_RATE_BPS = 200;
 // Emergency borrowing from the central bank: the facility is secured against
-// the loan book at a 50 percent advance rate and priced at a penalty spread
-// above the reserve rate, so it is a lifeline and never cheap funding.
-export const EMERGENCY_BORROWING_HAIRCUT_BPS = 5_000;
+// the loan book, each active loan counting for a share of its outstanding
+// amount by the band it was priced at, and priced at a penalty spread above
+// the reserve rate, so it is a lifeline and never cheap funding.
+export const EMERGENCY_SECURITY_SHARE_LOW_BPS = 6_000;
+export const EMERGENCY_SECURITY_SHARE_MEDIUM_BPS = 5_000;
+export const EMERGENCY_SECURITY_SHARE_HIGH_BPS = 3_000;
+// The lender lends for a term, reviews on the due day, and gives a called
+// bank a short window to repay before it takes loans.
+export const EMERGENCY_LOAN_TERM_DAYS = 14;
+export const EMERGENCY_CALL_DAYS = 3;
 export const EMERGENCY_BORROWING_PENALTY_BPS = 600;
 export const EMERGENCY_BORROWING_STEP_PENCE = 10_000;
 export const DEFAULT_SAVINGS_RATE_BPS = 200;

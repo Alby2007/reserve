@@ -49,12 +49,19 @@ last seven completed days — and warns when the rule's minimum (or, with the ru
 cash itself) sits below a busy day, so a cash shortfall is visible before the first refusal.
 The first refused withdrawal of a day raises a strong alert in the header.
 When reserves still cannot cover the book, the bank can borrow from the central bank against its
-loan book: up to half the outstanding loan principal, credited straight into reserves at a penalty
-rate six points above the reserve rate, interest charged daily and capitalised into the debt when
-reserves cannot cover it. While anything is owed no new loans are approved, and the first draw of
-an episode costs trust in a soft or slumping economy — needing help is visible. The Bank panel
-shows the available limit, the amount owed and its daily cost, and warns before a draw that would
-carry stigma.
+loan book, credited straight into reserves at a penalty rate six points above the reserve rate,
+interest charged daily and capitalised into the debt when reserves cannot cover it. Safer loans
+count for more as security — 60% of a low-band loan's outstanding amount, 50% of a medium one and
+30% of a high one, by the band the bank priced it at — and defaulted loans count for nothing. The
+loan is for 14 days. On the due day the central bank rolls over a solvent, covered loan; calls the
+shortfall from a solvent bank whose loans no longer cover the debt; and calls everything from a bank
+that can't meet its debts. A call gives three days to repay, after which the central bank takes
+loans, lowest band first and oldest first, to cover what is unpaid; the bank loses the rest of
+each loan's value. That usually drives net worth down and brings the insolvency warning. The central
+bank will not lend to a bank under an insolvency warning or with an open call. While anything is
+owed no new loans are approved, and the first draw of an episode costs trust in a soft or slumping
+economy — needing help is visible. The Bank panel shows the available limit, the amount owed, its
+daily cost, when it is due, the security value, and warns before a draw that would carry stigma.
 Deposits enter the serving counter's desk cash, not the vault directly: each teller counter
 holds real money in its own ledger account, and withdrawals and closures are paid out of that
 drawer. The drawer's band — capacity and float — is player-tunable per counter in stepped

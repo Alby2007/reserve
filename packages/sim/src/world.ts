@@ -71,6 +71,24 @@ export interface InsolvencyState {
   reasonWithdrawal: boolean;
 }
 
+export type EmergencyCallReason = 'shortfall' | 'insolvent';
+
+/** The central bank's demand for money back. `amountPence` is what is still to
+ * pay and falls with each repayment; if it is not met by midnight of
+ * `deadlineDay` the lender takes loans for the rest. */
+export interface EmergencyCall {
+  amountPence: Money;
+  deadlineDay: number;
+  reason: EmergencyCallReason;
+}
+
+/** Plain-JSON state of the emergency lender's term: the day the loan falls due
+ * (null while nothing is owed) and any open call. */
+export interface EmergencyLenderState {
+  dueDay: number | null;
+  call: EmergencyCall | null;
+}
+
 export type { LocalEconomyCondition, LocalEconomyState } from './localEconomy.js';
 
 export interface WeatherState {
@@ -635,6 +653,7 @@ export interface World {
   emergencyBorrowingInterestRemainder: number;
   regulator: RegulatorState;
   insolvency: InsolvencyState;
+  emergencyLender: EmergencyLenderState;
   /** Independent deterministic hiring market. Hidden internals stay out of HUD snapshots. */
   staffPool: StaffPoolState;
   ledger: LedgerState;
@@ -859,6 +878,7 @@ export function createWorld(config: WorldConfig): World {
       reasonWage: false,
       reasonWithdrawal: false,
     },
+    emergencyLender: { dueDay: null, call: null },
     staffPool: createStaffPoolState(config.seed),
     ledger,
   };

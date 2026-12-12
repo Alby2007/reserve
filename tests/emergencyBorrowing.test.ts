@@ -146,11 +146,12 @@ describe('emergency borrowing limit', () => {
     );
   });
 
-  it('is 50 percent of outstanding principal minus what is owed', () => {
+  it('is the security value of the loan book minus what is owed', () => {
     const world = worldWithLoans(100_000);
-    expect(emergencyBorrowingLimitPence(world)).toBe(50_000);
+    expect(world.loans[0]!.pricingBand).toBe('low');
+    expect(emergencyBorrowingLimitPence(world)).toBe(60_000);
     accept(send(world, { type: 'reserves.borrow', amountPence: 20_000 }));
-    expect(emergencyBorrowingLimitPence(world)).toBe(30_000);
+    expect(emergencyBorrowingLimitPence(world)).toBe(40_000);
   });
 
   it('rejects non-multiples of £100, non-positive and above-limit amounts', () => {
@@ -164,12 +165,12 @@ describe('emergency borrowing limit', () => {
     expect(rejectionReason(world, { type: 'reserves.borrow', amountPence: -5_000 })).toMatch(
       /positive integer/,
     );
-    expect(rejectionReason(world, { type: 'reserves.borrow', amountPence: 60_000 })).toMatch(
+    expect(rejectionReason(world, { type: 'reserves.borrow', amountPence: 70_000 })).toMatch(
       /above the current limit/,
     );
     // Rejections mutate nothing.
     expect(getEmergencyBorrowingOwed(world)).toBe(0);
-    expect(emergencyBorrowingLimitPence(world)).toBe(50_000);
+    expect(emergencyBorrowingLimitPence(world)).toBe(60_000);
   });
 
   it('reads zero when the owed amount outlives a shrinking loan book', () => {
