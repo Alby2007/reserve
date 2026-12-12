@@ -228,6 +228,8 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     } else if (arg === '--bank-run-rules') {
       for (const pair of value.split(',')) {
         const [key, raw] = pair.split('=');
+        if (key === undefined || raw === undefined)
+          throw new Error('--bank-run-rules expects k=v pairs');
         const parsed = Number(raw);
         if (!Number.isFinite(parsed)) throw new Error('--bank-run-rules values must be numbers');
         config.bankRunRuleOverrides[key] = parsed;
@@ -457,11 +459,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
             `served ${world.customerFiguresYesterday.withdrawalsServed}`,
         );
       }
-      nightlyLeavers.push([
-        time.day,
-        world.town.lastNightLeavers,
-        world.savingsAccounts.length,
-      ]);
+      nightlyLeavers.push([time.day, world.town.lastNightLeavers, world.savingsAccounts.length]);
       minTrust = Math.min(minTrust, world.town.trust);
       if (
         firstRunDay === null &&

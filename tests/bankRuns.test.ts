@@ -276,7 +276,9 @@ describe('bank runs: run state', () => {
     }
     world.town.trust = 0;
     midnightStep(world);
-    expect(world.town.lastNightLeavers).toBeGreaterThanOrEqual(BANK_RUN_RULES.leaverWaveMinimumAccounts);
+    expect(world.town.lastNightLeavers).toBeGreaterThanOrEqual(
+      BANK_RUN_RULES.leaverWaveMinimumAccounts,
+    );
     expect(world.bankRun.active).toBe(true);
   });
 

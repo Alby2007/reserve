@@ -355,7 +355,10 @@ export function processTownMidnight(world: World): void {
   const leaverShare =
     world.savingsAccounts.length === 0 ? 0 : totalLeavers / world.savingsAccounts.length;
   const queueOver = world.closingQueuePeakYesterday > BANK_RUN_RULES.queueThreshold;
-  if ((leaverShare >= 0.1 && totalLeavers >= BANK_RUN_RULES.leaverWaveMinimumAccounts) || queueOver) {
+  if (
+    (leaverShare >= 0.1 && totalLeavers >= BANK_RUN_RULES.leaverWaveMinimumAccounts) ||
+    queueOver
+  ) {
     world.bankRun.active = true;
     world.bankRun.calmDays = 0;
   } else if (world.bankRun.active) {

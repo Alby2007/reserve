@@ -162,7 +162,9 @@ repaired without re-zoning. Construction that would overlap an item is rejected,
 door placement next to an item is rejected.
 
 `debug.spend` remains in the simulation as a ledger exercise but is no longer exposed in the
-browser HUD.
+browser HUD. `debug.set-trust` joins it in the same never-player-facing namespace: it sets town
+trust to a whole number from 0 to 100 and exists purely so the measurement harness can shock a
+bank as if a major piece of bad news had arrived; no player command can do this.
 
 Accepted construction and item commands retain the existing `world.tiles-changed` and
 `world.items-changed` event names and payloads; they do not yet identify a branch because only
@@ -270,20 +272,23 @@ fixed-seed attribution proofs can vary them in process; nothing in normal play m
 `trust.ts` deliberately stays a leaf module (its `world` parameter is structural) so the
 regulator, insolvency and lender modules can all write trust without closing a module cycle.
 
-Queues spread fear. Each tick, `step()` counts the withdrawal- and closure-transaction
-customers waiting in each branch (status `walking-in` or `queuing` — depositors, openers,
-loan visitors, the served and the leaving never count) and keeps the per-branch peak in the
-world's `withdrawalQueuePeaksToday`. The midnight roll moves the highest per-branch peak into
-`withdrawalQueuePeakYesterday`; if it passed `queueThreshold` (6), the night costs
-`queueTrustCostPerPerson` (2) trust per person over, capped at `queueTrustCostCapPerNight`
-(15). Runs move fast at very low trust because the nightly cap on accounts deciding to leave
-rises with fear: `leaverCapShare` is 15% of staying accounts at or above trust 20, rising
-evenly to 30% at trust 0. The panic terms and personalities themselves are unchanged.
+Queues spread fear. Each tick, `step()` counts the account-closing customers waiting in
+each branch (status `walking-in` or `queuing`) and keeps the per-branch peak in the world's
+`closingQueuePeaksToday`. Only closers count: routine withdrawals, depositors, openers,
+loan visitors, the served and the leaving never do, so a busy normal day cannot spread fear
+by itself — fear only amplifies a wave of leavers that already exists. The midnight roll
+moves the highest per-branch peak into `closingQueuePeakYesterday`; if it passed
+`queueThreshold` (6), the night costs `queueTrustCostPerPerson` (2) trust per person over,
+capped at `queueTrustCostCapPerNight` (15). Runs move fast at very low trust because the
+nightly cap on accounts deciding to leave rises with fear: `leaverCapShare` is 15% of
+staying accounts at or above trust 20, rising evenly to 30% at trust 0. The panic terms
+and personalities themselves are unchanged.
 
 The world's `bankRun` record (`active`, `calmDays`) is simulation truth for the HUD, not a
-driver: a midnight counts as a trigger when at least a tenth of all accounts decided to leave
-or yesterday's queue peak passed the threshold; two consecutive trigger-free midnights end the
-run. A run ends the bank only through systems that already exist — cash runs out, withdrawals
+driver: a midnight counts as a trigger when at least a tenth of all accounts — and at least
+`leaverWaveMinimumAccounts` (5) in absolute terms, since one closure in a small new bank is
+not a run — decided to leave, or yesterday's closing-queue peak passed the threshold; two
+consecutive trigger-free midnights end the run. A run ends the bank only through systems that already exist — cash runs out, withdrawals
 are refused for lack of it, the insolvency warning and administration follow, or reserves drain
 into the lender's hands. There is no deposit protection and no new game-over path. The game
 controller watches for the inactive-to-active flip after each stepped batch (there is no event)
