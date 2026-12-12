@@ -275,8 +275,13 @@ export const BANK_RUN_RULES = {
 export const RIVAL_RULES = {
   /** Days between reviews — one game season. */
   reviewPeriodDays: 7,
-  /** Chance a triggered review actually moves; the rest of the time it holds. */
-  reviewActChance: 0.5,
+  /** Chance a triggered review actually moves; the rest of the time it holds.
+   * The brief's starting point was 0.5; measurement showed that moving every
+   * other trigger is not sleepy — six-plus moves a quarter against any healthy
+   * bank — and the escalation was lethal even for competitive play. A quarter
+   * centres the frequency in the target band (mean ~3.3 per 120 days, most
+   * games two to five) and keeps a competing bank survivable. */
+  reviewActChance: 0.25,
   /** A review counts as losing when net joiners that season reach whichever
    * is larger of this many people or the share of the player's accounts. */
   losingMinPeople: 3,

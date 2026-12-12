@@ -16,11 +16,9 @@ import {
   rollOfferStarts,
   rollReviewActs,
   startOffer,
-  type LogDriver,
 } from './rival.js';
 import {
   blendedPricePart,
-  joinerDriver,
   leaverChances,
   personPricePart,
   productPricePart,
@@ -35,7 +33,7 @@ import { drawPerson } from './people.js';
 import { getPlotDefinition } from './plots.js';
 import { worldTimeAtTick } from './time.js';
 import { trustAppealFactor } from './trust.js';
-import type { DepositProduct, Person, Personality, TownServiceHistoryDay, World } from './world.js';
+import type { DepositProduct, Person, World } from './world.js';
 
 export { trustAppealFactor } from './trust.js';
 export {
@@ -342,10 +340,7 @@ export function processTownMidnight(world: World): void {
   }
 
   // Offers start only while none is running; an offer never interrupts itself.
-  if (
-    world.town.rival.offer === null ||
-    today >= world.town.rival.offer.endDay
-  ) {
+  if (world.town.rival.offer === null || today >= world.town.rival.offer.endDay) {
     if (world.town.rival.offer !== null && today >= world.town.rival.offer.endDay) {
       world.town.rival.offer = null;
     }
@@ -451,8 +446,7 @@ export function processTownMidnight(world: World): void {
         )
           continue;
         if (nextPrng(world.prng) >= RIVAL_RULES.partMoveNightlyChance) continue;
-        const share =
-          RIVAL_RULES.partMoveMinShare + nextPrng(world.prng) * shareSpan;
+        const share = RIVAL_RULES.partMoveMinShare + nextPrng(world.prng) * shareSpan;
         const amountPence = Math.max(1, Math.floor(account.balance * share));
         account.lastPartMoveDay = today;
         world.town.pendingVisits.push({
@@ -466,5 +460,4 @@ export function processTownMidnight(world: World): void {
       }
     }
   }
-
 }

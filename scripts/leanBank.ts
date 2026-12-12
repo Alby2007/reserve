@@ -40,6 +40,10 @@ interface HarnessConfig {
    * back to the base strictness when the town is calm — what a careful human
    * player does with the controls that already exist. */
   adaptShocks: boolean;
+  /** Probe: match Castlegate's savings rate whenever it rises above what the
+   * bank's own rules would pay — what a human does when a competitor moves.
+   * Relaxing back down follows the bank's ordinary rules. */
+  adaptRival: boolean;
   minimumReservePence: number | null;
   loanRateBps: number | null;
   loanCapPence: number | null;
@@ -136,6 +140,7 @@ function usage(): string {
     '  --current on|off             build/enable current accounts (default off)',
     '  --strictness strict|normal|loose',
     '  --adapt-shocks on|off      strict while a rumour or shock is active (probe)',
+    '  --adapt-rival on|off       match Castlegate rate rises above the own target (probe)',
     '  --minimum-reserve-pence N',
     '  --loan-rate-bps N            sets all three band rates',
     '  --loan-cap-pence N             sets all three band caps',
@@ -179,6 +184,7 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     current: false,
     strictness: null,
     adaptShocks: false,
+    adaptRival: false,
     minimumReservePence: null,
     loanRateBps: null,
     loanCapPence: null,
@@ -250,6 +256,9 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     } else if (arg === '--adapt-shocks') {
       if (value !== 'on' && value !== 'off') throw new Error('--adapt-shocks must be on or off');
       config.adaptShocks = value === 'on';
+    } else if (arg === '--adapt-rival') {
+      if (value !== 'on' && value !== 'off') throw new Error('--adapt-rival must be on or off');
+      config.adaptRival = value === 'on';
     } else if (arg === '--strictness') {
       if (value !== 'strict' && value !== 'normal' && value !== 'loose') {
         throw new Error('--strictness must be strict, normal or loose');
@@ -285,7 +294,8 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     } else if (arg === '--rival-rules') {
       for (const pair of value.split(',')) {
         const [key, raw] = pair.split('=');
-        if (key === undefined || raw === undefined) throw new Error('--rival-rules expects k=v pairs');
+        if (key === undefined || raw === undefined)
+          throw new Error('--rival-rules expects k=v pairs');
         const parsed = Number(raw);
         if (!Number.isFinite(parsed)) throw new Error('--rival-rules values must be numbers');
         config.rivalRuleOverrides[key] = parsed;
@@ -456,6 +466,25 @@ function maintainMorning(world: World, config: HarnessConfig, officerActivated: 
     world.savingsRateBps !== config.savingsCutRateBps
   ) {
     send(world, { type: 'savings.set-rate', rateBps: config.savingsCutRateBps });
+  }
+  if (config.adaptRival) {
+    // The competitive response, as a human plays it: the bank has a floor it
+    // would like to pay — its configured rate, or the cut rate once deposits
+    // pass the cut threshold — and it never pays less than Castlegate while
+    // the society is above that floor. Matching is enough: parity appeal is
+    // 1.0, so price stops pushing savers away, and it is the cheapest
+    // defensive posture. When the society cuts back the bank relaxes to its
+    // floor at once, since holding an unnecessary rate is pure cost; reviews
+    // are weekly, so there is no oscillation to worry about.
+    const cutting =
+      config.savingsCutRateBps !== null &&
+      config.savingsCutDepositsPence !== null &&
+      getDepositsBalance(world) >= config.savingsCutDepositsPence;
+    const floor = cutting ? config.savingsCutRateBps! : (config.savingsRateBps ?? 200);
+    const want = Math.max(floor, world.town.rivalSavingsRateBps);
+    if (world.savingsRateBps !== want) {
+      send(world, { type: 'savings.set-rate', rateBps: want });
+    }
   }
   return nextOfficerActivated;
 }

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_IDS,
-  applyCommand,
   createWorld,
   deserialise,
   forceRivalOffer,
@@ -19,21 +18,10 @@ import {
   step,
   toMoney,
   worldTimeAtTick,
-  type Command,
-  type SimEvent,
   type TownLogEntry,
   type World,
 } from '@reserve/sim';
 import { testPerson } from './helpers/people.js';
-
-function send(world: World, command: Command): SimEvent[] {
-  const events = applyCommand(world, command);
-  const rejection = events.find((event) => event.type === 'command.rejected');
-  if (rejection !== undefined) {
-    throw new Error(`unexpected rejection for ${command.type}: ${rejection.reason}`);
-  }
-  return events;
-}
 
 function stepToTick(world: World, tick: number): void {
   while (world.tick < tick) step(world);
@@ -53,7 +41,7 @@ function addSavingsAccount(
     openedDay: 1,
     person: testPerson('ordinary', `Person ${world.nextSavingsAccountNumber}`),
     mood: 70,
-    balance: 100_000,
+    balance: toMoney(100_000),
     interestRemainder: 0,
     cashPaidTodayPence: 0,
     leaving: false,
@@ -65,7 +53,7 @@ function addSavingsAccount(
   // stays valid in an unbuilt world, where branches have no vault capacity.
   postTransaction(world.ledger, world.tick, 'Test opening deposit', [
     { accountId: ACCOUNT_IDS.reserves, amount: toMoney(account.balance) },
-    { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-account.balance) },
+    { accountId: ACCOUNT_IDS.deposits, amount: toMoney(0 - account.balance) },
   ]);
   world.savingsAccounts.push(account);
   return account;
@@ -114,7 +102,9 @@ describe('review rules', () => {
         );
         const line = moveLines.find((entry) => !moveDays.includes(entry.day));
         moveDays.push(line?.day ?? -1);
-        expect(Math.abs(world.town.rivalSavingsRateBps - lastRate)).toBe(RIVAL_RULES.savingsStepBps);
+        expect(Math.abs(world.town.rivalSavingsRateBps - lastRate)).toBe(
+          RIVAL_RULES.savingsStepBps,
+        );
         lastRate = world.town.rivalSavingsRateBps;
       }
       logLength = world.town.log.length;
@@ -124,7 +114,9 @@ describe('review rules', () => {
     for (const day of moveDays) expect(day % RIVAL_RULES.reviewPeriodDays).toBe(0);
     // One step per review at most: consecutive move days are at least a season apart.
     for (let index = 1; index < moveDays.length; index += 1) {
-      expect(moveDays[index]! - moveDays[index - 1]!).toBeGreaterThanOrEqual(RIVAL_RULES.reviewPeriodDays);
+      expect(moveDays[index]! - moveDays[index - 1]!).toBeGreaterThanOrEqual(
+        RIVAL_RULES.reviewPeriodDays,
+      );
     }
     // Every move was a raise, since the society was always losing.
     expect(world.town.rivalSavingsRateBps).toBeGreaterThan(200);
@@ -158,7 +150,9 @@ describe('review rules', () => {
     world.localEconomy.condition = 'slump';
     for (let day = 1; day <= 56; day += 1) {
       stepDays(world, 1);
-      expect(world.town.rivalCurrentAccountFeePence).toBeGreaterThanOrEqual(RIVAL_RULES.feeMinPence);
+      expect(world.town.rivalCurrentAccountFeePence).toBeGreaterThanOrEqual(
+        RIVAL_RULES.feeMinPence,
+      );
       expect(world.town.rivalCurrentAccountFeePence).toBeLessThanOrEqual(RIVAL_RULES.feeMaxPence);
     }
   });
@@ -243,7 +237,7 @@ describe('offers', () => {
       for (let index = 0; index < 40; index += 1) {
         addSavingsAccount(world, {
           person: testPerson('ordinary', `Saver ${index}`),
-          balance: 10_000,
+          balance: toMoney(10_000),
         });
       }
       world.savingsRateBps = 200;
@@ -282,7 +276,7 @@ describe('part moves', () => {
     for (let index = 0; index < accountCount; index += 1) {
       addSavingsAccount(world, {
         person: testPerson('bargain', `Bargain ${index}`),
-        balance: 100_000,
+        balance: toMoney(100_000),
       });
     }
     // The player's rate a full point under Castlegate's opens the gap.
@@ -466,7 +460,9 @@ describe('living-rival saves', () => {
     expect(hashWorld(restored)).toBe(hashWorld(world));
     expect(restored.town.rival.offer).toEqual(world.town.rival.offer);
     expect(restored.town.log).toEqual(world.town.log);
-    expect(restored.savingsAccounts[0]!.lastPartMoveDay).toBe(world.savingsAccounts[0]!.lastPartMoveDay);
+    expect(restored.savingsAccounts[0]!.lastPartMoveDay).toBe(
+      world.savingsAccounts[0]!.lastPartMoveDay,
+    );
     expect(restored.town.rival.prng.state).toBe(world.town.rival.prng.state);
   });
 

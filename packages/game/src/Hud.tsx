@@ -1943,7 +1943,9 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                   >
                     +
                   </button>
-                  <small>Castlegate {formatMoney(toMoney(snapshot.rivalCurrentAccountFeePence))}</small>
+                  <small>
+                    Castlegate {formatMoney(toMoney(snapshot.rivalCurrentAccountFeePence))}
+                  </small>
                 </div>
                 <small>Weekly fee in 25p steps.</small>
               </section>

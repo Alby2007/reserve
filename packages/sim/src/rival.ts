@@ -106,11 +106,7 @@ function variant(day: number, name: string, count: number): number {
 }
 
 const JOINER_REASONS: Record<string, string[]> = {
-  price: [
-    'Your rate beats theirs.',
-    'Your price is the better deal.',
-    'You pay the better rate.',
-  ],
+  price: ['Your rate beats theirs.', 'Your price is the better deal.', 'You pay the better rate.'],
   service: ['Word is the counter treats people well.', 'People say the service is good.'],
   trust: ['People trust the bank.', "The bank's good name did it."],
 };
