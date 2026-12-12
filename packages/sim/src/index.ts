@@ -334,6 +334,7 @@ export {
   getActiveLoans,
   getRecentLoanApplications,
   getTotalOutstandingLoans,
+  loanNightDefaultChance,
   processLoanRecoveriesMidnight,
   processLoansMidnight,
 } from './loans.js';

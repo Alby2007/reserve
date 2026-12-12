@@ -332,7 +332,6 @@ export function loanNightDefaultChance(loan: ActiveLoan, world: World, day: numb
     day,
     LIVELIHOOD_SHOCK_RULES.shockDurationDays,
   );
-  if (truth === borrower.creditworthiness) return loan.baseDefaultChance;
   const multiplier = shockHighDefaultMultiplier(
     borrower.creditworthiness,
     borrower.person.livelihood,
@@ -341,6 +340,10 @@ export function loanNightDefaultChance(loan: ActiveLoan, world: World, day: numb
     LIVELIHOOD_SHOCK_RULES.shockDurationDays,
     LIVELIHOOD_SHOCK_RULES.highBandDefaultMultiplier,
   );
+  // Lifelong-high borrowers in the hit group keep a high truth — there is no
+  // worse band — so only the multiplier marks them; the base chance is right
+  // only when neither mechanism bites.
+  if (truth === borrower.creditworthiness && multiplier === 1) return loan.baseDefaultChance;
   return (
     ((defaultChance(truth) * toleranceDefaultFactorBps(borrower.rateThresholdBps)) / 10_000) *
     multiplier

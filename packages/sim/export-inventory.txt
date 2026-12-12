@@ -262,6 +262,7 @@ localEconomyBorrowerGrowthFactor
 localEconomyDefaultFactor
 localEconomyEmergencyStigmaTrustCost
 localEconomyLoanAskFactor
+loanNightDefaultChance
 localEconomyRecoveryFactor
 localEconomyReturnFactor
 moodBand
