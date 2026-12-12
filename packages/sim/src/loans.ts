@@ -362,13 +362,16 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
     const troubled =
       loan.troubleDayOfTerm === loan.daysElapsed && loan.stressValue < nightChance * economyFactor;
     // The shock's extra chance to go bad: one scheduled check within the
-    // window, tested at the worsened chance with the economy factor, on top
-    // of the normal trouble day so the shock is not diluted.
+    // window, tested at the worsened chance with the economy factor scaled by
+    // the tunable extra-check factor, on top of the normal trouble day so the
+    // shock is not diluted.
     const extraCheck = world.livelihoodShocks.extraChecks.find(
       (check) => check.loanId === loan.id && check.day === day,
     );
     const extraHit =
-      extraCheck !== undefined && extraCheck.stressValue < nightChance * economyFactor;
+      extraCheck !== undefined &&
+      extraCheck.stressValue <
+        nightChance * economyFactor * LIVELIHOOD_SHOCK_RULES.extraCheckDefaultFactor;
     if (troubled || extraHit) {
       postTransaction(world.ledger, world.tick, `Loan written off ${loan.id}`, [
         { accountId: ACCOUNT_IDS.loanLosses, amount: loan.outstanding },

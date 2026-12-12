@@ -297,10 +297,32 @@ leavers. The status bar always shows today's and tomorrow's day kind and weather
 The town also has a slow local-economy cycle with four plain conditions: strong, steady, soft
 and slump. It changes at midnight through a seeded, persistent transition: steady is most
 common, slumps are rarer and usually recover rather than lasting forever. The cycle is visible
-only as a label in the lending and Today panels — no numbers or forecast — and in this version
-it affects only loan recoveries due that day: strong pays 1.15 times the steady recovery, soft
-0.75 times, and slump half. It does not change default probability, loan demand, deposit demand
-or any player-visible risk assessment.
+only as a label in the lending and Today panels — no numbers or forecast. Underneath it scales
+the loan book's risks and rewards: trouble-day default chances run from 0.75 times in a strong
+economy to 1.8 times in a slump, recoveries pay best in strong times, and loan asks, borrower-pool
+growth and repayment cooling-off all move with it. It does not change deposit demand, customer
+arrivals or any player-visible risk assessment.
+
+Every person in town also earns their living somewhere, fixed for life: trades and works
+(builders, cleaners, factory hands — 45% in Ashcombe, a working town), shops and market (25%),
+public jobs (15%) or farming (15%). Most of the time this is invisible. But about once a
+season — roughly one in 120 days on average, some years none, some two — bad news hits one
+group hard: the works cuts shifts, a supermarket opens on the bypass, the council announces
+cuts, the harvest fails. Usually the talk gets round first — three shocks in four are preceded
+by a rumour a few days earlier, and about one rumour in three comes to nothing. While the talk
+is unproven, loan officers are cautious about applicants from that group and sometimes read
+them as riskier than they are; if the rumour fades, nothing else happened and the bank simply
+turned some good borrowers away. When the news proves true, the group's borrowers really are
+riskier for a while — a steady job is only steady until the employer shuts — loans already made
+to them can go bad soon, new applicants read accordingly through the officer's ordinary judgment,
+and the group's savers draw on their savings while times are hard. The town's mood tips down a
+notch with the news. After a month the group's borrowers are back to normal. None of this costs
+the bank any trust by itself — it is news about the town, not the bank — unless the withdrawal
+wave that follows finds the vault empty. The player hears the rumour and the news as cards in
+plain words, sees the loan book split by group in the lending panel with the troubled group
+marked, and finds the town's mix and any live trouble in the Town panel. There is no control
+that rejects a group outright; the officer's judgment and the strictness setting already do that
+job, and the danger lives in loans already made.
 
 Bad news costs trust straight away when it happens, clamped at 0: a regulator notice served 8,
 an emergency loan called 10, the central bank taking loans 15, and an insolvency warning 20. And

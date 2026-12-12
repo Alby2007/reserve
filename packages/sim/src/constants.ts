@@ -296,6 +296,10 @@ export const LIVELIHOOD_SHOCK_RULES = {
   /** Each active loan in the hit group gets one extra default check on a
    * random day within this many days of the shock. */
   extraCheckWindowDays: 14,
+  /** The extra check is tested at the worsened band's chance with the economy
+   * factor, scaled by this. A tunable: the brief's reading of the raw chance
+   * proved too hot in measurement — see lean-bank-findings. */
+  extraCheckDefaultFactor: 1,
   /** High-risk borrowers in the hit group stay high but their default chance
    * is raised by this factor. */
   highBandDefaultMultiplier: 1.5,
