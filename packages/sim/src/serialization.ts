@@ -1919,6 +1919,13 @@ function normalizeWorld(value: unknown): World {
     1,
   );
   if (livelihoodShockPrngState > 0xffffffff) invalid();
+  if (!isRecord(livelihoodShocksRecord['cautionPrng'])) invalid();
+  const livelihoodCautionPrngState = requireSafeInteger(
+    (livelihoodShocksRecord['cautionPrng'] as Record<string, unknown>)['state'],
+    'livelihood caution prng state',
+    1,
+  );
+  if (livelihoodCautionPrngState > 0xffffffff) invalid();
 
   const requireLineIndex = (lineIndex: unknown): number => {
     if (!Number.isSafeInteger(lineIndex) || (lineIndex as number) < 0) invalid();
@@ -1994,6 +2001,7 @@ function normalizeWorld(value: unknown): World {
 
   const livelihoodShocks: LivelihoodShockState = {
     shockPrng: { state: livelihoodShockPrngState },
+    cautionPrng: { state: livelihoodCautionPrngState },
     rumour: livelihoodRumour,
     shock: livelihoodShock,
     extraChecks,

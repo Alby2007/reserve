@@ -34,6 +34,10 @@ interface HarnessConfig {
   carefulCushionBps: number;
   current: boolean;
   strictness: Strictness | null;
+  /** Probe: switch strictness to strict while a rumour or shock is active,
+   * back to the base strictness when the town is calm — what a careful human
+   * player does with the controls that already exist. */
+  adaptShocks: boolean;
   minimumReservePence: number | null;
   loanRateBps: number | null;
   loanCapPence: number | null;
@@ -115,6 +119,7 @@ function usage(): string {
     '  --careful-cushion-bps N      careful cushion (default 1000 = 10%)',
     '  --current on|off             build/enable current accounts (default off)',
     '  --strictness strict|normal|loose',
+    '  --adapt-shocks on|off      strict while a rumour or shock is active (probe)',
     '  --minimum-reserve-pence N',
     '  --loan-rate-bps N            sets all three band rates',
     '  --loan-cap-pence N             sets all three band caps',
@@ -155,6 +160,7 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     carefulCushionBps: 1000,
     current: false,
     strictness: null,
+    adaptShocks: false,
     minimumReservePence: null,
     loanRateBps: null,
     loanCapPence: null,
@@ -221,6 +227,9 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     } else if (arg === '--current') {
       if (value !== 'on' && value !== 'off') throw new Error('--current must be on or off');
       config.current = value === 'on';
+    } else if (arg === '--adapt-shocks') {
+      if (value !== 'on' && value !== 'off') throw new Error('--adapt-shocks must be on or off');
+      config.adaptShocks = value === 'on';
     } else if (arg === '--strictness') {
       if (value !== 'strict' && value !== 'normal' && value !== 'loose') {
         throw new Error('--strictness must be strict, normal or loose');
@@ -401,6 +410,13 @@ function maintainMorning(world: World, config: HarnessConfig, officerActivated: 
     const shouldLend = carefulShouldLend(world, config.carefulCushionBps);
     if (world.services['personal-loans'] !== shouldLend) {
       send(world, { type: 'service.set', service: 'personal-loans', enabled: shouldLend });
+    }
+  }
+  if (config.adaptShocks) {
+    const trouble = world.livelihoodShocks.rumour !== null || world.livelihoodShocks.shock !== null;
+    const want: Strictness = trouble ? 'strict' : (config.strictness ?? 'normal');
+    if (world.loanStrictness !== want) {
+      send(world, { type: 'loans.set-strictness', strictness: want });
     }
   }
   if (

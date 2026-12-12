@@ -92,12 +92,17 @@ export interface LivelihoodExtraCheck {
 
 /**
  * The whole rumours-and-shocks state. At most one rumour and one shock exist
- * at a time; inceptions are paused while either is active. Both streams live
+ * at a time; inceptions are paused while either is active. The streams live
  * here so every shock mechanic — scheduling, resolution, extra checks, rumour
- * caution — draws from generators nothing else shares.
+ * caution — draws from generators nothing else shares. The scheduler stream
+ * and the caution stream are deliberately separate: the caution roll fires
+ * once per hit-group applicant, and applicant counts depend on how the bank
+ * lends. If caution shared the scheduler's stream, the town's news schedule
+ * would silently depend on the player's behaviour.
  */
 export interface LivelihoodShockState {
   shockPrng: PrngState;
+  cautionPrng: PrngState;
   rumour: LivelihoodRumour | null;
   shock: LivelihoodShock | null;
   extraChecks: LivelihoodExtraCheck[];
@@ -105,6 +110,7 @@ export interface LivelihoodShockState {
 
 const LIVELIHOOD_SEED_XOR = 0x27d4eb2f;
 const SHOCK_SEED_XOR = 0x165667b1;
+const CAUTION_SEED_XOR = 0x2f1b0e5d;
 
 export function createLivelihoodPrng(seed: number): PrngState {
   return createPrngState(seed ^ LIVELIHOOD_SEED_XOR);
@@ -113,6 +119,7 @@ export function createLivelihoodPrng(seed: number): PrngState {
 export function createLivelihoodShockState(seed: number): LivelihoodShockState {
   return {
     shockPrng: createPrngState(seed ^ SHOCK_SEED_XOR),
+    cautionPrng: createPrngState(seed ^ CAUTION_SEED_XOR),
     rumour: null,
     shock: null,
     extraChecks: [],

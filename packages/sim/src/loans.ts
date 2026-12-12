@@ -151,12 +151,14 @@ export function decideLoanApplication(
   let assessment = drawAssessment(world.prng, assessmentTruth, interviewerAccuracy);
   // During a rumour — before anything is certain — officers are cautious:
   // some applicants from the talked-about group are written up one band worse
-  // than their draw. The roll consumes the shock stream only.
+  // than their draw. The roll has its own stream: it fires once per applicant,
+  // and applicant counts depend on the bank's behaviour, so it must not share
+  // the scheduler's stream or the town's news schedule would too.
   if (
     borrower !== undefined &&
     world.livelihoodShocks.rumour !== null &&
     world.livelihoodShocks.rumour.group === borrower.person.livelihood &&
-    nextPrng(world.livelihoodShocks.shockPrng) <
+    nextPrng(world.livelihoodShocks.cautionPrng) <
       LIVELIHOOD_SHOCK_RULES.rumourAssessmentWorsenChance
   ) {
     assessment = worsenBand(assessment);

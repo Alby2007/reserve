@@ -297,9 +297,11 @@ export const LIVELIHOOD_SHOCK_RULES = {
    * random day within this many days of the shock. */
   extraCheckWindowDays: 14,
   /** The extra check is tested at the worsened band's chance with the economy
-   * factor, scaled by this. A tunable: the brief's reading of the raw chance
-   * proved too hot in measurement — see lean-bank-findings. */
-  extraCheckDefaultFactor: 1,
+   * factor, scaled by this. Tuned down from the brief's starting reading of
+   * the raw chance: at full strength the extra checks drove well-run banks to
+   * regulator closure, while even switching them off barely moved the money
+   * cost — the damage is mostly structural. See lean-bank-findings. */
+  extraCheckDefaultFactor: 0.25,
   /** High-risk borrowers in the hit group stay high but their default chance
    * is raised by this factor. */
   highBandDefaultMultiplier: 1.5,

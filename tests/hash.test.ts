@@ -85,15 +85,18 @@ import {
 //   the first midnight, so no inception draw has even happened in them. With
 //   the livelihood state stripped, the previous pins (2e3ae612f4793241,
 //   afede0bf47ff7df2) reproduce exactly. Pins updated for the shape change.
+//   Within the same PR the rumour-caution roll gained its own stream so the
+//   shock schedule cannot depend on player behaviour; the state shape gained
+//   `cautionPrng` and the pins moved again (stripped pins unmoved).
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('0b59fa95436ac567');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('19b68f459eb3879b');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('cde70537b130c24c');
+    expect(hashWorld(world)).toBe('867ed7d6c0e05d50');
   });
 
   it('reproduces the pre-downturn pins exactly when only the livelihood state is stripped', () => {
