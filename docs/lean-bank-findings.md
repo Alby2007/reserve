@@ -254,3 +254,188 @@ What this shows:
 - **Free run is gentler, as designed.** Without the regulator the £15,000 median bank survives to
   day 120 with £13,602 rather than being closed around day 47 — it can learn and build at its own
   pace, and nothing artificial ends it.
+
+## Bad-loan retuning study
+
+This follow-up asked whether the cost of bad loans could be retuned — using only loan default chances and, if needed, loan-recovery constants — so that a well-run £36,700 bank would normally grow to about £60,000 by day 120 while reckless lending could still close the bank. The measured answer was **no tested setting met all the targets**. Consequently no default or recovery constant is changed in this branch.
+
+These measurements were run from `7ab2e62`, the requested post-PR-#106 baseline. Later mainline insolvency/administration work is not part of the measurement baseline. "Closed" in this section therefore means regulator closure in that baseline. Seeds 1-50 were the search set; seeds 51-100 were reserved for confirmation. Small directional screens used seeds 1-10 and are labelled as such. Closed banks remain in later money medians at their frozen closing figures, as in the first study. Every constants or staff-mechanics patch described below was temporary: the tree was rebuilt for the measurement and then restored.
+
+The fixed players were exactly:
+
+- **Well-run:** `--careful on --careful-cushion-bps 1500 --savings-cut-rate-bps 150 --savings-cut-deposits-pence 25000000`
+- **Hands-off:** no extra options
+- **Reckless:** `--strictness loose --minimum-reserve-pence 0`
+- **No lending:** `--lending off --officer never`
+- **Strict:** `--strictness strict`
+
+### Current-constant reference
+
+At the current 2%/6%/18% class chances, the fixed target rows on seeds 1-50 were:
+
+| Player / start      |   n | Closed d60 | Closed d120 | Money d35 | Money d60 | Money d120 | Write-offs/day | Recoveries/day |
+| ------------------- | --: | ---------: | ----------: | --------: | --------: | ---------: | -------------: | -------------: |
+| Well-run, £36,700   |  50 |       0/50 |        1/50 |   £32,788 |   £33,144 |    £36,332 |           £232 |            £48 |
+| Hands-off, £36,700  |  50 |       0/50 |        8/50 |   £32,826 |   £33,809 |    £38,426 |           £317 |            £51 |
+| Reckless, £36,700   |  50 |       4/50 |       18/50 |   £30,735 |   £28,811 |    £27,120 |           £478 |            £82 |
+| No lending, £36,700 |  50 |       0/50 |        0/50 |   £33,172 |   £30,757 |    £24,986 |             £0 |             £0 |
+| Well-run, £66,700   |  50 |       0/50 |        0/50 |   £63,057 |   £62,930 |    £66,372 |           £361 |            £79 |
+
+The supplementary current-constant rows were:
+
+| Player / start      |   n | Closed d60 | Closed d120 | Money d35 | Money d60 | Money d120 | Write-offs/day | Recoveries/day |
+| ------------------- | --: | ---------: | ----------: | --------: | --------: | ---------: | -------------: | -------------: |
+| Strict, £36,700     |  50 |       0/50 |        2/50 |   £33,583 |   £31,373 |    £29,228 |           £149 |            £31 |
+| Well-run, £15,000   |  50 |       8/50 |       36/50 |    £9,388 |    £4,513 |    -£1,010 |            £86 |            £12 |
+| Hands-off, £15,000  |  50 |      34/50 |       45/50 |   £10,324 |    £9,530 |     £8,681 |           £223 |            £17 |
+| Reckless, £15,000   |  50 |      43/50 |       50/50 |    £7,375 |    £4,775 |     £4,775 |           £312 |            £11 |
+| No lending, £15,000 |  50 |       0/50 |        0/50 |   £10,923 |    £8,107 |     £1,344 |             £0 |             £0 |
+| Well-run, £6,350    |  50 |      50/50 |       50/50 |     -£916 |   -£1,920 |    -£1,920 |            £20 |             £4 |
+| Hands-off, £6,350   |  50 |      50/50 |       50/50 |    £2,365 |    £2,365 |     £2,365 |           £105 |             £1 |
+| Reckless, £6,350    |  50 |      50/50 |       50/50 |      £607 |      £607 |       £607 |           £195 |             £7 |
+| No lending, £6,350  |  50 |       0/50 |       50/50 |    £2,060 |     -£916 |    -£1,739 |             £0 |             £0 |
+
+### Directional search
+
+The first screen used seeds 1-10. At that scale the reckless target corresponds to at least 2/10 closed. This table keeps only representative points from the wider screen; "money" is the day-120 median.
+
+| Low/medium/high chance | Recovery experiment         | Well-run money | Hands-off money | Reckless money | Reckless closed |
+| ---------------------- | --------------------------- | -------------: | --------------: | -------------: | --------------: |
+| 0.5% / 1.5% / 12%      | stock recovery              |        £56,290 |         £53,253 |        £48,119 |            0/10 |
+| 0.3% / 1% / 14%        | stock recovery              |        £55,698 |         £47,729 |        £47,881 |            0/10 |
+| 0.3% / 1% / 15%        | stock recovery              |        £55,698 |         £47,563 |        £47,452 |            0/10 |
+| 0.3% / 1% / 14%        | stock recovery, 15-30 delay |        £56,493 |         £48,106 |        £49,633 |            0/10 |
+| 0.3% / 1% / 15%        | stock recovery, 15-30 delay |        £55,813 |         £47,533 |        £48,942 |            0/10 |
+| 0.3% / 1% / 16%        | stock recovery              |        £52,264 |         £45,137 |        £50,038 |            1/10 |
+| 0.5% / 1.5% / 18%      | stock recovery              |        £49,553 |         £44,115 |        £37,876 |            2/10 |
+| 0.2% / 0.8% / 18%      | stock recovery              |        £51,835 |         £46,871 |        £47,605 |            1/10 |
+| 0.2% / 0.8% / 24%      | stock recovery              |        £43,292 |         £40,459 |        £32,958 |            3/10 |
+| 0.5% / 1.5% / 9%       | selective 1, stock delay    |        £56,516 |         £53,116 |        £49,441 |            0/10 |
+| 0.5% / 1.5% / 14%      | selective 1.5, delayed      |        £55,342 |         £45,939 |        £42,054 |            0/10 |
+| 2% / 6% / 14%          | selective 1.5, delayed      |        £37,307 |         £33,416 |        £23,077 |            4/10 |
+| 0.2% / 0.8% / 18%      | selective 1, delayed        |        £50,420 |         £45,223 |        £42,944 |            2/10 |
+| 0.2% / 0.8% / 16%      | generous, delayed           |        £51,689 |         £51,040 |        £48,328 |            0/10 |
+
+Here "delayed" means a 15-30 day recovery delay rather than 7-42 days. "Selective 1" and "selective 1.5" used means exponents 1 and 1.5 with maximum gross share 1, zero-noise threshold 0.05, noise exponent 0.25 and collection cost 0.05. "Generous" kept the stock means exponent 0.2, with maximum gross share 1, zero-noise threshold 0.05, noise exponent 0.25 and collection cost 0.10. Other uniform-recovery and stronger-recovery variants at high chances from 18% to 28% were also measured; they either removed reckless closures, put hands-off above well-run, or pushed the well-run median further down.
+
+The screen exposes the conflict directly. Settings around 14% high-risk default reach the well-run profit band but produce no reckless closures. Isolating recovery timing makes the same point: with otherwise stock recovery, the 15-30 day delay rows keep the well-run median in band but produce no reckless closures in the screen, and the reckless median rises above hands-off — evidence that cheap credit benefits the larger reckless book at least as much as the careful one. Settings around 18% begin to close reckless banks but leave the well-run median near £50,000. Recovery percentage cannot remove the initial write-off shock: the loan is written off in full first and recovered only later. Making recovery faster or more generous rescues the reckless bank as well as the careful one. Making recovery weaker generally increases failures but also lowers the well-run median; merely withholding recovery until after the first notice window is not enough to create the required failures. Raising low/medium default frequency creates liquidity failures — the 2%/6%/14% row closed 4/10 reckless banks — but the write-off cost and the resulting interruption to lending are far too large for the well-run bank.
+
+### Growth-side frontier: 0.3% / 1% / 14%, stock recovery
+
+The best measured growth-side default-only point was extended to all fifty search seeds. It uses the current recovery constants unchanged. The no-lending row is invariant under loan tuning because lending is disabled before any loan is made; it remains the £24,986 day-120 median shown in the current-constant reference.
+
+| Player / start      |   n | Closed d60 | Closed d120 | Money d35 | Money d60 | Money d120 | Write-offs/day | Recoveries/day |
+| ------------------- | --: | ---------: | ----------: | --------: | --------: | ---------: | -------------: | -------------: |
+| Well-run, £36,700   |  50 |       0/50 |        0/50 |   £36,045 |   £39,582 |    £55,351 |           £116 |            £23 |
+| Hands-off, £36,700  |  50 |       0/50 |        0/50 |   £36,093 |   £40,280 |    £53,176 |           £135 |            £26 |
+| Reckless, £36,700   |  50 |       0/50 |        2/50 |   £33,524 |   £34,848 |    £47,637 |           £269 |            £53 |
+| No lending, £36,700 |  50 |       0/50 |        0/50 |   £33,172 |   £30,757 |    £24,986 |             £0 |             £0 |
+| Well-run, £66,700   |  50 |       0/50 |        0/50 |   £68,825 |   £73,140 |    £90,249 |           £144 |            £32 |
+
+This is tantalizingly close on growth and ordering: the £36,700 well-run median is inside the target band, hands-off is positive but lower, the £66,700 row is below the cap, and reckless is below hands-off. The decisive miss is that only **2/50** reckless banks close, versus at least 10/50. Cheap bad loans have become safe enough that even Loose/zero-reserve lending usually survives. Raising the high-risk chance toward 16-18% restores some failures, but the directional table shows the well-run median falling out of band before the reckless closure rate becomes convincing.
+
+### Closest balanced allowed-lever result
+
+Because the targets pull in opposite directions, there is no single geometrically closest point. The 0.3%/1%/14% row above is closest on growth and target count but misses the central reckless-failure requirement badly. The full-measured candidate below is the closest **balanced** result: it preserves the required ordering and comes reasonably close on both the well-run growth target and the reckless-closure target. Neither candidate is shipped.
+
+| Constant                              | Current | Balanced trial |
+| ------------------------------------- | ------: | -------------: |
+| `LOAN_DEFAULT_CHANCE_LOW`             |    0.02 |          0.002 |
+| `LOAN_DEFAULT_CHANCE_MEDIUM`          |    0.06 |          0.008 |
+| `LOAN_DEFAULT_CHANCE_HIGH`            |    0.18 |           0.18 |
+| `LOAN_RECOVERY_DELAY_MIN_DAYS`        |       7 |             15 |
+| `LOAN_RECOVERY_DELAY_SPAN_DAYS`       |      36 |             16 |
+| `LOAN_RECOVERY_MAX_GROSS_SHARE`       |    0.85 |              1 |
+| `LOAN_RECOVERY_ZERO_NOISE_THRESHOLD`  |    0.15 |           0.05 |
+| `LOAN_RECOVERY_MEANS_EXPONENT`        |     0.2 |              1 |
+| `LOAN_RECOVERY_NOISE_EXPONENT`        |     0.5 |           0.25 |
+| `LOAN_RECOVERY_COLLECTION_COST_SHARE` |     0.2 |           0.05 |
+
+Seeds 1-50, the search set:
+
+| Player / start      |   n | Closed d60 | Closed d120 | Money d35 | Money d60 | Money d120 | Write-offs/day | Recoveries/day |
+| ------------------- | --: | ---------: | ----------: | --------: | --------: | ---------: | -------------: | -------------: |
+| Well-run, £36,700   |  50 |       0/50 |        0/50 |   £35,281 |   £37,929 |    £47,662 |           £143 |            £21 |
+| Hands-off, £36,700  |  50 |       0/50 |        0/50 |   £35,281 |   £38,842 |    £46,788 |           £186 |            £30 |
+| Reckless, £36,700   |  50 |       0/50 |        7/50 |   £33,322 |   £33,906 |    £45,445 |           £284 |            £42 |
+| No lending, £36,700 |  50 |       0/50 |        0/50 |   £33,172 |   £30,757 |    £24,986 |             £0 |             £0 |
+| Well-run, £66,700   |  50 |       0/50 |        0/50 |   £67,284 |   £72,197 |    £88,229 |           £171 |            £27 |
+
+Seeds 51-100, reserved until after the candidate had been selected:
+
+| Player / start      |   n | Closed d60 | Closed d120 | Money d35 | Money d60 | Money d120 | Write-offs/day | Recoveries/day |
+| ------------------- | --: | ---------: | ----------: | --------: | --------: | ---------: | -------------: | -------------: |
+| Well-run, £36,700   |  50 |       0/50 |        0/50 |   £35,857 |   £37,694 |    £48,005 |           £151 |            £24 |
+| Hands-off, £36,700  |  50 |       0/50 |        1/50 |   £35,857 |   £37,389 |    £47,644 |           £199 |            £31 |
+| Reckless, £36,700   |  50 |       0/50 |        7/50 |   £33,483 |   £35,731 |    £43,663 |           £282 |            £40 |
+| No lending, £36,700 |  50 |       0/50 |        0/50 |   £33,174 |   £30,759 |    £25,035 |             £0 |             £0 |
+| Well-run, £66,700   |  50 |       0/50 |        0/50 |   £66,536 |   £69,720 |    £84,025 |           £195 |            £34 |
+
+The same two targets miss in both seed sets:
+
+- **Well-run £36,700 median:** £47,662 on seeds 1-50 and £48,005 on seeds 51-100, versus the £55,000 lower bound.
+- **Reckless closures:** 7/50 in both seed sets, versus at least 10/50.
+
+The other target rows pass in both sets, although the hands-off/well-run ordering is narrow: hands-off is below well-run by only £874 on seeds 1-50 and £361 on seeds 51-100. The well-run £66,700 medians, £88,229 and £84,025, remain below the £100,000 cap.
+
+Supplementary rows for the balanced candidate on seeds 1-50:
+
+| Player / start      |   n | Closed d60 | Closed d120 | Money d35 | Money d60 | Money d120 | Write-offs/day | Recoveries/day |
+| ------------------- | --: | ---------: | ----------: | --------: | --------: | ---------: | -------------: | -------------: |
+| Strict, £36,700     |  50 |       0/50 |        1/50 |   £34,310 |   £36,053 |    £37,720 |            £64 |            £11 |
+| Well-run, £15,000   |  50 |       4/50 |       26/50 |   £10,810 |    £6,909 |      -£261 |            £55 |             £5 |
+| Hands-off, £15,000  |  50 |      20/50 |       29/50 |   £11,672 |   £12,764 |    £12,250 |           £167 |             £8 |
+| Reckless, £15,000   |  50 |      38/50 |       43/50 |   £10,555 |    £8,993 |     £8,733 |           £221 |             £7 |
+| No lending, £15,000 |  50 |       0/50 |        0/50 |   £10,923 |    £8,107 |     £1,344 |             £0 |             £0 |
+| Well-run, £6,350    |  50 |      50/50 |       50/50 |     -£908 |   -£1,878 |    -£1,878 |            £12 |             £0 |
+| Hands-off, £6,350   |  50 |      50/50 |       50/50 |    £3,227 |    £3,227 |     £3,227 |            £69 |             £0 |
+| Reckless, £6,350    |  50 |      50/50 |       50/50 |    £1,698 |    £1,698 |     £1,698 |           £144 |             £0 |
+| No lending, £6,350  |  50 |       0/50 |       50/50 |    £2,060 |     -£916 |    -£1,739 |             £0 |             £0 |
+
+### Why the allowed levers conflict
+
+The central problem is not simply the mean cost of a default. It is the combination of underwriting noise, leverage and timing:
+
+1. **Normal strictness still admits true high-risk borrowers.** A rating-50 officer assesses correctly only 60% of the time, so true high-risk borrowers are often assessed medium or low and accepted by the well-run and hands-off players. For this attribution the measurement harness temporarily tagged each write-off with the borrower's hidden true creditworthiness; that diagnostic instrumentation is not committed. In the balanced candidate, mean total write-offs over the run by true creditworthiness were approximately:
+   - well-run: £15,204 high-risk out of £17,204 total;
+   - hands-off: £18,426 high-risk out of £22,314 total;
+   - reckless: £28,707 high-risk out of £31,486 total.
+
+   Thus the high-risk default chance is not selective medicine for reckless play. It is also the dominant loss term in a careful Normal bank.
+
+2. **Closure is driven by the gross write-off shock before recovery.** A default first removes the full outstanding balance from Your money. Recovery arrives weeks later and is partial. Reducing the high-risk chance enough to make the well-run bank profitable also removes many of the shocks that close reckless banks. Keeping the shock frequency high enough for reckless failure keeps too much shock in the well-run bank.
+
+3. **Recovery generosity is not one-way.** More generous or faster recovery raises the well-run median, but it also rescues reckless banks and raises their surviving median. More selective recovery punishes high-risk borrowing, but because even the well-run bank's losses are mostly true-high leakage, it punishes the well-run bank too.
+
+4. **Low/medium frequency is expensive even when recoverable.** Restoring low/medium default chances did create reckless liquidity failures, but the gross write-offs and the careful player's lending stops reduced interest so much that the well-run row collapsed. The 2%/6%/14% screen is the extreme example: 4/10 reckless closures, but a £37,307 well-run median and one well-run closure in only ten seeds.
+
+### Two second-lever trials, measured but not shipped
+
+The brief asked for up to two measurements using a second lever if the allowed constants were insufficient. Both were temporary patches layered on the balanced candidate, measured on seeds 1-50, and then reverted. Neither is proposed for shipment.
+
+**Option A — much more accurate loan officers.** The assessment curve was shifted so a rating-50 officer assesses 80% of applicants correctly instead of 60% (and a rating-100 officer reaches 100% instead of 90%). This directly attacks the high-risk leakage identified above.
+
+| Player / start     |   n | Closed d60 | Closed d120 | Money d35 | Money d60 | Money d120 | Write-offs/day | Recoveries/day |
+| ------------------ | --: | ---------: | ----------: | --------: | --------: | ---------: | -------------: | -------------: |
+| Well-run, £36,700  |  50 |       0/50 |        0/50 |   £35,796 |   £39,490 |    £54,556 |            £95 |            £15 |
+| Hands-off, £36,700 |  50 |       0/50 |        0/50 |   £35,796 |   £38,196 |    £53,103 |           £127 |            £20 |
+| Reckless, £36,700  |  50 |       0/50 |        7/50 |   £33,322 |   £33,906 |    £45,445 |           £284 |            £42 |
+| Well-run, £66,700  |  50 |       0/50 |        0/50 |   £68,889 |   £74,935 |    £91,037 |           £116 |            £20 |
+
+The no-lending row is unchanged because no loan officer is hired. This is very close on growth: the well-run £36,700 median is £54,556, only £444 below the target band, and the £66,700 row remains under the cap at £91,037. However reckless results are exactly unchanged — £45,445 and 7/50 closed — because Loose strictness accepts the applicants regardless of assessment. So even this large accuracy change does not by itself create the required reckless failure rate.
+
+The true-risk attribution shows why it helps normal play: mean high-truth write-offs fall from £15,204 to £8,767 for the well-run player and from £18,426 to £11,953 for hands-off, while the reckless row remains £28,707.
+
+**Option B — halve the loan-officer wage.** The officer wage was temporarily reduced from £120/day to £60/day.
+
+| Player / start     |   n | Closed d60 | Closed d120 | Money d35 | Money d60 | Money d120 | Write-offs/day | Recoveries/day |
+| ------------------ | --: | ---------: | ----------: | --------: | --------: | ---------: | -------------: | -------------: |
+| Well-run, £36,700  |  50 |       0/50 |        0/50 |   £38,115 |   £40,001 |    £53,507 |           £181 |            £26 |
+| Hands-off, £36,700 |  50 |       0/50 |        0/50 |   £38,115 |   £40,588 |    £57,237 |           £171 |            £26 |
+| Reckless, £36,700  |  50 |       1/50 |        2/50 |   £35,593 |   £37,585 |    £51,703 |           £279 |            £37 |
+
+Again no-lending is unchanged. This does lift the well-run median to £53,507, but it helps always-on lenders more: hands-off rises above well-run to £57,237, and reckless rises to £51,703 with only 2/50 closed. A fixed-cost reduction therefore makes reckless lending safer rather than preserving the required separation.
+
+### Outcome
+
+No constant, test expectation, replay pin, save format or UI text is changed. Because the branch ships no simulation change, old saves are exactly as compatible as they were before; no `SAVE_VERSION` bump is needed and no replay or hash expectation has to be recaptured. `docs/DESIGN.md` and `docs/ARCHITECTURE.md` continue to describe the shipped mechanics. This section is evidence for why the requested tuning was not shipped, not a description of new mechanics.
