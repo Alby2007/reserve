@@ -10,7 +10,9 @@
  */
 import { EMERGENCY_CALL_DAYS, EMERGENCY_LOAN_TERM_DAYS } from './constants.js';
 import { emergencySecurityValuePence, loanSecurityValuePence } from './emergencyBorrowing.js';
+import { BANK_RUN_RULES } from './constants.js';
 import type { SimEvent } from './events.js';
+import { noteBadNews } from './trust.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import { toMoney, type Money } from './money.js';
 import { worldTimeAtTick } from './time.js';
@@ -131,6 +133,7 @@ function takeLoans(world: World, day: number): SimEvent[] {
   lender.call = null;
   const owed = getEmergencyBorrowingOwed(world);
   lender.dueDay = owed === 0 ? null : day + EMERGENCY_LOAN_TERM_DAYS;
+  if (loansTaken > 0) noteBadNews(world, BANK_RUN_RULES.trustCostLoansTaken);
   return [
     {
       type: 'lender.loans-taken',
@@ -179,6 +182,7 @@ export function processEmergencyLenderMidnight(world: World): SimEvent[] {
   const amountPence = insolvent ? owed : toMoney(owed - security);
   lender.call = { amountPence, deadlineDay: day + EMERGENCY_CALL_DAYS, reason };
   lender.dueDay = null;
+  noteBadNews(world, BANK_RUN_RULES.trustCostLenderCalled);
   return [
     {
       type: 'lender.called',

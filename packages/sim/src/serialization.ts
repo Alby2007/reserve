@@ -1865,6 +1865,35 @@ function normalizeWorld(value: unknown): World {
     dueDay: lenderDueDay as number | null,
     call: lenderCall,
   };
+
+  const bankRunValue = value['bankRun'];
+  if (!isRecord(bankRunValue)) invalid();
+  const bankRunRecord = bankRunValue as Record<string, unknown>;
+  if (typeof bankRunRecord['active'] !== 'boolean') invalid();
+  if (
+    !Number.isSafeInteger(bankRunRecord['calmDays']) ||
+    (bankRunRecord['calmDays'] as number) < 0 ||
+    (bankRunRecord['calmDays'] as number) >= 2
+  ) {
+    invalid();
+  }
+  const bankRun: World['bankRun'] = {
+    active: bankRunRecord['active'] as boolean,
+    calmDays: bankRunRecord['calmDays'] as number,
+  };
+  // Calm days only count down toward the end of a run: they are meaningless
+  // (and impossible to reach) while no run is active.
+  if (!bankRun.active && bankRun.calmDays !== 0) invalid();
+
+  const peaksValue = value['withdrawalQueuePeaksToday'];
+  if (!isRecord(peaksValue)) invalid();
+  const withdrawalQueuePeaksToday: Record<string, number> = {};
+  for (const [branchId, peak] of Object.entries(peaksValue as Record<string, unknown>)) {
+    if (!Number.isSafeInteger(peak) || (peak as number) < 0) invalid();
+    withdrawalQueuePeaksToday[branchId] = peak as number;
+  }
+  const queuePeakYesterday = value['withdrawalQueuePeakYesterday'];
+  if (!Number.isSafeInteger(queuePeakYesterday) || (queuePeakYesterday as number) < 0) invalid();
   // The ledger is the source of truth for what is owed: a due day or an open
   // call is only possible while something is owed. An open call replaces the
   // due day, is never larger than the debt, and a bank that has ended carries
@@ -2437,6 +2466,9 @@ function normalizeWorld(value: unknown): World {
     regulator,
     insolvency,
     emergencyLender,
+    bankRun,
+    withdrawalQueuePeaksToday,
+    withdrawalQueuePeakYesterday: queuePeakYesterday as number,
     staffPool: poolValidation.ok ? poolValidation.pool : invalid(),
     ledger: {
       accounts: Object.fromEntries(accountEntries),

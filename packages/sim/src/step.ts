@@ -47,6 +47,18 @@ export function step(world: World): SimEvent[] {
   }
   for (const branch of world.branches) {
     processCustomersTick(world, branch);
+    // The most withdrawal and account-closing customers waiting at once in
+    // this branch — inside or queuing to get in. Depositors, joiners and loan
+    // applicants never count; someone being served is not waiting.
+    const waitingWithdrawals = branch.customers.filter(
+      (customer) =>
+        (customer.transactionType === 'withdraw' || customer.transactionType === 'close') &&
+        (customer.status === 'walking-in' || customer.status === 'queuing'),
+    ).length;
+    world.withdrawalQueuePeaksToday[branch.id] = Math.max(
+      world.withdrawalQueuePeaksToday[branch.id] ?? 0,
+      waitingWithdrawals,
+    );
   }
   spawnBankArrivals(world);
   enforceVaultCapacity(world);

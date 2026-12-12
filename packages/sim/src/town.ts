@@ -5,6 +5,7 @@ import {
   CUSTOMER_PEAK_END_MINUTE,
   CUSTOMER_PEAK_START_MINUTE,
   RIVAL_CURRENT_ACCOUNT_FEE_PENCE,
+  BANK_RUN_RULES,
 } from './constants.js';
 import { processLocalEconomyMidnight } from './localEconomy.js';
 import { isBankTrading, isBranchTrading } from './opening.js';
@@ -143,7 +144,23 @@ function accountLeaverChance(world: World, account: World['savingsAccounts'][num
   return ((0.004 / (appeal * appeal)) * moodFactor(account.mood) + panic) * loyalFactor;
 }
 
-/** Per-account leaving chances for one product, after the 15% staying cap. */
+/**
+ * The share of staying accounts that may decide to leave on one night. 15%
+ * while trust holds at or above the floor, rising evenly to 30% at trust 0:
+ * once a run has the town's ear there is no slow version of it.
+ */
+export function leaverCapShare(trust: number): number {
+  const { leaverCapShareNormal, leaverCapShareAtZeroTrust, leaverCapTrustFloor } = BANK_RUN_RULES;
+  if (trust >= leaverCapTrustFloor) return leaverCapShareNormal;
+  if (trust <= 0) return leaverCapShareAtZeroTrust;
+  return (
+    leaverCapShareNormal +
+    ((leaverCapShareAtZeroTrust - leaverCapShareNormal) * (leaverCapTrustFloor - trust)) /
+      leaverCapTrustFloor
+  );
+}
+
+/** Per-account leaving chances for one product, after the staying cap. */
 export function leaverChances(world: World, product: DepositProduct): Map<string, number> {
   const staying = world.savingsAccounts.filter(
     (account) => account.product === product && !account.leaving,
@@ -155,12 +172,20 @@ export function leaverChances(world: World, product: DepositProduct): Map<string
     chances.set(account.id, chance);
     total += chance;
   }
-  const cap = staying.length * 0.15;
+  const cap = staying.length * leaverCapShare(world.town.trust);
   if (total > cap) {
     const scale = cap / total;
     for (const [id, chance] of chances) chances.set(id, chance * scale);
   }
   return chances;
+}
+
+/** Nightly trust loss for a visible withdrawal queue, in proportion to how far
+ * yesterday's peak passed the threshold, capped per night. */
+export function queueTrustLoss(peak: number): number {
+  const { queueThreshold, queueTrustCostPerPerson, queueTrustCostCapPerNight } = BANK_RUN_RULES;
+  if (peak <= queueThreshold) return 0;
+  return Math.min(queueTrustCostCapPerNight, (peak - queueThreshold) * queueTrustCostPerPerson);
 }
 
 export function expectedLeavers(world: World, product: DepositProduct = 'savings'): number {
@@ -291,6 +316,13 @@ export function processTownMidnight(world: World): void {
     );
   }
 
+  // A visible queue of people taking money out costs trust in proportion to
+  // how far yesterday's peak passed the threshold, on top of any refusal cost.
+  const queueLoss = queueTrustLoss(world.withdrawalQueuePeakYesterday);
+  if (queueLoss > 0) {
+    world.town.trust = Math.max(0, world.town.trust - queueLoss);
+  }
+
   const counterVisits =
     yesterday.served + yesterday.gaveUp + yesterday.turnedAway + yesterday.unservedAtClosing;
   if (counterVisits > 0) {
@@ -313,6 +345,24 @@ export function processTownMidnight(world: World): void {
       joinerExpectation === 0 ? 0 : roundByChance(world, joinerExpectation);
 
     leaversByProduct[product] = rollLeavers(world, product);
+  }
+
+  // Bank-run state: tonight counts as a trigger when at least a tenth of all
+  // accounts decided to leave, or yesterday's withdrawal queue passed the
+  // threshold. Two consecutive days below both clear it.
+  const totalLeavers = leaversByProduct.savings + leaversByProduct.current;
+  const leaverShare =
+    world.savingsAccounts.length === 0 ? 0 : totalLeavers / world.savingsAccounts.length;
+  const queueOver = world.withdrawalQueuePeakYesterday > BANK_RUN_RULES.queueThreshold;
+  if (leaverShare >= 0.1 || queueOver) {
+    world.bankRun.active = true;
+    world.bankRun.calmDays = 0;
+  } else if (world.bankRun.active) {
+    world.bankRun.calmDays += 1;
+    if (world.bankRun.calmDays >= 2) {
+      world.bankRun.active = false;
+      world.bankRun.calmDays = 0;
+    }
   }
 
   for (const account of world.savingsAccounts) {

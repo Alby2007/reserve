@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { createWorld, hashWorld, step } from '@reserve/sim';
-import { stripEmergencyLenderState, stripInsolvencyState } from './helpers/stripInsolvency.js';
+import {
+  stripBankRunState,
+  stripEmergencyLenderState,
+  stripInsolvencyState,
+} from './helpers/stripInsolvency.js';
 
 // These pins lock the exact hash output for fixed worlds. The determinism
 // infrastructure's value is cross-version comparability — before/after evidence
@@ -59,15 +63,29 @@ import { stripEmergencyLenderState, stripInsolvencyState } from './helpers/strip
 //   `loans-seized` ledger account. With both stripped, the previous pins
 //   (55d65b8dfd575594, 38b047615ed1b6c9) reproduce exactly, and with the
 //   insolvency state stripped too the three generations before them do.
+// - bank-runs milestone: the world gains `bankRun` and the two
+//   withdrawal-queue peak figures. With them stripped, the previous pins
+//   (ce3a3c3b21b59cbb, fc140287cadd5238) reproduce exactly — these two worlds
+//   have no customers, so no news, queue or cap behaviour can fire and the
+//   shape change alone moves the pins. Behavioural attribution for runs that
+//   do have customers is in the pace suites, which reproduce their own pins
+//   with the run rules switched to legacy behaviour.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('ce3a3c3b21b59cbb');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('9aa9b7d0f005b713');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('fc140287cadd5238');
+    expect(hashWorld(world)).toBe('65708316cb579254');
+  });
+
+  it('reproduces the pre-run pins exactly when only the bank-run state is stripped', () => {
+    expect(hashWorld(stripBankRunState(createWorld({ seed: 1 })))).toBe('ce3a3c3b21b59cbb');
+    const stepped = createWorld({ seed: 1 });
+    for (let index = 0; index < 50; index += 1) step(stepped);
+    expect(hashWorld(stripBankRunState(stepped))).toBe('fc140287cadd5238');
   });
 
   it('reproduces the pre-lender pins exactly when the lender state is stripped', () => {

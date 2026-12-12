@@ -1,5 +1,7 @@
 import { formatMoney, toMoney, type InsolvencyStatus, type StaffQuitEvent } from '@reserve/sim';
 
+import { BANK_RUN_NEWS_LINE } from './bankRunDisplay';
+
 export interface InsolvencyCardModel {
   title: string;
   paragraphs: string[];
@@ -39,6 +41,7 @@ export function insolvencyWarningCardModel(status: InsolvencyStatus): Insolvency
       reasons.join(' '),
       `If this isn't fixed within ${daysText(status.daysLeft ?? 0)}, the bank will go into administration.`,
       INSOLVENCY_WAYS_OUT,
+      BANK_RUN_NEWS_LINE,
     ],
     buttonText: 'Keep going',
   };

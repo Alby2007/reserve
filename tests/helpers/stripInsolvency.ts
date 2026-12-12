@@ -7,10 +7,26 @@ import { ACCOUNT_IDS, type World } from '@reserve/sim';
  * these are stripped.
  */
 export function stripEmergencyLenderState(world: World): World {
-  const clone = structuredClone(world);
+  const clone = stripBankRunState(world);
   delete (clone as unknown as Record<string, unknown>)['emergencyLender'];
   delete (clone.ledger.accounts as Record<string, unknown>)[ACCOUNT_IDS.loansSeized];
   delete (clone.ledger.balances as Record<string, unknown>)[ACCOUNT_IDS.loansSeized];
+  return clone;
+}
+
+/**
+ * Removes the bank-run state added after the emergency-lender milestone: the
+ * world's `bankRun` record and the two withdrawal-queue peak figures. A bank
+ * that never made news and never saw a queue must hash exactly as it did
+ * before once these are stripped — but only with the run rules themselves
+ * switched off (see the attribution tests), since news and queues now move
+ * trust for any bank they touch.
+ */
+export function stripBankRunState(world: World): World {
+  const clone = structuredClone(world);
+  delete (clone as unknown as Record<string, unknown>)['bankRun'];
+  delete (clone as unknown as Record<string, unknown>)['withdrawalQueuePeaksToday'];
+  delete (clone as unknown as Record<string, unknown>)['withdrawalQueuePeakYesterday'];
   return clone;
 }
 

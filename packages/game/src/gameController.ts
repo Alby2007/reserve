@@ -187,6 +187,8 @@ export interface HudSnapshot {
   lender: EmergencyLenderStatus;
   lenderCall: LenderCalledEvent | null;
   lenderTaken: LenderLoansTakenEvent | null;
+  bankRunActive: boolean;
+  bankRunOpen: boolean;
   /** The bank has ended: closed by the regulator or in administration. */
   bankEnded: boolean;
   savingsRateBps: number;
@@ -527,6 +529,8 @@ export class GameController {
     controller.insolvencyEndOpen = controller.world.insolvency.state === 'administration';
     controller.lenderCall = null;
     controller.lenderTaken = null;
+    controller.bankRunOpen = false;
+    controller.bankRunSeen = false;
     controller.snapshot = controller.createSnapshot();
     return controller;
   }
@@ -860,6 +864,7 @@ export class GameController {
       this.noteRegulatorEvent(events);
       this.noteInsolvencyEvent(events);
       this.noteLenderEvent(events);
+      this.noteBankRunTransition();
       if (refusalAlertFired) {
         // Written last so the alert is not overwritten by a routine message
         // from the same batch.
@@ -956,6 +961,36 @@ export class GameController {
         this.lenderTaken = event;
       }
     }
+  }
+
+  /**
+   * The run state has no event of its own — it is a midnight derivation, not
+   * an incident — so the controller watches for the inactive-to-active flip
+   * after each batch and interrupts once per episode.
+   */
+  private bankRunSeen = false;
+
+  private noteBankRunTransition(): void {
+    const active = this.world.bankRun.active;
+    if (active && !this.bankRunSeen) {
+      this.bankRunSeen = true;
+      this.speed = 0;
+      this.bankRunOpen = true;
+    } else if (!active) {
+      this.bankRunSeen = false;
+      this.bankRunOpen = false;
+    }
+  }
+
+  public reopenBankRun(): void {
+    if (!this.world.bankRun.active) return;
+    this.bankRunOpen = true;
+    this.notify();
+  }
+
+  public dismissBankRun(): void {
+    this.bankRunOpen = false;
+    this.notify();
   }
 
   public reopenLenderCall(): void {
@@ -1060,6 +1095,7 @@ export class GameController {
   private insolvencyEndOpen = false;
   private lenderCall: LenderCalledEvent | null = null;
   private lenderTaken: LenderLoansTakenEvent | null = null;
+  private bankRunOpen = false;
 
   private noteCashPolicyEvent(events: readonly SimEvent[]): void {
     let event: Extract<SimEvent, { type: 'cash.policy-collect' | 'cash.policy-order' }> | undefined;
@@ -1139,6 +1175,8 @@ export class GameController {
       lender: getEmergencyLenderStatus(this.world),
       lenderCall: this.lenderCall,
       lenderTaken: this.lenderTaken,
+      bankRunActive: this.world.bankRun.active,
+      bankRunOpen: this.bankRunOpen,
       bankEnded:
         this.world.regulator.state === 'closed' || this.world.insolvency.state === 'administration',
       savingsRateBps: this.world.savingsRateBps,

@@ -77,6 +77,7 @@ import {
   regulatorNoticeCardModel,
   regulatorStateLabel,
 } from './regulatorDisplay';
+import { bankRunCardModel, BANK_RUN_STATUS_TEXT } from './bankRunDisplay';
 import {
   insolvencyEndCardModel,
   insolvencyLiftedCardModel,
@@ -821,6 +822,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
     snapshot.totalDepositsPence,
   );
   const lenderBarText = lenderStatusBarText(snapshot.lender);
+  const bankRunCard = bankRunCardModel();
   const lenderCallCard =
     snapshot.lenderCall === null ? null : lenderCalledCardModel(snapshot.lenderCall);
   const lenderTakenCard =
@@ -1113,6 +1115,15 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
             onClick={() => controller.reopenLenderCall()}
           >
             {lenderBarText}
+          </button>
+        )}
+        {snapshot.bankRunActive && (
+          <button
+            className="regulator-warning"
+            type="button"
+            onClick={() => controller.reopenBankRun()}
+          >
+            {BANK_RUN_STATUS_TEXT}
           </button>
         )}
         {snapshot.bankEnded && (
@@ -2411,6 +2422,18 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
           ))}
           <button type="button" onClick={() => controller.dismissLenderCall()}>
             {lenderCallCard.buttonText}
+          </button>
+        </div>
+      )}
+
+      {snapshot.bankRunOpen && snapshot.bankRunActive && (
+        <div className="regulator-card" role="alert">
+          <h2>{bankRunCard.title}</h2>
+          {bankRunCard.paragraphs.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+          <button type="button" onClick={() => controller.dismissBankRun()}>
+            {bankRunCard.buttonText}
           </button>
         </div>
       )}

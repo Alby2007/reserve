@@ -29,6 +29,7 @@ describe('insolvency cards', () => {
       'It owes more than it owns.',
       "If this isn't fixed within 5 days, the bank will go into administration.",
       INSOLVENCY_WAYS_OUT,
+      'Word has got around town, and some customers are nervous.',
     ]);
     expect(INSOLVENCY_WAYS_OUT).toBe(
       'Ways out: sell equipment, borrow in an emergency, bring cash in, cut costs.',

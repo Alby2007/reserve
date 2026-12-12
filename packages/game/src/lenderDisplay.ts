@@ -1,3 +1,4 @@
+import { BANK_RUN_NEWS_LINE } from './bankRunDisplay';
 import {
   EMERGENCY_CALL_DAYS,
   EMERGENCY_LOAN_TERM_DAYS,
@@ -60,6 +61,7 @@ export function lenderCalledCardModel(call: LenderCalledEvent): LenderCardModel 
     paragraphs: [
       reason,
       'If it is not repaid, the central bank will take some of your loans to cover it.',
+      BANK_RUN_NEWS_LINE,
     ],
     buttonText: 'Keep going',
   };
@@ -68,6 +70,7 @@ export function lenderCalledCardModel(call: LenderCalledEvent): LenderCardModel 
 export function lenderLoansTakenCardModel(taken: LenderLoansTakenEvent): LenderCardModel {
   const paragraphs = [
     `Debt cleared: ${formatMoney(taken.clearedPence)}. Your bank lost ${formatMoney(taken.lostPence)} on the loans.`,
+    BANK_RUN_NEWS_LINE,
   ];
   if (taken.stillUnpaidPence > 0) {
     paragraphs.push(`${formatMoney(taken.stillUnpaidPence)} of the call is still owed.`);

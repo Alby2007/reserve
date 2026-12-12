@@ -258,6 +258,40 @@ suggestion uses cash left after the staffed drawers' next refill, appears only a
 and is suppressed while the standing cash rule is enabled. The Lending panel's cap warning is a
 pure read of band caps, strictness and own money.
 
+## Bank runs
+
+`town.ts` also owns the run dynamics, and `trust.ts` the one shared trust-write primitive.
+Bad news costs trust the moment it happens, clamped at zero, through `noteBadNews` at each
+event's emission site: a regulator notice served (`BANK_RUN_RULES.trustCostNoticeServed`, 8),
+an emergency loan called (10), the central bank taking loans (15) and an insolvency warning
+(20). The four rule values live with the rest of the run rules in the `BANK_RUN_RULES` record
+in `constants.ts` — plain data rather than constants so the measurement harness and the
+fixed-seed attribution proofs can vary them in process; nothing in normal play mutates them.
+`trust.ts` deliberately stays a leaf module (its `world` parameter is structural) so the
+regulator, insolvency and lender modules can all write trust without closing a module cycle.
+
+Queues spread fear. Each tick, `step()` counts the withdrawal- and closure-transaction
+customers waiting in each branch (status `walking-in` or `queuing` — depositors, openers,
+loan visitors, the served and the leaving never count) and keeps the per-branch peak in the
+world's `withdrawalQueuePeaksToday`. The midnight roll moves the highest per-branch peak into
+`withdrawalQueuePeakYesterday`; if it passed `queueThreshold` (6), the night costs
+`queueTrustCostPerPerson` (2) trust per person over, capped at `queueTrustCostCapPerNight`
+(15). Runs move fast at very low trust because the nightly cap on accounts deciding to leave
+rises with fear: `leaverCapShare` is 15% of staying accounts at or above trust 20, rising
+evenly to 30% at trust 0. The panic terms and personalities themselves are unchanged.
+
+The world's `bankRun` record (`active`, `calmDays`) is simulation truth for the HUD, not a
+driver: a midnight counts as a trigger when at least a tenth of all accounts decided to leave
+or yesterday's queue peak passed the threshold; two consecutive trigger-free midnights end the
+run. A run ends the bank only through systems that already exist — cash runs out, withdrawals
+are refused for lack of it, the insolvency warning and administration follow, or reserves drain
+into the lender's hands. There is no deposit protection and no new game-over path. The game
+controller watches for the inactive-to-active flip after each stepped batch (there is no event)
+and interrupts once per episode; `bankRunDisplay.ts` owns the card and status-bar wording, and
+the regulator, insolvency and lender cards each gain the town-news line. `SAVE_VERSION` 44 adds
+the run state and queue figures without migration; a save must not carry calm days without an
+active run, or negative peaks.
+
 ## Tile capital components, quotes and removal economics
 
 Every tile's `bookValue` is exactly the sum of its present capital components: indoor floor
