@@ -335,3 +335,72 @@ describe('bank runs: saves', () => {
     expect(() => deserialise(JSON.stringify(saved2))).toThrow();
   });
 });
+
+describe('bank runs: zeroed rules are legacy behaviour', () => {
+  // The measurement harness and the fixed-seed attribution proofs tune through
+  // BANK_RUN_RULES overrides. These tests pin that the override points really
+  // do switch the new behaviour off: with the news costs at zero, the queue
+  // cost at zero and both cap shares equal, nothing the bank-runs milestone
+  // added can move the world. All three paths are guarded before they mutate
+  // and none consumes a PRNG draw, so a zeroed-rules run is bit-identical to
+  // the pre-run game by construction.
+  const original = { ...BANK_RUN_RULES };
+
+  function useLegacyRules(): void {
+    BANK_RUN_RULES.trustCostNoticeServed = 0;
+    BANK_RUN_RULES.trustCostLenderCalled = 0;
+    BANK_RUN_RULES.trustCostLoansTaken = 0;
+    BANK_RUN_RULES.trustCostInsolvencyWarned = 0;
+    BANK_RUN_RULES.queueTrustCostPerPerson = 0;
+    BANK_RUN_RULES.queueTrustCostCapPerNight = 0;
+    BANK_RUN_RULES.leaverCapShareAtZeroTrust = BANK_RUN_RULES.leaverCapShareNormal;
+    BANK_RUN_RULES.leaverCapTrustFloor = 0;
+  }
+
+  function restoreRules(): void {
+    Object.assign(BANK_RUN_RULES, original);
+  }
+
+  it('a regulator notice costs no trust when its cost is zero', () => {
+    useLegacyRules();
+    try {
+      const world = createWorld({ seed: 301, startingCash: 80_000_000 });
+      buildOperatingBranch(world, 'branch-1');
+      world.regulator.hasTakenDeposit = true;
+      world.town.trust = 100;
+      setOwnMoney(world, -1000);
+      const events = stepMidnightOnDay(world, 2);
+      expect(eventsOfType(events, 'regulator.notice-served')).toHaveLength(1);
+      // Trust moves only by the ordinary nightly service gain, exactly as
+      // before the milestone: the notice itself takes nothing.
+      expect(world.town.trust).toBeGreaterThanOrEqual(100);
+    } finally {
+      restoreRules();
+    }
+  });
+
+  it('a queue over the threshold costs nothing when the queue cost is zero', () => {
+    useLegacyRules();
+    try {
+      expect(queueTrustLoss(BANK_RUN_RULES.queueThreshold + 20)).toBe(0);
+    } finally {
+      restoreRules();
+    }
+  });
+
+  it('the leaver cap is flat at every trust when both shares are equal', () => {
+    useLegacyRules();
+    try {
+      expect(leaverCapShare(100)).toBeCloseTo(0.15);
+      expect(leaverCapShare(10)).toBeCloseTo(0.15);
+      expect(leaverCapShare(0)).toBeCloseTo(0.15);
+    } finally {
+      restoreRules();
+    }
+  });
+
+  it('restores the starting values afterwards', () => {
+    expect(BANK_RUN_RULES.trustCostNoticeServed).toBe(original.trustCostNoticeServed);
+    expect(BANK_RUN_RULES.leaverCapShareAtZeroTrust).toBeCloseTo(0.3);
+  });
+});

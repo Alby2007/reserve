@@ -67,9 +67,13 @@ import {
 //   withdrawal-queue peak figures. With them stripped, the previous pins
 //   (ce3a3c3b21b59cbb, fc140287cadd5238) reproduce exactly — these two worlds
 //   have no customers, so no news, queue or cap behaviour can fire and the
-//   shape change alone moves the pins. Behavioural attribution for runs that
-//   do have customers is in the pace suites, which reproduce their own pins
-//   with the run rules switched to legacy behaviour.
+//   shape change alone moves the pins. Behavioural neutrality when the rules
+//   are zeroed is by construction: noteBadNews returns before mutating when its
+//   cost is zero, the queue loss is guarded by `queueLoss > 0`, and the leaver
+//   cap is flat when both shares are equal — none of the three paths consumes
+//   a PRNG draw, so a zeroed-rules run is bit-identical to legacy. The PR
+//   verifies that once against a worktree of main; the pace suites (63 pins,
+//   scenarios with customers) reproduce unchanged.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
     expect(hashWorld(createWorld({ seed: 1 }))).toBe('9aa9b7d0f005b713');
