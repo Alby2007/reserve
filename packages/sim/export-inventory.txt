@@ -345,6 +345,7 @@ type CustomerDailyFigures
 type CustomerStatus
 type DayKind
 type DebugSpendCommand
+type DebugSetTrustCommand
 type DepositProduct
 type DoorOrientation
 type DrawerRefillPlanEntry

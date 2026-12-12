@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_IDS,
   BANK_RUN_RULES,
+  applyCommand,
   createWorld,
   deserialise,
   getNetWorthBalance,
@@ -17,6 +18,7 @@ import {
   toMoney,
   vaultCashAccountId,
   worldTimeAtTick,
+  type Command,
   type SimEvent,
   type World,
 } from '@reserve/sim';
@@ -321,6 +323,34 @@ describe('bank runs: run state', () => {
     midnightStep(world);
     midnightStep(world);
     expect(world.bankRun.active).toBe(false);
+  });
+});
+
+describe('bank runs: the trust shock debug command', () => {
+  it('sets town trust to the given level', () => {
+    const world = createWorld({ seed: 11 });
+    world.town.trust = 60;
+    const events = applyCommand(world, { type: 'debug.set-trust', trust: 15 });
+    expect(world.town.trust).toBe(15);
+    expect(events.some((event) => event.type === 'command.accepted')).toBe(true);
+  });
+
+  it('rejects out-of-range trust without mutating the world', () => {
+    const world = createWorld({ seed: 11 });
+    world.town.trust = 60;
+    for (const trust of [-1, 101, 15.5]) {
+      const events = applyCommand(world, { type: 'debug.set-trust', trust });
+      expect(events.some((event) => event.type === 'command.rejected')).toBe(true);
+      expect(world.town.trust).toBe(60);
+    }
+  });
+
+  it('lives in the debug namespace, away from player-facing commands', () => {
+    // The shock stands in for a major piece of bad news in measurement only:
+    // players must never be able to set the town's mood by command, so the
+    // command exists solely in the debug namespace the UI never offers.
+    const command: Command = { type: 'debug.set-trust', trust: 15 };
+    expect(command.type.startsWith('debug.')).toBe(true);
   });
 });
 

@@ -2,6 +2,7 @@ import {
   BANK_RUN_RULES,
   ACCOUNT_IDS,
   createWorld,
+  getCashBalance,
   getActiveBranch,
   getDepositsBalance,
   getTotalOutstandingLoans,
@@ -39,6 +40,8 @@ interface HarnessConfig {
   savingsCutDepositsPence: number | null;
   minVaultPence: number;
   maxVaultPence: number;
+  shockTrust: number | null;
+  shockDay: number | null;
   bankRunRuleOverrides: Record<string, number>;
   label: string;
   json: boolean;
@@ -56,6 +59,9 @@ interface RunResult {
   administrationDay: number | null;
   insolvencyWarningDay: number | null;
   firstRunDay: number | null;
+  /** Shock test: total cash the bank held at the shock, or null when no
+   * shock ran. */
+  shockCashAfterPence: number | null;
   /** Every midnight's [day, accounts deciding to leave, total accounts], so
    * run-wave criteria (share thresholds, absolute minimums) can be evaluated
    * offline without re-running the seed. */
@@ -105,6 +111,8 @@ function usage(): string {
     '  --savings-cut-deposits-pence N',
     '  --min-vault-pence N          standing cash rule vault minimum (default 300000)',
     '  --max-vault-pence N          standing cash rule vault maximum (default 600000)',
+    '  --shock-trust N              shock test: set town trust to N on the shock day',
+    '  --shock-day N                shock test: the day the trust shock lands',
     '  --bank-run-rules k=v,k=v     override BANK_RUN_RULES entries (tuning only)',
     '  --label TEXT                 label included in output',
     '  --json                       machine-readable output only',
@@ -140,6 +148,8 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     savingsCutDepositsPence: null,
     minVaultPence: 300_000,
     maxVaultPence: 600_000,
+    shockTrust: null,
+    shockDay: null,
     bankRunRuleOverrides: {},
     label: 'custom',
     json: false,
@@ -211,6 +221,10 @@ function parseArgs(args: readonly string[]): HarnessConfig {
       config.minVaultPence = parseInteger(value, arg);
     } else if (arg === '--max-vault-pence') {
       config.maxVaultPence = parseInteger(value, arg);
+    } else if (arg === '--shock-trust') {
+      config.shockTrust = parseInteger(value, arg);
+    } else if (arg === '--shock-day') {
+      config.shockDay = parseInteger(value, arg);
     } else if (arg === '--bank-run-rules') {
       for (const pair of value.split(',')) {
         const [key, raw] = pair.split('=');
@@ -223,6 +237,9 @@ function parseArgs(args: readonly string[]): HarnessConfig {
   }
   if (!Number.isSafeInteger(config.targetPence) || config.targetPence < 0) {
     throw new Error('Missing or invalid --target-pence');
+  }
+  if ((config.shockTrust === null) !== (config.shockDay === null)) {
+    throw new Error('--shock-trust and --shock-day must be given together');
   }
   if ((config.savingsCutRateBps === null) !== (config.savingsCutDepositsPence === null)) {
     throw new Error(
@@ -397,9 +414,23 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   const lastMaintenanceDay = { value: worldTimeAtTick(world.tick).day };
   const horizonTick = HORIZON_DAY * 1440;
 
+  let shockApplied = false;
+  let shockCashAfterPence: number | null = null;
   while (world.tick < horizonTick && closedDay === null && administrationDay === null) {
     const events = step(world);
     const time = worldTimeAtTick(world.tick);
+    // Shock test (measurement-only): at the midnight entering the shock day,
+    // set town trust through the debug command. It stands in for a major piece
+    // of bad news; players never see it. Thin- and healthy-cash rows are
+    // shaped by the bank's own operating rules (strictness, minimum reserve
+    // and the standing cash rule), not by editing the world here.
+    if (!shockApplied && config.shockDay !== null && time.day === config.shockDay) {
+      shockApplied = true;
+      if (config.shockTrust !== null) {
+        send(world, { type: 'debug.set-trust', trust: config.shockTrust });
+      }
+      shockCashAfterPence = getCashBalance(world);
+    }
     if (events.some((event) => event.type === 'regulator.closed')) {
       closedDay = time.day;
     }
@@ -462,6 +493,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     administrationDay,
     insolvencyWarningDay,
     firstRunDay,
+    shockCashAfterPence,
     nightlyLeavers,
     minTrust,
     staffQuits,

@@ -194,6 +194,7 @@ export type {
   Command,
   CommandQuote,
   DebugSpendCommand,
+  DebugSetTrustCommand,
   ItemPlaceCommand,
   AssetSellCommand,
   RoomAssignCommand,

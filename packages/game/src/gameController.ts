@@ -396,6 +396,8 @@ function commandLabel(command: Command, world: World): string {
       return 'Bulldoze';
     case 'debug.spend':
       return 'Debug spend';
+    case 'debug.set-trust':
+      return 'Debug set trust';
     case 'cash.order':
       return 'Cash order';
     case 'cash.collect':
