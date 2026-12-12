@@ -6,7 +6,9 @@ import {
   REGULATOR_REPEAT_NOTICE_DAYS,
   REGULATOR_REPEAT_NOTICE_WINDOW_DAYS,
 } from './constants.js';
+import { BANK_RUN_RULES } from './constants.js';
 import type { SimEvent } from './events.js';
+import { noteBadNews } from './trust.js';
 import { toMoney, type Money } from './money.js';
 import { worldTimeAtTick } from './time.js';
 import { getTotalOutstandingLoans } from './loans.js';
@@ -179,6 +181,7 @@ export function processRegulatorMidnight(world: World): SimEvent[] {
       day - world.regulator.lastLiftedDay <= REGULATOR_REPEAT_NOTICE_WINDOW_DAYS;
     world.regulator.deadlineDay =
       day + (repeat ? REGULATOR_REPEAT_NOTICE_DAYS : REGULATOR_NOTICE_DAYS);
+    noteBadNews(world, BANK_RUN_RULES.trustCostNoticeServed);
     events.push({
       type: 'regulator.notice-served',
       tick: world.tick,

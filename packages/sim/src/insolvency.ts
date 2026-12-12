@@ -1,5 +1,7 @@
 import { INSOLVENCY_CLEAR_MIDNIGHTS, INSOLVENCY_WARNING_DAYS } from './constants.js';
+import { BANK_RUN_RULES } from './constants.js';
 import type { SimEvent } from './events.js';
+import { noteBadNews } from './trust.js';
 import { worldTimeAtTick } from './time.js';
 import { getNetWorthBalance, type World } from './world.js';
 
@@ -69,6 +71,7 @@ export function processInsolvencyMidnight(world: World): SimEvent[] {
 
   if (insolvency.state === 'none') {
     if (!insolventTonight) return [];
+    noteBadNews(world, BANK_RUN_RULES.trustCostInsolvencyWarned);
     insolvency.state = 'warned';
     insolvency.deadlineDay = day + INSOLVENCY_WARNING_DAYS;
     insolvency.clearMidnights = 0;

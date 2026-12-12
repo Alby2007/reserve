@@ -1,9 +1,11 @@
+
 # Guarded by tests/simArchitecture.test.ts: additions and removals must be
 # The public interface of @reserve/sim — every export of packages/sim/src/index.ts.
 # deliberate and reflected here in the same commit.
 ACCOUNT_IDS
 ADVERSE_SELECTION_BASE_BPS
 ADVERSE_SELECTION_SPAN_BPS
+BANK_RUN_RULES
 BORROWER_DAILY_REFRESH_CHANCE
 BORROWER_DAILY_VISIT_PROBABILITY
 BORROWER_DEFAULTER_COOLING_OFF_DAYS
@@ -44,12 +46,21 @@ DESK_COST_PENCE
 DOOR_COST_PREMIUM_PENCE
 EMERGENCY_BORROWING_PENALTY_BPS
 EMERGENCY_BORROWING_STEP_PENCE
+EMERGENCY_CALL_DAYS
+EMERGENCY_LOAN_TERM_DAYS
+EMERGENCY_REFUSED_CALLED
+EMERGENCY_REFUSED_INSOLVENT
+EMERGENCY_SECURITY_SHARE_HIGH_BPS
+EMERGENCY_SECURITY_SHARE_LOW_BPS
+EMERGENCY_SECURITY_SHARE_MEDIUM_BPS
 FILING_CABINET_COST_PENCE
 FIXED_TIMESTEP_MS
 FLOOR_COST_PENCE
 GAME_SPEEDS
 HOLDER_DAILY_VISIT_CHANCE
 HOURS_PER_DAY
+INSOLVENCY_CLEAR_MIDNIGHTS
+INSOLVENCY_WARNING_DAYS
 LEDGER_TRANSACTION_HISTORY_LIMIT
 LOAN_AMOUNT_STEP_PENCE
 LOAN_APPLICATION_HISTORY_LIMIT
@@ -106,6 +117,7 @@ SHIFT_START_MINUTE
 STAFF_CANDIDATE_EXPIRY_DAYS
 STAFF_CANDIDATE_SLOTS_PER_ROLE
 STAFF_NAMES
+STAFF_QUIT_UNPAID_DAYS
 STAFF_RARITY_MEAN_RATING_BANDS
 STAFF_RARITY_WEIGHT_BPS
 STAFF_REFILL_AFTER_EXPIRY_DAYS
@@ -168,6 +180,7 @@ effectiveRateThresholdBps
 emergencyBorrowRejection
 emergencyBorrowingLimitPence
 emergencyRepayRejection
+emergencySecurityValuePence
 expectedJoiners
 expectedLeavers
 fetchTripAmount
@@ -195,8 +208,10 @@ getDrawerCashBalance
 getDrawerRefillDemandPence
 getDrawerRefillPlan
 getEmergencyBorrowingOwed
+getEmergencyLenderStatus
 getEnclosedAreas
 getInMarketBorrowers
+getInsolvencyStatus
 getNetWorthBalance
 getPlotDefinition
 getProductDepositsBalance
@@ -230,9 +245,11 @@ isInBounds
 isMoneyValue
 isPlotId
 itemTiles
+leaverCapShare
 leaverChances
 loanDeskPlaceCount
 loanDeskStatus
+loanSecurityValuePence
 loansOutstandingPence
 localEconomyBorrowerGrowthFactor
 localEconomyDefaultFactor
@@ -244,6 +261,7 @@ moodBand
 morningRefillAmount
 nextPrng
 noteAssessed
+noteBadNews
 noteLoanDefaulted
 noteLoanRepaid
 overflowTripAmount
@@ -251,12 +269,14 @@ personPricePart
 postTransaction
 processBorrowerPopulationMidnight
 processCashTrip
+processEmergencyLenderMidnight
 processLoanRecoveriesMidnight
 processLoansMidnight
 processLocalEconomyMidnight
 processSafes
 processVaultDoors
 productPricePart
+queueTrustLoss
 quoteCommand
 reachableMovementTiles
 reconcileAbortedTrip
@@ -286,6 +306,7 @@ type AccountType
 type ActiveLoan
 type AssetSellCommand
 type BankOpenStatus
+type BankRunState
 type BankTradingStatus
 type Borrower
 type Branch
@@ -324,13 +345,24 @@ type CustomerDailyFigures
 type CustomerStatus
 type DayKind
 type DebugSpendCommand
+type DebugSetTrustCommand
 type DepositProduct
 type DoorOrientation
 type DrawerRefillPlanEntry
+type EmergencyCall
+type EmergencyCallReason
+type EmergencyLenderState
+type EmergencyLenderStatus
 type EnclosedArea
 type FloorKind
 type GameSpeed
 type GridState
+type InsolvencyAdministrationEvent
+type InsolvencyLiftedEvent
+type InsolvencyState
+type InsolvencyStateName
+type InsolvencyStatus
+type InsolvencyWarnedEvent
 type Item
 type ItemFacing
 type ItemPlaceCommand
@@ -340,6 +372,10 @@ type LedgerEntry
 type LedgerState
 type LedgerTransaction
 type LedgerTransactionPostedEvent
+type LenderCallMetEvent
+type LenderCalledEvent
+type LenderLoansTakenEvent
+type LenderRolledOverEvent
 type LendingDailyFigures
 type LoanApplication
 type LoanBandStatistics
@@ -348,8 +384,8 @@ type LoanDailyFigures
 type LoanOfficerRatings
 type LoanRatesBps
 type LoanRisk
-type LoanWrittenOffEvent
 type LoanStrictness
+type LoanWrittenOffEvent
 type LoansSetBandCapCommand
 type LoansSetBandRateCommand
 type LoansSetRateCommand
@@ -395,6 +431,7 @@ type StaffMember
 type StaffPassCommand
 type StaffPoolState
 type StaffProfile
+type StaffQuitEvent
 type StaffRarity
 type StaffRatings
 type StaffRole
@@ -416,40 +453,9 @@ type WorldItemsChangedEvent
 type WorldTilesChangedEvent
 type WorldTime
 typicalDailyWithdrawalsPence
-unlentDepositsPence
 unlentDepositStoragePence
+unlentDepositsPence
 vaultCashAccountId
 vaultRemainingCapacity
 visitDayMultiplier
 worldTimeAtTick
-INSOLVENCY_CLEAR_MIDNIGHTS
-INSOLVENCY_WARNING_DAYS
-STAFF_QUIT_UNPAID_DAYS
-getInsolvencyStatus
-type InsolvencyAdministrationEvent
-type InsolvencyLiftedEvent
-type InsolvencyState
-type InsolvencyStateName
-type InsolvencyStatus
-type InsolvencyWarnedEvent
-type StaffQuitEvent
-
-EMERGENCY_CALL_DAYS
-EMERGENCY_LOAN_TERM_DAYS
-EMERGENCY_REFUSED_CALLED
-EMERGENCY_REFUSED_INSOLVENT
-EMERGENCY_SECURITY_SHARE_HIGH_BPS
-EMERGENCY_SECURITY_SHARE_LOW_BPS
-EMERGENCY_SECURITY_SHARE_MEDIUM_BPS
-emergencySecurityValuePence
-getEmergencyLenderStatus
-loanSecurityValuePence
-processEmergencyLenderMidnight
-type EmergencyCall
-type EmergencyCallReason
-type EmergencyLenderState
-type EmergencyLenderStatus
-type LenderCallMetEvent
-type LenderCalledEvent
-type LenderLoansTakenEvent
-type LenderRolledOverEvent

@@ -1,6 +1,8 @@
 import {
+  BANK_RUN_RULES,
   ACCOUNT_IDS,
   createWorld,
+  getCashBalance,
   getActiveBranch,
   getDepositsBalance,
   getTotalOutstandingLoans,
@@ -36,6 +38,11 @@ interface HarnessConfig {
   savingsRateBps: number | null;
   savingsCutRateBps: number | null;
   savingsCutDepositsPence: number | null;
+  minVaultPence: number;
+  maxVaultPence: number;
+  shockTrust: number | null;
+  shockDay: number | null;
+  bankRunRuleOverrides: Record<string, number>;
   label: string;
   json: boolean;
 }
@@ -51,6 +58,15 @@ interface RunResult {
   closedDay: number | null;
   administrationDay: number | null;
   insolvencyWarningDay: number | null;
+  firstRunDay: number | null;
+  /** Shock test: total cash the bank held at the shock, or null when no
+   * shock ran. */
+  shockCashAfterPence: number | null;
+  /** Every midnight's [day, accounts deciding to leave, total accounts], so
+   * run-wave criteria (share thresholds, absolute minimums) can be evaluated
+   * offline without re-running the seed. */
+  nightlyLeavers: Array<[number, number, number]>;
+  minTrust: number;
   staffQuits: number;
   elapsedDays: number;
   snapshots: Record<number, DaySnapshot>;
@@ -93,6 +109,11 @@ function usage(): string {
     '  --savings-rate-bps N',
     '  --savings-cut-rate-bps N   after deposits pass the cut threshold',
     '  --savings-cut-deposits-pence N',
+    '  --min-vault-pence N          standing cash rule vault minimum (default 300000)',
+    '  --max-vault-pence N          standing cash rule vault maximum (default 600000)',
+    '  --shock-trust N              shock test: set town trust to N on the shock day',
+    '  --shock-day N                shock test: the day the trust shock lands',
+    '  --bank-run-rules k=v,k=v     override BANK_RUN_RULES entries (tuning only)',
     '  --label TEXT                 label included in output',
     '  --json                       machine-readable output only',
   ].join('\n');
@@ -125,6 +146,11 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     savingsRateBps: null,
     savingsCutRateBps: null,
     savingsCutDepositsPence: null,
+    minVaultPence: 300_000,
+    maxVaultPence: 600_000,
+    shockTrust: null,
+    shockDay: null,
+    bankRunRuleOverrides: {},
     label: 'custom',
     json: false,
   };
@@ -191,11 +217,31 @@ function parseArgs(args: readonly string[]): HarnessConfig {
       config.savingsCutRateBps = parseInteger(value, arg);
     } else if (arg === '--savings-cut-deposits-pence') {
       config.savingsCutDepositsPence = parseInteger(value, arg);
+    } else if (arg === '--min-vault-pence') {
+      config.minVaultPence = parseInteger(value, arg);
+    } else if (arg === '--max-vault-pence') {
+      config.maxVaultPence = parseInteger(value, arg);
+    } else if (arg === '--shock-trust') {
+      config.shockTrust = parseInteger(value, arg);
+    } else if (arg === '--shock-day') {
+      config.shockDay = parseInteger(value, arg);
+    } else if (arg === '--bank-run-rules') {
+      for (const pair of value.split(',')) {
+        const [key, raw] = pair.split('=');
+        if (key === undefined || raw === undefined)
+          throw new Error('--bank-run-rules expects k=v pairs');
+        const parsed = Number(raw);
+        if (!Number.isFinite(parsed)) throw new Error('--bank-run-rules values must be numbers');
+        config.bankRunRuleOverrides[key] = parsed;
+      }
     } else if (arg === '--label') config.label = value;
     else throw new Error(`Unknown argument: ${String(arg)}`);
   }
   if (!Number.isSafeInteger(config.targetPence) || config.targetPence < 0) {
     throw new Error('Missing or invalid --target-pence');
+  }
+  if ((config.shockTrust === null) !== (config.shockDay === null)) {
+    throw new Error('--shock-trust and --shock-day must be given together');
   }
   if ((config.savingsCutRateBps === null) !== (config.savingsCutDepositsPence === null)) {
     throw new Error(
@@ -294,8 +340,8 @@ function configureWorld(world: World, config: HarnessConfig): void {
   send(world, {
     type: 'cash.set-policy',
     enabled: true,
-    minVaultPence: 300_000,
-    maxVaultPence: 600_000,
+    minVaultPence: config.minVaultPence,
+    maxVaultPence: config.maxVaultPence,
   });
 }
 
@@ -362,14 +408,31 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   let closedDay: number | null = null;
   let administrationDay: number | null = null;
   let insolvencyWarningDay: number | null = null;
+  let firstRunDay: number | null = null;
+  const nightlyLeavers: Array<[number, number, number]> = [];
+  let minTrust = world.town.trust;
   let staffQuits = 0;
   let officerActivated = config.officer === 'start';
   const lastMaintenanceDay = { value: worldTimeAtTick(world.tick).day };
   const horizonTick = HORIZON_DAY * 1440;
 
+  let shockApplied = false;
+  let shockCashAfterPence: number | null = null;
   while (world.tick < horizonTick && closedDay === null && administrationDay === null) {
     const events = step(world);
     const time = worldTimeAtTick(world.tick);
+    // Shock test (measurement-only): at the midnight entering the shock day,
+    // set town trust through the debug command. It stands in for a major piece
+    // of bad news; players never see it. Thin- and healthy-cash rows are
+    // shaped by the bank's own operating rules (strictness, minimum reserve
+    // and the standing cash rule), not by editing the world here.
+    if (!shockApplied && config.shockDay !== null && time.day === config.shockDay) {
+      shockApplied = true;
+      if (config.shockTrust !== null) {
+        send(world, { type: 'debug.set-trust', trust: config.shockTrust });
+      }
+      shockCashAfterPence = getCashBalance(world);
+    }
     if (events.some((event) => event.type === 'regulator.closed')) {
       closedDay = time.day;
     }
@@ -383,6 +446,30 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
       insolvencyWarningDay = time.day;
     }
     staffQuits += events.filter((event) => event.type === 'staff.quit').length;
+    if (time.minuteOfDay === 0) {
+      // Midnight resolution: the run criterion is a tenth of all accounts —
+      // and at least five in absolute terms — deciding to leave on one
+      // night, the same test the sim applies for its run state.
+      if (process.env['LEAN_BANK_DEBUG_MIDNIGHTS'] !== undefined) {
+        console.error(
+          `seed ${seed} day ${time.day}: accts ${world.savingsAccounts.length} ` +
+            `leavers ${world.town.lastNightLeavers} joiners ${world.town.lastNightJoiners} ` +
+            `trust ${world.town.trust} peak ${world.closingQueuePeakYesterday} ` +
+            `run ${world.bankRun.active ? 'ON' : 'off'} ref ${world.customerFiguresYesterday.withdrawalsRefused} ` +
+            `served ${world.customerFiguresYesterday.withdrawalsServed}`,
+        );
+      }
+      nightlyLeavers.push([time.day, world.town.lastNightLeavers, world.savingsAccounts.length]);
+      minTrust = Math.min(minTrust, world.town.trust);
+      if (
+        firstRunDay === null &&
+        world.savingsAccounts.length > 0 &&
+        world.town.lastNightLeavers / world.savingsAccounts.length >= 0.1 &&
+        world.town.lastNightLeavers >= BANK_RUN_RULES.leaverWaveMinimumAccounts
+      ) {
+        firstRunDay = time.day;
+      }
+    }
     if (time.minuteOfDay === 8 * 60 && time.day !== lastMaintenanceDay.value) {
       officerActivated = maintainMorning(world, config, officerActivated);
       lastMaintenanceDay.value = time.day;
@@ -403,6 +490,10 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     closedDay,
     administrationDay,
     insolvencyWarningDay,
+    firstRunDay,
+    shockCashAfterPence,
+    nightlyLeavers,
+    minTrust,
     staffQuits,
     elapsedDays,
     snapshots: filledSnapshots,
@@ -458,6 +549,9 @@ function summarise(results: readonly RunResult[]) {
         result.administrationDay === null ? [] : [result.administrationDay],
       ),
     ),
+    runsWithRun: results.filter((result) => result.firstRunDay !== null).length,
+    medianMinTrust: median(results.map((result) => result.minTrust)),
+    lowestMinTrust: Math.min(...results.map((result) => result.minTrust)),
     runsWithStaffQuits: results.filter((result) => result.staffQuits > 0).length,
     totalStaffQuits: results.reduce((total, result) => total + result.staffQuits, 0),
     ownMoneyPence: Object.fromEntries(
@@ -480,6 +574,13 @@ function pounds(pence: number | null): string {
   return pence === null ? '—' : `£${(pence / 100).toFixed(0)}`;
 }
 const config = parseArgs(process.argv.slice(2));
+// Tuning overrides mutate the module-level rules for this process only; nothing
+// in normal play ever does this. Keys that are not part of BANK_RUN_RULES are
+// rejected so a typo cannot silently tune nothing.
+for (const [key, value] of Object.entries(config.bankRunRuleOverrides)) {
+  if (!(key in BANK_RUN_RULES)) throw new Error(`unknown bank-run rule: ${key}`);
+  (BANK_RUN_RULES as unknown as Record<string, number>)[key] = value;
+}
 const costs = buildCostPence();
 const startingCashPence = config.targetPence + costs.standardPence;
 let buildError: string | null = null;
@@ -533,7 +634,7 @@ if (buildError !== null) {
       `closed by 60/120: ${summary.closedBy60}/${summary.closedBy120} of ${summary.runs}; median closing day ${summary.medianClosingDay ?? '—'}`,
     );
     console.log(
-      `insolvency warnings: ${summary.insolvencyWarnings}/${summary.runs}; administration: ${summary.closedByAdministration}/${summary.runs}, median day ${summary.medianAdministrationDay ?? '—'}; staff quits: ${summary.totalStaffQuits} in ${summary.runsWithStaffQuits} runs`,
+      `insolvency warnings: ${summary.insolvencyWarnings}/${summary.runs}; administration: ${summary.closedByAdministration}/${summary.runs}, median day ${summary.medianAdministrationDay ?? '—'}; staff quits: ${summary.totalStaffQuits} in ${summary.runsWithStaffQuits} runs; bank runs: ${summary.runsWithRun}/${summary.runs}, median lowest trust ${summary.medianMinTrust ?? '—'}`,
     );
     console.log(
       `median own money d14/35/60/120: ${SAMPLE_DAYS.map((day) =>

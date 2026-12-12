@@ -73,7 +73,7 @@ describe('M5 part 3 town formulas', () => {
     expect(summary.service).toBeCloseTo(1.01, 8);
   });
 
-  it('calculates expected leavers and applies the fifteen percent cap', () => {
+  it('calculates expected leavers and applies the trust-scaled cap', () => {
     const world = createWorld({ seed: 2 });
     world.town.trust = 0;
     for (let index = 1; index <= 200; index += 1) {
@@ -93,8 +93,10 @@ describe('M5 part 3 town formulas', () => {
     // per-account chance = 0.004/0.36 + 0.12 ~ 0.1311, total 26.22 stays under 30
     expect(expectedLeavers(world, 'savings')).toBeCloseTo(26.2222222222, 8);
     for (const account of world.savingsAccounts) account.person.personality = 'worrier';
-    // worrier panic = 0.008 x 35 = 0.28; chance ~0.2911 each, total 58.2 -> capped at 30
-    expect(expectedLeavers(world, 'savings')).toBeCloseTo(30, 8);
+    // worrier panic = 0.008 x 35 = 0.28; chance ~0.2911 each, total 58.2.
+    // The bank-runs milestone raises the cap with fear: at trust 0 it is 30%
+    // of staying (60), not the flat 15% it was before, so the total is uncapped.
+    expect(expectedLeavers(world, 'savings')).toBeCloseTo(58.2222222222, 8);
     for (const account of world.savingsAccounts) account.person.personality = 'ordinary';
     world.town.trust = 40;
     // trust factor = 0.5 + 40/120 = 5/6, appeal = 1.0; no panic; chance = 0.004 each

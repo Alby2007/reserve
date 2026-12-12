@@ -439,3 +439,79 @@ Again no-lending is unchanged. This does lift the well-run median to £53,507, b
 ### Outcome
 
 No constant, test expectation, replay pin, save format or UI text is changed. Because the branch ships no simulation change, old saves are exactly as compatible as they were before; no `SAVE_VERSION` bump is needed and no replay or hash expectation has to be recaptured. `docs/DESIGN.md` and `docs/ARCHITECTURE.md` continue to describe the shipped mechanics. This section is evidence for why the requested tuning was not shipped, not a description of new mechanics.
+
+## Bank runs: news, queues and the shock test
+
+Method: `scripts/leanBank.ts`, seeds 1-50 (search) and 51-100 (confirmation), day 120. A run is a
+night when at least 10% of accounts **and at least 5 accounts** decide to leave. "Survived a run"
+counts banks that had a run and were still open on day 120. The well-run player is
+`--careful on --careful-cushion-bps 1500 --savings-cut-rate-bps 150 --savings-cut-deposits-pence 25000000`.
+The shock rows set town trust to 15 through the debug command at the start of day 40 — it stands in
+for a major piece of bad news — in Free run at £36,700. Thin rows run loose strictness with no
+minimum reserve and a £1,000-2,000 vault band; healthy rows run normal strictness with a £60,000
+minimum reserve (24% of typical day-35 deposits, so the brief's proportion holds) and a
+£10,000-20,000 vault band.
+
+**No tuning was needed: the brief's starting values met every target**, so they stand:
+news costs 8/10/15/20, queue threshold 6 at 2 trust per person over it up to 15 a night,
+leaver cap 15% rising to 30% at trust 0. The seeds 1-50 sweep of threshold 3/4/6 against cost
+1/2/3 passed the well-run and hands-off targets at all nine settings; threshold 6 is the only
+one at which ordinary closing-churn (peaks of 2-5) never costs anything, and it reproduces the
+pre-runs hands-off figures most closely, so the starting values were confirmed rather than changed.
+
+### Seeds 1-50
+
+| Scenario                                |  Runs | Survived a run | Regulator closures (after a run) | Administrations (after a run) | Warnings | Open day 120 | Median money day 120 |
+| --------------------------------------- | ----: | -------------: | -------------------------------: | ----------------------------: | -------: | -----------: | -------------------: |
+| Well-run £36,700                        |  0/50 |              0 |                            1 (0) |                         0 (0) |        0 |           49 |              £36,931 |
+| Hands-off £36,700                       |  0/50 |              0 |                           10 (0) |                         0 (0) |        0 |           40 |              £38,869 |
+| Shock thin                              | 47/50 |              0 |                                — |                       47 (47) |       47 |            3 |              £29,934 |
+| Shock healthy                           | 17/50 |             14 |                                — |                         3 (3) |        3 |           47 |              £28,884 |
+| Shock thin control                      |  0/50 |              0 |                                — |                         0 (0) |        1 |           50 |              £28,034 |
+| Shock healthy control                   |  0/50 |              0 |                                — |                         0 (0) |        0 |           50 |              £30,724 |
+| Reckless £15,000 thin (regulator on)    |  0/50 |              0 |                           48 (0) |                         0 (0) |        0 |            2 |               £6,740 |
+| Reckless £15,000 healthy (regulator on) |  0/50 |              0 |                           45 (0) |                         0 (0) |        0 |            5 |               £7,770 |
+| Free run £15,000 thin                   |  0/50 |              0 |                                — |                         0 (0) |        0 |           50 |              £10,138 |
+
+### Seeds 51-100 (confirmation)
+
+| Scenario                                |  Runs | Survived a run | Regulator closures (after a run) | Administrations (after a run) | Warnings | Open day 120 | Median money day 120 |
+| --------------------------------------- | ----: | -------------: | -------------------------------: | ----------------------------: | -------: | -----------: | -------------------: |
+| Well-run £36,700                        |  0/50 |              0 |                            0 (0) |                         0 (0) |        0 |           50 |              £33,670 |
+| Hands-off £36,700                       |  0/50 |              0 |                            8 (0) |                         0 (0) |        0 |           42 |              £32,388 |
+| Shock thin                              | 45/50 |              1 |                                — |                       44 (44) |       44 |            6 |              £26,317 |
+| Shock healthy                           | 17/50 |             15 |                                — |                         2 (2) |        3 |           48 |              £21,781 |
+| Shock thin control                      |  0/50 |              0 |                                — |                         0 (0) |        1 |           50 |              £23,258 |
+| Shock healthy control                   |  0/50 |              0 |                                — |                         0 (0) |        0 |           50 |              £26,079 |
+| Reckless £15,000 thin (regulator on)    |  1/50 |              0 |                           43 (1) |                         0 (0) |        0 |            7 |               £7,285 |
+| Reckless £15,000 healthy (regulator on) |  0/50 |              0 |                           47 (0) |                         0 (0) |        0 |            3 |               £6,705 |
+| Free run £15,000 thin                   |  1/50 |              1 |                                — |                         0 (0) |        0 |           50 |               £7,414 |
+
+Every target passes on the confirmation set with one question: hands-off median money of £32,388
+sits below the target window (£36,505-40,347, five percent around £38,426). Every scenario's money
+is lower on seeds 51-100 — the well-run row included — so this looks like seed-set variance rather
+than damage from the run mechanics. The decisive check settles it: hands-off with the bank-run
+rules zeroed (bit-identical to the pre-run sim, as proven) on the same seeds produces a median of
+exactly £32,388 — identical to the live-rules median. Seed by seed, 39 of 50 are bit-identical and
+the other 11 differ in both directions by up to £10,000, because the deterministic game amplifies
+small trust differences either way. The window miss is seed-set variance in the underlying game,
+not a cost of the run mechanics.
+
+### What the measurement showed along the way
+
+- **The first draft's queue rule manufactured the trouble it was meant to measure.** Counting all
+  withdrawal customers, a busy one-teller branch peaks at 6-9 on a perfectly ordinary day, so the
+  trust cost fired constantly, ground trust down with no bad news at all, and ignited fatal cascades
+  in healthy banks (8 of 50 hands-off seeds died with £18,000-46,000 of positive money). Counting
+  only customers waiting to _close their accounts_ fixed it: a busy normal day never spreads fear by
+  itself; fear only amplifies a wave that already exists.
+- **One leaver in a ten-account bank is not a run.** The literal 10% trigger fired on day 3 of
+  ordinary banks. The wave definition now also requires at least 5 accounts deciding to leave.
+- **Free-run banks never ignite on their own.** With no regulator and a player who never borrows,
+  nothing brings bad news, and a growing bank recycles deposits through its drawers, so even a
+  £1,000-2,000 vault never produced a single refusal in 600 seed-runs across six queue settings.
+  That is why the cash test uses an externally-imposed shock.
+- **Cash decides whether a wave snowballs.** Shocked thin banks held a median £34,968 at the shock
+  and were dead at a median day 48, eight days later. Shocked healthy banks held a median £104,166;
+  their median survivor's lowest trust was exactly 15 — the shock level itself — meaning fear never
+  amplified the wave at all, while thin banks collapsed to trust 0 in four nights.

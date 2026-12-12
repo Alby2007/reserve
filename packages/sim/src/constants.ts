@@ -13,7 +13,7 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 15_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 43;
+export const SAVE_VERSION = 44;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -244,6 +244,27 @@ export const REGULATOR_NOTICE_DAYS = 14;
 export const REGULATOR_REPEAT_NOTICE_WINDOW_DAYS = 14;
 export const REGULATOR_REPEAT_NOTICE_DAYS = 7;
 export const REGULATOR_CLEAR_MIDNIGHTS = 3;
+// Bank runs. Bad news costs trust straight away, a visible withdrawal queue
+// costs more the longer it gets, and the daily cap on accounts deciding to
+// leave rises as trust collapses. These are plain data rather than constants
+// so the tuning harness and the fixed-seed attribution proofs can vary them in
+// process; nothing in normal play ever mutates them.
+export const BANK_RUN_RULES = {
+  trustCostNoticeServed: 8,
+  trustCostLenderCalled: 10,
+  trustCostLoansTaken: 15,
+  trustCostInsolvencyWarned: 20,
+  queueThreshold: 6,
+  queueTrustCostPerPerson: 2,
+  queueTrustCostCapPerNight: 15,
+  leaverCapShareNormal: 0.15,
+  leaverCapShareAtZeroTrust: 0.3,
+  leaverCapTrustFloor: 20,
+  // A run wave must also be this many accounts in absolute terms: one closure
+  // in a small new bank is not a run.
+  leaverWaveMinimumAccounts: 5,
+};
+
 export const INSOLVENCY_WARNING_DAYS = 5;
 export const INSOLVENCY_CLEAR_MIDNIGHTS = 2;
 export const STAFF_QUIT_UNPAID_DAYS = 3;

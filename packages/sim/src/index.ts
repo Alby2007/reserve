@@ -105,6 +105,7 @@ export {
   MAX_LOAN_RATE_BPS,
   MIN_LOAN_RATE_BPS,
   RESERVE_ANNUAL_RATE_BPS,
+  BANK_RUN_RULES,
   EMERGENCY_CALL_DAYS,
   EMERGENCY_LOAN_TERM_DAYS,
   EMERGENCY_SECURITY_SHARE_HIGH_BPS,
@@ -193,6 +194,7 @@ export type {
   Command,
   CommandQuote,
   DebugSpendCommand,
+  DebugSetTrustCommand,
   ItemPlaceCommand,
   AssetSellCommand,
   RoomAssignCommand,
@@ -290,6 +292,7 @@ export type {
   Tile,
   Weather,
   WeatherState,
+  BankRunState,
   EmergencyCall,
   EmergencyCallReason,
   EmergencyLenderState,
@@ -467,11 +470,14 @@ export {
   savingsRateAppeal,
   refusalTrustLoss,
   cleanDayTrustGain,
+  leaverCapShare,
+  queueTrustLoss,
   townServiceSummary,
   trustAppealFactor,
   visitDayMultiplier,
 } from './town.js';
 export type { DayKind } from './town.js';
+export { noteBadNews } from './trust.js';
 export { moodBand, PERSONALITIES } from './people.js';
 export type { MoodBand } from './people.js';
 export type { TownAppealSummary, TownServiceSummary } from './town.js';

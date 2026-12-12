@@ -89,6 +89,14 @@ export interface EmergencyLenderState {
   call: EmergencyCall | null;
 }
 
+/** A bank run in progress. `calmDays` counts consecutive days below both
+ * triggers (leavers under a tenth of accounts, queue under the threshold);
+ * two calm days in a row end the run. */
+export interface BankRunState {
+  active: boolean;
+  calmDays: number;
+}
+
 export type { LocalEconomyCondition, LocalEconomyState } from './localEconomy.js';
 
 export interface WeatherState {
@@ -654,6 +662,11 @@ export interface World {
   regulator: RegulatorState;
   insolvency: InsolvencyState;
   emergencyLender: EmergencyLenderState;
+  bankRun: BankRunState;
+  /** Peak simultaneous waiting withdrawal/closure customers so far today, per branch id. */
+  closingQueuePeaksToday: Record<string, number>;
+  /** Yesterday's highest per-branch peak, rolled at midnight. */
+  closingQueuePeakYesterday: number;
   /** Independent deterministic hiring market. Hidden internals stay out of HUD snapshots. */
   staffPool: StaffPoolState;
   ledger: LedgerState;
@@ -879,6 +892,9 @@ export function createWorld(config: WorldConfig): World {
       reasonWithdrawal: false,
     },
     emergencyLender: { dueDay: null, call: null },
+    bankRun: { active: false, calmDays: 0 },
+    closingQueuePeaksToday: {},
+    closingQueuePeakYesterday: 0,
     staffPool: createStaffPoolState(config.seed),
     ledger,
   };

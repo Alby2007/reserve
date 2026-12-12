@@ -1,3 +1,4 @@
+import { BANK_RUN_NEWS_LINE } from './bankRunDisplay';
 import {
   formatMoney,
   toMoney,
@@ -139,6 +140,7 @@ export function regulatorNoticeCardModel(
       }`,
       `You can ${joinActions(actions)}. Any of these may help; none is guaranteed to be enough.${reserveSentence}`,
       ...(writeOff === null ? [] : [loanWriteOffLine(writeOff)]),
+      BANK_RUN_NEWS_LINE,
     ],
     buttonText: 'Keep going',
   };

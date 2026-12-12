@@ -283,8 +283,10 @@ one point each midnight after the leaving rolls.
 Nightly leaving is one seeded roll per staying account:
 `0.004 / appeal^2 x mood factor + panic`, halved to 0.4 for loyal people. Appeal uses that
 person's own price part; the mood factor is 1/2/4 by band; panic is 0.004 x (30 - trust), or
-0.008 x (35 - trust) for worriers. If a product's chances total more than 15% of its staying
-accounts they all scale down to the cap. Leaving still applies while a service is off.
+0.008 x (35 - trust) for worriers. If a product's chances total more than a nightly cap of its
+staying accounts they all scale down to the cap — 15% in normal times, rising evenly to 30% at
+trust 0 once trust falls below 20, so a run can move fast when the town is terrified. Leaving
+still applies while a service is off.
 
 Some days are busier than others: every seventh day starting on day 5 is payday (x1.4), every
 seventh day starting on day 3 is market day (x1.15), all other days x0.9. Weather is fine 85% of
@@ -299,6 +301,17 @@ only as a label in the lending and Today panels — no numbers or forecast — a
 it affects only loan recoveries due that day: strong pays 1.15 times the steady recovery, soft
 0.75 times, and slump half. It does not change default probability, loan demand, deposit demand
 or any player-visible risk assessment.
+
+Bad news costs trust straight away when it happens, clamped at 0: a regulator notice served 8,
+an emergency loan called 10, the central bank taking loans 15, and an insolvency warning 20. And
+a visible queue of people closing their accounts spreads fear: each midnight, if the day's
+largest gathering of waiting account-closers passed 6 at once, trust falls by 2 per person over
+it, up to 15 a night. Routine withdrawals, deposits and loan visits never count towards the
+queue — a busy normal day cannot spread fear by itself. When at least a tenth of accounts — and
+at least five in absolute terms — decide to leave in one night, or the closing queue passes the
+threshold, the bank is in a run: the player is warned once, the status bar says so, and the run
+ends after two consecutive calmer nights. A run is never a game-over by itself; it ends banks
+only through cash running out and the insolvency that follows.
 
 Each midnight, refused withdrawals cost trust in proportion to the share of withdrawal attempts
 refused — the refused percentage of all attempts, ceiled, capped at 30 — so a few refusals in a

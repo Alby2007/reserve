@@ -19,6 +19,7 @@ import {
   type DepositProduct,
   type Personality,
   type World,
+  leaverCapShare,
 } from '@reserve/sim';
 import { buildOperatingBranch, send } from './helpers/m5Branches.js';
 
@@ -373,16 +374,23 @@ describe('M6 part 3 leaving', () => {
     expect(chances.get('account-2')).toBeCloseTo(0.12625, 8);
   });
 
-  it('scales all chances down to fifteen percent of staying when over the cap', () => {
+  it('scales all chances down to the cap when over it, and the cap rises with fear', () => {
     const world = openWorld(42);
     world.town.trust = 0;
     for (let index = 1; index <= 100; index += 1) {
       addAccount(world, `account-${index}`, 'savings', 'worrier', 10);
     }
-    expect(expectedLeavers(world, 'savings')).toBeCloseTo(15, 8);
+    // The bank-runs milestone raises the cap evenly from 15% at trust 20 to 30%
+    // at trust 0: these 100 accounts now cap at 30, where the flat cap was 15.
+    expect(expectedLeavers(world, 'savings')).toBeCloseTo(30, 8);
     const chances = leaverChances(world, 'savings');
     const total = [...chances.values()].reduce((sum, chance) => sum + chance, 0);
-    expect(total).toBeCloseTo(15, 8);
+    expect(total).toBeCloseTo(30, 8);
+    // At trust 20 and above the cap is still the original 15%, rising evenly
+    // to 30% at trust 0 (leaverCapShare is the pure rule).
+    expect(leaverCapShare(20)).toBeCloseTo(0.15, 8);
+    expect(leaverCapShare(10)).toBeCloseTo(0.225, 8);
+    expect(leaverCapShare(0)).toBeCloseTo(0.3, 8);
   });
 
   it('keeps already leaving accounts flagged without rolling again', () => {

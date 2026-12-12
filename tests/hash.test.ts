@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { createWorld, hashWorld, step } from '@reserve/sim';
-import { stripEmergencyLenderState, stripInsolvencyState } from './helpers/stripInsolvency.js';
+import {
+  stripBankRunState,
+  stripEmergencyLenderState,
+  stripInsolvencyState,
+} from './helpers/stripInsolvency.js';
 
 // These pins lock the exact hash output for fixed worlds. The determinism
 // infrastructure's value is cross-version comparability — before/after evidence
@@ -59,15 +63,35 @@ import { stripEmergencyLenderState, stripInsolvencyState } from './helpers/strip
 //   `loans-seized` ledger account. With both stripped, the previous pins
 //   (55d65b8dfd575594, 38b047615ed1b6c9) reproduce exactly, and with the
 //   insolvency state stripped too the three generations before them do.
+// - bank-runs milestone: the world gains `bankRun` and the two closing-queue
+//   peak figures (counting only account-closing customers; renamed from the
+//   first draft's withdrawal-queue fields when the counting narrowed). With
+//   them stripped, the previous pins
+//   (ce3a3c3b21b59cbb, fc140287cadd5238) reproduce exactly — these two worlds
+//   have no customers, so no news, queue or cap behaviour can fire and the
+//   shape change alone moves the pins. Behavioural neutrality when the rules
+//   are zeroed is by construction: noteBadNews returns before mutating when its
+//   cost is zero, the queue loss is guarded by `queueLoss > 0`, and the leaver
+//   cap is flat when both shares are equal — none of the three paths consumes
+//   a PRNG draw, so a zeroed-rules run is bit-identical to legacy. The PR
+//   verifies that once against a worktree of main; the pace suites (63 pins,
+//   scenarios with customers) reproduce unchanged.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('ce3a3c3b21b59cbb');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('2e3ae612f4793241');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('fc140287cadd5238');
+    expect(hashWorld(world)).toBe('afede0bf47ff7df2');
+  });
+
+  it('reproduces the pre-run pins exactly when only the bank-run state is stripped', () => {
+    expect(hashWorld(stripBankRunState(createWorld({ seed: 1 })))).toBe('ce3a3c3b21b59cbb');
+    const stepped = createWorld({ seed: 1 });
+    for (let index = 0; index < 50; index += 1) step(stepped);
+    expect(hashWorld(stripBankRunState(stepped))).toBe('fc140287cadd5238');
   });
 
   it('reproduces the pre-lender pins exactly when the lender state is stripped', () => {

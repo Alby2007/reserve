@@ -82,6 +82,11 @@ export interface DebugSpendCommand {
   amount: number;
 }
 
+export interface DebugSetTrustCommand {
+  type: 'debug.set-trust';
+  trust: number;
+}
+
 export interface BuildFoundationCommand {
   type: 'build.foundation';
   x: number;
@@ -306,6 +311,7 @@ export interface CounterSetCashBandCommand {
 
 export type Command =
   | DebugSpendCommand
+  | DebugSetTrustCommand
   | BuildFoundationCommand
   | BuildFloorCommand
   | BuildWallCommand
@@ -392,6 +398,7 @@ type CommandPlan =
       loanRatesBps?: LoanRatesBps;
       loanBandCapsPence?: Record<LoanRisk, Money>;
       loanStrictness?: 'strict' | 'normal' | 'loose';
+      debugSetTrust?: number;
       loanMinimumReservePence?: Money;
       branchOpen?: boolean;
       reservesBorrowPence?: Money;
@@ -648,6 +655,30 @@ function planDebugSpend(world: World, command: DebugSpendCommand): CommandPlan {
     itemPlacements: [],
     itemRemovalIds: [],
     entries: paymentEntriesAcrossBranches(world, ACCOUNT_IDS.miscellaneousExpense, amount),
+  };
+}
+
+function planDebugSetTrust(command: DebugSetTrustCommand): CommandPlan {
+  const commandType = command.type;
+  if (!Number.isSafeInteger(command.trust) || command.trust < 0 || command.trust > 100) {
+    return {
+      ok: false,
+      commandType,
+      reason: 'trust must be a whole number from 0 to 100',
+    };
+  }
+  return {
+    ok: true,
+    commandType,
+    description: 'Debug set trust',
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: [],
+    mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [],
+    entries: [],
+    debugSetTrust: command.trust,
   };
 }
 
@@ -2075,6 +2106,11 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
         return malformed(commandType);
       }
       return planDebugSpend(world, command as unknown as DebugSpendCommand);
+    case 'debug.set-trust':
+      if (!('trust' in command)) {
+        return malformed(commandType);
+      }
+      return planDebugSetTrust(command as unknown as DebugSetTrustCommand);
     case 'build.foundation':
       if (!hasRectangleShape(command)) {
         return malformed(commandType);
@@ -2590,6 +2626,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     world.loanBandCapsPence = { ...plan.loanBandCapsPence };
   }
   if (plan.loanStrictness !== undefined) world.loanStrictness = plan.loanStrictness;
+  if (plan.debugSetTrust !== undefined) world.town.trust = plan.debugSetTrust;
   if (plan.loanMinimumReservePence !== undefined) {
     world.loanMinimumReservePence = plan.loanMinimumReservePence;
   }

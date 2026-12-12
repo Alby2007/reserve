@@ -46,6 +46,7 @@ describe('central bank cards', () => {
     expect(card.paragraphs).toEqual([
       'Your loans no longer cover what you owe.',
       'If it is not repaid, the central bank will take some of your loans to cover it.',
+      'Word has got around town, and some customers are nervous.',
     ]);
     expect(lenderCalledCardModel({ ...called, reason: 'insolvent' }).paragraphs[0]).toBe(
       "Your bank can't meet its debts.",
@@ -57,12 +58,14 @@ describe('central bank cards', () => {
     expect(card.title).toBe('The central bank has taken 2 of your loans to cover what you owed.');
     expect(card.paragraphs).toEqual([
       'Debt cleared: £957.00. Your bank lost £2,233.00 on the loans.',
+      'Word has got around town, and some customers are nervous.',
       '£443.00 of the call is still owed.',
     ]);
+    // With nothing left unpaid only the loss line and the town-news line remain.
     expect(
       lenderLoansTakenCardModel({ ...taken, stillUnpaidPence: toMoney(0), loansTaken: 1 })
         .paragraphs,
-    ).toHaveLength(1);
+    ).toHaveLength(2);
   });
 
   it('words the rolled-over notice', () => {
