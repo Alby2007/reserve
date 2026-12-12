@@ -13,7 +13,7 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 15_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 44;
+export const SAVE_VERSION = 45;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -263,6 +263,58 @@ export const BANK_RUN_RULES = {
   // A run wave must also be this many accounts in absolute terms: one closure
   // in a small new bank is not a run.
   leaverWaveMinimumAccounts: 5,
+};
+
+/**
+ * Livelihood rumours and shocks — starting values for the section 5 tuning.
+ * The inception chances produce on average one serious shock per 120 days
+ * once rumour resolution is accounted for: a rumour resolves into a shock
+ * two times in three, and unannounced shocks are rare enough that three
+ * quarters of shocks are rumour-preceded. All inceptions pause while a
+ * rumour or shock is active, so measured rates run slightly below the raw
+ * chances; the measurement in lean-bank-findings reports what these values
+ * actually produce.
+ */
+export const LIVELIHOOD_SHOCK_RULES = {
+  /** Nightly chance a rumour starts, while nothing is active. Tuned up from
+   * the brief's starting estimate: each shock closes the scheduler for its
+   * own 28-day window plus the rumour lead, so the naive 1-in-120 rate
+   * realised only about 0.78 shocks a year. */
+  rumourNightlyChance: 0.012,
+  /** Nightly chance a shock arrives unannounced, while nothing is active.
+   * Kept at exactly two-ninths of the rumour rate so three quarters of
+   * shocks are rumour-preceded. */
+  unannouncedShockNightlyChance: 0.0027,
+  /** Days a rumour circulates before resolving, inclusive span [3, 7]. */
+  rumourLeadMinDays: 3,
+  rumourLeadSpanDays: 5,
+  /** Share of rumours that come to nothing. */
+  rumourFalseShare: 1 / 3,
+  /** Days after the shock that its group's borrowers are really riskier,
+   * and the window the saver withdrawal pressure runs inside. */
+  shockDurationDays: 28,
+  /** Each active loan in the hit group gets one extra default check on a
+   * random day within this many days of the shock. */
+  extraCheckWindowDays: 14,
+  /** The extra check is tested at the worsened band's chance with the economy
+   * factor, scaled by this. Tuned down from the brief's starting reading of
+   * the raw chance: at full strength the extra checks drove well-run banks to
+   * regulator closure, while even switching them off barely moved the money
+   * cost — the damage is mostly structural. See lean-bank-findings. */
+  extraCheckDefaultFactor: 0.25,
+  /** High-risk borrowers in the hit group stay high but their default chance
+   * is raised by this factor. */
+  highBandDefaultMultiplier: 1.5,
+  /** During a rumour, the chance an applicant from the group is assessed one
+   * band worse than their draw — officer caution before anything is certain. */
+  rumourAssessmentWorsenChance: 0.3,
+  /** Savers in the hit group are this much more likely to withdraw rather
+   * than deposit, for 14 days. */
+  saverWithdrawalChanceMultiplier: 2,
+  /** Withdrawal amounts in the hit group are scaled by this much, for 14 days. */
+  saverWithdrawalSizeMultiplier: 1.5,
+  /** Days the saver withdrawal pressure runs. */
+  saverWithdrawalWindowDays: 14,
 };
 
 export const INSOLVENCY_WARNING_DAYS = 5;

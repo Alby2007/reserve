@@ -62,6 +62,9 @@ HOURS_PER_DAY
 INSOLVENCY_CLEAR_MIDNIGHTS
 INSOLVENCY_WARNING_DAYS
 LEDGER_TRANSACTION_HISTORY_LIMIT
+LIVELIHOODS
+LIVELIHOOD_LINE_COUNT
+LIVELIHOOD_SHOCK_RULES
 LOAN_AMOUNT_STEP_PENCE
 LOAN_APPLICATION_HISTORY_LIMIT
 LOAN_ASK_BASE_MAX_PENCE
@@ -130,6 +133,7 @@ STARTING_TRUST
 START_OF_DAY_MINUTES
 TELLER_COUNTER_COST_PENCE
 TELLER_DAILY_WAGE_PENCE
+TOWN_LIVELIHOOD_MIXES
 TICKS_PER_SECOND_AT_1X
 TRANSIT_FEE_PENCE
 VAULT_CAPACITY_PER_SAFE_PENCE
@@ -157,6 +161,8 @@ counterCashFloat
 counterCashMidBand
 createInitialLedger
 createPrngState
+createLivelihoodPrng
+createLivelihoodShockState
 createWorld
 currentBalancePence
 currentFeeAppeal
@@ -172,10 +178,12 @@ deskCashAccountId
 distancesFromPositions
 drawAssessment
 drawCreditworthiness
+drawLivelihood
 drawMeans
 drawRateThresholdBps
 drawStaffProfile
 drawStaffRarity
+effectiveCreditworthiness
 effectiveRateThresholdBps
 emergencyBorrowRejection
 emergencyBorrowingLimitPence
@@ -190,6 +198,7 @@ findVaultAccess
 formatMoney
 formatWorldTime
 generateInitialBorrowers
+forceLivelihoodShock
 getAccountCapacity
 getActiveBranch
 getActiveLoans
@@ -255,6 +264,7 @@ localEconomyBorrowerGrowthFactor
 localEconomyDefaultFactor
 localEconomyEmergencyStigmaTrustCost
 localEconomyLoanAskFactor
+loanNightDefaultChance
 localEconomyRecoveryFactor
 localEconomyReturnFactor
 moodBand
@@ -270,6 +280,7 @@ postTransaction
 processBorrowerPopulationMidnight
 processCashTrip
 processEmergencyLenderMidnight
+processLivelihoodShocksMidnight
 processLoanRecoveriesMidnight
 processLoansMidnight
 processLocalEconomyMidnight
@@ -293,6 +304,7 @@ serialise
 staffDailyWage
 staffWagePence
 startCashTrip
+shockCoversDay
 step
 suggestedNoticeThresholdPence
 tellerCounterStatus
@@ -377,6 +389,10 @@ type LenderCalledEvent
 type LenderLoansTakenEvent
 type LenderRolledOverEvent
 type LendingDailyFigures
+type Livelihood
+type LivelihoodRumour
+type LivelihoodShock
+type LivelihoodShockState
 type LoanApplication
 type LoanBandStatistics
 type LoanBandStatisticsByBand
@@ -458,4 +474,5 @@ unlentDepositsPence
 vaultCashAccountId
 vaultRemainingCapacity
 visitDayMultiplier
+worsenBand
 worldTimeAtTick

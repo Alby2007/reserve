@@ -956,7 +956,12 @@ export function spawnBankArrivals(world: World): void {
     if (nextPrng(world.prng) >= holderChance) continue;
     const branch = randomBranch(world, openedBranches);
     if (branch === null) continue;
-    const transaction = holderTransaction(world, account.balance, account.product);
+    const transaction = holderTransaction(
+      world,
+      account.balance,
+      account.product,
+      account.person.livelihood,
+    );
     spawnCounterVisit(world, branch, {
       visitType: 'holder',
       product: account.product,

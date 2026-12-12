@@ -31,6 +31,7 @@ work; that measurement is not part of the world and cannot influence the hash.
   `localEconomy.prng.state` streams. `prng` remains the legacy customer/town/layout stream;
   `creditPrng` isolates hidden borrower means and loan recovery draws so those additions
   do not perturb the legacy stream; `localEconomy` isolates the economy cycle;
+  `livelihoodPrng` isolates the livelihood draws so adding them does not reshuffle anything;
 - integer `tick`, where tick 0 is Day 1 at 08:00;
 - `branches`, a non-empty list of branch objects. Each branch has an id (`branch-1` for the
   initial branch), a permanent `plotId`, a finite rectangular grid (default 40 x 30), items,
@@ -644,6 +645,45 @@ minimum-reserve checks; if it exceeds the effective hidden threshold the result 
 `LoanApplication.assessment` and `ActiveLoan.assessment` are display evidence; legacy `risk` keys in
 saves migrate to them. Migration draws creditworthiness per pool member at load and reconstructs
 memory assessments from active loans where linked; pre-change outcomes left no trace.
+
+Every person — borrowers and savers alike — carries a `livelihood`, one of four groups
+(trades-and-works, shops-and-market, public-jobs, farming), drawn once at creation from the
+independent `livelihoodPrng` stream and fixed for life. The group mix is town data keyed by town
+id (`TOWN_LIVELIHOOD_MIXES` in `livelihoods.ts`, a leaf module), so adding a town is a data
+change; Ashcombe is 45/25/15/15, the working town's blue-collar majority. `world.livelihoodShocks`
+holds the downturn machinery: at most one rumour and one shock at a time, the scheduled extra
+default checks, and two independent streams: the scheduler's `shockPrng` and the caution roll's
+`cautionPrng`. The split matters because the caution roll fires once per hit-group applicant and
+applicant counts depend on how the bank lends — sharing the scheduler's stream would make the
+town's news schedule depend on player behaviour. `processLivelihoodShocksMidnight`
+runs first in the midnight pipeline, before loan trouble tests, so a shock landing tonight tips
+the town's mood before the economy-sensitive checks read it and its extra checks count full
+windows. While nothing is active a rumour can start at `rumourNightlyChance` per night and an
+unannounced shock at `unannouncedShockNightlyChance`; the hit group is drawn in proportion to the
+town mix, so trades and works is hit most often, and one of the group's two story lines is
+chosen by `lineIndex`. A rumour circulates 3-7 days, then resolves: one time in three it fades
+to nothing (`livelihood.rumour-faded`), otherwise the shock lands (`livelihood.shock`). For 28
+days the hit group's hidden truth is one band worse — high stays high but its chance is
+multiplied by `highBandDefaultMultiplier` — recomputed at test time from the borrower record so
+the arithmetic matches approval-time baking exactly when no shock applies; after the window the
+truth returns to normal because nothing is ever written back. Each active loan to the group gets
+one extra default check scheduled on a random day within 14, tested with its own stored stress
+value at the worsened chance with the economy factor scaled by `extraCheckDefaultFactor`, on top
+of the normal trouble day so the shock is not diluted; checks are one-shot and drop out once
+their day passes or their loan leaves the book. New applicants are assessed on the worsened
+truth through the officer's ordinary accuracy — there is no group rejection rule — and while a
+rumour is still unproven each applicant from the group has a `rumourAssessmentWorsenChance` of
+being assessed one band worse than drawn, officer caution before anything is certain. Savers in
+the group withdraw more for 14 days: `saverWithdrawalChanceMultiplier` on the withdrawal-or-deposit
+choice and `saverWithdrawalSizeMultiplier` on the amount. The shock tips the town's mood once —
+strong or steady to soft, soft to slump — and the ordinary economy cycle carries it from there.
+A shock costs the bank no trust by itself; fear moves only through the existing bank-run rules
+if cash trouble follows. The game controller pauses on the rumour and shock events with cards
+worded in terms of borrowers and savers, never numbers; the lending panel splits the loan book
+by group with amounts out, shares and the marked group; the town panel lists the mix and any
+live rumour or shock with its age; a faded rumour leaves only the short notice. `SAVE_VERSION`
+45 adds the state without migration — a save must not carry a rumour and a shock at once, nor a
+livelihood outside the four groups.
 
 Joiner and leaver visits are saved as product-tagged pending visits. Spawning is bank-wide rather
 than per branch: loan applicants appear only while personal loans are enabled, routine visits are

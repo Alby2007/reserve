@@ -1,4 +1,5 @@
 import type { TilePosition } from './grid.js';
+import type { Livelihood } from './livelihoods.js';
 import type { Money } from './money.js';
 
 export interface CommandAcceptedEvent {
@@ -148,6 +149,33 @@ export interface LoanWrittenOffEvent {
   totalWrittenOffPence: Money;
 }
 
+/** Talk in town that one livelihood group may be in trouble. */
+export interface LivelihoodRumourEvent {
+  type: 'livelihood.rumour';
+  tick: number;
+  day: number;
+  group: Livelihood;
+  lineIndex: number;
+}
+
+/** The news is real: a downturn hits one livelihood group. */
+export interface LivelihoodShockEvent {
+  type: 'livelihood.shock';
+  tick: number;
+  day: number;
+  group: Livelihood;
+  lineIndex: number;
+}
+
+/** The talk came to nothing. */
+export interface LivelihoodRumourFadedEvent {
+  type: 'livelihood.rumour-faded';
+  tick: number;
+  day: number;
+  group: Livelihood;
+  lineIndex: number;
+}
+
 export interface RegulatorWarnedEvent {
   type: 'regulator.warned';
   tick: number;
@@ -289,4 +317,7 @@ export type SimEvent =
   | LenderRolledOverEvent
   | LenderCalledEvent
   | LenderCallMetEvent
-  | LenderLoansTakenEvent;
+  | LenderLoansTakenEvent
+  | LivelihoodRumourEvent
+  | LivelihoodShockEvent
+  | LivelihoodRumourFadedEvent;

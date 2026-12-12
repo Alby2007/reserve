@@ -79,6 +79,12 @@ import {
 } from './regulatorDisplay';
 import { bankRunCardModel, BANK_RUN_STATUS_TEXT } from './bankRunDisplay';
 import {
+  LIVELIHOOD_DISPLAY_NAMES,
+  LIVELIHOOD_WHO,
+  livelihoodRumourCardModel,
+  livelihoodShockCardModel,
+} from './livelihoodDisplay';
+import {
   insolvencyEndCardModel,
   insolvencyLiftedCardModel,
   insolvencyStatusBarText,
@@ -823,6 +829,20 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
   );
   const lenderBarText = lenderStatusBarText(snapshot.lender);
   const bankRunCard = bankRunCardModel();
+  const livelihoodRumourCard =
+    snapshot.livelihoodRumourCard !== null
+      ? livelihoodRumourCardModel(
+          snapshot.livelihoodRumourCard.group,
+          snapshot.livelihoodRumourCard.lineIndex,
+        )
+      : null;
+  const livelihoodShockCard =
+    snapshot.livelihoodShockCard !== null
+      ? livelihoodShockCardModel(
+          snapshot.livelihoodShockCard.group,
+          snapshot.livelihoodShockCard.lineIndex,
+        )
+      : null;
   const lenderCallCard =
     snapshot.lenderCall === null ? null : lenderCalledCardModel(snapshot.lenderCall);
   const lenderTakenCard =
@@ -2071,7 +2091,33 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                     unhappy / {snapshot.town.moodBands['fed up']} fed up
                   </dd>
                 </div>
+                <div>
+                  <dt>Livelihoods</dt>
+                  <dd>
+                    {snapshot.livelihoodMix
+                      .map(
+                        (entry) =>
+                          `${LIVELIHOOD_DISPLAY_NAMES[entry.group]} ${Math.round(entry.share)}%`,
+                      )
+                      .join(' / ')}
+                  </dd>
+                </div>
               </dl>
+              <div className="town-livelihoods" aria-label="Livelihoods">
+                {snapshot.livelihoodMix.map((entry) => (
+                  <p key={entry.group}>
+                    <small>
+                      <strong>{LIVELIHOOD_DISPLAY_NAMES[entry.group]}</strong> —{' '}
+                      {LIVELIHOOD_WHO[entry.group]}
+                    </small>
+                  </p>
+                ))}
+                {snapshot.livelihoodTownStatusText !== null && (
+                  <p className="livelihood-status" role="status">
+                    <small>{snapshot.livelihoodTownStatusText}</small>
+                  </p>
+                )}
+              </div>
               <p>
                 <small>Appeal 1.00 is level with Castlegate.</small>
               </p>
@@ -2152,6 +2198,39 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                   <dd>{formatMoney(snapshot.recoveredToDatePence)}</dd>
                 </div>
               </dl>
+
+              <div className="loan-book-groups" aria-label="Loan book by livelihood">
+                <strong>Loan book by livelihood</strong>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Group</th>
+                      <th>Loans</th>
+                      <th>Out</th>
+                      <th>Share</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {snapshot.loanBookByGroup.map((row) => (
+                      <tr
+                        key={row.group}
+                        className={row.mark !== null ? `marked-${row.mark}` : undefined}
+                      >
+                        <td>
+                          {row.displayName}
+                          {row.mark === 'shock' && <span className="livelihood-mark"> — hit</span>}
+                          {row.mark === 'rumour' && (
+                            <span className="livelihood-mark"> — talk</span>
+                          )}
+                        </td>
+                        <td>{row.count}</td>
+                        <td>{formatMoney(toMoney(row.outstandingPence))}</td>
+                        <td>{Math.round(row.share * 100)}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
               <div>
                 Band rates{' '}
@@ -2434,6 +2513,30 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
           ))}
           <button type="button" onClick={() => controller.dismissBankRun()}>
             {bankRunCard.buttonText}
+          </button>
+        </div>
+      )}
+
+      {snapshot.livelihoodRumourOpen && livelihoodRumourCard !== null && (
+        <div className="regulator-card livelihood-card" role="alert">
+          <h2>{livelihoodRumourCard.title}</h2>
+          {livelihoodRumourCard.paragraphs.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+          <button type="button" onClick={() => controller.dismissLivelihoodRumour()}>
+            {livelihoodRumourCard.buttonText}
+          </button>
+        </div>
+      )}
+
+      {snapshot.livelihoodShockOpen && livelihoodShockCard !== null && (
+        <div className="regulator-card livelihood-card" role="alert">
+          <h2>{livelihoodShockCard.title}</h2>
+          {livelihoodShockCard.paragraphs.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+          <button type="button" onClick={() => controller.dismissLivelihoodShock()}>
+            {livelihoodShockCard.buttonText}
           </button>
         </div>
       )}

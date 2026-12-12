@@ -5,6 +5,7 @@ import {
   stripBankRunState,
   stripEmergencyLenderState,
   stripInsolvencyState,
+  stripLivelihoodState,
 } from './helpers/stripInsolvency.js';
 
 // These pins lock the exact hash output for fixed worlds. The determinism
@@ -76,15 +77,33 @@ import {
 //   a PRNG draw, so a zeroed-rules run is bit-identical to legacy. The PR
 //   verifies that once against a worktree of main; the pace suites (63 pins,
 //   scenarios with customers) reproduce unchanged.
+// - local-downturns milestone: the world gains `livelihoodShocks` and the
+//   `livelihoodPrng` stream, and every person gains a `livelihood`. The
+//   livelihood draws consume only their own stream and every shock mechanic
+//   draws only the shock stream, so a game without shocks is bit-identical to
+//   one where the machinery does not exist; the two pinned worlds end before
+//   the first midnight, so no inception draw has even happened in them. With
+//   the livelihood state stripped, the previous pins (2e3ae612f4793241,
+//   afede0bf47ff7df2) reproduce exactly. Pins updated for the shape change.
+//   Within the same PR the rumour-caution roll gained its own stream so the
+//   shock schedule cannot depend on player behaviour; the state shape gained
+//   `cautionPrng` and the pins moved again (stripped pins unmoved).
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('2e3ae612f4793241');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('19b68f459eb3879b');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('afede0bf47ff7df2');
+    expect(hashWorld(world)).toBe('867ed7d6c0e05d50');
+  });
+
+  it('reproduces the pre-downturn pins exactly when only the livelihood state is stripped', () => {
+    expect(hashWorld(stripLivelihoodState(createWorld({ seed: 1 })))).toBe('2e3ae612f4793241');
+    const stepped = createWorld({ seed: 1 });
+    for (let index = 0; index < 50; index += 1) step(stepped);
+    expect(hashWorld(stripLivelihoodState(stepped))).toBe('afede0bf47ff7df2');
   });
 
   it('reproduces the pre-run pins exactly when only the bank-run state is stripped', () => {

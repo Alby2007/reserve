@@ -20,7 +20,7 @@ function strandedApplicant(): Pick<
     transactionAmount: toMoney(0),
     visitType: 'loan',
     product: 'savings',
-    person: { name: 'Test Person', personality: 'ordinary' },
+    person: { name: 'Test Person', personality: 'ordinary', livelihood: 'trades-and-works' },
   };
 }
 

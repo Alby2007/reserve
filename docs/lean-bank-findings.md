@@ -515,3 +515,138 @@ not a cost of the run mechanics.
   and were dead at a median day 48, eight days later. Shocked healthy banks held a median £104,166;
   their median survivor's lowest trust was exactly 15 — the shock level itself — meaning fear never
   amplified the wave at all, while thin banks collapsed to trust 0 in four nights.
+
+## Local downturns: livelihoods, rumours and the well-run cost
+
+Method: `scripts/leanBank.ts`, seeds 1-50 (tuning) and 51-100 (confirmation), day 120,
+£36,700 with the regulator on. The well-run player is `--careful on --careful-cushion-bps 1500
+--savings-cut-rate-bps 150 --savings-cut-deposits-pence 25000000`. The zeroed rows override
+`rumourNightlyChance=0,unannouncedShockNightlyChance=0` — bit-identical to the pre-feature sim,
+verified seed by seed against the pinned pre-feature baseline and again on the final build —
+so they are the exact no-shock counterfactual. The forced rows use `--force-shock-group` with
+`--force-shock-day 40`, a measurement-only lever that starts a shock through the production
+machinery, standing in for a game that happens to draw one. Rows were measured at the shipped
+values: extra-check factor 0.25, rumour caution on its own stream.
+
+### Frequency, over 1,000 games of the production scheduler
+
+| Measure                       | Target              | Measured                                         |
+| ----------------------------- | ------------------- | ------------------------------------------------ |
+| Shocks per 120 days           | mean about 1        | **0.951** (none 291, one 486, two 204, three 19) |
+| Games with no shock           | roughly a third     | **29.1%**                                        |
+| Rumours that are false alarms | about one in three  | **32.8%** (371 of 1,130)                         |
+| Shocks preceded by a rumour   | about three in four | **74.1%** (705 of 951)                           |
+
+The brief's starting estimate of 1-in-120 nightly realised only 0.78 shocks a year once the
+scheduler's dead time was accounted for — each shock closes inception for its own 28-day window
+plus the rumour lead. The rates were tuned up to `rumourNightlyChance` 0.012 with the unannounced
+rate kept at exactly two-ninths of it (0.0027) so the rumour-preceded share holds at three
+quarters; the table is what those values produce. The scheduler measurement runs a world with no
+applicants, so the caution-stream split cannot affect it.
+
+### The measurement rows at shipped values
+
+Seeds 1-50:
+
+| Row                  | Endings | Median money day 120 |
+| -------------------- | ------: | -------------------: |
+| Well-run             |    1/50 |              £27,150 |
+| Well-run, no shocks  |    1/50 |              £36,931 |
+| Strict               |    0/50 |              £29,964 |
+| Loose                |    5/50 |              £21,564 |
+| Forced trades shock  |    2/50 |              £17,038 |
+| Forced farming shock |    1/50 |              £28,244 |
+
+Seeds 51-100 (confirmation):
+
+| Row                  | Endings | Median money day 120 |
+| -------------------- | ------: | -------------------: |
+| Well-run             |    1/50 |              £29,106 |
+| Well-run, no shocks  |    0/50 |              £33,670 |
+| Strict               |    1/50 |              £30,911 |
+| Loose                |    4/50 |              £14,040 |
+| Forced trades shock  |    5/50 |              £14,825 |
+| Forced farming shock |    1/50 |              £22,583 |
+
+**Survival (the target):** well-run closures plus administrations run **+0** (seeds 1-50) and
+**+1** (seeds 51-100) above the no-shock counterfactual — inside the limit of 3 on both sets.
+
+**Hit-group write-offs, 28 days after against 28 days before:** times **5.39** / **2.50** in
+natural well-run episodes (seeds 1-50 / 51-100), times 3.68 / 2.28 across forced trades episodes
+and 2.81 / 3.04 across forced farming ones. Clearly higher everywhere, and the tuning sweep
+below shows the spike does not depend on the extra check: even with it switched off entirely the
+troubled truth on ordinary trouble days keeps the ratio at times 2.4.
+
+**Strict against loose:** during rumour and shock windows a strict bank approves **15.1-15.5%**
+of hit-group applications, against 24.6-25.4% in calm times; a loose bank approves **77.6-84.3%**,
+if anything slightly _more_ than its calm 72-74%. Strict banks end the richest row in the table
+and loose the poorest — the defense the brief designed works through the controls that already
+existed, and there is no group-rejection rule.
+
+**Concentration is what kills.** The forced trades-and-works shock (45% of the town, the natural
+heavy group) leaves a median £17,038 / £14,825; the same machinery hitting farming (15%) leaves
+£28,244 / £22,583. Same bank, same shock — the difference is how much of the book earns its
+living one way.
+
+### What the money costs, as information
+
+The well-run median money ratio against the no-shock counterfactual is **0.735** (seeds 1-50) and
+**0.864** (seeds 51-100). This is information, not a target — see the tuning section for why. The
+breakdown, per-game daily averages live against zeroed:
+
+| Category                                        |               seeds 1-50 delta | seeds 51-100 delta |
+| ----------------------------------------------- | -----------------------------: | -----------------: |
+| Loan interest                                   |                       -£25/day |           -£35/day |
+| Write-offs                                      |                       +£34/day |           +£14/day |
+| Recoveries                                      |                        +£3/day |            -£4/day |
+| Reserve interest, savings interest, wages, fees | within a few pounds either way |                  — |
+
+Write-offs are the smaller half of the cost: written-off loans also stop paying interest, and the
+assessment drought — worsened truth plus officer caution turning applicants away for a month per
+episode — starves the book right when lending is least profitable. Roughly half the money cost is
+income that never happens, not losses that do.
+
+### Tuning: the extra check barely moves it
+
+The brief's instruction was to lower the extra default chance first and report the choice — and
+to report it if the lever barely moves. It barely moves. The sweep (measured before the
+caution-stream fix; the fix shifts timings, not the shape of the result), median day-120 money as
+a ratio of the no-shock counterfactual:
+
+| Extra-check factor   | seeds 1-50 ratio | endings delta | seeds 51-100 ratio | endings delta |
+| -------------------- | ---------------: | ------------: | -----------------: | ------------: |
+| 1.0 (starting value) |            0.619 |            +0 |              0.707 |            +8 |
+| 0.5                  |            0.671 |            -1 |              0.757 |            +3 |
+| 0.25                 |            0.717 |            +0 |              0.796 |            +1 |
+| 0.0 (checks off)     |            0.782 |            -1 |              0.796 |            +1 |
+
+Even with the extra check switched off entirely the money ratio only reaches 0.78-0.80: the check
+is real money (write-offs per game fall £4,700 across the sweep) but the damage is mostly
+structural. What the lever _does_ control is closures: the endings delta collapses from +8 to +1
+across the same sweep, because the closure cascade is specifically extra-check-driven. The factor
+ships at **0.25**: endings return within target, the mechanism stays visible, and nothing is
+gained below it.
+
+Two further probes, both negative. An adaptive player who switches to strict while a rumour or
+shock is active — the defense the feature is designed around — does _worse_ on seeds 1-50 (ratio
+0.557) and barely better on 51-100 (0.777): strictness trades write-offs for income loss roughly
+one-for-one, because half the cost was never write-offs. And watering the shock itself down
+(shorter duration) could close the money gap only by pushing the write-off spike toward
+decorative.
+
+The arithmetic tension, honestly: the well-run bank roughly breaks even in the counterfactual
+(median £36,931 on a £36,700 start) because baseline lending already writes off £28,000 a game
+against a thin margin. Any mechanism that clearly spikes hit-group write-offs must cost thousands
+per episode — automatically more than a tenth of a break-even margin. The survival target is what
+a careful bank can honestly promise; the money cost is what a bad year honestly feels like.
+
+### Stream hygiene found and fixed along the way
+
+The rumour-caution roll originally drew from the shock scheduler's stream once per hit-group
+applicant. Applicant counts depend on how the bank lends, so the town's news schedule silently
+depended on player behaviour — the same seed could produce different rumour timing under
+different play. Statistically unbiased and replay-safe, but impure: the roll now draws from a
+dedicated caution stream, and the shock schedule up to the first shock is fixed per seed
+regardless of what the bank does. (Extra-check scheduling still draws per-loan when a shock
+lands, so second and later shocks can still drift — the first is the one that matters for
+measurement, and it is now clean.)

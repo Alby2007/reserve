@@ -1,7 +1,9 @@
 import {
   BANK_RUN_RULES,
+  LIVELIHOOD_SHOCK_RULES,
   ACCOUNT_IDS,
   createWorld,
+  forceLivelihoodShock,
   getCashBalance,
   getActiveBranch,
   getDepositsBalance,
@@ -32,6 +34,10 @@ interface HarnessConfig {
   carefulCushionBps: number;
   current: boolean;
   strictness: Strictness | null;
+  /** Probe: switch strictness to strict while a rumour or shock is active,
+   * back to the base strictness when the town is calm — what a careful human
+   * player does with the controls that already exist. */
+  adaptShocks: boolean;
   minimumReservePence: number | null;
   loanRateBps: number | null;
   loanCapPence: number | null;
@@ -42,7 +48,10 @@ interface HarnessConfig {
   maxVaultPence: number;
   shockTrust: number | null;
   shockDay: number | null;
+  forceShockGroup: string | null;
+  forceShockDay: number | null;
   bankRunRuleOverrides: Record<string, number>;
+  livelihoodRuleOverrides: Record<string, number>;
   label: string;
   json: boolean;
 }
@@ -69,6 +78,13 @@ interface RunResult {
   minTrust: number;
   staffQuits: number;
   elapsedDays: number;
+  /** Livelihood episodes observed, in order, for window reconstruction. */
+  livelihoodEvents: Array<{ type: string; day: number; group: string }>;
+  /** Every write-off attributed by livelihood group at the midnight it
+   * happened; walk-in loans land in "other". */
+  writeOffs: Array<{ day: number; group: string; amountPence: number }>;
+  /** Every loan application with its borrower's group (walk-ins "other"). */
+  applications: Array<{ day: number; group: string; result: string; assessment: string }>;
   snapshots: Record<number, DaySnapshot>;
   perDayPence: {
     loanInterest: number;
@@ -103,6 +119,7 @@ function usage(): string {
     '  --careful-cushion-bps N      careful cushion (default 1000 = 10%)',
     '  --current on|off             build/enable current accounts (default off)',
     '  --strictness strict|normal|loose',
+    '  --adapt-shocks on|off      strict while a rumour or shock is active (probe)',
     '  --minimum-reserve-pence N',
     '  --loan-rate-bps N            sets all three band rates',
     '  --loan-cap-pence N             sets all three band caps',
@@ -113,6 +130,9 @@ function usage(): string {
     '  --max-vault-pence N          standing cash rule vault maximum (default 600000)',
     '  --shock-trust N              shock test: set town trust to N on the shock day',
     '  --shock-day N                shock test: the day the trust shock lands',
+    '  --force-shock-group GROUP    measurement only: force a livelihood shock on GROUP',
+    '  --force-shock-day N          measurement only: the day the forced shock starts',
+    '  --livelihood-rules k=v,k=v   override LIVELIHOOD_SHOCK_RULES entries (tuning only)',
     '  --bank-run-rules k=v,k=v     override BANK_RUN_RULES entries (tuning only)',
     '  --label TEXT                 label included in output',
     '  --json                       machine-readable output only',
@@ -140,6 +160,7 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     carefulCushionBps: 1000,
     current: false,
     strictness: null,
+    adaptShocks: false,
     minimumReservePence: null,
     loanRateBps: null,
     loanCapPence: null,
@@ -150,7 +171,10 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     maxVaultPence: 600_000,
     shockTrust: null,
     shockDay: null,
+    forceShockGroup: null,
+    forceShockDay: null,
     bankRunRuleOverrides: {},
+    livelihoodRuleOverrides: {},
     label: 'custom',
     json: false,
   };
@@ -203,6 +227,9 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     } else if (arg === '--current') {
       if (value !== 'on' && value !== 'off') throw new Error('--current must be on or off');
       config.current = value === 'on';
+    } else if (arg === '--adapt-shocks') {
+      if (value !== 'on' && value !== 'off') throw new Error('--adapt-shocks must be on or off');
+      config.adaptShocks = value === 'on';
     } else if (arg === '--strictness') {
       if (value !== 'strict' && value !== 'normal' && value !== 'loose') {
         throw new Error('--strictness must be strict, normal or loose');
@@ -225,6 +252,16 @@ function parseArgs(args: readonly string[]): HarnessConfig {
       config.shockTrust = parseInteger(value, arg);
     } else if (arg === '--shock-day') {
       config.shockDay = parseInteger(value, arg);
+    } else if (arg === '--force-shock-group') {
+      config.forceShockGroup = value;
+    } else if (arg === '--force-shock-day') {
+      config.forceShockDay = parseInteger(value, arg);
+    } else if (arg === '--livelihood-rules') {
+      for (const pair of value.split(',')) {
+        const [key, raw] = pair.split('=');
+        if (key === undefined || raw === undefined) throw new Error(`bad override: ${pair}`);
+        config.livelihoodRuleOverrides[key] = Number(raw);
+      }
     } else if (arg === '--bank-run-rules') {
       for (const pair of value.split(',')) {
         const [key, raw] = pair.split('=');
@@ -242,6 +279,9 @@ function parseArgs(args: readonly string[]): HarnessConfig {
   }
   if ((config.shockTrust === null) !== (config.shockDay === null)) {
     throw new Error('--shock-trust and --shock-day must be given together');
+  }
+  if ((config.forceShockGroup === null) !== (config.forceShockDay === null)) {
+    throw new Error('--force-shock-group and --force-shock-day must be given together');
   }
   if ((config.savingsCutRateBps === null) !== (config.savingsCutDepositsPence === null)) {
     throw new Error(
@@ -372,6 +412,13 @@ function maintainMorning(world: World, config: HarnessConfig, officerActivated: 
       send(world, { type: 'service.set', service: 'personal-loans', enabled: shouldLend });
     }
   }
+  if (config.adaptShocks) {
+    const trouble = world.livelihoodShocks.rumour !== null || world.livelihoodShocks.shock !== null;
+    const want: Strictness = trouble ? 'strict' : (config.strictness ?? 'normal');
+    if (world.loanStrictness !== want) {
+      send(world, { type: 'loans.set-strictness', strictness: want });
+    }
+  }
   if (
     config.savingsCutRateBps !== null &&
     config.savingsCutDepositsPence !== null &&
@@ -410,6 +457,18 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   let insolvencyWarningDay: number | null = null;
   let firstRunDay: number | null = null;
   const nightlyLeavers: Array<[number, number, number]> = [];
+  const livelihoodEvents: Array<{ type: string; day: number; group: string }> = [];
+  const writeOffs: Array<{ day: number; group: string; amountPence: number }> = [];
+  const seenRecoveryLoanIds = new Set<string>();
+  const applications: Array<{ day: number; group: string; result: string; assessment: string }> =
+    [];
+  const seenApplicationIds = new Set<string>();
+  const groupOfBorrower = (borrowerId: string | null): string => {
+    if (borrowerId === null) return 'other';
+    return (
+      world.borrowers.find((candidate) => candidate.id === borrowerId)?.person.livelihood ?? 'other'
+    );
+  };
   let minTrust = world.town.trust;
   let staffQuits = 0;
   let officerActivated = config.officer === 'start';
@@ -417,6 +476,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   const horizonTick = HORIZON_DAY * 1440;
 
   let shockApplied = false;
+  let forceShockApplied = false;
   let shockCashAfterPence: number | null = null;
   while (world.tick < horizonTick && closedDay === null && administrationDay === null) {
     const events = step(world);
@@ -433,6 +493,22 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
       }
       shockCashAfterPence = getCashBalance(world);
     }
+    // Measurement-only forced livelihood shock: at the midnight entering the
+    // force day, the shock starts through exactly the production shock-start
+    // path, replacing whatever is afoot. Natural scheduling keeps running too
+    // — the override rows isolate the shock's effect, they do not need a
+    // quiet town.
+    if (!forceShockApplied && config.forceShockDay !== null && time.day === config.forceShockDay) {
+      forceShockApplied = true;
+      forceLivelihoodShock(world, config.forceShockGroup as 'trades-and-works', seed % 2, time.day);
+      // Recorded like a natural shock so window reconstruction is uniform;
+      // the forced flag keeps it out of the frequency measurement.
+      livelihoodEvents.push({
+        type: 'livelihood.shock',
+        day: time.day,
+        group: config.forceShockGroup ?? 'other',
+      });
+    }
     if (events.some((event) => event.type === 'regulator.closed')) {
       closedDay = time.day;
     }
@@ -446,6 +522,15 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
       insolvencyWarningDay = time.day;
     }
     staffQuits += events.filter((event) => event.type === 'staff.quit').length;
+    for (const event of events) {
+      if (
+        event.type === 'livelihood.rumour' ||
+        event.type === 'livelihood.shock' ||
+        event.type === 'livelihood.rumour-faded'
+      ) {
+        livelihoodEvents.push({ type: event.type, day: time.day, group: event.group });
+      }
+    }
     if (time.minuteOfDay === 0) {
       // Midnight resolution: the run criterion is a tenth of all accounts —
       // and at least five in absolute terms — deciding to leave on one
@@ -461,6 +546,29 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
       }
       nightlyLeavers.push([time.day, world.town.lastNightLeavers, world.savingsAccounts.length]);
       minTrust = Math.min(minTrust, world.town.trust);
+      // Write-off attribution: a fresh recovery record means a loan was just
+      // written off; the borrower id on it leads to the livelihood group.
+      for (const recovery of world.pendingRecoveries) {
+        if (!seenRecoveryLoanIds.has(recovery.loanId)) {
+          seenRecoveryLoanIds.add(recovery.loanId);
+          writeOffs.push({
+            day: time.day,
+            group: groupOfBorrower(recovery.borrowerId),
+            amountPence: recovery.outstandingAtDefault,
+          });
+        }
+      }
+      for (const application of world.loanApplications) {
+        if (!seenApplicationIds.has(application.id)) {
+          seenApplicationIds.add(application.id);
+          applications.push({
+            day: application.day,
+            group: groupOfBorrower(application.borrowerId),
+            result: application.result,
+            assessment: application.assessment,
+          });
+        }
+      }
       if (
         firstRunDay === null &&
         world.savingsAccounts.length > 0 &&
@@ -493,6 +601,9 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     firstRunDay,
     shockCashAfterPence,
     nightlyLeavers,
+    livelihoodEvents,
+    writeOffs,
+    applications,
     minTrust,
     staffQuits,
     elapsedDays,
@@ -580,6 +691,10 @@ const config = parseArgs(process.argv.slice(2));
 for (const [key, value] of Object.entries(config.bankRunRuleOverrides)) {
   if (!(key in BANK_RUN_RULES)) throw new Error(`unknown bank-run rule: ${key}`);
   (BANK_RUN_RULES as unknown as Record<string, number>)[key] = value;
+}
+for (const [key, value] of Object.entries(config.livelihoodRuleOverrides)) {
+  if (!(key in LIVELIHOOD_SHOCK_RULES)) throw new Error(`unknown livelihood rule: ${key}`);
+  (LIVELIHOOD_SHOCK_RULES as unknown as Record<string, number>)[key] = value;
 }
 const costs = buildCostPence();
 const startingCashPence = config.targetPence + costs.standardPence;

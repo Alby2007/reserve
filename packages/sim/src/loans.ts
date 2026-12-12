@@ -34,6 +34,12 @@ import {
 } from './constants.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import {
+  effectiveCreditworthiness,
+  shockHighDefaultMultiplier,
+  worsenBand,
+} from './livelihoods.js';
+import { LIVELIHOOD_SHOCK_RULES } from './constants.js';
+import {
   localEconomyDefaultFactor,
   localEconomyLoanAskFactor,
   localEconomyRecoveryFactor,
@@ -125,11 +131,40 @@ export function decideLoanApplication(
   // high risk regardless of the drawn assessment (fixed rule). The assessment
   // is still drawn, displayed and remembered honestly alongside the memory.
   const truth = borrower?.creditworthiness ?? drawCreditworthiness(world.prng);
-  const assessment = drawAssessment(world.prng, truth, interviewerAccuracy);
+  const day = worldTimeAtTick(world.tick).day;
+  // Hidden truth under a shock: applicants from the hit group really are one
+  // band riskier, assessed through the same noisy interview — a good officer
+  // reads it well, an average one misses some, strictness decides as always.
+  // The rate tolerance below still reads the lifelong truth: the borrower's
+  // outside options have not changed, only their risk.
+  const assessmentTruth =
+    borrower === undefined
+      ? truth
+      : effectiveCreditworthiness(
+          truth,
+          borrower.person.livelihood,
+          world.livelihoodShocks.shock,
+          day,
+          LIVELIHOOD_SHOCK_RULES.shockDurationDays,
+        );
+  let assessment = drawAssessment(world.prng, assessmentTruth, interviewerAccuracy);
+  // During a rumour — before anything is certain — officers are cautious:
+  // some applicants from the talked-about group are written up one band worse
+  // than their draw. The roll has its own stream: it fires once per applicant,
+  // and applicant counts depend on the bank's behaviour, so it must not share
+  // the scheduler's stream or the town's news schedule would too.
+  if (
+    borrower !== undefined &&
+    world.livelihoodShocks.rumour !== null &&
+    world.livelihoodShocks.rumour.group === borrower.person.livelihood &&
+    nextPrng(world.livelihoodShocks.cautionPrng) <
+      LIVELIHOOD_SHOCK_RULES.rumourAssessmentWorsenChance
+  ) {
+    assessment = worsenBand(assessment);
+  }
   noteAssessed(world, borrowerId, assessment);
   const decisionRisk = borrower?.defaulted === true ? 'high' : assessment;
   const rateBps = world.loanRatesBps[decisionRisk];
-  const day = worldTimeAtTick(world.tick).day;
   // The offer never exceeds the decision band's cap. The borrower always
   // accepts the smaller amount, so this consumes no draws and everything
   // below — the reserve rule, the loan principal, the figures — reads it.
@@ -278,17 +313,67 @@ function interestAccrual(
  * remainder), unless it defaults that day, in which case the outstanding
  * balance is written off. Repaid and written-off loans leave the active list.
  */
+/**
+ * The default chance a borrower-linked loan is tested against tonight. While
+ * a shock covers the borrower's group the hidden truth is one band worse —
+ * high stays high but its chance is multiplied — recomputed from the borrower
+ * record so the arithmetic matches the approval-time baking exactly when no
+ * shock applies. Pure and draw-free.
+ */
+export function loanNightDefaultChance(loan: ActiveLoan, world: World, day: number): number {
+  if (loan.borrowerId === null) return loan.baseDefaultChance;
+  const shock = world.livelihoodShocks.shock;
+  if (shock === null) return loan.baseDefaultChance;
+  const borrower = world.borrowers.find((candidate) => candidate.id === loan.borrowerId);
+  if (borrower === undefined) return loan.baseDefaultChance;
+  const truth = effectiveCreditworthiness(
+    borrower.creditworthiness,
+    borrower.person.livelihood,
+    shock,
+    day,
+    LIVELIHOOD_SHOCK_RULES.shockDurationDays,
+  );
+  const multiplier = shockHighDefaultMultiplier(
+    borrower.creditworthiness,
+    borrower.person.livelihood,
+    shock,
+    day,
+    LIVELIHOOD_SHOCK_RULES.shockDurationDays,
+    LIVELIHOOD_SHOCK_RULES.highBandDefaultMultiplier,
+  );
+  // Lifelong-high borrowers in the hit group keep a high truth — there is no
+  // worse band — so only the multiplier marks them; the base chance is right
+  // only when neither mechanism bites.
+  if (truth === borrower.creditworthiness && multiplier === 1) return loan.baseDefaultChance;
+  return (
+    ((defaultChance(truth) * toleranceDefaultFactorBps(borrower.rateThresholdBps)) / 10_000) *
+    multiplier
+  );
+}
+
 export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
   const figures = world.lendingFiguresToday;
+  const day = worldTimeAtTick(world.tick).day;
   let writeOffCount = 0;
   let writtenOffPence = 0;
   for (const loan of [...world.loans]) {
     loan.daysElapsed += 1;
-    if (
-      loan.troubleDayOfTerm === loan.daysElapsed &&
-      loan.stressValue <
-        loan.baseDefaultChance * localEconomyDefaultFactor(world.localEconomy.condition)
-    ) {
+    const economyFactor = localEconomyDefaultFactor(world.localEconomy.condition);
+    const nightChance = loanNightDefaultChance(loan, world, day);
+    const troubled =
+      loan.troubleDayOfTerm === loan.daysElapsed && loan.stressValue < nightChance * economyFactor;
+    // The shock's extra chance to go bad: one scheduled check within the
+    // window, tested at the worsened chance with the economy factor scaled by
+    // the tunable extra-check factor, on top of the normal trouble day so the
+    // shock is not diluted.
+    const extraCheck = world.livelihoodShocks.extraChecks.find(
+      (check) => check.loanId === loan.id && check.day === day,
+    );
+    const extraHit =
+      extraCheck !== undefined &&
+      extraCheck.stressValue <
+        nightChance * economyFactor * LIVELIHOOD_SHOCK_RULES.extraCheckDefaultFactor;
+    if (troubled || extraHit) {
       postTransaction(world.ledger, world.tick, `Loan written off ${loan.id}`, [
         { accountId: ACCOUNT_IDS.loanLosses, amount: loan.outstanding },
         { accountId: ACCOUNT_IDS.loans, amount: toMoney(0 - loan.outstanding) },
@@ -341,6 +426,12 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
       world.loans = world.loans.filter((candidate) => candidate.id !== loan.id);
     }
   }
+  // Extra checks are one-shot: once their day has passed — or their loan has
+  // left the book for any reason — they are moot and drop out of the state.
+  const activeLoanIds = new Set(world.loans.map((loan) => loan.id));
+  world.livelihoodShocks.extraChecks = world.livelihoodShocks.extraChecks.filter(
+    (check) => check.day > day && activeLoanIds.has(check.loanId),
+  );
   return writeOffCount === 0
     ? null
     : {
