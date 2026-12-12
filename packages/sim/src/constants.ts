@@ -276,10 +276,15 @@ export const BANK_RUN_RULES = {
  * actually produce.
  */
 export const LIVELIHOOD_SHOCK_RULES = {
-  /** Nightly chance a rumour starts, while nothing is active. */
-  rumourNightlyChance: 0.0094,
-  /** Nightly chance a shock arrives unannounced, while nothing is active. */
-  unannouncedShockNightlyChance: 0.0021,
+  /** Nightly chance a rumour starts, while nothing is active. Tuned up from
+   * the brief's starting estimate: each shock closes the scheduler for its
+   * own 28-day window plus the rumour lead, so the naive 1-in-120 rate
+   * realised only about 0.78 shocks a year. */
+  rumourNightlyChance: 0.012,
+  /** Nightly chance a shock arrives unannounced, while nothing is active.
+   * Kept at exactly two-ninths of the rumour rate so three quarters of
+   * shocks are rumour-preceded. */
+  unannouncedShockNightlyChance: 0.0027,
   /** Days a rumour circulates before resolving, inclusive span [3, 7]. */
   rumourLeadMinDays: 3,
   rumourLeadSpanDays: 5,

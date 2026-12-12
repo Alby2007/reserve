@@ -162,6 +162,7 @@ counterCashMidBand
 createInitialLedger
 createPrngState
 createLivelihoodPrng
+createLivelihoodShockState
 createWorld
 currentBalancePence
 currentFeeAppeal
@@ -197,6 +198,7 @@ findVaultAccess
 formatMoney
 formatWorldTime
 generateInitialBorrowers
+forceLivelihoodShock
 getAccountCapacity
 getActiveBranch
 getActiveLoans

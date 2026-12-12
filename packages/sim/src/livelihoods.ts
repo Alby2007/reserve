@@ -205,6 +205,23 @@ function scheduleExtraChecks(world: LivelihoodShockWorldView, shock: LivelihoodS
   }
 }
 
+/**
+ * Measurement and test support: force a shock on a group right now, replacing
+ * whatever is afoot. Runs exactly the production shock start — the mood tips
+ * and the extra checks are scheduled from the shock stream — so a forced
+ * shock is indistinguishable from a natural one except that no rumour led it.
+ * Players never see this; the harness uses it for controlled comparisons.
+ */
+export function forceLivelihoodShock(
+  world: LivelihoodShockWorldView,
+  group: Livelihood,
+  lineIndex: number,
+  startDay: number,
+): void {
+  world.livelihoodShocks.rumour = null;
+  startShock(world, group, lineIndex, startDay);
+}
+
 function startShock(
   world: LivelihoodShockWorldView,
   group: Livelihood,

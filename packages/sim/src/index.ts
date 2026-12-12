@@ -340,8 +340,10 @@ export {
 } from './loans.js';
 export {
   createLivelihoodPrng,
+  createLivelihoodShockState,
   drawLivelihood,
   effectiveCreditworthiness,
+  forceLivelihoodShock,
   LIVELIHOODS,
   LIVELIHOOD_LINE_COUNT,
   processLivelihoodShocksMidnight,
