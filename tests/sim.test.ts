@@ -410,6 +410,7 @@ describe('save format', () => {
         balance: toMoney(-1),
         interestRemainder: 0,
         cashPaidTodayPence: 0,
+        lastPartMoveDay: null,
         leaving: false,
       });
     });
@@ -427,6 +428,7 @@ describe('save format', () => {
         balance: toMoney(1_000),
         interestRemainder: 0,
         cashPaidTodayPence: 0,
+        lastPartMoveDay: null,
         leaving: false,
       });
       world.nextSavingsAccountNumber = 2;
@@ -485,6 +487,7 @@ describe('save format', () => {
         balance: toMoney(1_000),
         interestRemainder: 0,
         cashPaidTodayPence: 0,
+        lastPartMoveDay: null,
         leaving: false,
       });
       world.nextSavingsAccountNumber = 2;
@@ -618,6 +621,7 @@ describe('save format', () => {
         balance: toMoney(1_000),
         interestRemainder: 0,
         cashPaidTodayPence: 0,
+        lastPartMoveDay: null,
         leaving: false,
       });
       world.nextSavingsAccountNumber = 2;

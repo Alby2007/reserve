@@ -112,6 +112,7 @@ function addAccount(world: World, id: string, balancePence: number): void {
     balance: toMoney(balancePence),
     interestRemainder: 0,
     cashPaidTodayPence: 0,
+    lastPartMoveDay: null,
     leaving: false,
   });
 }

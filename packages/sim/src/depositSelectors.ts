@@ -5,7 +5,7 @@
 import { DAYS_PER_YEAR, RESERVE_ANNUAL_RATE_BPS } from './constants.js';
 import { ACCOUNT_IDS } from './ledger.js';
 import { toMoney } from './money.js';
-import { productPricePart, townServiceSummary } from './town.js';
+import { productPricePart, townServiceSummary } from './townAppeal.js';
 import { trustAppealFactor } from './trust.js';
 import {
   carriedCashAccountId,

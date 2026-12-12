@@ -56,6 +56,7 @@ function addAccount(
     balance: toMoney(1_000),
     interestRemainder: 0,
     cashPaidTodayPence: 0,
+    lastPartMoveDay: null,
     leaving,
   });
   const idNumber = Number(id.replace('account-', ''));

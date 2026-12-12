@@ -273,6 +273,7 @@ describe('M5 part 2 multi-branch cash', () => {
       transactionType,
       transactionAmount: toMoney(amount),
       accountId,
+      person: testPerson(),
     }) as Parameters<typeof completeCustomerTransaction>[2];
 
   function reduceReservesTo(world: World, target: number): void {
@@ -321,6 +322,7 @@ describe('M5 part 2 multi-branch cash', () => {
       balance: toMoney(20_000),
       interestRemainder: 0,
       cashPaidTodayPence: 0,
+      lastPartMoveDay: null,
       leaving: false,
     });
     world.nextSavingsAccountNumber = 2;

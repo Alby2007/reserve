@@ -62,6 +62,7 @@ function fundAccounts(world: World, count: number, balancePence: number): void {
       balance: toMoney(balancePence / 100),
       interestRemainder: 0,
       cashPaidTodayPence: 0,
+      lastPartMoveDay: null,
       leaving: false,
     });
   }

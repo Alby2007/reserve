@@ -107,6 +107,7 @@ REPAYMENT_COOLING_OFF_PERSONALITY_PERCENT
 RESERVE_ANNUAL_RATE_BPS
 RIVAL_CURRENT_ACCOUNT_FEE_PENCE
 RIVAL_LOAN_RATE_BPS
+RIVAL_RULES
 ROOM_REQUIREMENT_DEFINITIONS
 RUSH_DELIVERY_FEE_PENCE
 RUSH_DELIVERY_MINUTES
@@ -134,6 +135,7 @@ START_OF_DAY_MINUTES
 TELLER_COUNTER_COST_PENCE
 TELLER_DAILY_WAGE_PENCE
 TOWN_LIVELIHOOD_MIXES
+TOWN_RIVALS
 TICKS_PER_SECOND_AT_1X
 TRANSIT_FEE_PENCE
 VAULT_CAPACITY_PER_SAFE_PENCE
@@ -179,6 +181,7 @@ distancesFromPositions
 drawAssessment
 drawCreditworthiness
 drawLivelihood
+driverMentionPhrase
 drawMeans
 drawRateThresholdBps
 drawStaffProfile
@@ -199,6 +202,7 @@ formatMoney
 formatWorldTime
 generateInitialBorrowers
 forceLivelihoodShock
+forceRivalOffer
 getAccountCapacity
 getActiveBranch
 getActiveLoans
@@ -253,8 +257,10 @@ isBranchTrading
 isInBounds
 isMoneyValue
 isPlotId
+joinerDriver
 itemTiles
 leaverCapShare
+leaverDriver
 leaverChances
 loanDeskPlaceCount
 loanDeskStatus
@@ -281,6 +287,10 @@ processBorrowerPopulationMidnight
 processCashTrip
 processEmergencyLenderMidnight
 processLivelihoodShocksMidnight
+pushLogLine
+reviewDecision
+reviewIsLosing
+rivalSavingsRateForLeavers
 processLoanRecoveriesMidnight
 processLoansMidnight
 processLocalEconomyMidnight
@@ -393,6 +403,7 @@ type Livelihood
 type LivelihoodRumour
 type LivelihoodShock
 type LivelihoodShockState
+type LogDriver
 type LoanApplication
 type LoanBandStatistics
 type LoanBandStatisticsByBand
@@ -426,6 +437,9 @@ type RegulatorState
 type RegulatorStateName
 type RegulatorStatus
 type RegulatorWarnedEvent
+type RivalOffer
+type RivalState
+type RivalTerms
 type ReplayResult
 type RoomAssignCommand
 type RoomClearCommand
@@ -458,6 +472,8 @@ type TellerRatings
 type Tile
 type TilePosition
 type TownAppealSummary
+type TownLogEntry
+type TownLogKind
 type TownServiceSummary
 type UsableCounter
 type UsableLoanDesk

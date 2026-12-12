@@ -6,6 +6,7 @@ import {
   stripEmergencyLenderState,
   stripInsolvencyState,
   stripLivelihoodState,
+  stripRivalState,
 } from './helpers/stripInsolvency.js';
 
 // These pins lock the exact hash output for fixed worlds. The determinism
@@ -88,15 +89,29 @@ import {
 //   Within the same PR the rumour-caution roll gained its own stream so the
 //   shock schedule cannot depend on player behaviour; the state shape gained
 //   `cautionPrng` and the pins moved again (stripped pins unmoved).
+// - living-rival milestone: the town gains `rival` (the society's own stream,
+//   offer and season tallies), `log` and `rivalCurrentAccountFeePence`, and
+//   every account gains `lastPartMoveDay`. Castlegate's rolls draw only from
+//   its dedicated stream, and the pinned worlds end before the first
+//   midnight, so no review, offer or part-move roll has even happened in
+//   them. With the rival state stripped, the previous pins (19b68f459eb3879b,
+//   867ed7d6c0e05d50) reproduce exactly. Pins updated for the shape change.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('19b68f459eb3879b');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('015edfbce47f1b26');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('867ed7d6c0e05d50');
+    expect(hashWorld(world)).toBe('f0e7cc596b226fbd');
+  });
+
+  it('reproduces the pre-rival pins exactly when only the rival state is stripped', () => {
+    expect(hashWorld(stripRivalState(createWorld({ seed: 1 })))).toBe('19b68f459eb3879b');
+    const stepped = createWorld({ seed: 1 });
+    for (let index = 0; index < 50; index += 1) step(stepped);
+    expect(hashWorld(stripRivalState(stepped))).toBe('867ed7d6c0e05d50');
   });
 
   it('reproduces the pre-downturn pins exactly when only the livelihood state is stripped', () => {

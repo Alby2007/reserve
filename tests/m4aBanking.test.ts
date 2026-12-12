@@ -185,6 +185,7 @@ describe('M4a banking clock and exact interest', () => {
       balance: toMoney(openingBalance),
       interestRemainder: 0,
       cashPaidTodayPence: 0,
+      lastPartMoveDay: null,
       leaving: false,
     });
 
@@ -230,6 +231,7 @@ describe('M4a banking clock and exact interest', () => {
         balance: toMoney(1_000),
         interestRemainder: 0,
         cashPaidTodayPence: 0,
+        lastPartMoveDay: null,
         leaving: false,
       },
       {
@@ -241,6 +243,7 @@ describe('M4a banking clock and exact interest', () => {
         balance: toMoney(1_000),
         interestRemainder: 0,
         cashPaidTodayPence: 0,
+        lastPartMoveDay: null,
         leaving: false,
       },
     );
@@ -309,6 +312,7 @@ describe('M4a savings rate and account limits', () => {
         balance: toMoney(10_000),
         interestRemainder: 0,
         cashPaidTodayPence: 0,
+        lastPartMoveDay: null,
         leaving: false,
       },
       {
@@ -320,6 +324,7 @@ describe('M4a savings rate and account limits', () => {
         balance: toMoney(10_000),
         interestRemainder: 0,
         cashPaidTodayPence: 0,
+        lastPartMoveDay: null,
         leaving: false,
       },
     );

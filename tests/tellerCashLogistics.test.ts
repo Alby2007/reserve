@@ -156,6 +156,7 @@ function addSavingsAccount(world: World, id: string, balance: number): void {
     balance: toMoney(balance),
     interestRemainder: 0,
     cashPaidTodayPence: 0,
+    lastPartMoveDay: null,
     leaving: false,
   });
 }

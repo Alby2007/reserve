@@ -62,6 +62,7 @@ function addAccount(
     balance: toMoney(balance),
     interestRemainder: 0,
     cashPaidTodayPence: 0,
+    lastPartMoveDay: null,
     leaving,
   });
 }
