@@ -56,6 +56,10 @@ interface RunResult {
   administrationDay: number | null;
   insolvencyWarningDay: number | null;
   firstRunDay: number | null;
+  /** Every midnight's [day, accounts deciding to leave, total accounts], so
+   * run-wave criteria (share thresholds, absolute minimums) can be evaluated
+   * offline without re-running the seed. */
+  nightlyLeavers: Array<[number, number, number]>;
   minTrust: number;
   staffQuits: number;
   elapsedDays: number;
@@ -386,6 +390,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   let administrationDay: number | null = null;
   let insolvencyWarningDay: number | null = null;
   let firstRunDay: number | null = null;
+  const nightlyLeavers: Array<[number, number, number]> = [];
   let minTrust = world.town.trust;
   let staffQuits = 0;
   let officerActivated = config.officer === 'start';
@@ -409,13 +414,29 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     }
     staffQuits += events.filter((event) => event.type === 'staff.quit').length;
     if (time.minuteOfDay === 0) {
-      // Midnight resolution: the run criterion is a tenth of all accounts
-      // deciding to leave on one night, the same share the sim evaluates.
+      // Midnight resolution: the run criterion is a tenth of all accounts —
+      // and at least five in absolute terms — deciding to leave on one
+      // night, the same test the sim applies for its run state.
+      if (process.env['LEAN_BANK_DEBUG_MIDNIGHTS'] !== undefined) {
+        console.error(
+          `seed ${seed} day ${time.day}: accts ${world.savingsAccounts.length} ` +
+            `leavers ${world.town.lastNightLeavers} joiners ${world.town.lastNightJoiners} ` +
+            `trust ${world.town.trust} peak ${world.closingQueuePeakYesterday} ` +
+            `run ${world.bankRun.active ? 'ON' : 'off'} ref ${world.customerFiguresYesterday.withdrawalsRefused} ` +
+            `served ${world.customerFiguresYesterday.withdrawalsServed}`,
+        );
+      }
+      nightlyLeavers.push([
+        time.day,
+        world.town.lastNightLeavers,
+        world.savingsAccounts.length,
+      ]);
       minTrust = Math.min(minTrust, world.town.trust);
       if (
         firstRunDay === null &&
         world.savingsAccounts.length > 0 &&
-        world.town.lastNightLeavers / world.savingsAccounts.length >= 0.1
+        world.town.lastNightLeavers / world.savingsAccounts.length >= 0.1 &&
+        world.town.lastNightLeavers >= BANK_RUN_RULES.leaverWaveMinimumAccounts
       ) {
         firstRunDay = time.day;
       }
@@ -441,6 +462,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     administrationDay,
     insolvencyWarningDay,
     firstRunDay,
+    nightlyLeavers,
     minTrust,
     staffQuits,
     elapsedDays,

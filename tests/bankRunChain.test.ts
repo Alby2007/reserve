@@ -220,7 +220,7 @@ function runChainScenario(options: {
       const yesterday = world.customerFiguresYesterday;
       log.push(
         `day ${day}: trust ${world.town.trust} leavers ${world.town.lastNightLeavers} ` +
-          `run ${world.bankRun.active ? 'ON' : 'off'} peak ${world.withdrawalQueuePeakYesterday} ` +
+          `run ${world.bankRun.active ? 'ON' : 'off'} peak ${world.closingQueuePeakYesterday} ` +
           `ref/served ${yesterday.withdrawalsRefused}/${yesterday.withdrawalsServed} ` +
           `cash £${Math.round(getCashBalance(world) / 100)} nw £${Math.round(getNetWorthBalance(world) / 100)} ` +
           `accts ${world.savingsAccounts.length}`,
@@ -271,13 +271,17 @@ describe('bank runs: the whole chain', () => {
     // The same news lands.
     expect(types).toContain('lender.called');
     expect(types).toContain('lender.loans-taken');
-    // The run still starts — but the bank serves everyone and it never snowballs.
-    expect(result.runActiveDay).not.toBeNull();
+    // The wave of leavers is real — several a night at its peak, draining a
+    // third of the cash — but two tellers keep the closing queue short, so
+    // fear never amplifies it and the run state may never even trigger.
+    const peakLeavers = Math.max(
+      ...result.log.map((line) => Number(/leavers (\d+)/.exec(line)?.[1] ?? 0)),
+    );
+    expect(peakLeavers).toBeGreaterThanOrEqual(5);
     expect(result.firstRefusalDay).toBeNull();
     expect(types).not.toContain('insolvency.warned');
     expect(types).not.toContain('insolvency.administration');
     expect(result.world.insolvency.state).toBe('none');
-    // The run clears once calm returns.
     expect(result.world.bankRun.active).toBe(false);
     expect(result.world.savingsAccounts.length).toBeGreaterThan(100);
   });

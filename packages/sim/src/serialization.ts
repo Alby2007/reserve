@@ -1885,14 +1885,14 @@ function normalizeWorld(value: unknown): World {
   // (and impossible to reach) while no run is active.
   if (!bankRun.active && bankRun.calmDays !== 0) invalid();
 
-  const peaksValue = value['withdrawalQueuePeaksToday'];
+  const peaksValue = value['closingQueuePeaksToday'];
   if (!isRecord(peaksValue)) invalid();
-  const withdrawalQueuePeaksToday: Record<string, number> = {};
+  const closingQueuePeaksToday: Record<string, number> = {};
   for (const [branchId, peak] of Object.entries(peaksValue as Record<string, unknown>)) {
     if (!Number.isSafeInteger(peak) || (peak as number) < 0) invalid();
-    withdrawalQueuePeaksToday[branchId] = peak as number;
+    closingQueuePeaksToday[branchId] = peak as number;
   }
-  const queuePeakYesterday = value['withdrawalQueuePeakYesterday'];
+  const queuePeakYesterday = value['closingQueuePeakYesterday'];
   if (!Number.isSafeInteger(queuePeakYesterday) || (queuePeakYesterday as number) < 0) invalid();
   // The ledger is the source of truth for what is owed: a due day or an open
   // call is only possible while something is owed. An open call replaces the
@@ -2467,8 +2467,8 @@ function normalizeWorld(value: unknown): World {
     insolvency,
     emergencyLender,
     bankRun,
-    withdrawalQueuePeaksToday,
-    withdrawalQueuePeakYesterday: queuePeakYesterday as number,
+    closingQueuePeaksToday,
+    closingQueuePeakYesterday: queuePeakYesterday as number,
     staffPool: poolValidation.ok ? poolValidation.pool : invalid(),
     ledger: {
       accounts: Object.fromEntries(accountEntries),

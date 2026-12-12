@@ -159,18 +159,18 @@ describe('bank runs: queues spread fear', () => {
   it("a queue under the threshold costs nothing; over it, yesterday's peak costs trust", () => {
     const world = createWorld({ seed: 11 });
     world.town.trust = 100;
-    world.withdrawalQueuePeaksToday = { 'branch-1': BANK_RUN_RULES.queueThreshold };
+    world.closingQueuePeaksToday = { 'branch-1': BANK_RUN_RULES.queueThreshold };
     midnightStep(world);
     expect(world.town.trust).toBe(100);
 
     const world2 = createWorld({ seed: 11 });
     world2.town.trust = 100;
-    world2.withdrawalQueuePeaksToday = { 'branch-1': BANK_RUN_RULES.queueThreshold + 3 };
+    world2.closingQueuePeaksToday = { 'branch-1': BANK_RUN_RULES.queueThreshold + 3 };
     midnightStep(world2);
     expect(world2.town.trust).toBe(100 - 3 * BANK_RUN_RULES.queueTrustCostPerPerson);
   });
 
-  it('only waiting withdrawal and closure customers count towards the peak', () => {
+  it('only waiting account-closing customers count towards the peak', () => {
     const world = createWorld({ seed: 11 });
     const branch = world.branches[0];
     const base = {
@@ -212,25 +212,27 @@ describe('bank runs: queues spread fear', () => {
       n += 1;
       branch.customers.push({ ...base, id: `c-${n}`, transactionType, status, visitType });
     };
-    // Counting: waiting withdrawals and closures.
-    for (let i = 0; i < 4; i += 1) push('withdraw', 'queuing');
+    // Counting: waiting account closures only.
     for (let i = 0; i < 2; i += 1) push('close', 'walking-in');
-    // Not counting: depositors, openers, loan visitors, the served and the leaving.
+    for (let i = 0; i < 3; i += 1) push('close', 'queuing');
+    // Not counting: routine withdrawals, depositors, openers, loan visitors,
+    // the served and the leaving.
+    for (let i = 0; i < 4; i += 1) push('withdraw', 'queuing');
     push('deposit', 'queuing');
     push('open', 'queuing', 'joiner');
     push('none', 'queuing', 'loan');
-    push('withdraw', 'leaving');
+    push('close', 'leaving');
     step(world);
-    expect(world.withdrawalQueuePeaksToday['branch-1']).toBe(6);
+    expect(world.closingQueuePeaksToday['branch-1']).toBe(5);
   });
 
   it('the peak rolls into yesterday at midnight and resets', () => {
     const world = createWorld({ seed: 11 });
-    world.withdrawalQueuePeaksToday = { 'branch-1': 9 };
+    world.closingQueuePeaksToday = { 'branch-1': 9 };
     midnightStep(world);
-    expect(world.withdrawalQueuePeakYesterday).toBe(9);
+    expect(world.closingQueuePeakYesterday).toBe(9);
     // The same midnight tick counts again, so today re-accumulates from zero.
-    expect(world.withdrawalQueuePeaksToday['branch-1'] ?? 0).toBe(0);
+    expect(world.closingQueuePeaksToday['branch-1'] ?? 0).toBe(0);
   });
 });
 
@@ -260,25 +262,41 @@ describe('bank runs: the leaver cap rises as trust falls', () => {
 describe('bank runs: run state', () => {
   it('a queue over the threshold starts a run at midnight', () => {
     const world = createWorld({ seed: 11 });
-    world.withdrawalQueuePeaksToday = { 'branch-1': BANK_RUN_RULES.queueThreshold + 1 };
+    world.closingQueuePeaksToday = { 'branch-1': BANK_RUN_RULES.queueThreshold + 1 };
     midnightStep(world);
     expect(world.bankRun.active).toBe(true);
   });
 
   it('a tenth of accounts deciding to leave in one night starts a run', () => {
     const world = createWorld({ seed: 11 });
-    for (let i = 0; i < 20; i += 1) {
+    for (let i = 0; i < 40; i += 1) {
       addSavingsAccount(world, `account-${i}`, 100_000, 'worrier');
     }
     world.town.trust = 0;
     midnightStep(world);
-    expect(world.town.lastNightLeavers).toBeGreaterThanOrEqual(2);
+    expect(world.town.lastNightLeavers).toBeGreaterThanOrEqual(BANK_RUN_RULES.leaverWaveMinimumAccounts);
     expect(world.bankRun.active).toBe(true);
+  });
+
+  it('one closure in a small new bank is not a run', () => {
+    // 10% of a ten-account bank is a single account: ordinary small-town
+    // churn, not a run. Seed 11 leaves exactly one worrier at trust zero.
+    const world = createWorld({ seed: 11 });
+    for (let i = 0; i < 10; i += 1) {
+      addSavingsAccount(world, `account-${i}`, 100_000, 'worrier');
+    }
+    world.town.trust = 0;
+    midnightStep(world);
+    const leavers = world.town.lastNightLeavers;
+    expect(leavers).toBeGreaterThanOrEqual(1);
+    expect(leavers).toBeLessThan(BANK_RUN_RULES.leaverWaveMinimumAccounts);
+    expect(leavers / 10).toBeGreaterThanOrEqual(0.1);
+    expect(world.bankRun.active).toBe(false);
   });
 
   it('clears after two consecutive days below both triggers', () => {
     const world = createWorld({ seed: 11 });
-    world.withdrawalQueuePeaksToday = { 'branch-1': BANK_RUN_RULES.queueThreshold + 1 };
+    world.closingQueuePeaksToday = { 'branch-1': BANK_RUN_RULES.queueThreshold + 1 };
     midnightStep(world);
     expect(world.bankRun.active).toBe(true);
     // First calm day: still active.
@@ -292,11 +310,11 @@ describe('bank runs: run state', () => {
 
   it('a trigger day resets the calm count', () => {
     const world = createWorld({ seed: 11 });
-    world.withdrawalQueuePeaksToday = { 'branch-1': BANK_RUN_RULES.queueThreshold + 1 };
+    world.closingQueuePeaksToday = { 'branch-1': BANK_RUN_RULES.queueThreshold + 1 };
     midnightStep(world);
     midnightStep(world); // one calm day
     expect(world.bankRun.active).toBe(true);
-    world.withdrawalQueuePeaksToday = { 'branch-1': BANK_RUN_RULES.queueThreshold + 2 };
+    world.closingQueuePeaksToday = { 'branch-1': BANK_RUN_RULES.queueThreshold + 2 };
     midnightStep(world); // trigger again
     midnightStep(world);
     expect(world.bankRun.active).toBe(true);
@@ -310,12 +328,12 @@ describe('bank runs: saves', () => {
   it('round-trips the run state and queue figures', () => {
     const world = createWorld({ seed: 11 });
     world.bankRun = { active: true, calmDays: 1 };
-    world.withdrawalQueuePeaksToday = { 'branch-1': 9 };
-    world.withdrawalQueuePeakYesterday = 7;
+    world.closingQueuePeaksToday = { 'branch-1': 9 };
+    world.closingQueuePeakYesterday = 7;
     const restored = deserialise(serialise(world));
     expect(restored.bankRun).toEqual({ active: true, calmDays: 1 });
-    expect(restored.withdrawalQueuePeaksToday).toEqual({ 'branch-1': 9 });
-    expect(restored.withdrawalQueuePeakYesterday).toBe(7);
+    expect(restored.closingQueuePeaksToday).toEqual({ 'branch-1': 9 });
+    expect(restored.closingQueuePeakYesterday).toBe(7);
   });
 
   it('rejects a save with calm days but no active run', () => {
@@ -328,10 +346,10 @@ describe('bank runs: saves', () => {
   it('rejects a save with a negative or missing queue peak', () => {
     const world = createWorld({ seed: 11 });
     const saved = JSON.parse(serialise(world)) as { world: Record<string, unknown> };
-    saved.world['withdrawalQueuePeakYesterday'] = -1;
+    saved.world['closingQueuePeakYesterday'] = -1;
     expect(() => deserialise(JSON.stringify(saved))).toThrow();
     const saved2 = JSON.parse(serialise(world)) as { world: Record<string, unknown> };
-    delete saved2.world['withdrawalQueuePeaksToday'];
+    delete saved2.world['closingQueuePeaksToday'];
     expect(() => deserialise(JSON.stringify(saved2))).toThrow();
   });
 });

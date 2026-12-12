@@ -47,17 +47,18 @@ export function step(world: World): SimEvent[] {
   }
   for (const branch of world.branches) {
     processCustomersTick(world, branch);
-    // The most withdrawal and account-closing customers waiting at once in
-    // this branch — inside or queuing to get in. Depositors, joiners and loan
-    // applicants never count; someone being served is not waiting.
-    const waitingWithdrawals = branch.customers.filter(
+    // The most account-closing customers waiting at once in this branch —
+    // inside or queuing to get in. Routine withdrawals never count: a busy
+    // normal day must not spread fear by itself. Depositors, joiners and loan
+    // applicants never count either; someone being served is not waiting.
+    const waitingClosers = branch.customers.filter(
       (customer) =>
-        (customer.transactionType === 'withdraw' || customer.transactionType === 'close') &&
+        customer.transactionType === 'close' &&
         (customer.status === 'walking-in' || customer.status === 'queuing'),
     ).length;
-    world.withdrawalQueuePeaksToday[branch.id] = Math.max(
-      world.withdrawalQueuePeaksToday[branch.id] ?? 0,
-      waitingWithdrawals,
+    world.closingQueuePeaksToday[branch.id] = Math.max(
+      world.closingQueuePeaksToday[branch.id] ?? 0,
+      waitingClosers,
     );
   }
   spawnBankArrivals(world);

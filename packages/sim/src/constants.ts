@@ -260,6 +260,9 @@ export const BANK_RUN_RULES = {
   leaverCapShareNormal: 0.15,
   leaverCapShareAtZeroTrust: 0.3,
   leaverCapTrustFloor: 20,
+  // A run wave must also be this many accounts in absolute terms: one closure
+  // in a small new bank is not a run.
+  leaverWaveMinimumAccounts: 5,
 };
 
 export const INSOLVENCY_WARNING_DAYS = 5;

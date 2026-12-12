@@ -16,7 +16,7 @@ export function stripEmergencyLenderState(world: World): World {
 
 /**
  * Removes the bank-run state added after the emergency-lender milestone: the
- * world's `bankRun` record and the two withdrawal-queue peak figures. A bank
+ * world's `bankRun` record and the two closing-queue peak figures. A bank
  * that never made news and never saw a queue must hash exactly as it did
  * before once these are stripped — but only with the run rules themselves
  * switched off (see the attribution tests), since news and queues now move
@@ -25,8 +25,8 @@ export function stripEmergencyLenderState(world: World): World {
 export function stripBankRunState(world: World): World {
   const clone = structuredClone(world);
   delete (clone as unknown as Record<string, unknown>)['bankRun'];
-  delete (clone as unknown as Record<string, unknown>)['withdrawalQueuePeaksToday'];
-  delete (clone as unknown as Record<string, unknown>)['withdrawalQueuePeakYesterday'];
+  delete (clone as unknown as Record<string, unknown>)['closingQueuePeaksToday'];
+  delete (clone as unknown as Record<string, unknown>)['closingQueuePeakYesterday'];
   return clone;
 }
 

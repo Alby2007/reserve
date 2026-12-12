@@ -318,7 +318,7 @@ export function processTownMidnight(world: World): void {
 
   // A visible queue of people taking money out costs trust in proportion to
   // how far yesterday's peak passed the threshold, on top of any refusal cost.
-  const queueLoss = queueTrustLoss(world.withdrawalQueuePeakYesterday);
+  const queueLoss = queueTrustLoss(world.closingQueuePeakYesterday);
   if (queueLoss > 0) {
     world.town.trust = Math.max(0, world.town.trust - queueLoss);
   }
@@ -348,13 +348,14 @@ export function processTownMidnight(world: World): void {
   }
 
   // Bank-run state: tonight counts as a trigger when at least a tenth of all
-  // accounts decided to leave, or yesterday's withdrawal queue passed the
-  // threshold. Two consecutive days below both clear it.
+  // accounts — and at least a handful in absolute terms — decided to leave,
+  // or yesterday's closing queue passed the threshold. One closure in a small
+  // new bank is not a run. Two consecutive days below both clear it.
   const totalLeavers = leaversByProduct.savings + leaversByProduct.current;
   const leaverShare =
     world.savingsAccounts.length === 0 ? 0 : totalLeavers / world.savingsAccounts.length;
-  const queueOver = world.withdrawalQueuePeakYesterday > BANK_RUN_RULES.queueThreshold;
-  if (leaverShare >= 0.1 || queueOver) {
+  const queueOver = world.closingQueuePeakYesterday > BANK_RUN_RULES.queueThreshold;
+  if ((leaverShare >= 0.1 && totalLeavers >= BANK_RUN_RULES.leaverWaveMinimumAccounts) || queueOver) {
     world.bankRun.active = true;
     world.bankRun.calmDays = 0;
   } else if (world.bankRun.active) {

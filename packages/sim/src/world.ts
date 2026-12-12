@@ -664,9 +664,9 @@ export interface World {
   emergencyLender: EmergencyLenderState;
   bankRun: BankRunState;
   /** Peak simultaneous waiting withdrawal/closure customers so far today, per branch id. */
-  withdrawalQueuePeaksToday: Record<string, number>;
+  closingQueuePeaksToday: Record<string, number>;
   /** Yesterday's highest per-branch peak, rolled at midnight. */
-  withdrawalQueuePeakYesterday: number;
+  closingQueuePeakYesterday: number;
   /** Independent deterministic hiring market. Hidden internals stay out of HUD snapshots. */
   staffPool: StaffPoolState;
   ledger: LedgerState;
@@ -893,8 +893,8 @@ export function createWorld(config: WorldConfig): World {
     },
     emergencyLender: { dueDay: null, call: null },
     bankRun: { active: false, calmDays: 0 },
-    withdrawalQueuePeaksToday: {},
-    withdrawalQueuePeakYesterday: 0,
+    closingQueuePeaksToday: {},
+    closingQueuePeakYesterday: 0,
     staffPool: createStaffPoolState(config.seed),
     ledger,
   };

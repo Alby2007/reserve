@@ -63,8 +63,10 @@ import {
 //   `loans-seized` ledger account. With both stripped, the previous pins
 //   (55d65b8dfd575594, 38b047615ed1b6c9) reproduce exactly, and with the
 //   insolvency state stripped too the three generations before them do.
-// - bank-runs milestone: the world gains `bankRun` and the two
-//   withdrawal-queue peak figures. With them stripped, the previous pins
+// - bank-runs milestone: the world gains `bankRun` and the two closing-queue
+//   peak figures (counting only account-closing customers; renamed from the
+//   first draft's withdrawal-queue fields when the counting narrowed). With
+//   them stripped, the previous pins
 //   (ce3a3c3b21b59cbb, fc140287cadd5238) reproduce exactly — these two worlds
 //   have no customers, so no news, queue or cap behaviour can fire and the
 //   shape change alone moves the pins. Behavioural neutrality when the rules
@@ -76,13 +78,13 @@ import {
 //   scenarios with customers) reproduce unchanged.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('9aa9b7d0f005b713');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('2e3ae612f4793241');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('65708316cb579254');
+    expect(hashWorld(world)).toBe('afede0bf47ff7df2');
   });
 
   it('reproduces the pre-run pins exactly when only the bank-run state is stripped', () => {
