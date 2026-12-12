@@ -7,6 +7,7 @@ import {
   RIVAL_CURRENT_ACCOUNT_FEE_PENCE,
   BANK_RUN_RULES,
 } from './constants.js';
+import { TOWN_LIVELIHOOD_MIXES } from './livelihoods.js';
 import { processLocalEconomyMidnight } from './localEconomy.js';
 import { isBankTrading, isBranchTrading } from './opening.js';
 import { nextPrng } from './prng.js';
@@ -232,13 +233,18 @@ export function visitDayMultiplier(world: World): number {
 function drawJoinerPerson(world: World, product: DepositProduct): Person {
   const normal = productPricePart(world, product);
   const bargain = personPricePart(world, product, 'bargain');
-  return drawPerson(world.prng, {
-    ordinary: 60 * normal,
-    loyal: 10 * normal,
-    bargain: 10 * bargain,
-    impatient: 10 * normal,
-    worrier: 10 * normal,
-  });
+  return drawPerson(
+    world.prng,
+    {
+      ordinary: 60 * normal,
+      loyal: 10 * normal,
+      bargain: 10 * bargain,
+      impatient: 10 * normal,
+      worrier: 10 * normal,
+    },
+    world.livelihoodPrng,
+    TOWN_LIVELIHOOD_MIXES[world.town.id],
+  );
 }
 
 function rollLeavers(world: World, product: DepositProduct): number {

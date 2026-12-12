@@ -2,6 +2,7 @@ import type { SimEvent } from './events.js';
 import { enforceVaultCapacity, processBankingTick } from './banking.js';
 import { processCashCycle, processRushDeliveries } from './cashShipments.js';
 import { processBorrowerPopulationMidnight } from './borrowers.js';
+import { processLivelihoodShocksMidnight } from './livelihoods.js';
 import { processLoanRecoveriesMidnight, processLoansMidnight } from './loans.js';
 import { processCustomersTick, rollCustomerDailyFigures, spawnBankArrivals } from './customers.js';
 import { processStaffTick } from './staff.js';
@@ -35,6 +36,12 @@ export function step(world: World): SimEvent[] {
   events.push(...processCashCycle(world));
   events.push(...processRushDeliveries(world));
   if (worldTimeAtTick(world.tick).minuteOfDay === 0) {
+    // Rumours and shocks first: a shock landing tonight tips the town's mood
+    // before the loan trouble tests below read it, and its extra default
+    // checks start counting from tomorrow.
+    for (const shockEvent of processLivelihoodShocksMidnight(world, worldTimeAtTick(world.tick).day)) {
+      events.push({ ...shockEvent, tick: world.tick, day: worldTimeAtTick(world.tick).day });
+    }
     const loanWriteOff = processLoansMidnight(world);
     if (loanWriteOff !== null) events.push(loanWriteOff);
     processBorrowerPopulationMidnight(world);

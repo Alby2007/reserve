@@ -1,3 +1,4 @@
+import { drawLivelihood, type Livelihood } from './livelihoods.js';
 import { nextPrng, type PrngState } from './prng.js';
 
 export type Personality = 'ordinary' | 'loyal' | 'bargain' | 'impatient' | 'worrier';
@@ -5,6 +6,10 @@ export type Personality = 'ordinary' | 'loyal' | 'bargain' | 'impatient' | 'worr
 export interface Person {
   name: string;
   personality: Personality;
+  /** How they earn their living — drawn once at creation from the town mix,
+   * fixed for life. Downturns hit one livelihood hard rather than everyone a
+   * little. */
+  livelihood: Livelihood;
 }
 
 export const PERSONALITIES = ['ordinary', 'loyal', 'bargain', 'impatient', 'worrier'] as const;
@@ -110,6 +115,8 @@ const SURNAMES = [
 export function drawPerson(
   prng: PrngState,
   weights: Readonly<Record<Personality, number>>,
+  livelihoodPrng: PrngState,
+  livelihoodMix: Readonly<Record<Livelihood, number>>,
 ): Person {
   const total = PERSONALITIES.reduce((sum, personality) => sum + weights[personality], 0);
   const draw = nextPrng(prng) * total;
@@ -124,5 +131,8 @@ export function drawPerson(
   }
   const first = FIRST_NAMES[Math.floor(nextPrng(prng) * FIRST_NAMES.length)] ?? 'Alice';
   const last = SURNAMES[Math.floor(nextPrng(prng) * SURNAMES.length)] ?? 'Smith';
-  return { name: `${first} ${last}`, personality };
+  // The livelihood consumes its own stream exactly once per person, after the
+  // legacy draws, so no existing randomness moves.
+  const livelihood = drawLivelihood(livelihoodPrng, livelihoodMix);
+  return { name: `${first} ${last}`, personality, livelihood };
 }

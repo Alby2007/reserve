@@ -1,6 +1,11 @@
 import { generateInitialBorrowers } from './borrowers.js';
 import { createLocalEconomyState, type LocalEconomyState } from './localEconomy.js';
 import {
+  createLivelihoodPrng,
+  createLivelihoodShockState,
+  type LivelihoodShockState,
+} from './livelihoods.js';
+import {
   DEFAULT_LOAN_MINIMUM_RESERVE_PENCE,
   DEFAULT_LOAN_RATE_BPS,
   LOAN_MAX_AMOUNT_PENCE,
@@ -611,6 +616,9 @@ export interface World {
   /** Independent seeded stream for hidden borrower means and recovery inputs.
    * Keeping it separate preserves the legacy customer/town draw stream when lending is unused. */
   creditPrng: PrngState;
+  /** Independent seeded stream for person livelihoods: exactly one draw per
+   * person created, so adding livelihoods reshuffled no existing randomness. */
+  livelihoodPrng: PrngState;
   branches: [Branch, ...Branch[]];
   town: TownState;
   nextItemNumber: number;
@@ -641,6 +649,10 @@ export interface World {
   services: Record<ServiceId, boolean>;
   weather: WeatherState;
   localEconomy: LocalEconomyState;
+  /** Rumours and livelihood shocks: the current rumour or shock, the extra
+   * default checks scheduled for loans already made, and the mechanics' own
+   * seeded stream. */
+  livelihoodShocks: LivelihoodShockState;
   savingsAccountLimit: number | null;
   currentAccountFeePence: Money;
   /** Bank-wide daily cash limit — a public crisis measure. While enabled no
@@ -801,9 +813,10 @@ export function createWorld(config: WorldConfig): World {
 
   const prng = createPrngState(config.seed);
   const creditPrng = createPrngState(config.seed ^ 0x85ebca6b);
+  const livelihoodPrng = createLivelihoodPrng(config.seed);
   const drawWeather = (): Weather => (nextPrng(prng) < 0.85 ? 'fine' : 'bad');
   const weather: WeatherState = { today: drawWeather(), tomorrow: drawWeather() };
-  const population = generateInitialBorrowers(prng, creditPrng);
+  const population = generateInitialBorrowers(prng, creditPrng, livelihoodPrng);
 
   return {
     seed: config.seed,
@@ -811,6 +824,7 @@ export function createWorld(config: WorldConfig): World {
     tick: 0,
     prng,
     creditPrng,
+    livelihoodPrng,
     branches: [firstBranch],
     town: {
       id: 'ashcombe',
@@ -865,6 +879,7 @@ export function createWorld(config: WorldConfig): World {
     services: { savings: true, current: false, 'personal-loans': false },
     weather,
     localEconomy: createLocalEconomyState(config.seed),
+    livelihoodShocks: createLivelihoodShockState(config.seed),
     savingsAccountLimit: null,
     currentAccountFeePence: toMoney(DEFAULT_CURRENT_ACCOUNT_FEE_PENCE),
     dailyCashLimit: { enabled: false, limitPence: toMoney(500_000) },

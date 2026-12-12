@@ -18,6 +18,7 @@ import {
   type LocalEconomyCondition,
 } from './localEconomy.js';
 import { trustAppealFactor } from './trust.js';
+import { TOWN_LIVELIHOOD_MIXES } from './livelihoods.js';
 import { drawPerson, type Person, type Personality } from './people.js';
 import { nextPrng, type PrngState } from './prng.js';
 import { assessmentCorrectBps } from './staffProfile.js';
@@ -184,8 +185,16 @@ export function drawAssessment(prng: PrngState, truth: LoanRisk, accuracy = 50):
   return inNeighbourMiss ? 'medium' : 'low';
 }
 
-function drawBorrower(prng: PrngState, creditPrng: PrngState, nextNumber: number): Borrower {
-  const person = drawPerson(prng, BORROWER_PERSON_WEIGHTS);
+function drawBorrower(
+  prng: PrngState,
+  creditPrng: PrngState,
+  livelihoodPrng: PrngState,
+  nextNumber: number,
+): Borrower {
+  // Only Ashcombe is playable; the mix lookup is keyed by town id so a new
+  // town is a data change. Borrowers are Ashcombe people whatever branch they
+  // visit.
+  const person = drawPerson(prng, BORROWER_PERSON_WEIGHTS, livelihoodPrng, TOWN_LIVELIHOOD_MIXES.ashcombe);
   const rateThresholdBps = drawRateThresholdBps(prng);
   const creditworthiness = drawCreditworthiness(prng);
   return {
@@ -209,13 +218,14 @@ function drawBorrower(prng: PrngState, creditPrng: PrngState, nextNumber: number
 export function generateInitialBorrowers(
   prng: PrngState,
   creditPrng: PrngState,
+  livelihoodPrng: PrngState,
 ): {
   borrowers: Borrower[];
   nextBorrowerNumber: number;
 } {
   const borrowers: Borrower[] = [];
   for (let index = 0; index < BORROWER_POOL_SIZE; index += 1) {
-    borrowers.push(drawBorrower(prng, creditPrng, index + 1));
+    borrowers.push(drawBorrower(prng, creditPrng, livelihoodPrng, index + 1));
   }
   return { borrowers, nextBorrowerNumber: BORROWER_POOL_SIZE + 1 };
 }
@@ -399,6 +409,7 @@ export function borrowerRefreshChance(trust: number, condition: LocalEconomyCond
 export function processBorrowerPopulationMidnight(world: {
   prng: PrngState;
   creditPrng: PrngState;
+  livelihoodPrng: PrngState;
   borrowers: Borrower[];
   nextBorrowerNumber: number;
   town: { trust: number };
@@ -406,7 +417,9 @@ export function processBorrowerPopulationMidnight(world: {
 }): void {
   const chance = borrowerRefreshChance(world.town.trust, world.localEconomy.condition);
   if (nextPrng(world.prng) < chance && world.borrowers.length < BORROWER_POOL_MAX) {
-    world.borrowers.push(drawBorrower(world.prng, world.creditPrng, world.nextBorrowerNumber));
+    world.borrowers.push(
+      drawBorrower(world.prng, world.creditPrng, world.livelihoodPrng, world.nextBorrowerNumber),
+    );
     world.nextBorrowerNumber += 1;
   }
 }

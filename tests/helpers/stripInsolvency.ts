@@ -15,6 +15,30 @@ export function stripEmergencyLenderState(world: World): World {
 }
 
 /**
+ * Removes the livelihood state added after the bank-runs milestone: the
+ * world's `livelihoodShocks` record and `livelihoodPrng` stream, and every
+ * person's `livelihood` field. A town that never heard a rumour must hash
+ * exactly as it did before once these are stripped — livelihood draws consume
+ * only their own stream, and every shock mechanic draws only the shock
+ * stream, so no existing randomness moves whether or not shocks ever fire.
+ */
+export function stripLivelihoodState(world: World): World {
+  const clone = structuredClone(world);
+  delete (clone as unknown as Record<string, unknown>)['livelihoodShocks'];
+  delete (clone as unknown as Record<string, unknown>)['livelihoodPrng'];
+  const stripPerson = (person: unknown): void => {
+    delete (person as Record<string, unknown>)['livelihood'];
+  };
+  for (const borrower of clone.borrowers) stripPerson(borrower.person);
+  for (const account of clone.savingsAccounts) stripPerson(account.person);
+  for (const branch of clone.branches) {
+    for (const customer of branch.customers) stripPerson(customer.person);
+  }
+  for (const visit of clone.town.pendingVisits) stripPerson(visit.person);
+  return clone;
+}
+
+/**
  * Removes the bank-run state added after the emergency-lender milestone: the
  * world's `bankRun` record and the two closing-queue peak figures. A bank
  * that never made news and never saw a queue must hash exactly as it did
@@ -23,7 +47,7 @@ export function stripEmergencyLenderState(world: World): World {
  * trust for any bank they touch.
  */
 export function stripBankRunState(world: World): World {
-  const clone = structuredClone(world);
+  const clone = stripLivelihoodState(world);
   delete (clone as unknown as Record<string, unknown>)['bankRun'];
   delete (clone as unknown as Record<string, unknown>)['closingQueuePeaksToday'];
   delete (clone as unknown as Record<string, unknown>)['closingQueuePeakYesterday'];

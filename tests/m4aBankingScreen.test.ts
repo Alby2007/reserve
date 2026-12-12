@@ -84,7 +84,7 @@ describe('M4a banking screen helpers', () => {
           transactionAmount: toMoney(12_345),
           visitType: 'holder',
           product: 'savings',
-          person: { name: 'Alice Baker', personality: 'impatient' },
+          person: { name: 'Alice Baker', personality: 'impatient' , livelihood: 'trades-and-works' },
         },
         'unhappy',
       ),
@@ -99,7 +99,7 @@ describe('M4a banking screen helpers', () => {
         transactionAmount: toMoney(10_000),
         visitType: 'holder',
         product: 'savings',
-        person: { name: 'Alice Baker', personality: 'impatient' },
+        person: { name: 'Alice Baker', personality: 'impatient' , livelihood: 'trades-and-works' },
       }),
     ).toBe(
       'Alice Baker — impatient\nwalking in\nClosing a savings account and withdrawing £100.00',
@@ -112,7 +112,7 @@ describe('M4a banking screen helpers', () => {
         transactionAmount: toMoney(10_000),
         visitType: 'joiner',
         product: 'savings',
-        person: { name: 'Bob Carter', personality: 'bargain' },
+        person: { name: 'Bob Carter', personality: 'bargain' , livelihood: 'trades-and-works' },
       }),
     ).toBe(
       'Bob Carter — bargain — New customer\nwalking in\nJoining from Castlegate for a savings account',

@@ -106,6 +106,7 @@ export {
   MIN_LOAN_RATE_BPS,
   RESERVE_ANNUAL_RATE_BPS,
   BANK_RUN_RULES,
+  LIVELIHOOD_SHOCK_RULES,
   EMERGENCY_CALL_DAYS,
   EMERGENCY_LOAN_TERM_DAYS,
   EMERGENCY_SECURITY_SHARE_HIGH_BPS,
@@ -336,6 +337,21 @@ export {
   processLoanRecoveriesMidnight,
   processLoansMidnight,
 } from './loans.js';
+export {
+  createLivelihoodPrng,
+  drawLivelihood,
+  effectiveCreditworthiness,
+  LIVELIHOODS,
+  LIVELIHOOD_LINE_COUNT,
+  processLivelihoodShocksMidnight,
+  shockCoversDay,
+  TOWN_LIVELIHOOD_MIXES,
+  worsenBand,
+  type Livelihood,
+  type LivelihoodShock,
+  type LivelihoodRumour,
+  type LivelihoodShockState,
+} from './livelihoods.js';
 export {
   dailyLimitTrustCost,
   localEconomyEmergencyStigmaTrustCost,

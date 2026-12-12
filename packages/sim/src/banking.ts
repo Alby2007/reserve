@@ -12,11 +12,13 @@ import {
   RESERVE_ANNUAL_RATE_BPS,
   EMERGENCY_BORROWING_PENALTY_BPS,
   VAULT_CAPACITY_PER_SAFE_PENCE,
+  LIVELIHOOD_SHOCK_RULES,
 } from './constants.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
 import { noteMissedWithdrawal } from './insolvency.js';
 import { noteRegulatorDeposit } from './regulator.js';
 import { deskCashAccountId, ensureAssetAccount, getCashBalance } from './world.js';
+import { shockCoversDay, type Livelihood } from './livelihoods.js';
 import { toMoney, type Money } from './money.js';
 import { reachableMovementTiles } from './movement.js';
 import { nextPrng } from './prng.js';
@@ -621,19 +623,47 @@ export function holderTransaction(
   world: World,
   balance: Money,
   product: DepositProduct,
+  livelihood?: Livelihood,
 ): { type: 'deposit' | 'withdraw'; amount: Money } {
   const pointsAboveRival = (world.savingsRateBps - world.town.rivalSavingsRateBps) / 100;
-  const depositChance =
+  let depositChance =
     product === 'savings' ? clampChance(0.55 + pointsAboveRival * 0.1, 0.2, 0.8) : 0.55;
+  // Savers draw on their savings when their own livelihood is hit: for the
+  // window they are more likely to withdraw rather than deposit, and they
+  // draw larger amounts. The draws consumed are unchanged — only the
+  // parameters move — so a game without shocks is unaffected.
+  const day = worldTimeAtTick(world.tick).day;
+  const underPressure =
+    livelihood !== undefined &&
+    world.livelihoodShocks.shock !== null &&
+    world.livelihoodShocks.shock.group === livelihood &&
+    shockCoversDay(
+      world.livelihoodShocks.shock,
+      day,
+      LIVELIHOOD_SHOCK_RULES.saverWithdrawalWindowDays,
+    );
+  if (underPressure) {
+    const withdrawalChance = Math.min(
+      1,
+      (1 - depositChance) * LIVELIHOOD_SHOCK_RULES.saverWithdrawalChanceMultiplier,
+    );
+    depositChance = 1 - withdrawalChance;
+  }
   const type = balance === 0 || nextPrng(world.prng) < depositChance ? 'deposit' : 'withdraw';
   const minimum =
     product === 'savings' ? MIN_HOLDER_TRANSACTION_PENCE : MIN_CURRENT_HOLDER_TRANSACTION_PENCE;
   const span =
     product === 'savings' ? HOLDER_TRANSACTION_SPAN_PENCE : CURRENT_HOLDER_TRANSACTION_SPAN_PENCE;
+  const drawn = minimum + Math.floor(nextPrng(world.prng) * span);
   const amount = toMoney(
     type === 'deposit'
-      ? minimum + Math.floor(nextPrng(world.prng) * span)
-      : Math.min(balance, minimum + Math.floor(nextPrng(world.prng) * span)),
+      ? drawn
+      : Math.min(
+          balance,
+          underPressure
+            ? Math.floor(drawn * LIVELIHOOD_SHOCK_RULES.saverWithdrawalSizeMultiplier)
+            : drawn,
+        ),
   );
   return { type, amount };
 }

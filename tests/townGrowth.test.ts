@@ -5,6 +5,7 @@ import {
   BORROWER_POOL_MAX,
   BORROWER_REFRESH_CHANCE_CAP,
   borrowerRefreshChance,
+  createLivelihoodPrng,
   createPrngState,
   nextPrng,
   processBorrowerPopulationMidnight,
@@ -15,6 +16,7 @@ import {
 interface NarrowView {
   prng: ReturnType<typeof createPrngState>;
   creditPrng: ReturnType<typeof createPrngState>;
+  livelihoodPrng: ReturnType<typeof createPrngState>;
   borrowers: unknown[];
   nextBorrowerNumber: number;
   town: { trust: number };
@@ -25,6 +27,7 @@ function makeView(seed: number, trust = STARTING_TRUST): NarrowView {
   return {
     prng: createPrngState(seed),
     creditPrng: createPrngState(seed ^ 0x85ebca6b),
+    livelihoodPrng: createLivelihoodPrng(seed),
     borrowers: [],
     nextBorrowerNumber: 1,
     town: { trust },

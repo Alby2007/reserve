@@ -37,6 +37,12 @@ import { validateStaffProfile } from './staffProfile.js';
 import { isPlotId } from './plots.js';
 import { worldTimeAtTick } from './time.js';
 import { itemTiles, vaultCashAccountId } from './world.js';
+import {
+  createLivelihoodPrng,
+  LIVELIHOODS,
+  type Livelihood,
+  type LivelihoodShockState,
+} from './livelihoods.js';
 import { validateStaffPoolState } from './staffPool.js';
 import type {
   Borrower,
@@ -200,6 +206,8 @@ const PERSONALITY_SET = new Set<Personality>([
   'worrier',
 ]);
 
+const LIVELIHOOD_SET = new Set<string>(LIVELIHOODS);
+
 function requirePerson(value: unknown, name: string): Person {
   if (!isRecord(value)) {
     fail(`${name} must be an object`);
@@ -208,9 +216,14 @@ function requirePerson(value: unknown, name: string): Person {
   if (typeof personality !== 'string' || !PERSONALITY_SET.has(personality as Personality)) {
     fail(`${name} has an unknown personality`);
   }
+  const livelihood = value['livelihood'];
+  if (typeof livelihood !== 'string' || !LIVELIHOOD_SET.has(livelihood as Livelihood)) {
+    fail(`${name} has an unknown livelihood`);
+  }
   return {
     name: requireString(value['name'], `${name} name`),
     personality: personality as Personality,
+    livelihood: livelihood as Livelihood,
   };
 }
 
@@ -1034,6 +1047,17 @@ function normalizeWorld(value: unknown): World {
   );
   if (creditPrngState > 0xffffffff) {
     fail('world credit prng state must fit in an unsigned 32-bit integer');
+  }
+  if (!isRecord(value['livelihoodPrng'])) {
+    fail('world livelihood prng must be an object');
+  }
+  const livelihoodPrngState = requireSafeInteger(
+    value['livelihoodPrng']['state'],
+    'world livelihood prng state',
+    1,
+  );
+  if (livelihoodPrngState > 0xffffffff) {
+    fail('world livelihood prng state must fit in an unsigned 32-bit integer');
   }
 
   if (!Array.isArray(value['branches']) || value['branches'].length < 1) {
@@ -1885,6 +1909,96 @@ function normalizeWorld(value: unknown): World {
   // (and impossible to reach) while no run is active.
   if (!bankRun.active && bankRun.calmDays !== 0) invalid();
 
+  const livelihoodShocksValue = value['livelihoodShocks'];
+  if (!isRecord(livelihoodShocksValue)) invalid();
+  const livelihoodShocksRecord = livelihoodShocksValue as Record<string, unknown>;
+  if (!isRecord(livelihoodShocksRecord['shockPrng'])) invalid();
+  const livelihoodShockPrngState = requireSafeInteger(
+    (livelihoodShocksRecord['shockPrng'] as Record<string, unknown>)['state'],
+    'livelihood shock prng state',
+    1,
+  );
+  if (livelihoodShockPrngState > 0xffffffff) invalid();
+
+  const requireLineIndex = (lineIndex: unknown): number => {
+    if (!Number.isSafeInteger(lineIndex) || (lineIndex as number) < 0) invalid();
+    return lineIndex as number;
+  };
+  const requireGroup = (group: unknown): Livelihood => {
+    if (typeof group !== 'string' || !LIVELIHOOD_SET.has(group as Livelihood)) invalid();
+    return group as Livelihood;
+  };
+
+  let livelihoodRumour: LivelihoodShockState['rumour'] = null;
+  if (livelihoodShocksRecord['rumour'] !== null) {
+    if (!isRecord(livelihoodShocksRecord['rumour'])) invalid();
+    const rumourRecord = livelihoodShocksRecord['rumour'] as Record<string, unknown>;
+    const rumourStartDay = rumourRecord['startDay'];
+    const rumourResolveDay = rumourRecord['resolveDay'];
+    if (!Number.isSafeInteger(rumourStartDay) || (rumourStartDay as number) < 0) invalid();
+    if (!Number.isSafeInteger(rumourResolveDay)) invalid();
+    // The resolution always lands inside the rumour's 3-7 day lead: anything
+    // else is a state the scheduler cannot produce.
+    const lead = (rumourResolveDay as number) - (rumourStartDay as number);
+    if (lead < 3 || lead > 7) invalid();
+    if (typeof rumourRecord['falseAlarm'] !== 'boolean') invalid();
+    livelihoodRumour = {
+      group: requireGroup(rumourRecord['group']),
+      startDay: rumourStartDay as number,
+      resolveDay: rumourResolveDay as number,
+      falseAlarm: rumourRecord['falseAlarm'] as boolean,
+      lineIndex: requireLineIndex(rumourRecord['lineIndex']),
+    };
+  }
+
+  let livelihoodShock: LivelihoodShockState['shock'] = null;
+  if (livelihoodShocksRecord['shock'] !== null) {
+    if (!isRecord(livelihoodShocksRecord['shock'])) invalid();
+    const shockRecord = livelihoodShocksRecord['shock'] as Record<string, unknown>;
+    const shockStartDay = shockRecord['startDay'];
+    if (!Number.isSafeInteger(shockStartDay) || (shockStartDay as number) < 0) invalid();
+    livelihoodShock = {
+      group: requireGroup(shockRecord['group']),
+      startDay: shockStartDay as number,
+      lineIndex: requireLineIndex(shockRecord['lineIndex']),
+    };
+  }
+  // Inceptions pause while either a rumour or a shock is active, so the two
+  // can never be live at once — a save carrying both is contradictory.
+  if (livelihoodRumour !== null && livelihoodShock !== null) invalid();
+
+  const extraChecksValue = livelihoodShocksRecord['extraChecks'];
+  if (!Array.isArray(extraChecksValue)) invalid();
+  const extraChecks: LivelihoodShockState['extraChecks'] = (
+    extraChecksValue as unknown[]
+  ).map((checkValue) => {
+    if (!isRecord(checkValue)) invalid();
+    const checkRecord = checkValue as Record<string, unknown>;
+    if (typeof checkRecord['loanId'] !== 'string') invalid();
+    if (!Number.isSafeInteger(checkRecord['day']) || (checkRecord['day'] as number) < 0) invalid();
+    const stressValue = checkRecord['stressValue'];
+    if (
+      typeof stressValue !== 'number' ||
+      !Number.isFinite(stressValue) ||
+      stressValue < 0 ||
+      stressValue >= 1
+    ) {
+      invalid();
+    }
+    return {
+      loanId: checkRecord['loanId'] as string,
+      day: checkRecord['day'] as number,
+      stressValue: stressValue as number,
+    };
+  });
+
+  const livelihoodShocks: LivelihoodShockState = {
+    shockPrng: { state: livelihoodShockPrngState },
+    rumour: livelihoodRumour,
+    shock: livelihoodShock,
+    extraChecks,
+  };
+
   const peaksValue = value['closingQueuePeaksToday'];
   if (!isRecord(peaksValue)) invalid();
   const closingQueuePeaksToday: Record<string, number> = {};
@@ -2303,7 +2417,7 @@ function normalizeWorld(value: unknown): World {
   let borrowers: Borrower[];
   let nextBorrowerNumber: number;
   if (value['borrowers'] === undefined) {
-    const migration = generateInitialBorrowers(prng, creditPrng);
+    const migration = generateInitialBorrowers(prng, creditPrng, createLivelihoodPrng(seed));
     borrowers = migration.borrowers;
     nextBorrowerNumber = migration.nextBorrowerNumber;
   } else {
@@ -2419,6 +2533,7 @@ function normalizeWorld(value: unknown): World {
     tick,
     prng,
     creditPrng,
+    livelihoodPrng: { state: livelihoodPrngState },
     town,
     branches: normalizedBranches.map(
       ({
@@ -2467,6 +2582,7 @@ function normalizeWorld(value: unknown): World {
     insolvency,
     emergencyLender,
     bankRun,
+    livelihoodShocks,
     closingQueuePeaksToday,
     closingQueuePeakYesterday: queuePeakYesterday as number,
     staffPool: poolValidation.ok ? poolValidation.pool : invalid(),
