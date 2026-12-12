@@ -1,6 +1,7 @@
 import {
   ACCOUNT_IDS,
   applyCommand,
+  TOWN_LIVELIHOOD_MIXES,
   busyDayWithdrawalsPence,
   suggestedNoticeThresholdPence,
   emergencyBorrowingLimitPence,
@@ -73,6 +74,9 @@ import {
   type LoanDailyFigures,
   type LoanApplication,
   type LendingDailyFigures,
+  type Livelihood,
+  type LivelihoodRumour,
+  type LivelihoodShock,
   type LoanStrictness,
   type LocalEconomyCondition,
   type PlotId,
@@ -99,6 +103,12 @@ import {
 import type { DeepReadonly } from './deepReadonly';
 import { staffQuitMessage } from './insolvencyDisplay';
 import { lenderCallMetMessage, lenderRolledOverMessage } from './lenderDisplay';
+import {
+  livelihoodFalseAlarmText,
+  loanBookByGroup,
+  livelihoodTownStatusText,
+  type LoanBookGroupRow,
+} from './livelihoodDisplay';
 import { REGULATOR_THIN_WARNING_MESSAGE } from './regulatorDisplay';
 import { regulatorSpareCashPence } from './regulatorSpareCash';
 import { normaliseSaveName, type ReserveSaveFile, type SaveKind } from './saveFormat';
@@ -189,6 +199,17 @@ export interface HudSnapshot {
   lenderTaken: LenderLoansTakenEvent | null;
   bankRunActive: boolean;
   bankRunOpen: boolean;
+  livelihoodRumourOpen: boolean;
+  livelihoodRumourCard: { group: Livelihood; lineIndex: number } | null;
+  livelihoodShockOpen: boolean;
+  livelihoodShockCard: { group: Livelihood; lineIndex: number } | null;
+  loanBookByGroup: readonly LoanBookGroupRow[];
+  livelihoodRumour: LivelihoodRumour | null;
+  livelihoodShock: LivelihoodShock | null;
+  livelihoodTownStatusText: string | null;
+  /** Town livelihood mix in percentage points (sums to 100), straight from
+   * the town data. */
+  livelihoodMix: readonly { group: Livelihood; share: number }[];
   /** The bank has ended: closed by the regulator or in administration. */
   bankEnded: boolean;
   savingsRateBps: number;
@@ -533,6 +554,10 @@ export class GameController {
     controller.lenderTaken = null;
     controller.bankRunOpen = false;
     controller.bankRunSeen = false;
+    controller.livelihoodRumourOpen = false;
+    controller.livelihoodRumourCard = null;
+    controller.livelihoodShockOpen = false;
+    controller.livelihoodShockCard = null;
     controller.snapshot = controller.createSnapshot();
     return controller;
   }
@@ -866,6 +891,7 @@ export class GameController {
       this.noteRegulatorEvent(events);
       this.noteInsolvencyEvent(events);
       this.noteLenderEvent(events);
+      this.noteLivelihoodEvent(events);
       this.noteBankRunTransition();
       if (refusalAlertFired) {
         // Written last so the alert is not overwritten by a routine message
@@ -963,6 +989,40 @@ export class GameController {
         this.lenderTaken = event;
       }
     }
+  }
+
+  /**
+   * Rumours and shocks arrive as ordinary incident events: each interrupts
+   * once with its card. A faded rumour is only ever a status-line notice —
+   * nothing happened, so nothing should stop the clock.
+   */
+  private noteLivelihoodEvent(events: readonly SimEvent[]): void {
+    for (const event of events) {
+      if (event.type === 'livelihood.rumour') {
+        this.speed = 0;
+        this.livelihoodRumourCard = { group: event.group, lineIndex: event.lineIndex };
+        this.livelihoodRumourOpen = true;
+      } else if (event.type === 'livelihood.shock') {
+        this.speed = 0;
+        // A rumour that resolves into the shock replaces its own card.
+        this.livelihoodRumourOpen = false;
+        this.livelihoodShockCard = { group: event.group, lineIndex: event.lineIndex };
+        this.livelihoodShockOpen = true;
+      } else if (event.type === 'livelihood.rumour-faded') {
+        this.livelihoodRumourOpen = false;
+        this.lastMessage = { text: livelihoodFalseAlarmText(event.group), tone: 'info' };
+      }
+    }
+  }
+
+  public dismissLivelihoodRumour(): void {
+    this.livelihoodRumourOpen = false;
+    this.notify();
+  }
+
+  public dismissLivelihoodShock(): void {
+    this.livelihoodShockOpen = false;
+    this.notify();
   }
 
   /**
@@ -1097,6 +1157,10 @@ export class GameController {
   private insolvencyEndOpen = false;
   private lenderCall: LenderCalledEvent | null = null;
   private lenderTaken: LenderLoansTakenEvent | null = null;
+  private livelihoodRumourOpen = false;
+  private livelihoodRumourCard: { group: Livelihood; lineIndex: number } | null = null;
+  private livelihoodShockOpen = false;
+  private livelihoodShockCard: { group: Livelihood; lineIndex: number } | null = null;
   private bankRunOpen = false;
 
   private noteCashPolicyEvent(events: readonly SimEvent[]): void {
@@ -1179,6 +1243,26 @@ export class GameController {
       lenderTaken: this.lenderTaken,
       bankRunActive: this.world.bankRun.active,
       bankRunOpen: this.bankRunOpen,
+      livelihoodRumourOpen: this.livelihoodRumourOpen,
+      livelihoodRumourCard: this.livelihoodRumourCard,
+      livelihoodShockOpen: this.livelihoodShockOpen,
+      livelihoodShockCard: this.livelihoodShockCard,
+      loanBookByGroup: loanBookByGroup(
+        getActiveLoans(this.world),
+        this.world.borrowers,
+        this.world.livelihoodShocks.rumour,
+        this.world.livelihoodShocks.shock,
+      ),
+      livelihoodRumour: this.world.livelihoodShocks.rumour,
+      livelihoodShock: this.world.livelihoodShocks.shock,
+      livelihoodTownStatusText: livelihoodTownStatusText(
+        this.world.livelihoodShocks.rumour,
+        this.world.livelihoodShocks.shock,
+        worldTimeAtTick(this.world.tick).day,
+      ),
+      livelihoodMix: (
+        Object.entries(TOWN_LIVELIHOOD_MIXES[this.world.town.id]) as [Livelihood, number][]
+      ).map(([group, share]) => ({ group, share })),
       bankEnded:
         this.world.regulator.state === 'closed' || this.world.insolvency.state === 'administration',
       savingsRateBps: this.world.savingsRateBps,

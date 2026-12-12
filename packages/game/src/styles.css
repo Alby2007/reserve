@@ -1574,6 +1574,55 @@ button:disabled {
   border-color: #e76f51;
 }
 
+.regulator-card.livelihood-card {
+  border-color: #7ea8be;
+}
+
+.loan-book-groups {
+  margin: 0.6rem 0;
+}
+
+.loan-book-groups table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.loan-book-groups th,
+.loan-book-groups td {
+  padding: 0.15rem 0.3rem;
+  text-align: left;
+}
+
+.loan-book-groups th {
+  font-weight: normal;
+  opacity: 0.7;
+}
+
+.loan-book-groups tr.marked-shock td {
+  color: #e76f51;
+}
+
+.loan-book-groups tr.marked-rumour td {
+  color: #d8c26a;
+}
+
+.loan-book-groups .livelihood-mark {
+  font-size: 0.78rem;
+}
+
+.town-livelihoods {
+  margin: 0.4rem 0;
+}
+
+.town-livelihoods p {
+  margin: 0.15rem 0;
+}
+
+.town-livelihoods .livelihood-status {
+  color: #d8c26a;
+}
+
 .mode-badge {
   padding: 0.1rem 0.5rem;
   border: 1px solid #aab7ad;
