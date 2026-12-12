@@ -283,7 +283,7 @@ describe('emergency borrowing view-model', () => {
 
   it('pins the exact tooltip text', () => {
     expect(EMERGENCY_BORROWING_TOOLTIP).toBe(
-      'Borrow up to half your loan book from the central bank, paid straight into reserves. It costs 6 points above the reserve rate and no new loans are approved until you repay. In a soft or slumping economy, needing help costs trust.',
+      'Borrow against your loan book from the central bank, paid straight into reserves, for 14 days at a time. It costs 6 points above the reserve rate and no new loans are approved until you repay. In a soft or slumping economy, needing help costs trust.',
     );
   });
 });

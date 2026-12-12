@@ -42,7 +42,6 @@ DESK_CASH_CAPACITY_PENCE
 DESK_CASH_FLOAT_PENCE
 DESK_COST_PENCE
 DOOR_COST_PREMIUM_PENCE
-EMERGENCY_BORROWING_HAIRCUT_BPS
 EMERGENCY_BORROWING_PENALTY_BPS
 EMERGENCY_BORROWING_STEP_PENCE
 FILING_CABINET_COST_PENCE
@@ -434,3 +433,23 @@ type InsolvencyStateName
 type InsolvencyStatus
 type InsolvencyWarnedEvent
 type StaffQuitEvent
+
+EMERGENCY_CALL_DAYS
+EMERGENCY_LOAN_TERM_DAYS
+EMERGENCY_REFUSED_CALLED
+EMERGENCY_REFUSED_INSOLVENT
+EMERGENCY_SECURITY_SHARE_HIGH_BPS
+EMERGENCY_SECURITY_SHARE_LOW_BPS
+EMERGENCY_SECURITY_SHARE_MEDIUM_BPS
+emergencySecurityValuePence
+getEmergencyLenderStatus
+loanSecurityValuePence
+processEmergencyLenderMidnight
+type EmergencyCall
+type EmergencyCallReason
+type EmergencyLenderState
+type EmergencyLenderStatus
+type LenderCallMetEvent
+type LenderCalledEvent
+type LenderLoansTakenEvent
+type LenderRolledOverEvent

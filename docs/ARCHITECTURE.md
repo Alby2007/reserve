@@ -223,6 +223,30 @@ administration." A staff member unpaid `STAFF_QUIT_UNPAID_DAYS` (3) days in a
 row leaves the roster with `staff.quit`; any paid day resets `unpaidDays`. A save in administration
 must not also be regulator-closed. `SAVE_VERSION` 42 adds this state without migration.
 
+`emergencyBorrowing.ts` and `emergencyLender.ts` are the central bank as a lender of last resort that
+lends for a term. Security comes from loan quality: each active loan counts for a share of its
+outstanding amount by the band the bank _priced_ it at (never the hidden truth) —
+`EMERGENCY_SECURITY_SHARE_LOW_BPS` 60%, `_MEDIUM_` 50%, `_HIGH_` 30% — and defaulted or written-off
+loans have already left `world.loans`, so they count for nothing. The borrowing limit is security
+value minus what is owed, floored at zero. The world's plain-JSON `emergencyLender` holds the due day
+(null while nothing is owed or a call is open) and the open call (amount still to pay, deadline day,
+reason). The first draw of an episode sets the due day `EMERGENCY_LOAN_TERM_DAYS` (14) ahead, top-ups
+keep it, and repaying everything clears it. `processEmergencyLenderMidnight` runs last in the midnight
+order, after the regulator and the insolvency check, and not at all once the bank has ended. On the due
+day it rolls a solvent, covered loan over, calls the shortfall (owed minus security) of a solvent but
+uncovered one, and calls everything from a bank under an insolvency warning or with net worth below
+zero. A call runs `EMERGENCY_CALL_DAYS` (3); the existing repay command reduces it, and meeting it rolls
+over what is left (or ends the episode). At the deadline midnight an unmet call has loans taken, lowest
+pricing band first then oldest first, whole loans only: each reduces the debt by its security value (the
+surplus of the last goes to reserves), the rest of its outstanding amount is booked to the `loans-seized`
+expense account — separate from `loan-losses` — and the loan simply leaves `world.loans`, so it can
+never pay, default or recover for the bank again. If loans run out the rest stays owed and a fresh due
+day follows. Taking loans is not a game over: it usually lowers net worth and brings the insolvency
+warning, and the existing insolvency rules decide the rest. New draws are refused under an insolvency
+warning or an open call. The HUD reads `getEmergencyLenderStatus`; display wording lives in the pure
+`lenderDisplay.ts`. `SAVE_VERSION` 43 adds the state without migration, and a save must not carry a due
+day or call with nothing owed, a call alongside a due day, or a call on a bank that has ended.
+
 `SAVE_VERSION` 39 adds the regulator last-lift day without migration; version 38 added the initial regulator state. The stress runner accepts closure as a
 valid terminal state and reports the closure day rather than expecting further loan processing.
 The game controller copies the query result into the HUD snapshot, pauses on notice, notice-lift or

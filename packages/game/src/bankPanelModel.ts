@@ -229,7 +229,7 @@ export function cashPolicyFormStatus(
  * Bank panel tooltip. Kept here so the key facts can be pinned by tests.
  */
 export const EMERGENCY_BORROWING_TOOLTIP =
-  'Borrow up to half your loan book from the central bank, paid straight into reserves. It costs 6 points above the reserve rate and no new loans are approved until you repay. In a soft or slumping economy, needing help costs trust.';
+  'Borrow against your loan book from the central bank, paid straight into reserves, for 14 days at a time. It costs 6 points above the reserve rate and no new loans are approved until you repay. In a soft or slumping economy, needing help costs trust.';
 
 /** Daily interest cost of the amount owed, before remainder carry: owed x
  * penalty-inclusive rate over the 28-day year, floored to whole pence. */

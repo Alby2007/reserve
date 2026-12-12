@@ -83,6 +83,12 @@ import {
   insolvencyStatusBarText,
   insolvencyWarningCardModel,
 } from './insolvencyDisplay';
+import {
+  lenderCalledCardModel,
+  lenderLoansTakenCardModel,
+  lenderPanelLines,
+  lenderStatusBarText,
+} from './lenderDisplay';
 import type { GameController } from './gameController';
 import {
   inMarketBorrowersText,
@@ -814,6 +820,11 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
     snapshot.insolvency.netWorthPence,
     snapshot.totalDepositsPence,
   );
+  const lenderBarText = lenderStatusBarText(snapshot.lender);
+  const lenderCallCard =
+    snapshot.lenderCall === null ? null : lenderCalledCardModel(snapshot.lenderCall);
+  const lenderTakenCard =
+    snapshot.lenderTaken === null ? null : lenderLoansTakenCardModel(snapshot.lenderTaken);
   const loanWriteOffCard =
     snapshot.loanWriteOff === null ? null : loanWriteOffCardModel(snapshot.loanWriteOff);
   const depositMovement = depositMovementView({
@@ -1093,6 +1104,15 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
             onClick={() => controller.reopenInsolvencyWarning()}
           >
             {insolvencyBarText}
+          </button>
+        )}
+        {lenderBarText !== null && (
+          <button
+            className="regulator-warning"
+            type="button"
+            onClick={() => controller.reopenLenderCall()}
+          >
+            {lenderBarText}
           </button>
         )}
         {snapshot.bankEnded && (
@@ -1760,6 +1780,13 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                     Available {formatMoney(toMoney(snapshot.emergencyBorrowingLimitPence))} — owed{' '}
                     {formatMoney(toMoney(snapshot.emergencyBorrowingOwedPence))}
                   </p>
+                  {lenderPanelLines(snapshot.lender, snapshot.emergencyBorrowingOwedPence).map(
+                    (line) => (
+                      <p className="fee-disclosure" key={line}>
+                        {line}
+                      </p>
+                    ),
+                  )}
                   {snapshot.emergencyBorrowingOwedPence > 0 && (
                     <p className="fee-disclosure">
                       Costing about{' '}
@@ -2372,6 +2399,30 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
           <h2>{insolvencyLiftedCard.title}</h2>
           <button type="button" onClick={() => controller.dismissInsolvencyLifted()}>
             {insolvencyLiftedCard.buttonText}
+          </button>
+        </div>
+      )}
+
+      {lenderCallCard !== null && snapshot.lender.call !== null && (
+        <div className="regulator-card" role="alert">
+          <h2>{lenderCallCard.title}</h2>
+          {lenderCallCard.paragraphs.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+          <button type="button" onClick={() => controller.dismissLenderCall()}>
+            {lenderCallCard.buttonText}
+          </button>
+        </div>
+      )}
+
+      {lenderTakenCard !== null && (
+        <div className="regulator-card" role="alert">
+          <h2>{lenderTakenCard.title}</h2>
+          {lenderTakenCard.paragraphs.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+          <button type="button" onClick={() => controller.dismissLenderTaken()}>
+            {lenderTakenCard.buttonText}
           </button>
         </div>
       )}

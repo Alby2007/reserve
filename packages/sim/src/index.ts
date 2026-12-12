@@ -105,7 +105,11 @@ export {
   MAX_LOAN_RATE_BPS,
   MIN_LOAN_RATE_BPS,
   RESERVE_ANNUAL_RATE_BPS,
-  EMERGENCY_BORROWING_HAIRCUT_BPS,
+  EMERGENCY_CALL_DAYS,
+  EMERGENCY_LOAN_TERM_DAYS,
+  EMERGENCY_SECURITY_SHARE_HIGH_BPS,
+  EMERGENCY_SECURITY_SHARE_LOW_BPS,
+  EMERGENCY_SECURITY_SHARE_MEDIUM_BPS,
   EMERGENCY_BORROWING_PENALTY_BPS,
   EMERGENCY_BORROWING_STEP_PENCE,
   RIVAL_LOAN_RATE_BPS,
@@ -147,6 +151,10 @@ export type {
 export type {
   CashPolicyCollectEvent,
   InsolvencyAdministrationEvent,
+  LenderCalledEvent,
+  LenderCallMetEvent,
+  LenderLoansTakenEvent,
+  LenderRolledOverEvent,
   InsolvencyLiftedEvent,
   InsolvencyWarnedEvent,
   RegulatorClosedEvent,
@@ -282,6 +290,9 @@ export type {
   Tile,
   Weather,
   WeatherState,
+  EmergencyCall,
+  EmergencyCallReason,
+  EmergencyLenderState,
   InsolvencyState,
   InsolvencyStateName,
   RegulatorState,
@@ -397,10 +408,16 @@ export {
 } from './banking.js';
 
 export {
+  EMERGENCY_REFUSED_CALLED,
+  EMERGENCY_REFUSED_INSOLVENT,
   emergencyBorrowingLimitPence,
   emergencyBorrowRejection,
   emergencyRepayRejection,
+  emergencySecurityValuePence,
+  loanSecurityValuePence,
 } from './emergencyBorrowing.js';
+export { getEmergencyLenderStatus, processEmergencyLenderMidnight } from './emergencyLender.js';
+export type { EmergencyLenderStatus } from './emergencyLender.js';
 
 export {
   counterCashCapacity,

@@ -1833,6 +1833,54 @@ function normalizeWorld(value: unknown): World {
   }
   if (insolvency.state === 'administration' && regulator.state === 'closed') invalid();
 
+  const lenderValue = value['emergencyLender'];
+  if (!isRecord(lenderValue)) invalid();
+  const lenderRecord = lenderValue as Record<string, unknown>;
+  const lenderDueDay = lenderRecord['dueDay'];
+  if (
+    lenderDueDay !== null &&
+    (!Number.isSafeInteger(lenderDueDay) || (lenderDueDay as number) < 1)
+  ) {
+    invalid();
+  }
+  let lenderCall: World['emergencyLender']['call'] = null;
+  const lenderCallValue = lenderRecord['call'];
+  if (lenderCallValue !== null) {
+    if (!isRecord(lenderCallValue)) invalid();
+    const callRecord = lenderCallValue as Record<string, unknown>;
+    const callReason = callRecord['reason'];
+    if (callReason !== 'shortfall' && callReason !== 'insolvent') invalid();
+    if (!isMoneyValue(callRecord['amountPence']) || (callRecord['amountPence'] as number) <= 0) {
+      invalid();
+    }
+    const callDeadline = callRecord['deadlineDay'];
+    if (!Number.isSafeInteger(callDeadline) || (callDeadline as number) < 1) invalid();
+    lenderCall = {
+      amountPence: callRecord['amountPence'] as Money,
+      deadlineDay: callDeadline as number,
+      reason: callReason as 'shortfall' | 'insolvent',
+    };
+  }
+  const emergencyLender: World['emergencyLender'] = {
+    dueDay: lenderDueDay as number | null,
+    call: lenderCall,
+  };
+  // The ledger is the source of truth for what is owed: a due day or an open
+  // call is only possible while something is owed. An open call replaces the
+  // due day, is never larger than the debt, and a bank that has ended carries
+  // none. Debt with neither is tolerated: it is what a ledger-only fixture
+  // looks like, and the lender simply never reviews it.
+  const emergencyOwed = -(
+    (Object.fromEntries(balanceEntries)[ACCOUNT_IDS.centralBankBorrowing] as number | undefined) ??
+    0
+  );
+  if (emergencyLender.dueDay !== null && emergencyOwed <= 0) invalid();
+  if (emergencyLender.call !== null) {
+    if (emergencyLender.dueDay !== null || emergencyOwed <= 0) invalid();
+    if (emergencyLender.call.amountPence > emergencyOwed) invalid();
+    if (insolvency.state === 'administration' || regulator.state === 'closed') invalid();
+  }
+
   const loanRatesValue = value['loanRatesBps'];
   if (!isRecord(loanRatesValue)) invalid();
   const loanRatesRecord = loanRatesValue as Record<string, unknown>;
@@ -2388,6 +2436,7 @@ function normalizeWorld(value: unknown): World {
     emergencyBorrowingInterestRemainder: emergencyBorrowingInterestRemainder as number,
     regulator,
     insolvency,
+    emergencyLender,
     staffPool: poolValidation.ok ? poolValidation.pool : invalid(),
     ledger: {
       accounts: Object.fromEntries(accountEntries),

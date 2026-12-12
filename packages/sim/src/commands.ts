@@ -41,6 +41,7 @@ import {
 } from './cashShipments.js';
 import { dailyLimitTrustCost, localEconomyEmergencyStigmaTrustCost } from './localEconomy.js';
 import { emergencyBorrowRejection, emergencyRepayRejection } from './emergencyBorrowing.js';
+import { noteEmergencyDraw, noteEmergencyRepayment } from './emergencyLender.js';
 import { reconcileCustomersAfterLayoutChange } from './customers.js';
 import type { CommandRejectedEvent, SimEvent } from './events.js';
 import { getEnclosedAreas, isInBounds, tileIndex, type TilePosition } from './grid.js';
@@ -2458,6 +2459,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
     // Stigma attaches only to the draw that opens an episode - the move from
     // owing nothing to owing something. Later top-ups in the same episode are
     // already visible to the town, so they cost nothing further.
+    noteEmergencyDraw(world, owedBefore);
     let trustCostApplied = 0;
     if (owedBefore === 0) {
       const cost = localEconomyEmergencyStigmaTrustCost(world.localEconomy.condition);
@@ -2483,6 +2485,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
       { accountId: ACCOUNT_IDS.centralBankBorrowing, amount },
       { accountId: ACCOUNT_IDS.reserves, amount: toMoney(0 - amount) },
     ]);
+    const lenderEvents = noteEmergencyRepayment(world, amount);
     return [
       {
         type: 'reserves.repaid',
@@ -2490,6 +2493,7 @@ export function applyCommand(world: World, command: unknown): SimEvent[] {
         amountPence: amount,
         owedPence: getEmergencyBorrowingOwed(world),
       },
+      ...lenderEvents,
       { type: 'command.accepted', tick: world.tick, commandType: plan.commandType },
     ];
   }
