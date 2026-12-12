@@ -299,24 +299,26 @@ The supplementary current-constant rows were:
 
 The first screen used seeds 1-10. At that scale the reckless target corresponds to at least 2/10 closed. This table keeps only representative points from the wider screen; "money" is the day-120 median.
 
-| Low/medium/high chance | Recovery experiment      | Well-run money | Hands-off money | Reckless money | Reckless closed |
-| ---------------------- | ------------------------ | -------------: | --------------: | -------------: | --------------: |
-| 0.5% / 1.5% / 12%      | stock recovery           |        £56,290 |         £53,253 |        £48,119 |            0/10 |
-| 0.3% / 1% / 14%        | stock recovery           |        £55,698 |         £47,729 |        £47,881 |            0/10 |
-| 0.3% / 1% / 15%        | stock recovery           |        £55,698 |         £47,563 |        £47,452 |            0/10 |
-| 0.3% / 1% / 16%        | stock recovery           |        £52,264 |         £45,137 |        £50,038 |            1/10 |
-| 0.5% / 1.5% / 18%      | stock recovery           |        £49,553 |         £44,115 |        £37,876 |            2/10 |
-| 0.2% / 0.8% / 18%      | stock recovery           |        £51,835 |         £46,871 |        £47,605 |            1/10 |
-| 0.2% / 0.8% / 24%      | stock recovery           |        £43,292 |         £40,459 |        £32,958 |            3/10 |
-| 0.5% / 1.5% / 9%       | selective 1, stock delay |        £56,516 |         £53,116 |        £49,441 |            0/10 |
-| 0.5% / 1.5% / 14%      | selective 1.5, delayed   |        £55,342 |         £45,939 |        £42,054 |            0/10 |
-| 2% / 6% / 14%          | selective 1.5, delayed   |        £37,307 |         £33,416 |        £23,077 |            4/10 |
-| 0.2% / 0.8% / 18%      | selective 1, delayed     |        £50,420 |         £45,223 |        £42,944 |            2/10 |
-| 0.2% / 0.8% / 16%      | generous, delayed        |        £51,689 |         £51,040 |        £48,328 |            0/10 |
+| Low/medium/high chance | Recovery experiment         | Well-run money | Hands-off money | Reckless money | Reckless closed |
+| ---------------------- | --------------------------- | -------------: | --------------: | -------------: | --------------: |
+| 0.5% / 1.5% / 12%      | stock recovery              |        £56,290 |         £53,253 |        £48,119 |            0/10 |
+| 0.3% / 1% / 14%        | stock recovery              |        £55,698 |         £47,729 |        £47,881 |            0/10 |
+| 0.3% / 1% / 15%        | stock recovery              |        £55,698 |         £47,563 |        £47,452 |            0/10 |
+| 0.3% / 1% / 14%        | stock recovery, 15-30 delay |        £56,493 |         £48,106 |        £49,633 |            0/10 |
+| 0.3% / 1% / 15%        | stock recovery, 15-30 delay |        £55,813 |         £47,533 |        £48,942 |            0/10 |
+| 0.3% / 1% / 16%        | stock recovery              |        £52,264 |         £45,137 |        £50,038 |            1/10 |
+| 0.5% / 1.5% / 18%      | stock recovery              |        £49,553 |         £44,115 |        £37,876 |            2/10 |
+| 0.2% / 0.8% / 18%      | stock recovery              |        £51,835 |         £46,871 |        £47,605 |            1/10 |
+| 0.2% / 0.8% / 24%      | stock recovery              |        £43,292 |         £40,459 |        £32,958 |            3/10 |
+| 0.5% / 1.5% / 9%       | selective 1, stock delay    |        £56,516 |         £53,116 |        £49,441 |            0/10 |
+| 0.5% / 1.5% / 14%      | selective 1.5, delayed      |        £55,342 |         £45,939 |        £42,054 |            0/10 |
+| 2% / 6% / 14%          | selective 1.5, delayed      |        £37,307 |         £33,416 |        £23,077 |            4/10 |
+| 0.2% / 0.8% / 18%      | selective 1, delayed        |        £50,420 |         £45,223 |        £42,944 |            2/10 |
+| 0.2% / 0.8% / 16%      | generous, delayed           |        £51,689 |         £51,040 |        £48,328 |            0/10 |
 
 Here "delayed" means a 15-30 day recovery delay rather than 7-42 days. "Selective 1" and "selective 1.5" used means exponents 1 and 1.5 with maximum gross share 1, zero-noise threshold 0.05, noise exponent 0.25 and collection cost 0.05. "Generous" kept the stock means exponent 0.2, with maximum gross share 1, zero-noise threshold 0.05, noise exponent 0.25 and collection cost 0.10. Other uniform-recovery and stronger-recovery variants at high chances from 18% to 28% were also measured; they either removed reckless closures, put hands-off above well-run, or pushed the well-run median further down.
 
-The screen exposes the conflict directly. Settings around 14% high-risk default reach the well-run profit band but produce no reckless closures. Settings around 18% begin to close reckless banks but leave the well-run median near £50,000. Recovery percentage cannot remove the initial write-off shock: the loan is written off in full first and recovered only later. Making recovery faster or more generous rescues the reckless bank as well as the careful one; making it weaker or later increases failures but also lowers the well-run median. Raising low/medium default frequency creates liquidity failures — the 2%/6%/14% row closed 4/10 reckless banks — but the write-off cost and the resulting interruption to lending are far too large for the well-run bank.
+The screen exposes the conflict directly. Settings around 14% high-risk default reach the well-run profit band but produce no reckless closures. Isolating recovery timing makes the same point: with otherwise stock recovery, the 15-30 day delay rows keep the well-run median in band but produce no reckless closures in the screen, and the reckless median rises above hands-off — evidence that cheap credit benefits the larger reckless book at least as much as the careful one. Settings around 18% begin to close reckless banks but leave the well-run median near £50,000. Recovery percentage cannot remove the initial write-off shock: the loan is written off in full first and recovered only later. Making recovery faster or more generous rescues the reckless bank as well as the careful one. Making recovery weaker generally increases failures but also lowers the well-run median; merely withholding recovery until after the first notice window is not enough to create the required failures. Raising low/medium default frequency creates liquidity failures — the 2%/6%/14% row closed 4/10 reckless banks — but the write-off cost and the resulting interruption to lending are far too large for the well-run bank.
 
 ### Growth-side frontier: 0.3% / 1% / 14%, stock recovery
 
