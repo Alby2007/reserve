@@ -53,6 +53,7 @@ function fixtureWorld(options: { balancePence: number; close?: boolean }): World
     balance: toMoney(options.balancePence),
     interestRemainder: 0,
     cashPaidTodayPence: 0,
+    lastPartMoveDay: null,
     leaving: true,
   });
   return world;

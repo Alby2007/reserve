@@ -15,11 +15,10 @@ import {
   DEFAULT_STARTING_CASH_PENCE,
   DEFAULT_CURRENT_ACCOUNT_FEE_PENCE,
   ASHCOMBE_POPULATION,
-  RIVAL_NAME,
-  RIVAL_SAVINGS_RATE_BPS_FIXED,
   STARTING_TRUST,
   TRANSIT_FEE_PENCE,
 } from './constants.js';
+import { createRivalState, TOWN_RIVALS, type RivalState, type TownLogEntry } from './rival.js';
 import { ACCOUNT_IDS, createInitialLedger, postTransaction, type LedgerState } from './ledger.js';
 import type { TilePosition } from './grid.js';
 import { toMoney, type Money } from './money.js';
@@ -224,6 +223,9 @@ export interface SavingsAccount {
   /** Cash paid out to this account today under the daily cash limit, in
    * pence. Reset at midnight; meaningless while the limit is off. */
   cashPaidTodayPence: number;
+  /** Sim day of the account's most recent part move to the rival, or null if
+   * never. The cooldown counts from the decision, not the visit. */
+  lastPartMoveDay: number | null;
 }
 
 export interface TownServiceHistoryDay {
@@ -235,11 +237,13 @@ export interface TownServiceHistoryDay {
 }
 
 export interface PendingTownVisit {
-  kind: 'joiner' | 'leaver' | 'collection';
+  kind: 'joiner' | 'leaver' | 'collection' | 'part-move';
   product: DepositProduct;
   accountId: string | null;
   person: Person;
   minute: number;
+  /** Part moves carry the amount decided at midnight; absent otherwise. */
+  amountPence?: number;
 }
 
 export interface DepositMovementTally {
@@ -261,6 +265,14 @@ export interface TownState {
   population: number;
   rivalName: string;
   rivalSavingsRateBps: number;
+  rivalCurrentAccountFeePence: number;
+  /** Castlegate's machinery: its own random stream, any running offer and the
+   * season tallies its reviews judge. */
+  rival: RivalState;
+  /** The town log: why people joined, left or moved money, newest first,
+   * capped at RIVAL_RULES.logKeepLines. Display-only — nothing in the
+   * simulation reads it back into behaviour. */
+  log: TownLogEntry[];
   trust: number;
   /** Sim day of the most recent midnight processing that saw refused
    * withdrawals, or null if none ever. The faster recovery tiers apply only
@@ -297,7 +309,7 @@ export interface Customer {
   serviceDurationTicks: number | null;
   served: boolean;
   joinerLossCounted: boolean;
-  visitType: 'joiner' | 'leaver' | 'holder' | 'loan' | 'collection';
+  visitType: 'joiner' | 'leaver' | 'holder' | 'loan' | 'collection' | 'part-move';
   product: DepositProduct | null;
   accountId: string | null;
   /** The population member visiting; set for loan applicants, null otherwise. */
@@ -830,8 +842,11 @@ export function createWorld(config: WorldConfig): World {
       id: 'ashcombe',
       name: 'Ashcombe',
       population: ASHCOMBE_POPULATION,
-      rivalName: RIVAL_NAME,
-      rivalSavingsRateBps: RIVAL_SAVINGS_RATE_BPS_FIXED,
+      rivalName: TOWN_RIVALS.ashcombe.name,
+      rivalSavingsRateBps: TOWN_RIVALS.ashcombe.savingsRateBps,
+      rivalCurrentAccountFeePence: TOWN_RIVALS.ashcombe.currentAccountFeePence,
+      rival: createRivalState(config.seed),
+      log: [],
       trust: STARTING_TRUST,
       lastRefusalDay: null,
       serviceHistory: [],

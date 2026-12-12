@@ -21,6 +21,7 @@ import {
   STAFF_QUIT_UNPAID_DAYS,
   INSOLVENCY_CLEAR_MIDNIGHTS,
   SAVINGS_RATE_STEP_BPS,
+  RIVAL_RULES,
 } from './constants.js';
 import { getBranchVaultCashCapacity } from './banking.js';
 import { tileCapitalComponentSum } from './tileComponents.js';
@@ -36,6 +37,7 @@ import { customerTileWalkable } from './movement.js';
 import { validateStaffProfile } from './staffProfile.js';
 import { isPlotId } from './plots.js';
 import { worldTimeAtTick } from './time.js';
+import type { LogDriver, RivalOffer, RivalState, TownLogEntry, TownLogKind } from './rival.js';
 import { itemTiles, vaultCashAccountId } from './world.js';
 import {
   createLivelihoodPrng,
@@ -862,7 +864,8 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       visitType !== 'joiner' &&
       visitType !== 'leaver' &&
       visitType !== 'holder' &&
-      visitType !== 'loan'
+      visitType !== 'loan' &&
+      visitType !== 'part-move'
     ) {
       fail(`customer ${index} has an unknown visit type`);
     }
@@ -918,6 +921,12 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
         ((transactionType !== 'deposit' && transactionType !== 'withdraw') || accountId === null)
       ) {
         fail(`customer ${index} holder visit does not use an existing account`);
+      }
+      if (
+        visitType === 'part-move' &&
+        (transactionType !== 'withdraw' || accountId === null || product !== 'savings')
+      ) {
+        fail(`customer ${index} part-move visit is not a savings withdrawal`);
       }
     }
     return {
@@ -1462,6 +1471,7 @@ function normalizeWorld(value: unknown): World {
       interestRemainder: unknown;
       leaving: unknown;
       cashPaidTodayPence: unknown;
+      lastPartMoveDay: unknown;
     };
     const match = /^account-([1-9]\d*)$/.exec(record.id);
     if (match === null || savingsAccountIds.has(record.id)) invalid();
@@ -1502,6 +1512,12 @@ function normalizeWorld(value: unknown): World {
     ) {
       invalid();
     }
+    if (
+      record.lastPartMoveDay !== null &&
+      (!Number.isSafeInteger(record.lastPartMoveDay) || (record.lastPartMoveDay as number) < 0)
+    ) {
+      invalid();
+    }
     return {
       id: record.id,
       product: record.product as DepositProduct,
@@ -1512,6 +1528,7 @@ function normalizeWorld(value: unknown): World {
       interestRemainder: record.interestRemainder as number,
       leaving: record.leaving as boolean,
       cashPaidTodayPence: record.cashPaidTodayPence as number,
+      lastPartMoveDay: (record.lastPartMoveDay as number | null) ?? null,
     };
   });
   const nextSavingsAccountNumber = value['nextSavingsAccountNumber'];
@@ -1558,7 +1575,20 @@ function normalizeWorld(value: unknown): World {
   if (townRecord['name'] !== 'Ashcombe') invalid();
   if (townRecord['population'] !== 2_000) invalid();
   if (townRecord['rivalName'] !== 'Castlegate Building Society') invalid();
-  if (townRecord['rivalSavingsRateBps'] !== 200) invalid();
+  if (
+    !Number.isSafeInteger(townRecord['rivalSavingsRateBps']) ||
+    (townRecord['rivalSavingsRateBps'] as number) < RIVAL_RULES.savingsMinBps ||
+    (townRecord['rivalSavingsRateBps'] as number) > RIVAL_RULES.savingsMaxBps
+  ) {
+    invalid();
+  }
+  if (
+    !Number.isSafeInteger(townRecord['rivalCurrentAccountFeePence']) ||
+    (townRecord['rivalCurrentAccountFeePence'] as number) < RIVAL_RULES.feeMinPence ||
+    (townRecord['rivalCurrentAccountFeePence'] as number) > RIVAL_RULES.feeMaxPence
+  ) {
+    invalid();
+  }
   const trust = townRecord['trust'];
   if (!Number.isSafeInteger(trust) || (trust as number) < 0 || (trust as number) > 100) invalid();
   if (!Array.isArray(townRecord['serviceHistory']) || townRecord['serviceHistory'].length > 3) {
@@ -1641,7 +1671,7 @@ function normalizeWorld(value: unknown): World {
       if (!isRecord(visit)) invalid();
       const visitRecord = visit as Record<string, unknown>;
       const kind = visitRecord['kind'];
-      if (kind !== 'joiner' && kind !== 'leaver') invalid();
+      if (kind !== 'joiner' && kind !== 'leaver' && kind !== 'part-move') invalid();
       const product = visitRecord['product'];
       if (product !== 'savings' && product !== 'current') invalid();
       const accountId = visitRecord['accountId'];
@@ -1656,7 +1686,7 @@ function normalizeWorld(value: unknown): World {
       const person = requirePerson(visitRecord['person'], 'pending visit person');
       if (kind === 'joiner') {
         if (accountId !== null) invalid();
-      } else {
+      } else if (kind === 'leaver') {
         if (typeof accountId !== 'string' || pendingLeaverIds.has(accountId)) invalid();
         const account = savingsAccounts.find((candidate) => candidate.id === accountId);
         if (
@@ -1669,13 +1699,34 @@ function normalizeWorld(value: unknown): World {
           invalid();
         }
         pendingLeaverIds.add(accountId as string);
+      } else {
+        // part-move: the account must exist as a savings account belonging to
+        // this person, not already leaving, and the amount must be positive
+        // and within the balance.
+        if (typeof accountId !== 'string') invalid();
+        const account = savingsAccounts.find((candidate) => candidate.id === accountId);
+        const amountPence = visitRecord['amountPence'];
+        if (
+          account === undefined ||
+          account.product !== 'savings' ||
+          product !== 'savings' ||
+          account.leaving ||
+          account.person.name !== person.name ||
+          account.person.personality !== person.personality ||
+          !Number.isSafeInteger(amountPence) ||
+          (amountPence as number) <= 0 ||
+          (amountPence as number) > account.balance
+        ) {
+          invalid();
+        }
       }
       return {
-        kind: kind as 'joiner' | 'leaver',
+        kind: kind as 'joiner' | 'leaver' | 'part-move',
         product: product as DepositProduct,
         accountId: accountId as string | null,
         person,
         minute: minute as number,
+        ...(kind === 'part-move' ? { amountPence: visitRecord['amountPence'] as number } : {}),
       };
     },
   );
@@ -1708,12 +1759,120 @@ function normalizeWorld(value: unknown): World {
   ) {
     invalid();
   }
+  // Castlegate's machinery: the dedicated stream, any running offer, and the
+  // season tallies its reviews judge.
+  const rivalValue = townRecord['rival'];
+  if (!isRecord(rivalValue)) invalid();
+  const rivalRecord = rivalValue as Record<string, unknown>;
+  if (!isRecord(rivalRecord['prng'])) invalid();
+  const rivalPrngState = requireSafeInteger(
+    (rivalRecord['prng'] as Record<string, unknown>)['state'],
+    'rival prng state',
+    1,
+  );
+  if (rivalPrngState > 0xffffffff) invalid();
+  let rivalOffer: RivalOffer | null = null;
+  if (rivalRecord['offer'] !== null) {
+    if (!isRecord(rivalRecord['offer'])) invalid();
+    const offerRecord = rivalRecord['offer'] as Record<string, unknown>;
+    const offerStartDay = offerRecord['startDay'];
+    const offerEndDay = offerRecord['endDay'];
+    const offerRateBps = offerRecord['rateBps'];
+    if (!Number.isSafeInteger(offerStartDay) || (offerStartDay as number) < 0) invalid();
+    if (!Number.isSafeInteger(offerEndDay) || (offerEndDay as number) < 0) invalid();
+    if ((offerEndDay as number) <= (offerStartDay as number)) invalid();
+    if (
+      !Number.isSafeInteger(offerRateBps) ||
+      (offerRateBps as number) < RIVAL_RULES.savingsMinBps ||
+      (offerRateBps as number) > RIVAL_RULES.savingsMaxBps + RIVAL_RULES.offerPremiumBps
+    ) {
+      invalid();
+    }
+    rivalOffer = {
+      startDay: offerStartDay as number,
+      endDay: offerEndDay as number,
+      rateBps: offerRateBps as number,
+    };
+  }
+  const seasonTally = (field: string): { savings: number; current: number } => {
+    const source = rivalRecord[field];
+    if (!isRecord(source)) invalid();
+    const tally = source as Record<string, unknown>;
+    for (const product of ['savings', 'current'] as const) {
+      if (!Number.isSafeInteger(tally[product]) || (tally[product] as number) < 0) invalid();
+    }
+    return { savings: tally['savings'] as number, current: tally['current'] as number };
+  };
+  const rival: RivalState = {
+    prng: { state: rivalPrngState },
+    offer: rivalOffer,
+    seasonJoiners: seasonTally('seasonJoiners'),
+    seasonLeavers: seasonTally('seasonLeavers'),
+  };
+
+  // The town log: newest first, capped, each line carrying the structured
+  // fields the season summary counts.
+  if (!Array.isArray(townRecord['log']) || townRecord['log'].length > RIVAL_RULES.logKeepLines) {
+    invalid();
+  }
+  const log = (townRecord['log'] as unknown[]).map((entry): TownLogEntry => {
+    if (!isRecord(entry)) invalid();
+    const record = entry as Record<string, unknown>;
+    if (!Number.isSafeInteger(record['day']) || (record['day'] as number) < 0) invalid();
+    const kind = record['kind'];
+    if (kind !== 'joined' && kind !== 'left' && kind !== 'moved' && kind !== 'castlegate') {
+      invalid();
+    }
+    const product = record['product'];
+    if (product !== null && product !== 'savings' && product !== 'current') invalid();
+    const personName = record['personName'];
+    if (personName !== null && typeof personName !== 'string') invalid();
+    const driver = record['driver'];
+    if (
+      driver !== null &&
+      driver !== 'price' &&
+      driver !== 'service' &&
+      driver !== 'worry' &&
+      driver !== 'mood' &&
+      driver !== 'trust'
+    ) {
+      invalid();
+    }
+    const amountPence = record['amountPence'];
+    if (
+      amountPence !== null &&
+      (!Number.isSafeInteger(amountPence) || (amountPence as number) < 0)
+    ) {
+      invalid();
+    }
+    if (typeof record['text'] !== 'string') invalid();
+    // Contradiction checks: castlegate lines carry no person or driver, moved
+    // lines carry an amount, and person lines carry a product.
+    if (kind === 'castlegate' && (personName !== null || driver !== null)) invalid();
+    if (kind === 'moved' && (amountPence === null || personName === null)) invalid();
+    if ((kind === 'joined' || kind === 'left') && (personName === null || product === null)) {
+      invalid();
+    }
+    return {
+      day: record['day'] as number,
+      kind: kind as TownLogKind,
+      product: product as 'savings' | 'current' | null,
+      personName: personName as string | null,
+      driver: driver as LogDriver | null,
+      amountPence: amountPence as number | null,
+      text: record['text'] as string,
+    };
+  });
+
   const town: TownState = {
     id: 'ashcombe',
     name: 'Ashcombe',
     population: 2_000,
     rivalName: 'Castlegate Building Society',
-    rivalSavingsRateBps: 200,
+    rivalSavingsRateBps: townRecord['rivalSavingsRateBps'] as number,
+    rivalCurrentAccountFeePence: townRecord['rivalCurrentAccountFeePence'] as number,
+    rival,
+    log,
     trust: trust as number,
     lastRefusalDay: (townRecord['lastRefusalDay'] as number | null) ?? null,
     serviceHistory,

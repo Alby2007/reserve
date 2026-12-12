@@ -110,6 +110,7 @@ import {
   type LoanBookGroupRow,
 } from './livelihoodDisplay';
 import { REGULATOR_THIN_WARNING_MESSAGE } from './regulatorDisplay';
+import { seasonSummaryText } from './rivalDisplay';
 import { regulatorSpareCashPence } from './regulatorSpareCash';
 import { normaliseSaveName, type ReserveSaveFile, type SaveKind } from './saveFormat';
 import { defaultSaveName } from './saveViewModel';
@@ -214,6 +215,15 @@ export interface HudSnapshot {
   bankEnded: boolean;
   savingsRateBps: number;
   rivalSavingsRateBps: number;
+  rivalCurrentAccountFeePence: number;
+  /** Castlegate's running offer for new savers, if one is on: the rate it
+   * pays and the day it ends. No card or notice — the town panel is the
+   * only place this shows. */
+  rivalOffer: { rateBps: number; endDay: number } | null;
+  /** The town log, newest first, capped by the sim. Text carries the day. */
+  townLog: readonly { day: number; text: string }[];
+  /** The season summary line above the log, null before anything happens. */
+  townSeasonSummaryText: string | null;
   savingsAccountsOpen: number;
   savingsAccountLimit: number | null;
   savingsAccountCapacity: number;
@@ -1267,6 +1277,19 @@ export class GameController {
         this.world.regulator.state === 'closed' || this.world.insolvency.state === 'administration',
       savingsRateBps: this.world.savingsRateBps,
       rivalSavingsRateBps: this.world.town.rivalSavingsRateBps,
+      rivalCurrentAccountFeePence: this.world.town.rivalCurrentAccountFeePence,
+      rivalOffer:
+        this.world.town.rival.offer === null
+          ? null
+          : {
+              rateBps: this.world.town.rival.offer.rateBps,
+              endDay: this.world.town.rival.offer.endDay,
+            },
+      townLog: this.world.town.log.map((entry) => ({ day: entry.day, text: entry.text })),
+      townSeasonSummaryText: seasonSummaryText(
+        this.world.town.log,
+        worldTimeAtTick(this.world.tick).day,
+      ),
       savingsAccountsOpen: this.world.savingsAccounts.length,
       savingsAccountLimit: this.world.savingsAccountLimit,
       savingsAccountCapacity: getAccountCapacity(this.world),

@@ -650,3 +650,122 @@ dedicated caution stream, and the shock schedule up to the first shock is fixed 
 regardless of what the bank does. (Extra-check scheduling still draws per-loan when a shock
 lands, so second and later shocks can still drift — the first is the one that matters for
 measurement, and it is now clean.)
+
+## Living rival (Castlegate responds)
+
+_Measurement rows for the living-rival feature, revised rules: Castlegate reviews its terms
+weekly, competing only when it is losing on price, easing back toward its normal terms when
+pressure is off, and shaving costs in weak economies. Seeds 1-50 tuning, seeds 51-100
+confirmation, 120 elapsed days. The counterfactual rows freeze Castlegate at its opening
+terms — review act chance, offer inception and part moves all zeroed — and a frozen
+Castlegate consumes no randomness at all, so the frozen rows are bit-identical to the same
+code with the feature never written, and the comparison isolates the feature exactly._
+
+### Why the rules were revised
+
+The first measurement exposed a one-way ratchet in the original rules: the society raised
+whenever it was losing accounts, whatever the reason — but a bank with good service wins
+customers even at the same rate, so the society marched toward the 3.5% cap against any
+healthy bank (183 raises to 29 cuts on seeds 1-50) without winning anyone back, and the
+escalation killed non-responsive banks at +41 endings in fifty. The revision: compete only
+when losing on price, relax toward normal terms when not losing, shave costs only in weak
+economies. Everything below is the re-measurement at the revised rules.
+
+### Frequency, measured on immortal banks
+
+The frequency targets needed a measurement trick: the hands-off bank dies around day 78 on
+median, so raw per-game counts understate the rhythm — a game that ends at day 60 cannot
+produce a day-90 review. The clean rows give the hands-off bank £1,000,000 of starting cash,
+which nothing in 120 days can kill (zero endings in 100 runs), and count over the full
+exposure.
+
+Under the revised rules a trigger is scarce: a parity player almost never gives the society
+a price loss to answer, so movement must bootstrap from weak-economy cost shaves. The act
+chance was swept — the response is linear, and even the maximum cannot centre the band:
+
+|  Review act chance | Moves per 120 days, seeds 1-50 | seeds 51-100 | zero-move games |
+| -----------------: | -----------------------------: | -----------: | --------------: |
+|               0.50 |                           0.64 |         0.98 |         34 / 29 |
+|               0.75 |                           1.08 |         1.32 |         29 / 26 |
+|               0.90 |                           1.66 |         1.40 |         21 / 25 |
+| **1.00 (shipped)** |                       **2.06** |     **1.70** |     **17 / 21** |
+
+The shipped value is 1.0 — every triggered review acts — because anything lower is static,
+not sleepy. Even so the frequency only reaches the bottom of the two-to-five band on the
+tuning set and sits under it on the confirmation set. The scarcity is structural, measured
+directly: in **38 of 100 games no review trigger fires at all** in 120 days — those seeds
+are static even when every trigger acts — and in the games that do bootstrap into the
+oscillation, the count lands inside the band (29/50 and 23/50 games). The distribution is
+bimodal, and the act-chance lever the brief names cannot deliver the band's centre because
+the trigger conditions, not the roll, are the binding constraint. Offers are unaffected by
+any of this and land on target: mean **1.80 and 1.96 per 120 days**.
+
+The ratchet — the revision's actual target — is fixed: move directions in the hands-off
+rows now run **47 raises to 56 cuts** (seeds 1-50) and **37 raises to 48 cuts** (seeds
+51-100), a slight bias toward easing, because a parity player never provokes a competitive
+raise at all and the weak-economy shaves must be repaid upward. Final rival rates no longer
+march to the cap.
+
+### Price response and drain attribution
+
+| Check                                  | Target                                        |           seeds 1-50 |         seeds 51-100 |
+| -------------------------------------- | --------------------------------------------- | -------------------: | -------------------: |
+| Savings at 3% from day 1               | Castlegate raises at least once in most games |          50/50 games |          50/50 games |
+| Savings at 1% from day 1               | Castlegate never raises                       |           0/50 games |           0/50 games |
+| Savings at 1%, median day-120 deposits | drains faster than at 2%                      | £110,104 vs £335,894 | £113,104 vs £326,736 |
+| Log blame for the 1% drain             | mostly the rate                               |            76% price |            77% price |
+
+The 3% row shows the breathing equilibrium the revision designed: the society raises in
+every game, but because the raise only fires while the player outbids it, the escalation
+overshoots and then relaxes — 44 of 50 games on both seed sets also see cuts, the move mix
+running to a mean 7.1 and 7.5 per 120 days of active competition, roughly one full
+overshoot-and-relax cycle a quarter. The 1% row is the mirror: never a single competitive
+raise anywhere, only weak-economy cost shaves (35/50 and 28/50 games see cuts), while the
+drain kills the hands-off bank in 45 and 43 of 50 games with price dominating the leaver
+blame. Drain attribution is unchanged in shape from the first measurement: outright
+closures carry over 99% of the money, part moves a trickle — at a gap that large the
+rate-chasers simply leave.
+
+### Survival
+
+The survival target — closures plus administrations no more than 3 above the frozen
+counterfactual — measured on the two rows the revision asks for:
+
+| Row                                                               | seeds 1-50 endings | seeds 51-100 endings |
+| ----------------------------------------------------------------- | -----------------: | -------------------: |
+| Hands-off (never touches a control), live versus frozen           |    13 vs 9, **+4** |     16 vs 18, **−2** |
+| Competing (matches upward pressure, relaxes down), live vs frozen |     7 vs 1, **+6** |       5 vs 4, **+1** |
+
+The hands-off row is the revision's vindication: under the original rules the
+non-responsive catastrophe read +41, and under the revision even the fully passive bank is
+within noise of the counterfactual — plus four on the tuning set, and negative on the
+confirmation set, where the live rival coincides with slightly fewer deaths. The mechanism
+is exactly the design: at price parity the society has no competitive trigger at all, so
+nothing escalates, and in the weak economies that correlate with the bank's own bad seasons
+the society is if anything shaving its rate — a small accidental subsidy to the struggling
+player.
+
+The competing row needs honest reading. The deltas are +6 and +1, and the deaths are not
+rate wars: every live-only death bar one happened with Castlegate never raising at all —
+the society only cut, or never moved — and the dead games share one signature, a trust
+collapse to zero that the same seed's frozen run never suffers (frozen minimum trust 40 in
+every case). The revised rival barely moves against a competing bank; what little it does
+perturbs migration noise during stress episodes, and marginal banks tip differently.
+Counts this small carry wide noise — the two seed sets bracket the target rather than
+missing it consistently — and the first measurement's residual deaths had the same shape
+under rules that moved far more. The honest position: the escalation lethality is gone,
+what remains is tail noise around stress episodes, and the tuning-set excess is documented
+rather than tuned away because no lever in the brief's letter reaches it.
+
+Median day-120 money, information only: hands-off rows ratio 0.907 (seeds 1-50) and 1.011
+(seeds 51-100); competing rows ratio 1.124 and 1.092 — the competing bank ends slightly
+richer with the live rival than without, because the society's weak-economy shaves hand the
+player free price advantage exactly when times are hard.
+
+### The force-offer lever
+
+For the offer experiments the harness can force an offer through the same machinery the
+nightly scheduler uses (`forceRivalOffer`), standing in for a game that happens to draw
+one: a forced offer materially lifts part-move counts within its window (seed 1: 9 moves
+for £3,726 versus 2 for £915 unforced), confirming both that the lever works and that the
+part-move channel responds to the offer premium as designed.

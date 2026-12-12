@@ -13,7 +13,7 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 15_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 45;
+export const SAVE_VERSION = 46;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -263,6 +263,51 @@ export const BANK_RUN_RULES = {
   // A run wave must also be this many accounts in absolute terms: one closure
   // in a small new bank is not a run.
   leaverWaveMinimumAccounts: 5,
+};
+
+/**
+ * Castlegate Building Society — the living rival. Plain data rather than
+ * constants so the tuning harness can vary them in process, the same approach
+ * as BANK_RUN_RULES; nothing in normal play ever mutates them. Castlegate is
+ * sleepy: it reviews its terms once a game season and acts only some of the
+ * time even when a trigger is met.
+ */
+export const RIVAL_RULES = {
+  /** Days between reviews — one game season. */
+  reviewPeriodDays: 7,
+  /** Chance a triggered review actually moves; the rest of the time it holds.
+   * Under the revised rules a trigger is scarce — the society only competes
+   * when it is losing on price, and against a parity player that barely
+   * happens — so every trigger acts. Even then the frequency only reaches the
+   * bottom of the brief's two-to-five band (mean ~1.7-2.1 per 120 days, with
+   * a third or more of games entirely static). Lower chances measured worse:
+   * a half sits under one move a quarter. The sleepiness now lives in the
+   * trigger conditions and the one-step-a-season bound, not the roll. */
+  reviewActChance: 1,
+  /** A review counts as losing when net joiners that season reach whichever
+   * is larger of this many people or the share of the player's accounts. */
+  losingMinPeople: 3,
+  losingAccountShare: 0.02,
+  savingsStepBps: 25,
+  savingsMinBps: 100,
+  savingsMaxBps: 350,
+  feeStepPence: 25,
+  feeMinPence: 50,
+  feeMaxPence: 200,
+  /** Nightly chance an offer starts while none is running. Offers cost the
+   * player nothing to see: no card, no notice, just the town panel and log. */
+  offerNightlyChance: 1 / 46,
+  offerDurationDays: 14,
+  offerPremiumBps: 100,
+  /** Rate-chasers: the rival rate (including any offer) must beat the
+   * player's savings rate by at least this much before bargain-hunters
+   * start moving part of their money. */
+  partMoveGapBps: 50,
+  partMoveNightlyChance: 0.02,
+  partMoveMinShare: 0.25,
+  partMoveMaxShare: 0.5,
+  partMoveCooldownDays: 14,
+  logKeepLines: 50,
 };
 
 /**

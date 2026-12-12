@@ -45,6 +45,7 @@ function addAccount(world: World, id: string, balance: number, leaving = false):
     balance: toMoney(balance),
     interestRemainder: 0,
     cashPaidTodayPence: 0,
+    lastPartMoveDay: null,
     leaving,
   });
 }
@@ -86,6 +87,7 @@ describe('M5 part 3 town formulas', () => {
         balance: toMoney(1),
         interestRemainder: 0,
         cashPaidTodayPence: 0,
+        lastPartMoveDay: null,
         leaving: false,
       });
     }

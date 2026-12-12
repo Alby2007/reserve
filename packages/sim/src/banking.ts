@@ -19,6 +19,8 @@ import { noteMissedWithdrawal } from './insolvency.js';
 import { noteRegulatorDeposit } from './regulator.js';
 import { deskCashAccountId, ensureAssetAccount, getCashBalance } from './world.js';
 import { shockCoversDay, type Livelihood } from './livelihoods.js';
+import { joinerLogText, leaverLogText, movedLogText, pushLogLine } from './rival.js';
+import { joinerDriver, leaverDriver } from './townAppeal.js';
 import { toMoney, type Money } from './money.js';
 import { reachableMovementTiles } from './movement.js';
 import { nextPrng } from './prng.js';
@@ -424,8 +426,20 @@ export function completeCustomerTransaction(
       interestRemainder: 0,
       cashPaidTodayPence: 0,
       leaving: false,
+      lastPartMoveDay: null,
     });
     world.town.depositMovementToday[product].opened += 1;
+    const joinedDay = worldTimeAtTick(world.tick).day;
+    const joinedDriver = joinerDriver(world, product);
+    world.town.log = pushLogLine(world.town.log, {
+      day: joinedDay,
+      kind: 'joined',
+      product,
+      personName: customer.person.name,
+      driver: joinedDriver,
+      amountPence: null,
+      text: joinerLogText(joinedDay, customer.person.name, product, joinedDriver),
+    });
     customer.accountId = id;
     postTransaction(
       world.ledger,
@@ -543,6 +557,18 @@ export function completeCustomerTransaction(
   }
   if (servedAmount > 0) {
     account.balance = toMoney(account.balance - servedAmount);
+    if (customer.visitType === 'part-move') {
+      const movedDay = worldTimeAtTick(world.tick).day;
+      world.town.log = pushLogLine(world.town.log, {
+        day: movedDay,
+        kind: 'moved',
+        product: account.product,
+        personName: account.person.name,
+        driver: 'price',
+        amountPence: servedAmount,
+        text: movedLogText(movedDay, account.person.name),
+      });
+    }
     postTransaction(
       world.ledger,
       world.tick,
@@ -600,6 +626,19 @@ export function completeCustomerTransaction(
     figures.withdrawalsLimited += 1;
   }
   if (customer.transactionType === 'close' && !(limitBit && account.balance > 0)) {
+    const closedDay = worldTimeAtTick(world.tick).day;
+    const closedDriver = leaverDriver(world, account);
+    world.town.log = pushLogLine(world.town.log, {
+      day: closedDay,
+      kind: 'left',
+      product,
+      personName: account.person.name,
+      driver: closedDriver,
+      // The closing balance, for the measurement's drain attribution; the
+      // panel never shows it.
+      amountPence: account.balance,
+      text: leaverLogText(closedDay, account.person.name, product, closedDriver),
+    });
     world.savingsAccounts = world.savingsAccounts.filter(
       (candidate) => candidate.id !== account.id,
     );

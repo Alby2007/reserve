@@ -520,10 +520,11 @@ when nobody is on the plot, the loop multiplies the selected speed by eight, exc
 
 ## Town, rivalry and switching
 
-`world.town` is plain saved state for Ashcombe: population 2,000, Castlegate Building Society at
-a fixed 2% savings rate and £1 current-account fee, integer trust, the last three counter-service
-days, pending product joiner and leaver visits, and the previous night's total and per-product
-switching counts. `world.services` records whether the bank offers savings, current accounts and
+`world.town` is plain saved state for Ashcombe: population 2,000, Castlegate Building Society's
+current savings rate and current-account fee (starting at 2% and £1, then moving under the
+review rules below), integer trust, the last three counter-service days, pending product joiner
+and leaver visits, the town log, and the previous night's total and per-product switching
+counts. `world.services` records whether the bank offers savings, current accounts and
 personal loans; `service.set {service, enabled}` toggles each service. Deposit accounts carry a
 `savings` or `current` product and remain in one shared list. `packages/sim/src/town.ts` owns the
 nightly trust, service, per-product appeal, joining, leaving and visit-scheduling rules; it runs
@@ -577,6 +578,57 @@ the loyal factor is 0.4 for loyal people. If the product's chances total more th
 staying accounts, they all scale down to that cap; `expectedLeavers(world, product)` is their sum
 after the cap, and leaving still applies while a service is off. The midnight order is: trust and
 service update, leaving rolls against current mood, then every mood below 70 rises by one.
+
+## The living rival
+
+Castlegate is a competitor, not a fixed price. `packages/sim/src/rival.ts` is a leaf module
+holding the society's data and pure decision rules; `packages/sim/src/townAppeal.ts` is the
+leaf extraction of the switching arithmetic (price, service and trust factors, leaver chances
+and the driver attribution) so `banking.ts` and the midnight orchestration in `town.ts` stay
+acyclic. Ashcombe's rival terms live in `TOWN_RIVALS` keyed by town id, the same approach as
+the livelihood mix. `world.town.rival` is the saved machinery: the society's own xorshift
+stream, any running offer, and the season's joiner and leaver tallies. Every Castlegate roll
+draws from that stream alone, so a frozen society is bit-identical to the pre-feature game —
+the stripped-hash pins and the parity suites prove it.
+
+Reviews happen at the midnight of every seventh day (days 7, 14, 21 and so on) and judge the
+season just ended: net joiners reaching the larger of three people or 2% of the player's
+accounts means the society is losing. The revision after the first measurement — the original
+rules ratcheted one way, because a service-led bank keeps winning customers at any rate:
+Castlegate now competes only when it is losing on price. A losing society raises its savings
+rate a quarter point only if the player pays more than it does, and cuts its fee 25p only if
+the player charges less; losing on service alone it holds. When it is not losing, competitive
+positions relax toward the normal terms (2% and £1) one step a review in any economy, and a
+comfortable society at or beyond its normal terms in a soft or slump economy shaves costs a
+further step — rate down toward the floor, fee up toward the cap. Otherwise it holds. Under the revised rules a trigger is scarce — a parity player
+almost never gives the society a price loss to answer — so every triggered review acts;
+the sleepiness lives in the trigger conditions and in each price moving at most one step a
+review within its bounds (1% to 3.5%, 50p to £2). Even so the frequency only reaches the
+bottom of the brief's two-to-five band, and a third or more of hands-off games see no moves
+at all — measurement moved the act chance back up from a quarter because anything lower sits
+under one move a quarter. Moves and offers are written to the town log;
+they produce no card, notice or pause.
+
+Offers start at a nightly 1/46 chance while none is running: the normal rate plus one point
+for a fortnight, priced as an advertised rate fixed at the start. The player's own savers —
+the people Castlegate is trying to tempt — measure leaving and part moves against the offer
+rate; joining is always judged against the normal rate, because Castlegate's existing
+customers are not offered the deal.
+
+Part moves are the rate-chasers' middle course. At the end of midnight processing, once the
+society's own decisions are done, every bargain-personality savings holder facing an effective
+gap of at least half a point gets a 2% nightly chance of a part move: an ordinary withdrawal
+visit the next day for a quarter to a half of the balance, the account staying open, at most
+once per account per fourteen days. The gap check comes first, so a frozen Castlegate consumes
+no draws at all.
+
+The town log (`world.town.log`, capped at fifty lines, newest first) records joins, closures,
+part moves and Castlegate's own moves with the day. Join and leave lines carry a short reason
+attributed deterministically — no draws — to the strongest driver: for leavers the largest of
+price, service, worry or the account's own mood by counterfactual elimination; for joiners the
+strongest pull among price, service and trust. Part-move lines carry the amount in
+structured fields for the measurement's drain attribution; closure amounts come from the
+deposit-movement bookkeeping instead, and the panel never shows amounts.
 
 Days have a kind by day number (first day is 1): day mod 7 = 5 is payday (x1.4), day mod 7 = 3 is
 market day (x1.15), all other days x0.9. `world.weather` stores today's and tomorrow's weather,

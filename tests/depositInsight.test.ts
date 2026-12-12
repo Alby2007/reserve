@@ -56,6 +56,7 @@ function addAccount(
     balance: toMoney(balancePence),
     interestRemainder: 0,
     cashPaidTodayPence: 0,
+    lastPartMoveDay: null,
     leaving: false,
   });
   const highest = world.savingsAccounts

@@ -72,6 +72,7 @@ function fixtureWorld(options: {
     balance: toMoney(options.balancePence),
     interestRemainder: 0,
     cashPaidTodayPence: 0,
+    lastPartMoveDay: null,
     leaving: options.leaving ?? false,
   });
   // The manual push bypasses the opening path, so the id counter must be

@@ -4,9 +4,28 @@ import {
   CUSTOMER_ARRIVAL_WEIGHTED_MINUTES,
   CUSTOMER_PEAK_END_MINUTE,
   CUSTOMER_PEAK_START_MINUTE,
-  RIVAL_CURRENT_ACCOUNT_FEE_PENCE,
   BANK_RUN_RULES,
+  RIVAL_RULES,
 } from './constants.js';
+import {
+  applyReviewMove,
+  pushLogLine,
+  reviewDecision,
+  reviewIsLosing,
+  rivalSavingsRateForLeavers,
+  rollOfferStarts,
+  rollReviewActs,
+  startOffer,
+  TOWN_RIVALS,
+} from './rival.js';
+import {
+  blendedPricePart,
+  leaverChances,
+  personPricePart,
+  productPricePart,
+  townServiceSummary,
+  type TownAppealSummary,
+} from './townAppeal.js';
 import { TOWN_LIVELIHOOD_MIXES } from './livelihoods.js';
 import { processLocalEconomyMidnight } from './localEconomy.js';
 import { isBankTrading, isBranchTrading } from './opening.js';
@@ -15,25 +34,23 @@ import { drawPerson } from './people.js';
 import { getPlotDefinition } from './plots.js';
 import { worldTimeAtTick } from './time.js';
 import { trustAppealFactor } from './trust.js';
-import type { DepositProduct, Person, Personality, TownServiceHistoryDay, World } from './world.js';
+import type { DepositProduct, Person, World } from './world.js';
 
 export { trustAppealFactor } from './trust.js';
-
-export interface TownServiceSummary {
-  service: number;
-  unhappyShare: number;
-  averageWaitMinutes: number;
-}
-
-export interface TownAppealSummary extends TownServiceSummary {
-  price: number;
-  trustFactor: number;
-  appeal: number;
-}
-
-function clamp(value: number, minimum: number, maximum: number): number {
-  return Math.min(maximum, Math.max(minimum, value));
-}
+export {
+  currentFeeAppeal,
+  expectedLeavers,
+  joinerDriver,
+  leaverCapShare,
+  leaverChances,
+  leaverDriver,
+  personPricePart,
+  productPricePart,
+  savingsRateAppeal,
+  townServiceSummary,
+  type TownAppealSummary,
+  type TownServiceSummary,
+} from './townAppeal.js';
 
 function highestTradingPlotJoinerFactor(world: World): number {
   return world.branches.reduce(
@@ -43,63 +60,6 @@ function highestTradingPlotJoinerFactor(world: World): number {
         : highest,
     0,
   );
-}
-
-export function townServiceSummary(history: readonly TownServiceHistoryDay[]): TownServiceSummary {
-  if (history.length === 0) return { service: 1.2, unhappyShare: 0, averageWaitMinutes: 0 };
-  const totals = history.reduce(
-    (total, day) => ({
-      served: total.served + day.served,
-      gaveUp: total.gaveUp + day.gaveUp,
-      turnedAway: total.turnedAway + day.turnedAway,
-      unservedAtClosing: total.unservedAtClosing + day.unservedAtClosing,
-      totalWaitMinutes: total.totalWaitMinutes + day.totalWaitMinutes,
-    }),
-    { served: 0, gaveUp: 0, turnedAway: 0, unservedAtClosing: 0, totalWaitMinutes: 0 },
-  );
-  const visits = totals.served + totals.gaveUp + totals.turnedAway + totals.unservedAtClosing;
-  const unhappyShare =
-    visits === 0 ? 0 : (totals.gaveUp + totals.turnedAway + totals.unservedAtClosing) / visits;
-  const averageWaitMinutes = totals.served === 0 ? 0 : totals.totalWaitMinutes / totals.served;
-  const service = clamp(
-    1.2 - 3 * unhappyShare - 0.02 * Math.max(0, averageWaitMinutes - 2),
-    0.5,
-    1.2,
-  );
-  return { service, unhappyShare, averageWaitMinutes };
-}
-
-export function savingsRateAppeal(playerRateBps: number, rivalRateBps: number): number {
-  const points = (playerRateBps - rivalRateBps) / 100;
-  return clamp(1 + 0.4 * points, 0.2, 2.5);
-}
-
-export function currentFeeAppeal(playerFeePence: number, rivalFeePence: number): number {
-  const poundsDifference = (rivalFeePence - playerFeePence) / 100;
-  return clamp(1 + 0.4 * poundsDifference, 0.2, 2.5);
-}
-
-function productPriceDifference(world: World, product: DepositProduct): number {
-  return product === 'savings'
-    ? (world.savingsRateBps - world.town.rivalSavingsRateBps) / 100
-    : (RIVAL_CURRENT_ACCOUNT_FEE_PENCE - world.currentAccountFeePence) / 100;
-}
-
-export function productPricePart(world: World, product: DepositProduct): number {
-  return clamp(1 + 0.4 * productPriceDifference(world, product), 0.2, 2.5);
-}
-
-export function personPricePart(
-  world: World,
-  product: DepositProduct,
-  personality: Personality,
-): number {
-  const multiplier = personality === 'bargain' ? 0.8 : 0.4;
-  return clamp(1 + multiplier * productPriceDifference(world, product), 0.2, 2.5);
-}
-
-function blendedPricePart(world: World, product: DepositProduct): number {
-  return 0.9 * productPricePart(world, product) + 0.1 * personPricePart(world, product, 'bargain');
 }
 
 export function getTownAppeal(
@@ -128,71 +88,12 @@ export function expectedJoiners(world: World, product: DepositProduct = 'savings
   );
 }
 
-function moodFactor(mood: number): number {
-  return mood >= 50 ? 1 : mood >= 25 ? 2 : 4;
-}
-
-function accountLeaverChance(world: World, account: World['savingsAccounts'][number]): number {
-  const appeal =
-    personPricePart(world, account.product, account.person.personality) *
-    townServiceSummary(world.town.serviceHistory).service *
-    trustAppealFactor(world.town.trust);
-  const panic =
-    account.person.personality === 'worrier'
-      ? 0.008 * Math.max(0, 35 - world.town.trust)
-      : 0.004 * Math.max(0, 30 - world.town.trust);
-  const loyalFactor = account.person.personality === 'loyal' ? 0.4 : 1;
-  return ((0.004 / (appeal * appeal)) * moodFactor(account.mood) + panic) * loyalFactor;
-}
-
-/**
- * The share of staying accounts that may decide to leave on one night. 15%
- * while trust holds at or above the floor, rising evenly to 30% at trust 0:
- * once a run has the town's ear there is no slow version of it.
- */
-export function leaverCapShare(trust: number): number {
-  const { leaverCapShareNormal, leaverCapShareAtZeroTrust, leaverCapTrustFloor } = BANK_RUN_RULES;
-  if (trust >= leaverCapTrustFloor) return leaverCapShareNormal;
-  if (trust <= 0) return leaverCapShareAtZeroTrust;
-  return (
-    leaverCapShareNormal +
-    ((leaverCapShareAtZeroTrust - leaverCapShareNormal) * (leaverCapTrustFloor - trust)) /
-      leaverCapTrustFloor
-  );
-}
-
-/** Per-account leaving chances for one product, after the staying cap. */
-export function leaverChances(world: World, product: DepositProduct): Map<string, number> {
-  const staying = world.savingsAccounts.filter(
-    (account) => account.product === product && !account.leaving,
-  );
-  const chances = new Map<string, number>();
-  let total = 0;
-  for (const account of staying) {
-    const chance = accountLeaverChance(world, account);
-    chances.set(account.id, chance);
-    total += chance;
-  }
-  const cap = staying.length * leaverCapShare(world.town.trust);
-  if (total > cap) {
-    const scale = cap / total;
-    for (const [id, chance] of chances) chances.set(id, chance * scale);
-  }
-  return chances;
-}
-
 /** Nightly trust loss for a visible withdrawal queue, in proportion to how far
  * yesterday's peak passed the threshold, capped per night. */
 export function queueTrustLoss(peak: number): number {
   const { queueThreshold, queueTrustCostPerPerson, queueTrustCostCapPerNight } = BANK_RUN_RULES;
   if (peak <= queueThreshold) return 0;
   return Math.min(queueTrustCostCapPerNight, (peak - queueThreshold) * queueTrustCostPerPerson);
-}
-
-export function expectedLeavers(world: World, product: DepositProduct = 'savings'): number {
-  let expected = 0;
-  for (const chance of leaverChances(world, product).values()) expected += chance;
-  return expected;
 }
 
 function roundByChance(world: World, value: number): number {
@@ -375,6 +276,105 @@ export function processTownMidnight(world: World): void {
     }
   }
 
+  // Castlegate. The season tallies accumulate tonight's decisions first, then
+  // the review judges the season just ended: reviews happen on season
+  // boundaries, days 7, 14, 21 and so on. All of Castlegate's own rolls draw
+  // from its dedicated stream, so the society's behaviour never perturbs the
+  // town's randomness.
+  world.town.rival.seasonJoiners.savings += joinersByProduct.savings;
+  world.town.rival.seasonJoiners.current += joinersByProduct.current;
+  world.town.rival.seasonLeavers.savings += leaversByProduct.savings;
+  world.town.rival.seasonLeavers.current += leaversByProduct.current;
+  if (today % RIVAL_RULES.reviewPeriodDays === 0) {
+    const economyWeak =
+      world.localEconomy.condition === 'soft' || world.localEconomy.condition === 'slump';
+    const savingsAccounts = world.savingsAccounts.filter(
+      (account) => account.product === 'savings',
+    ).length;
+    const currentAccounts = world.savingsAccounts.length - savingsAccounts;
+    const savingsLosing = reviewIsLosing(
+      world.town.rival.seasonJoiners.savings - world.town.rival.seasonLeavers.savings,
+      savingsAccounts,
+    );
+    const normalTerms = TOWN_RIVALS[world.town.id];
+    const savingsMove = reviewDecision(
+      'rate',
+      savingsLosing,
+      economyWeak,
+      world.savingsRateBps,
+      world.town.rivalSavingsRateBps,
+      normalTerms.savingsRateBps,
+    );
+    if (savingsMove !== 'hold' && rollReviewActs(world.town.rival)) {
+      const before = world.town.rivalSavingsRateBps;
+      const after = applyReviewMove(before, savingsMove, 'rate');
+      if (after !== before) {
+        world.town.rivalSavingsRateBps = after;
+        const pct = (after / 100).toFixed(2).replace(/\.?0+$/, '');
+        world.town.log = pushLogLine(world.town.log, {
+          day: today,
+          kind: 'castlegate',
+          product: null,
+          personName: null,
+          driver: null,
+          amountPence: null,
+          text: `Day ${today}: Castlegate ${savingsMove === 'raise' ? 'raised' : 'cut'} its savings rate to ${pct}%.`,
+        });
+      }
+    }
+    const feeLosing = reviewIsLosing(
+      world.town.rival.seasonJoiners.current - world.town.rival.seasonLeavers.current,
+      currentAccounts,
+    );
+    const feeMove = reviewDecision(
+      'fee',
+      feeLosing,
+      economyWeak,
+      world.currentAccountFeePence,
+      world.town.rivalCurrentAccountFeePence,
+      normalTerms.currentAccountFeePence,
+    );
+    if (feeMove !== 'hold' && rollReviewActs(world.town.rival)) {
+      const before = world.town.rivalCurrentAccountFeePence;
+      const after = applyReviewMove(before, feeMove, 'fee');
+      if (after !== before) {
+        world.town.rivalCurrentAccountFeePence = after;
+        const pounds = (after / 100).toFixed(2).replace(/\.?0+$/, '');
+        world.town.log = pushLogLine(world.town.log, {
+          day: today,
+          kind: 'castlegate',
+          product: null,
+          personName: null,
+          driver: null,
+          amountPence: null,
+          text: `Day ${today}: Castlegate ${feeMove === 'raise' ? 'raised' : 'cut'} its current account fee to £${pounds}.`,
+        });
+      }
+    }
+    world.town.rival.seasonJoiners = { savings: 0, current: 0 };
+    world.town.rival.seasonLeavers = { savings: 0, current: 0 };
+  }
+
+  // Offers start only while none is running; an offer never interrupts itself.
+  if (world.town.rival.offer === null || today >= world.town.rival.offer.endDay) {
+    if (world.town.rival.offer !== null && today >= world.town.rival.offer.endDay) {
+      world.town.rival.offer = null;
+    }
+    if (rollOfferStarts(world.town.rival)) {
+      world.town.rival.offer = startOffer(today, world.town.rivalSavingsRateBps);
+      const pct = (world.town.rival.offer.rateBps / 100).toFixed(2).replace(/\.?0+$/, '');
+      world.town.log = pushLogLine(world.town.log, {
+        day: today,
+        kind: 'castlegate',
+        product: null,
+        personName: null,
+        driver: null,
+        amountPence: null,
+        text: `Day ${today}: Castlegate is offering ${pct}% to new savers until day ${world.town.rival.offer.endDay}.`,
+      });
+    }
+  }
+
   for (const account of world.savingsAccounts) {
     if (account.mood < 70) account.mood += 1;
   }
@@ -430,5 +430,50 @@ export function processTownMidnight(world: World): void {
       person: account.person,
       minute: randomArrivalMinute(world),
     });
+  }
+
+  // Rate-chasers move part of their money before they think about leaving:
+  // bargain-hunting savers facing a gap of at least the rule size — against
+  // the offer rate while one runs — each get a nightly chance of a part move.
+  // A move is an ordinary counter withdrawal visit for a quarter to a half of
+  // the balance, drawn now; the account stays open, and one account moves at
+  // most once in the cooldown window. When the chance is zero the loop is
+  // skipped whole, so a frozen Castlegate consumes no draws at all. The roll
+  // runs after Castlegate's own midnight decisions, so rate-chasers — the
+  // most attentive customers in town — respond to a new offer or an ended one
+  // a night sooner than ordinary leavers do. It must run after the pending
+  // visits reset above, or tonight's move visits would be wiped.
+  if (RIVAL_RULES.partMoveNightlyChance > 0) {
+    const effectiveRival = rivalSavingsRateForLeavers(
+      world.town.rivalSavingsRateBps,
+      world.town.rival.offer,
+      today,
+    );
+    const gapBps = effectiveRival - world.savingsRateBps;
+    if (gapBps >= RIVAL_RULES.partMoveGapBps) {
+      const shareSpan = RIVAL_RULES.partMoveMaxShare - RIVAL_RULES.partMoveMinShare;
+      for (const account of world.savingsAccounts) {
+        if (account.product !== 'savings') continue;
+        if (account.person.personality !== 'bargain') continue;
+        if (account.leaving || account.balance <= 0) continue;
+        if (
+          account.lastPartMoveDay !== null &&
+          today - account.lastPartMoveDay < RIVAL_RULES.partMoveCooldownDays
+        )
+          continue;
+        if (nextPrng(world.prng) >= RIVAL_RULES.partMoveNightlyChance) continue;
+        const share = RIVAL_RULES.partMoveMinShare + nextPrng(world.prng) * shareSpan;
+        const amountPence = Math.max(1, Math.floor(account.balance * share));
+        account.lastPartMoveDay = today;
+        world.town.pendingVisits.push({
+          kind: 'part-move',
+          product: account.product,
+          accountId: account.id,
+          person: account.person,
+          minute: randomArrivalMinute(world),
+          amountPence,
+        });
+      }
+    }
   }
 }

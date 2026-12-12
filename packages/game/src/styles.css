@@ -1623,6 +1623,20 @@ button:disabled {
   color: #d8c26a;
 }
 
+.town-log {
+  margin-top: 0.9rem;
+}
+
+.town-log .town-log-season {
+  color: #d8c26a;
+  margin: 0.2rem 0;
+}
+
+.town-log ul {
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
 .mode-badge {
   padding: 0.1rem 0.5rem;
   border: 1px solid #aab7ad;

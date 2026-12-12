@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   ACCOUNT_IDS,
+  RIVAL_RULES,
   applyCommand,
   BANK_RUN_RULES,
   createWorld,
@@ -112,6 +113,7 @@ function addAccount(world: World, id: string, balancePence: number): void {
     balance: toMoney(balancePence),
     interestRemainder: 0,
     cashPaidTodayPence: 0,
+    lastPartMoveDay: null,
     leaving: false,
   });
 }
@@ -229,6 +231,27 @@ function runChainScenario(options: {
   }
   return { world, log, chainEvents, firstRefusalDay, runActiveDay, trustByDay };
 }
+
+// The run chain is about cash, queues and trust; the rival is noise in it.
+// Freeze Castlegate's reactions so the scenario plays out as tuned, and
+// restore the shared rules object afterwards for other files in the worker.
+const frozenRivalRules = {
+  reviewActChance: RIVAL_RULES.reviewActChance,
+  offerNightlyChance: RIVAL_RULES.offerNightlyChance,
+  partMoveNightlyChance: RIVAL_RULES.partMoveNightlyChance,
+};
+
+beforeAll(() => {
+  RIVAL_RULES.reviewActChance = 0;
+  RIVAL_RULES.offerNightlyChance = 0;
+  RIVAL_RULES.partMoveNightlyChance = 0;
+});
+
+afterAll(() => {
+  RIVAL_RULES.reviewActChance = frozenRivalRules.reviewActChance;
+  RIVAL_RULES.offerNightlyChance = frozenRivalRules.offerNightlyChance;
+  RIVAL_RULES.partMoveNightlyChance = frozenRivalRules.partMoveNightlyChance;
+});
 
 describe('bank runs: the whole chain', () => {
   it('runs from bad news through queues, a wave, empty tills and refusals to administration', () => {

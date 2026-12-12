@@ -8,7 +8,6 @@ import {
   MAX_LOAN_RATE_BPS,
   MAX_SAVINGS_RATE_BPS,
   MIN_LOAN_RATE_BPS,
-  RIVAL_CURRENT_ACCOUNT_FEE_PENCE,
   RIVAL_LOAN_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
   toMoney,
@@ -1944,7 +1943,9 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                   >
                     +
                   </button>
-                  <small>Castlegate {formatMoney(toMoney(RIVAL_CURRENT_ACCOUNT_FEE_PENCE))}</small>
+                  <small>
+                    Castlegate {formatMoney(toMoney(snapshot.rivalCurrentAccountFeePence))}
+                  </small>
                 </div>
                 <small>Weekly fee in 25p steps.</small>
               </section>
@@ -2014,9 +2015,18 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                   <dt>Castlegate prices</dt>
                   <dd>
                     {formatRateBps(snapshot.rivalSavingsRateBps)} /{' '}
-                    {formatMoney(toMoney(RIVAL_CURRENT_ACCOUNT_FEE_PENCE))} weekly
+                    {formatMoney(toMoney(snapshot.rivalCurrentAccountFeePence))} weekly
                   </dd>
                 </div>
+                {snapshot.rivalOffer !== null && (
+                  <div>
+                    <dt>Castlegate offer</dt>
+                    <dd>
+                      {formatRateBps(snapshot.rivalOffer.rateBps)} for new savers until day{' '}
+                      {snapshot.rivalOffer.endDay}
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt>Trust</dt>
                   <dd>{snapshot.town.trust} / 100</dd>
@@ -2121,6 +2131,27 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
               <p>
                 <small>Appeal 1.00 is level with Castlegate.</small>
               </p>
+              <div className="town-log" aria-label="Town log">
+                <strong>Town log</strong>
+                {snapshot.townSeasonSummaryText !== null && (
+                  <p className="town-log-season" role="status">
+                    <small>{snapshot.townSeasonSummaryText}</small>
+                  </p>
+                )}
+                {snapshot.townLog.length === 0 ? (
+                  <p>
+                    <small>Nothing yet. The town is still making up its mind.</small>
+                  </p>
+                ) : (
+                  <ul>
+                    {snapshot.townLog.map((entry, index) => (
+                      <li key={`${entry.day}-${index}`}>
+                        <small>{entry.text}</small>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </aside>
           )}
 

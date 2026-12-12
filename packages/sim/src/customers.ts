@@ -852,6 +852,27 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
   const account = world.savingsAccounts.find((candidate) => candidate.id === pending.accountId);
   if (account === undefined) return;
   if (pending.kind === 'leaver' && !account.leaving) return;
+  if (pending.kind === 'part-move') {
+    // A part move is pointless once the account is leaving anyway, and impossible
+    // once it is empty; otherwise it is an ordinary withdrawal visit carrying
+    // the amount decided at midnight, capped at what is still there.
+    if (account.leaving || account.balance <= 0) return;
+    const branch = randomBranch(
+      world,
+      world.branches.filter((candidate) => candidate.opened),
+    );
+    if (branch === null) return;
+    spawnCounterVisit(world, branch, {
+      visitType: 'part-move',
+      product: account.product,
+      accountId: account.id,
+      borrowerId: null,
+      person: account.person,
+      transactionType: 'withdraw',
+      transactionAmount: toMoney(Math.min(pending.amountPence ?? 0, account.balance)),
+    });
+    return;
+  }
   const isCollection = pending.kind === 'collection';
   const booking = isCollection
     ? world.branches

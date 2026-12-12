@@ -20,11 +20,12 @@ New banks start with savings on and the other two off; switches prevent only new
 applicants, so existing products and already scheduled joiners continue. The bank starts with
 £150,000 in central-bank reserves. Reserves earn 2% annually; savers are paid the
 player-controlled savings rate. That rate starts at 2%, can move from 0% to 10% in 0.25% steps,
-and is compared with a fixed 2% rival rate. Vault cash still earns nothing; this is deliberate,
+and is compared with Castlegate's savings rate, which starts at 2% but moves under its own
+review rules. Vault cash still earns nothing; this is deliberate,
 so cash handling and liquidity management retain a cost. Savings interest uses exact integer
 pence with remainders and posts at midnight for the day that has just ended. Current accounts pay
 no interest and charge a weekly fee set from £0 to £3 in £0.25 steps, starting at £1; Castlegate's
-fee is fixed at £1. At every seventh midnight after opening, each current account pays the
+fee starts at £1 and moves under the same review rules as its savings rate. At every seventh midnight after opening, each current account pays the
 smaller of the fee and its balance into fee income. The bank's money is reserves plus vault cash
 minus all customer deposits.
 
@@ -255,8 +256,23 @@ their × control or Escape.
 ## Town and rival customers as built
 
 Ashcombe has 2,000 people. Every deposit-account customer banks with the player for either or
-both products; everyone else is counted with Castlegate Building Society, whose savings rate is
-fixed at 2% and current-account fee at £1. Trust is a
+both products; everyone else is counted with Castlegate Building Society, whose savings rate and
+current-account fee start at 2% and £1 and then move under its own review rules: every seventh
+midnight the society judges the season just ended. It is a sleepy building society: a rule must
+fire before it moves at all, it moves at most one step a season, and against a quiet bank
+seasons can pass with nothing to answer. Losing enough customers to the player makes it compete,
+but only when the player is winning on price: it raises its savings rate a quarter point only
+if the player pays more, and cuts its fee 25p only if the player charges less — losing on
+service alone it holds. When the pressure is off it eases back toward its normal 2% and £1 a
+step at a time in any economy, and a comfortable society in a weak economy shaves a little
+more cost, within 1% to 3.5% and 50p to £2. Occasionally it runs a saver offer —
+the normal rate plus a point for a fortnight — which tempts the player's own savers toward
+leaving or moving part of their money but means nothing to people joining. Bargain-hunting
+savers facing a gap of at least half a point move a quarter to a half of their balance to
+Castlegate in an ordinary withdrawal visit, the account staying open, at most once a fortnight
+each. The Town panel shows Castlegate's current prices and any offer, a season summary line and
+the town log: joins, closures, part moves and the society's own moves, each with the day and a
+short reason worked out from whatever drove it. Trust is a
 whole number from 0 to 100 and starts at 40. A branch does not trade until the player completes
 its opening checklist and presses Open for business: banking hall with a working teller counter,
 usable vault, records office with a filing cabinet, and a hired teller. Opening is permanent.

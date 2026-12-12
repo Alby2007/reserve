@@ -4,7 +4,8 @@
  * directly testable in the node test environment.
  */
 
-export type CustomerVisitType = 'joiner' | 'leaver' | 'holder' | 'loan' | 'collection';
+export type CustomerVisitType =
+  'joiner' | 'leaver' | 'holder' | 'loan' | 'collection' | 'part-move';
 
 export type PersonFacing = 'north' | 'east' | 'south' | 'west';
 

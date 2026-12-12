@@ -240,6 +240,7 @@ function operatingWorldWithLeaver(
     balance: toMoney(50_000),
     interestRemainder: 0,
     cashPaidTodayPence: 0,
+    lastPartMoveDay: null,
     leaving: true,
   });
   if (shutDoors) send(world, { type: 'asset.sell', x: 4, y: 4, branchId: 'branch-1' });
