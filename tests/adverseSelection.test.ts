@@ -168,11 +168,11 @@ describe('adverse selection at approval', () => {
 
 describe('adverse-selection determinism and replay', () => {
   it('bumps the save version and rejects the prior version without migration', () => {
-    expect(SAVE_VERSION).toBe(46);
+    expect(SAVE_VERSION).toBe(47);
     const save = serialise(createWorld({ seed: 42 }));
-    expect(JSON.parse(save)).toMatchObject({ version: 46 });
-    const prior = save.replace('"version":46', '"version":45');
-    expect(() => deserialise(prior)).toThrow('unsupported save version: 45');
+    expect(JSON.parse(save)).toMatchObject({ version: 47 });
+    const prior = save.replace('"version":47', '"version":46');
+    expect(() => deserialise(prior)).toThrow('unsupported save version: 46');
   });
 
   it('same seed, same hash with population loans, including a save round-trip', () => {

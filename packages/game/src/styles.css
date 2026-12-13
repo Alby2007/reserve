@@ -620,6 +620,17 @@ button[aria-pressed='true'] {
   text-transform: uppercase;
 }
 
+.today-panel .figures-recent-line {
+  margin: 0.15rem 0 0.3rem;
+  color: #cbd5e1;
+}
+
+.staff-wage-bill {
+  margin: 0.25rem 0 0.4rem;
+  color: #e5e7eb;
+  font-size: 0.85rem;
+}
+
 .opening-card {
   position: absolute;
   z-index: 4;

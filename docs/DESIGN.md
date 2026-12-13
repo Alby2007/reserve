@@ -211,6 +211,21 @@ outcome is remembered per borrower and shown inline in the application log. Defa
 to the market after two years — but the bank remembers, and a prior defaulter is treated as
 high risk whatever the latest assessment says, so only loose lending will touch them.
 
+The Today panel adds the bank's own money up per day under a Money heading: income, wages,
+other costs and profit — income minus every cost — each in the same today and yesterday columns
+as the other rows, with the profit row renaming to Loss and reading positive when the day loses
+money. Income covers loan interest, reserve interest, account fees and loan recoveries; costs
+cover wages, savings interest, cash delivery and rush fees, emergency loan interest, loans
+written off, loans taken by the lender and losses on things sold; anything else falls into an
+"other" bucket so the rows always add up, and hovering income or other costs lists what is in
+them. Building and buying furniture are not costs here — they turn money into the building, so
+the player's money does not change — exactly as the ledger already treats them. Under the four
+rows, one line totals the completed days so far, up to seven: "Last 7 days: £1,640 profit, £234
+a day", using the real elapsed count in the first week, because single days swing with paydays
+and write-offs and the week is the honest answer to whether the bank is making money. The Staff
+panel opens with the same idea compressed to one line — the total daily wage bill of everyone
+hired, including staff waiting to start but never candidates.
+
 ## Region map and plots as built
 
 A new game opens on a plain-shape county map. No world exists and no game time passes there;

@@ -5,6 +5,7 @@ import { processBorrowerPopulationMidnight } from './borrowers.js';
 import { processLivelihoodShocksMidnight } from './livelihoods.js';
 import { processLoanRecoveriesMidnight, processLoansMidnight } from './loans.js';
 import { processCustomersTick, rollCustomerDailyFigures, spawnBankArrivals } from './customers.js';
+import { rollMoneyFigures } from './moneyFigures.js';
 import { processStaffTick } from './staff.js';
 import { processStaffPoolMidnight } from './staffPool.js';
 import { processSafes, processVaultDoors } from './tellerCash.js';
@@ -50,6 +51,9 @@ export function step(world: World): SimEvent[] {
     processBorrowerPopulationMidnight(world);
   }
   rollCustomerDailyFigures(world);
+  // The money figures roll at exactly the same point as the customer ones, so
+  // postings land in the same day-column in both systems.
+  rollMoneyFigures(world);
   if (worldTimeAtTick(world.tick).minuteOfDay === 0) {
     processTownMidnight(world);
     processLoanRecoveriesMidnight(world);

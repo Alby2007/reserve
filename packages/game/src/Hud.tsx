@@ -95,6 +95,12 @@ import {
   lenderPanelLines,
   lenderStatusBarText,
 } from './lenderDisplay';
+import {
+  moneyBreakdownTooltip,
+  moneyPeriodFigures,
+  moneyRecentDaysLine,
+  profitColumnAmount,
+} from './moneyDisplay';
 import type { GameController } from './gameController';
 import {
   inMarketBorrowersText,
@@ -868,7 +874,41 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
     serviceFactor: snapshot.depositMovement.serviceFactor,
     trustFactor: snapshot.depositMovement.trustFactor,
   });
-  const todayGroups: Array<{ heading: string; rows: Array<[string, string, string]> }> = [
+  const moneyToday = moneyPeriodFigures(snapshot.moneyMovementsToday, snapshot.ledgerAccountTypes);
+  const moneyYesterday = moneyPeriodFigures(
+    snapshot.moneyMovementsYesterday,
+    snapshot.ledgerAccountTypes,
+  );
+  const moneyLine = moneyRecentDaysLine(
+    snapshot.moneyRecentDays.map((entry) =>
+      moneyPeriodFigures(entry.movements, snapshot.ledgerAccountTypes),
+    ),
+  );
+  type FigureRow = [string, string, string] | [string, string, string, string];
+  const todayGroups: Array<{ heading: string; rows: FigureRow[] }> = [
+    {
+      heading: 'Money',
+      rows: [
+        [
+          'Income',
+          formatMoney(moneyToday.income),
+          formatMoney(moneyYesterday.income),
+          moneyBreakdownTooltip(moneyToday.incomeBreakdown),
+        ],
+        ['Wages', formatMoney(moneyToday.wages), formatMoney(moneyYesterday.wages)],
+        [
+          'Other costs',
+          formatMoney(moneyToday.otherCosts),
+          formatMoney(moneyYesterday.otherCosts),
+          moneyBreakdownTooltip(moneyToday.otherCostBreakdown),
+        ],
+        [
+          moneyToday.profit < 0 ? 'Loss' : 'Profit',
+          formatMoney(profitColumnAmount(moneyToday.profit, moneyToday.profit < 0)),
+          formatMoney(profitColumnAmount(moneyYesterday.profit, moneyToday.profit < 0)),
+        ],
+      ],
+    },
     {
       heading: 'Customers',
       rows: [
@@ -1303,15 +1343,32 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                 <section key={group.heading}>
                   <p className="figures-heading">{group.heading}</p>
                   <ul className="figures-list">
-                    {group.rows.map(([label, todayValue, yesterdayValue]) => (
-                      <li key={label}>
-                        <span>{label}</span>
+                    {group.rows.map(([label, todayValue, yesterdayValue, tooltip]) => (
+                      <li key={label} title={tooltip}>
                         <span>
-                          {todayValue} / {yesterdayValue}
+                          {label === 'Profit' || label === 'Loss' ? (
+                            <strong>{label}</strong>
+                          ) : (
+                            label
+                          )}
+                        </span>
+                        <span>
+                          {label === 'Profit' || label === 'Loss' ? (
+                            <strong>
+                              {todayValue} / {yesterdayValue}
+                            </strong>
+                          ) : (
+                            `${todayValue} / ${yesterdayValue}`
+                          )}
                         </span>
                       </li>
                     ))}
                   </ul>
+                  {group.heading === 'Money' && moneyLine !== null && (
+                    <p className="figures-recent-line">
+                      <small>{moneyLine.text}</small>
+                    </p>
+                  )}
                 </section>
               ))}
             </aside>
@@ -2436,6 +2493,9 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
               <div className="hud-panel-heading">
                 <strong>Staff</strong>
               </div>
+              <p className="staff-wage-bill">
+                Wages: {formatMoney(snapshot.staffWageBillPence)} a day
+              </p>
               <StaffMenu
                 catalog={peopleArtCatalog}
                 fireStaff={(staffId) => controller.fireStaff(staffId)}

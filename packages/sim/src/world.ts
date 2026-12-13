@@ -22,6 +22,7 @@ import { createRivalState, TOWN_RIVALS, type RivalState } from './rival.js';
 import type { TownLogEntry } from './townLog.js';
 import { ACCOUNT_IDS, createInitialLedger, postTransaction, type LedgerState } from './ledger.js';
 import type { TilePosition } from './grid.js';
+import { emptyMoneyFigures, type MoneyFiguresState } from './moneyFigures.js';
 import { toMoney, type Money } from './money.js';
 import { getPlotDefinition, isPlotId, type PlotId } from './plots.js';
 import { createPrngState, nextPrng, type PrngState } from './prng.js';
@@ -638,6 +639,7 @@ export interface World {
   nextStaffNumber: number;
   nextCustomerNumber: number;
   nextCustomerQueueNumber: number;
+  moneyFigures: MoneyFiguresState;
   customerFiguresToday: CustomerDailyFigures;
   customerFiguresYesterday: CustomerDailyFigures;
   loanFiguresToday: LoanDailyFigures;
@@ -866,6 +868,7 @@ export function createWorld(config: WorldConfig): World {
     nextStaffNumber: 1,
     nextCustomerNumber: 1,
     nextCustomerQueueNumber: 1,
+    moneyFigures: emptyMoneyFigures(ledger),
     customerFiguresToday: emptyCustomerDailyFigures(),
     customerFiguresYesterday: emptyCustomerDailyFigures(),
     loanFiguresToday: emptyLoanDailyFigures(),

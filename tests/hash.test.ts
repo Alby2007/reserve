@@ -6,6 +6,7 @@ import {
   stripEmergencyLenderState,
   stripInsolvencyState,
   stripLivelihoodState,
+  stripMoneyFiguresState,
   stripRivalState,
 } from './helpers/stripInsolvency.js';
 
@@ -96,15 +97,28 @@ import {
 //   midnight, so no review, offer or part-move roll has even happened in
 //   them. With the rival state stripped, the previous pins (19b68f459eb3879b,
 //   867ed7d6c0e05d50) reproduce exactly. Pins updated for the shape change.
+// - daily-profit milestone: the world gains `moneyFigures` — the per-day
+//   income/expense balance snapshots. The state is derived by reading ledger
+//   balances only: it consumes no PRNG draws and nothing in the simulation
+//   reads it back, so behaviour is bit-identical by construction. With the
+//   record stripped, the previous pins (015edfbce47f1b26, f0e7cc596b226fbd)
+//   reproduce exactly. Pins updated for the shape change only.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('015edfbce47f1b26');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('006c9361a5d445de');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('f0e7cc596b226fbd');
+    expect(hashWorld(world)).toBe('04bdbea6b83fac45');
+  });
+
+  it('reproduces the pre-profit pins exactly when only the money figures are stripped', () => {
+    expect(hashWorld(stripMoneyFiguresState(createWorld({ seed: 1 })))).toBe('015edfbce47f1b26');
+    const stepped = createWorld({ seed: 1 });
+    for (let index = 0; index < 50; index += 1) step(stepped);
+    expect(hashWorld(stripMoneyFiguresState(stepped))).toBe('f0e7cc596b226fbd');
   });
 
   it('reproduces the pre-rival pins exactly when only the rival state is stripped', () => {

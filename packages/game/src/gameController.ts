@@ -99,6 +99,8 @@ import {
   totalDepositsPence,
   unlentDepositsPence,
   unlentDepositStoragePence,
+  moneyMovementsToday as moneyMovementsTodaySim,
+  type MoneyDayMovements,
 } from '@reserve/sim';
 
 import type { DeepReadonly } from './deepReadonly';
@@ -342,6 +344,11 @@ export interface HudSnapshot {
   queuingCustomers: number;
   customerFiguresToday: CustomerDailyFigures;
   customerFiguresYesterday: CustomerDailyFigures;
+  moneyMovementsToday: Record<string, Money>;
+  moneyMovementsYesterday: Record<string, Money>;
+  moneyRecentDays: readonly MoneyDayMovements[];
+  ledgerAccountTypes: Record<string, string>;
+  staffWageBillPence: Money;
   loanFiguresToday: LoanDailyFigures;
   loanFiguresYesterday: LoanDailyFigures;
   loanRatesBps: World['loanRatesBps'];
@@ -1534,6 +1541,21 @@ export class GameController {
       queuingCustomers: getQueuingCustomerCount(getActiveBranch(this.world)),
       customerFiguresToday: { ...this.world.customerFiguresToday },
       customerFiguresYesterday: { ...this.world.customerFiguresYesterday },
+      moneyMovementsToday: moneyMovementsTodaySim(this.world),
+      moneyMovementsYesterday: { ...this.world.moneyFigures.yesterdayMovements },
+      moneyRecentDays: this.world.moneyFigures.recentDays.map((entry) => ({
+        day: entry.day,
+        movements: { ...entry.movements },
+      })),
+      ledgerAccountTypes: Object.fromEntries(
+        Object.entries(this.world.ledger.accounts).map(([accountId, account]) => [
+          accountId,
+          account.type,
+        ]),
+      ),
+      staffWageBillPence: getActiveBranch(this.world)
+        .staff.filter((staff) => !staff.fired)
+        .reduce((total, staff) => total + staff.dailyWagePence, 0) as Money,
     };
   }
 

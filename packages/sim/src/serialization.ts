@@ -33,6 +33,7 @@ import {
   type LedgerTransaction,
 } from './ledger.js';
 import { isMoneyValue, toMoney, type Money } from './money.js';
+import { MONEY_FIGURES_HISTORY_DAYS, incomeExpenseAccountIds } from './moneyFigures.js';
 import { customerTileWalkable } from './movement.js';
 import { validateStaffProfile } from './staffProfile.js';
 import { isPlotId } from './plots.js';
@@ -1271,6 +1272,87 @@ function normalizeWorld(value: unknown): World {
   if (balanceSum !== 0n) {
     fail('ledger account balances do not sum to zero');
   }
+
+  // Money figures are validated against the ledger itself: every key must be
+  // one of the ledger's income/expense accounts, and the start-of-day balances
+  // must cover exactly that set — anything else contradicts the account set
+  // the same save carries, so the save is corrupt rather than merely old.
+  const ledgerForTypes = {
+    accounts: Object.fromEntries(accountEntries),
+    balances: Object.fromEntries(balanceEntries),
+    transactions: [],
+    nextTransactionNumber: 1,
+  };
+  const incomeExpenseIds = new Set(incomeExpenseAccountIds(ledgerForTypes));
+  const movementsRecord = (
+    source: unknown,
+    field: string,
+    allowEmpty: boolean,
+  ): Record<string, Money> => {
+    if (!isRecord(source)) fail(`${field} must be an object`);
+    const movements: Record<string, Money> = {};
+    for (const [accountId, amount] of Object.entries(source)) {
+      if (!incomeExpenseIds.has(accountId)) {
+        fail(`${field} key ${accountId} is not an income or expense account`);
+      }
+      if (!isMoneyValue(amount)) {
+        fail(`${field} ${accountId} must be a safe integer number of pence`);
+      }
+      movements[accountId] = amount;
+    }
+    if (!allowEmpty || Object.keys(movements).length > 0) {
+      for (const accountId of incomeExpenseIds) {
+        if (!(accountId in movements)) {
+          fail(`${field} is missing income/expense account ${accountId}`);
+        }
+      }
+    }
+    return movements;
+  };
+  const moneyFiguresValue = value['moneyFigures'];
+  if (!isRecord(moneyFiguresValue)) {
+    fail('moneyFigures must be an object');
+  }
+  const startOfTodayBalances = movementsRecord(
+    moneyFiguresValue['startOfTodayBalances'],
+    'moneyFigures startOfTodayBalances',
+    false,
+  );
+  const yesterdayMovements = movementsRecord(
+    moneyFiguresValue['yesterdayMovements'],
+    'moneyFigures yesterdayMovements',
+    true,
+  );
+  if (!Array.isArray(moneyFiguresValue['recentDays'])) {
+    fail('moneyFigures recentDays must be an array');
+  }
+  if (moneyFiguresValue['recentDays'].length > MONEY_FIGURES_HISTORY_DAYS) {
+    fail('moneyFigures recentDays exceeds its history cap');
+  }
+  let previousMoneyDay = 0;
+  const recentDays = moneyFiguresValue['recentDays'].map(
+    (entry: unknown, index: number): World['moneyFigures']['recentDays'][number] => {
+      if (!isRecord(entry)) fail(`moneyFigures recentDays ${index} must be an object`);
+      const day = requireSafeInteger(entry['day'], `moneyFigures recentDays ${index} day`, 1);
+      if (day <= previousMoneyDay) {
+        fail('moneyFigures recentDays days must be strictly increasing');
+      }
+      previousMoneyDay = day;
+      return {
+        day,
+        movements: movementsRecord(
+          entry['movements'],
+          `moneyFigures recentDays ${index} movements`,
+          false,
+        ),
+      };
+    },
+  );
+  const moneyFigures: World['moneyFigures'] = {
+    startOfTodayBalances,
+    yesterdayMovements,
+    recentDays,
+  };
 
   if (!Array.isArray(value['ledger']['transactions'])) {
     fail('ledger transactions must be an array');
@@ -2719,6 +2801,7 @@ function normalizeWorld(value: unknown): World {
     customerFiguresYesterday,
     loanFiguresToday,
     loanFiguresYesterday,
+    moneyFigures,
     savingsRateBps: savingsRateBps as number,
     loanRatesBps,
     loanBandCapsPence,
