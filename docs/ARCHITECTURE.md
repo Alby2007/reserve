@@ -1247,7 +1247,9 @@ or mutate ledger internals.
 The filing-cabinet warning is display-only derivation over figures the snapshot already carried,
 owned by `filingDisplay.ts`: the amber count from 90% of cabinet capacity, the red full notice,
 and the player-limit exclusion are pure functions, and the 90% figure is a game-package constant
-because it is presentation tuning, not simulation. The card is unlike the other cards in two
+because it is presentation tuning, not simulation. In the header it renders dead last in the
+flex order — wrapping only ever moves items after the one that changed, so a warning with
+nothing after it cannot shift a button under the pointer however its width changes. The card is unlike the other cards in two
 ways. It is derived from the world each frame rather than from events — account growth is
 gradual, so no single tick "fills" the cabinets, and an event would either be noise or a lie —
 and it never touches the game speed, the first card that does not pause; the edge detector in

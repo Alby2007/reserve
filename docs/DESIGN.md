@@ -231,8 +231,10 @@ panel opens with the same idea compressed to one line — the total daily wage b
 hired, including staff waiting to start but never candidates.
 
 Filing space is the one capacity the bank runs out of in ordinary growth, so the header watches
-it: from 90% of cabinet capacity a short amber count ("Filing 362/400") sits beside the vault
-figure, turning red — "Filing full: turning new customers away" — the moment the cabinets are
+it: from 90% of cabinet capacity a short amber count ("Filing 362/400") sits at the very end
+of the header, after the speed buttons — placed there so appearing, changing or hiding it can
+never push another header item sideways under the pointer — turning red ("Filing full: turning
+new customers away") the moment the cabinets are
 full and joiners really are refused. The first time the cabinets fill, and again each time they
 fill after more space is added, a card says so in plain words with the fix — a filing cabinet
 in a valid office, at the real price and size — and deliberately does not pause: full cabinets
