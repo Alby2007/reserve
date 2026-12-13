@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   ACCOUNT_IDS,
@@ -387,17 +387,27 @@ describe('bank runs: saves', () => {
   });
 });
 
-describe('bank runs: zeroed rules are legacy behaviour', () => {
+describe('bank runs: zeroed rules switch the new costs off', () => {
   // The measurement harness and the fixed-seed attribution proofs tune through
-  // BANK_RUN_RULES overrides. These tests pin that the override points really
-  // do switch the new behaviour off: with the news costs at zero, the queue
-  // cost at zero and both cap shares equal, nothing the bank-runs milestone
-  // added can move the world. All three paths are guarded before they mutate
-  // and none consumes a PRNG draw, so a zeroed-rules run is bit-identical to
-  // the pre-run game by construction.
+  // BANK_RUN_RULES overrides. These tests are a controlled experiment on those
+  // override points: with the news costs at zero, the queue cost at zero and
+  // both cap shares equal, the specific mechanisms they tune — the trust costs
+  // and the trust-scaled leaver cap — take nothing and scale nothing. That is
+  // all they show. This is not the game as it was before bank runs: the
+  // milestone's state, processing and save shape are still present, and no
+  // claim is made about anything beyond the zeroed mechanisms themselves.
   const original = { ...BANK_RUN_RULES };
 
-  function useLegacyRules(): void {
+  // Belt and braces: every test in this file that tunes the global rules must
+  // hand them back even when it fails, or one failure would silently rewrite
+  // the rules for every later test in the file. The per-test try/finally
+  // blocks restore on the happy and unhappy paths; this afterEach catches
+  // anything a future test forgets.
+  afterEach(() => {
+    Object.assign(BANK_RUN_RULES, original);
+  });
+
+  function useZeroedRules(): void {
     BANK_RUN_RULES.trustCostNoticeServed = 0;
     BANK_RUN_RULES.trustCostLenderCalled = 0;
     BANK_RUN_RULES.trustCostLoansTaken = 0;
@@ -413,7 +423,7 @@ describe('bank runs: zeroed rules are legacy behaviour', () => {
   }
 
   it('a regulator notice costs no trust when its cost is zero', () => {
-    useLegacyRules();
+    useZeroedRules();
     try {
       const world = createWorld({ seed: 301, startingCash: 80_000_000 });
       buildOperatingBranch(world, 'branch-1');
@@ -422,8 +432,8 @@ describe('bank runs: zeroed rules are legacy behaviour', () => {
       setOwnMoney(world, -1000);
       const events = stepMidnightOnDay(world, 2);
       expect(eventsOfType(events, 'regulator.notice-served')).toHaveLength(1);
-      // Trust moves only by the ordinary nightly service gain, exactly as
-      // before the milestone: the notice itself takes nothing.
+      // With the cost tuned to zero the notice itself takes nothing: trust
+      // moves only by the ordinary nightly service gain in this experiment.
       expect(world.town.trust).toBeGreaterThanOrEqual(100);
     } finally {
       restoreRules();
@@ -431,7 +441,7 @@ describe('bank runs: zeroed rules are legacy behaviour', () => {
   });
 
   it('a queue over the threshold costs nothing when the queue cost is zero', () => {
-    useLegacyRules();
+    useZeroedRules();
     try {
       expect(queueTrustLoss(BANK_RUN_RULES.queueThreshold + 20)).toBe(0);
     } finally {
@@ -440,7 +450,7 @@ describe('bank runs: zeroed rules are legacy behaviour', () => {
   });
 
   it('the leaver cap is flat at every trust when both shares are equal', () => {
-    useLegacyRules();
+    useZeroedRules();
     try {
       expect(leaverCapShare(100)).toBeCloseTo(0.15);
       expect(leaverCapShare(10)).toBeCloseTo(0.15);

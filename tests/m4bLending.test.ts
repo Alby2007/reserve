@@ -509,9 +509,14 @@ describe('M4b part 3: your money and save validation fixes', () => {
     const parsed = JSON.parse(serialise(world)) as {
       world: { loanApplications: Array<Record<string, unknown>> };
     };
+    // Unconditional: two applications must exist or the corruption below
+    // never happens and the test would pass while proving nothing.
+    expect(parsed.world.loanApplications.length).toBeGreaterThanOrEqual(2);
     const first = parsed.world.loanApplications[0];
     const second = parsed.world.loanApplications[1];
-    if (first === undefined || second === undefined) return;
+    if (first === undefined || second === undefined) {
+      throw new Error('unreachable: length proven above');
+    }
     second['id'] = first['id'];
     expect(() => deserialise(JSON.stringify(parsed))).toThrow(/Invalid save/);
   });
