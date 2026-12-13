@@ -37,7 +37,8 @@ import { customerTileWalkable } from './movement.js';
 import { validateStaffProfile } from './staffProfile.js';
 import { isPlotId } from './plots.js';
 import { worldTimeAtTick } from './time.js';
-import type { LogDriver, RivalOffer, RivalState, TownLogEntry, TownLogKind } from './rival.js';
+import type { RivalOffer, RivalState } from './rival.js';
+import type { LogDriver, TownLogEntry, TownLogKind } from './townLog.js';
 import { itemTiles, vaultCashAccountId } from './world.js';
 import {
   createLivelihoodPrng,

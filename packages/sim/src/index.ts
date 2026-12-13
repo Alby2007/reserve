@@ -357,20 +357,25 @@ export {
   type LivelihoodShockState,
 } from './livelihoods.js';
 export {
-  driverMentionPhrase,
   forceRivalOffer,
-  pushLogLine,
   reviewDecision,
   reviewIsLosing,
   rivalSavingsRateForLeavers,
   TOWN_RIVALS,
-  type LogDriver,
   type RivalOffer,
   type RivalState,
   type RivalTerms,
+} from './rival.js';
+export {
+  driverMentionPhrase,
+  joinerLogText,
+  leaverLogText,
+  movedLogText,
+  pushLogLine,
+  type LogDriver,
   type TownLogEntry,
   type TownLogKind,
-} from './rival.js';
+} from './townLog.js';
 export {
   dailyLimitTrustCost,
   localEconomyEmergencyStigmaTrustCost,

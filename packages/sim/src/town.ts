@@ -9,7 +9,6 @@ import {
 } from './constants.js';
 import {
   applyReviewMove,
-  pushLogLine,
   reviewDecision,
   reviewIsLosing,
   rivalSavingsRateForLeavers,
@@ -18,6 +17,7 @@ import {
   startOffer,
   TOWN_RIVALS,
 } from './rival.js';
+import { pushLogLine } from './townLog.js';
 import {
   blendedPricePart,
   leaverChances,

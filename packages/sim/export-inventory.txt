@@ -258,9 +258,11 @@ isInBounds
 isMoneyValue
 isPlotId
 joinerDriver
+joinerLogText
 itemTiles
 leaverCapShare
 leaverDriver
+leaverLogText
 leaverChances
 loanDeskPlaceCount
 loanDeskStatus
@@ -274,6 +276,7 @@ loanNightDefaultChance
 localEconomyRecoveryFactor
 localEconomyReturnFactor
 moodBand
+movedLogText
 morningRefillAmount
 nextPrng
 noteAssessed

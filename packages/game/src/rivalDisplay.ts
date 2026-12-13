@@ -15,10 +15,18 @@ export function seasonStartDay(today: number): number {
   return today - ((today - 1) % RIVAL_RULES.reviewPeriodDays);
 }
 
+/** The driver the season summary may name: the one more people gave than
+ * gave no reason. No-reason entries count as their own vote, so one saver
+ * blaming the service against five giving no reason names nothing — most
+ * people did not mention the service, whatever the one said. */
 function dominantDriver(entries: TownLogEntry[]): LogDriver | null {
   const counts = new Map<LogDriver, number>();
+  let noReason = 0;
   for (const entry of entries) {
-    if (entry.driver === null) continue;
+    if (entry.driver === null) {
+      noReason += 1;
+      continue;
+    }
     counts.set(entry.driver, (counts.get(entry.driver) ?? 0) + 1);
   }
   let best: LogDriver | null = null;
@@ -29,6 +37,7 @@ function dominantDriver(entries: TownLogEntry[]): LogDriver | null {
       bestCount = count;
     }
   }
+  if (bestCount <= noReason) return null;
   return best;
 }
 
@@ -52,8 +61,13 @@ export function seasonSummaryText(log: readonly TownLogEntry[], today: number): 
   const joiners = season.filter((entry) => entry.kind === 'joined');
   const leaverDriver = dominantDriver(leavers);
   const joinerDriver = dominantDriver(joiners);
-  if (leaverDriver !== null) {
-    text += ` Most who left mentioned ${driverMentionPhrase(leaverDriver, 'left')}.`;
+  // Leavers own the sentence when there are any — what drives people away is
+  // what the player needs most — and it is absent rather than switching to
+  // joiners when leavers gave no nameable reason.
+  if (leavers.length > 0) {
+    if (leaverDriver !== null) {
+      text += ` Most who left mentioned ${driverMentionPhrase(leaverDriver, 'left')}.`;
+    }
   } else if (joinerDriver !== null) {
     text += ` Most who joined mentioned ${driverMentionPhrase(joinerDriver, 'joined')}.`;
   }
