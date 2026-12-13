@@ -2,6 +2,7 @@
 # Guarded by tests/simArchitecture.test.ts: additions and removals must be
 # The public interface of @reserve/sim — every export of packages/sim/src/index.ts.
 # deliberate and reflected here in the same commit.
+ACCOUNTS_PER_FILING_CABINET
 ACCOUNT_IDS
 ADVERSE_SELECTION_BASE_BPS
 ADVERSE_SELECTION_SPAN_BPS

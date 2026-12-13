@@ -230,6 +230,18 @@ and write-offs and the week is the honest answer to whether the bank is making m
 panel opens with the same idea compressed to one line — the total daily wage bill of everyone
 hired, including staff waiting to start but never candidates.
 
+Filing space is the one capacity the bank runs out of in ordinary growth, so the header watches
+it: from 90% of cabinet capacity a short amber count ("Filing 362/400") sits at the very end
+of the header, after the speed buttons — placed there so appearing, changing or hiding it can
+never push another header item sideways under the pointer — turning red ("Filing full: turning
+new customers away") the moment the cabinets are
+full and joiners really are refused. The first time the cabinets fill, and again each time they
+fill after more space is added, a card says so in plain words with the fix — a filing cabinet
+in a valid office, at the real price and size — and deliberately does not pause: full cabinets
+are a slow problem the player can fix in build mode at any pace. A player who capped accounts
+themselves in Services never sees either warning: they chose that number, and the warning is
+about the cabinets, not their choice.
+
 ## Region map and plots as built
 
 A new game opens on a plain-shape county map. No world exists and no game time passes there;

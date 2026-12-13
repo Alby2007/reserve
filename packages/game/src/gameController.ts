@@ -105,6 +105,7 @@ import {
 
 import type { DeepReadonly } from './deepReadonly';
 import { staffQuitMessage } from './insolvencyDisplay';
+import { filingCabinetsFull } from './filingDisplay';
 import { lenderCallMetMessage, lenderRolledOverMessage } from './lenderDisplay';
 import {
   livelihoodFalseAlarmText,
@@ -203,6 +204,7 @@ export interface HudSnapshot {
   lenderTaken: LenderLoansTakenEvent | null;
   bankRunActive: boolean;
   bankRunOpen: boolean;
+  filingFullOpen: boolean;
   livelihoodRumourOpen: boolean;
   livelihoodRumourCard: { group: Livelihood; lineIndex: number } | null;
   livelihoodShockOpen: boolean;
@@ -573,6 +575,8 @@ export class GameController {
     controller.lenderTaken = null;
     controller.bankRunOpen = false;
     controller.bankRunSeen = false;
+    controller.filingFullOpen = false;
+    controller.filingCabinetsWereFull = false;
     controller.livelihoodRumourOpen = false;
     controller.livelihoodRumourCard = null;
     controller.livelihoodShockOpen = false;
@@ -927,8 +931,30 @@ export class GameController {
       this.notify();
     }
 
+    this.noteFilingTransition();
     this.animationFrameHandle = requestAnimationFrame(this.onFrame);
   };
+
+  /**
+   * The filing-full card is derived from the world each frame rather than
+   * from events: account growth is gradual, so there is no single tick that
+   * "fills" the cabinets, and nothing here may touch the save or the hash.
+   * The edge is having-space-then-full; while the bank stays full the card
+   * stays dismissed, and it can open again only after space came back.
+   * Unlike every other card it never touches the speed — full cabinets are
+   * a slow problem the player can fix in build mode at any pace.
+   */
+  private noteFilingTransition(): void {
+    const full = filingCabinetsFull({
+      accountsOpen: this.world.savingsAccounts.length,
+      cabinetCapacity: getAccountCapacity(this.world),
+      playerLimit: this.world.savingsAccountLimit,
+    });
+    if (full === this.filingCabinetsWereFull) return;
+    this.filingCabinetsWereFull = full;
+    this.filingFullOpen = full;
+    this.notify();
+  }
 
   private noteRegulatorEvent(events: readonly SimEvent[]): void {
     const writeOff = events.find((event) => event.type === 'loan.written-off');
@@ -1074,6 +1100,11 @@ export class GameController {
     this.notify();
   }
 
+  public dismissFilingFull(): void {
+    this.filingFullOpen = false;
+    this.notify();
+  }
+
   public reopenLenderCall(): void {
     const call = this.world.emergencyLender.call;
     if (call === null) return;
@@ -1181,6 +1212,8 @@ export class GameController {
   private livelihoodShockOpen = false;
   private livelihoodShockCard: { group: Livelihood; lineIndex: number } | null = null;
   private bankRunOpen = false;
+  private filingFullOpen = false;
+  private filingCabinetsWereFull = false;
 
   private noteCashPolicyEvent(events: readonly SimEvent[]): void {
     let event: Extract<SimEvent, { type: 'cash.policy-collect' | 'cash.policy-order' }> | undefined;
@@ -1262,6 +1295,7 @@ export class GameController {
       lenderTaken: this.lenderTaken,
       bankRunActive: this.world.bankRun.active,
       bankRunOpen: this.bankRunOpen,
+      filingFullOpen: this.filingFullOpen,
       livelihoodRumourOpen: this.livelihoodRumourOpen,
       livelihoodRumourCard: this.livelihoodRumourCard,
       livelihoodShockOpen: this.livelihoodShockOpen,

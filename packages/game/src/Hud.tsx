@@ -113,6 +113,7 @@ import {
   lendingWarnings,
   strictnessAcceptsLine,
 } from './lendingPanel';
+import { filingFullCardModel, filingHeaderWarning } from './filingDisplay';
 import { measuredPanelBottom, measuredPanelTop, panelAfterToggle } from './panelLayout';
 import { escapeLayerAction } from './escapeLayer';
 import { isEditableKeyTarget } from './keyboardTargets';
@@ -886,6 +887,16 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
       moneyPeriodFigures(entry.movements, snapshot.ledgerAccountTypes),
     ),
   );
+  const filingWarning = filingHeaderWarning({
+    accountsOpen: snapshot.savingsAccountsOpen,
+    cabinetCapacity: snapshot.savingsAccountCapacity,
+    playerLimit: snapshot.savingsAccountLimit,
+  });
+  const filingCard = filingFullCardModel({
+    accountsOpen: snapshot.savingsAccountsOpen,
+    cabinetCapacity: snapshot.savingsAccountCapacity,
+    playerLimit: snapshot.savingsAccountLimit,
+  });
   const profitRow = profitRowDisplay(moneyToday.profit, moneyYesterday.profit);
   type FigureRow = [string, string, string] | [string, string, string, string];
   const todayGroups: Array<{ heading: string; rows: FigureRow[] }> = [
@@ -1282,6 +1293,14 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
             role={snapshot.lastMessage.tone === 'alert' ? 'alert' : 'status'}
           >
             {snapshot.lastMessage.text}
+          </span>
+        )}
+        {filingWarning !== null && (
+          // Dead last in the header on purpose: flex-wrap only ever moves
+          // items that come after the one that changed, so a warning with
+          // nothing after it can never shift a button under the pointer.
+          <span className={`filing-warning filing-${filingWarning.tone}`}>
+            {filingWarning.text}
           </span>
         )}
       </header>
@@ -2607,6 +2626,18 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
           ))}
           <button type="button" onClick={() => controller.dismissBankRun()}>
             {bankRunCard.buttonText}
+          </button>
+        </div>
+      )}
+
+      {snapshot.filingFullOpen && (
+        <div className="regulator-card filing-card" role="alert">
+          <h2>{filingCard.title}</h2>
+          {filingCard.paragraphs.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+          <button type="button" onClick={() => controller.dismissFilingFull()}>
+            {filingCard.buttonText}
           </button>
         </div>
       )}
