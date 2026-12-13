@@ -92,3 +92,11 @@ Future simulation systems may use ledger primitives internally, but UI code must
 - Do not add placeholder systems for out-of-scope features.
 - Add regression tests with every bug fix. Determinism tests must not use wall-clock or
   unseeded randomness.
+- Every test comment that claims a property needs an assertion that would fail if the
+  property were false.
+- A conditional assertion (inside an `if`, or after an early `return`) needs an
+  unconditional check that the case actually happened. Plain type narrowing straight
+  after an `expect(...).toBeDefined()` is fine.
+- A test's name may not claim more than its assertions prove.
+- A new feature doesn't add another parity strip layer. If it needs a hash pin, call it
+  a determinism snapshot.

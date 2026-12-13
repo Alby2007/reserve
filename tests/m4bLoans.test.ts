@@ -11,6 +11,7 @@ import {
   LOAN_OFFICER_DAILY_WAGE_PENCE,
   serialise,
   step,
+  worldTimeAtTick,
   type Command,
   type World,
 } from '@reserve/sim';
@@ -111,13 +112,15 @@ describe('M4b loan officers', () => {
 });
 
 describe('M4b loan applicants', () => {
-  function createOpenLoanWorld(): World {
+  function createOpenLoanWorld(options?: { limitSavings?: boolean }): World {
     const world = createLoanBankWorld();
     send(world, { type: 'staff.hire', role: 'teller' });
     send(world, { type: 'staff.hire', role: 'loan-officer' });
     send(world, { type: 'branch.open' });
     send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
-    send(world, { type: 'savings.set-account-limit', limit: 0 });
+    if (options?.limitSavings !== false) {
+      send(world, { type: 'savings.set-account-limit', limit: 0 });
+    }
     stepToTick(world, 120);
     return world;
   }
@@ -168,20 +171,50 @@ describe('M4b loan applicants', () => {
   });
 
   it('keeps loan figures separate from savings customer figures', () => {
-    const world = createOpenLoanWorld();
-    for (let tick = 0; tick < 1440 * 2; tick += 1) step(world);
-    const loanArrived = world.loanFiguresToday.arrived + world.loanFiguresYesterday.arrived;
-    expect(loanArrived).toBeGreaterThan(0);
-    const loanVisits = world.branches[0].customers.filter(
-      (customer) => customer.visitType === 'loan',
-    );
-    void loanVisits;
-    // savings arrived figure never counts loan applicants
-    const savingsArrived =
-      world.customerFiguresToday.arrived + world.customerFiguresYesterday.arrived;
-    expect(savingsArrived).toBeLessThanOrEqual(
-      world.customerFiguresToday.arrived + world.customerFiguresYesterday.arrived,
-    );
+    // Savings accounts stay open in this world so both kinds of traffic
+    // arrive: savings joiners and holders at the counter, applicants at the
+    // loan desk. Counting arrivals independently of the figures: the id of
+    // every customer who appears in the branch, split by visit type and
+    // bucketed by the day they appeared. A customer spawns exactly where the
+    // arrived figure increments and nobody can enter and leave inside one
+    // tick — everyone walks in from the pavement edge — so diffing the
+    // resident ids every tick counts every arrival the figures count.
+    const world = createOpenLoanWorld({ limitSavings: false });
+    const seen = new Set(world.branches[0].customers.map((customer) => customer.id));
+    const arrivalsByDay = new Map<number, { loan: number; other: number }>();
+    const countNewArrivals = (): void => {
+      const day = worldTimeAtTick(world.tick).day;
+      for (const customer of world.branches[0].customers) {
+        if (seen.has(customer.id)) continue;
+        seen.add(customer.id);
+        const bucket = arrivalsByDay.get(day) ?? { loan: 0, other: 0 };
+        if (customer.visitType === 'loan') bucket.loan += 1;
+        else bucket.other += 1;
+        arrivalsByDay.set(day, bucket);
+      }
+    };
+    let loanTotal = 0;
+    let otherTotal = 0;
+    // Three day-blocks: the first completes day 1, which the fixture's
+    // opening ticks already partly consumed, so it cannot be compared; the
+    // second and third complete days 2 and 3, counted in full above.
+    for (let block = 0; block < 3; block += 1) {
+      const target = world.tick + 1440;
+      while (world.tick < target) {
+        step(world);
+        countNewArrivals();
+      }
+      const completedDay = worldTimeAtTick(world.tick).day - 1;
+      if (completedDay < 2) continue;
+      const counted = arrivalsByDay.get(completedDay) ?? { loan: 0, other: 0 };
+      expect(world.customerFiguresYesterday.arrived).toBe(counted.other);
+      expect(world.loanFiguresYesterday.arrived).toBe(counted.loan);
+      loanTotal += counted.loan;
+      otherTotal += counted.other;
+    }
+    // The comparison is only honest if both kinds of traffic really arrived.
+    expect(loanTotal).toBeGreaterThan(0);
+    expect(otherTotal).toBeGreaterThan(0);
   });
 
   it('save and reload round-trips a busy loan world exactly', () => {

@@ -28,21 +28,24 @@ import { stripInsolvencyState } from './helpers/stripInsolvency.js';
 
 import { buildPaceBank } from '../scripts/paceBank.ts';
 
-// Hashes captured on main (f5eff93) by .artifacts/cashrule/captureMain.ts before
-// any standing-cash-rule change. The scenario never enables the rule, so with
-// each branch's cashPolicy field stripped the world must hash identically —
-// this pins the extraction and the new field as behaviour-neutral.
-// Pin history: the loan-size-by-means milestone intentionally changed lending
-// behaviour — population asks now scale with hidden means and the local
-// economy, the world carries loanBandCapsPence, and applications record
-// requestedAmount — so the values below are the post-loan-size captures, no
-// longer the original main parity values. The standing cash rule itself
-// remains behaviour-neutral within them. The wall price cut (£500 to £350)
-// then intentionally changed construction costs, so the pace bank capitalises
-// less and every downstream balance differs from day 1; re-captured by
-// .artifacts/wallprice/captureParity.ts, which reproduced the previous pins
-// exactly at the old price first.
-const MAIN_HASHES: Record<string, string> = {
+// Determinism snapshot hashes for the pace-bank scenario below, captured
+// through the stripping pipeline in stripSnapshotState. This is not a parity
+// comparison with main: the values have been recaptured after intentional
+// behaviour changes, and the strip removes far more than the standing cash
+// rule — nothing removes the cashPolicy field itself. What the pin proves:
+// the stripped projection of this scenario is unchanged since capture, so a
+// behaviour change in any state that survives stripping breaks it.
+// Pin history: first captured on main (f5eff93) by
+// .artifacts/cashrule/captureMain.ts before any standing-cash-rule change.
+// The loan-size-by-means milestone intentionally changed lending behaviour —
+// population asks now scale with hidden means and the local economy, the
+// world carries loanBandCapsPence, and applications record requestedAmount —
+// so the values below are the post-loan-size captures. The wall price cut
+// (£500 to £350) then intentionally changed construction costs, so the pace
+// bank capitalises less and every downstream balance differs from day 1;
+// re-captured by .artifacts/wallprice/captureParity.ts, which reproduced the
+// previous pins exactly at the old price first.
+const SNAPSHOT_HASHES: Record<string, string> = {
   'edge-of-town:day1': '7ae02f0ad6398f9c',
   'edge-of-town:day2': '25ec910d616493cc',
   'edge-of-town:day3': '96fa4fe0331808ae',
@@ -113,14 +116,19 @@ function createVaultedWorld(orderAmount = 500_000): World {
   return world;
 }
 
-function stripCashPolicy(world: World): World {
+// What the snapshot strips, in total: stripInsolvencyState removes the whole
+// later-feature cascade — the insolvency record and staff unpaidDays, the
+// emergency lender's record and loans-seized ledger account, the bank-run
+// record and closing-queue peaks, all livelihood state, and all living-rival
+// state — and the deletions below remove the free-run flag, the regulator
+// record and pending sim events, the withdrawal-notice bookkeeping, the
+// deposit-movement and refusal-recovery records, the daily cash limit and
+// the per-account cash tally. Nothing removes the cashPolicy field itself:
+// the snapshot is today's game, feature state included, with only the listed
+// state deleted.
+function stripSnapshotState(world: World): World {
   const clone = structuredClone(stripInsolvencyState(world));
-  // regulatorEnabled entered the world for the free-run choice; stripping it keeps
-  // the comparison exact. It changes no behaviour while the regulator stays enabled.
   delete (clone as unknown as Record<string, unknown>)['regulatorEnabled'];
-  // Current main already carries every earlier feature's state; the only
-  // field missing there is withdrawalsServed in the customer figures, so
-  // stripping exactly that keeps the parity comparison exact.
   for (const figures of [clone.customerFiguresToday, clone.customerFiguresYesterday]) {
     delete (figures as unknown as Record<string, unknown>)['withdrawalsServed'];
     delete (figures as unknown as Record<string, unknown>)['withdrawalsBooked'];
@@ -150,8 +158,8 @@ function policyEvents(events: readonly SimEvent[]): SimEvent[] {
   );
 }
 
-describe('standing cash rule — main parity', () => {
-  it('hashes identically to main once the inert cashPolicy field is stripped', () => {
+describe('determinism snapshot with the standing cash rule never enabled', () => {
+  it('reproduces the captured snapshot hashes with later-feature state stripped, 2 plots x 6 days', () => {
     for (const plotId of ['edge-of-town', 'high-street'] as const) {
       const world = createWorld({ seed: 7, plotId });
       buildPaceBank(world, false, { tellerCount: 2, completeLoanDesk: true });
@@ -171,7 +179,7 @@ describe('standing cash rule — main parity', () => {
         if (day === 4) {
           send(world, { type: 'cash.order', amount: 500_000, branchId: branch.id });
         }
-        expect(hashWorld(stripCashPolicy(world))).toBe(MAIN_HASHES[`${plotId}:day${day}`]);
+        expect(hashWorld(stripSnapshotState(world))).toBe(SNAPSHOT_HASHES[`${plotId}:day${day}`]);
       }
     }
   });
