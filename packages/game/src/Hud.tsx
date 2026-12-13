@@ -1102,6 +1102,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
         </span>
         <span>
           Counters {snapshot.staffedCounters}/{snapshot.usableCounters}
+          {snapshot.countersNotWorking > 0 && `, ${snapshot.countersNotWorking} not working`}
         </span>
         <span>Served {snapshot.servedToday}</span>
         <span>Gave up {snapshot.gaveUpToday}</span>

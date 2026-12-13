@@ -366,7 +366,7 @@ interface TileMutation extends TilePosition {
   doorOrientation?: DoorOrientation;
 }
 
-type CommandPlan =
+export type CommandPlan =
   | {
       ok: true;
       commandType: string;
@@ -2321,7 +2321,7 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
   }
 }
 
-function planCommand(world: World, command: unknown): CommandPlan {
+export function planCommand(world: World, command: unknown): CommandPlan {
   const plan = planCommandUnchecked(world, command);
   if (!plan.ok) return plan;
   const branch = plan.branch;

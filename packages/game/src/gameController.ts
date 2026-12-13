@@ -1,4 +1,5 @@
 import {
+  brokenWorkstations,
   ACCOUNT_IDS,
   applyCommand,
   TOWN_LIVELIHOOD_MIXES,
@@ -335,6 +336,7 @@ export interface HudSnapshot {
   >;
   staffedCounters: number;
   usableCounters: number;
+  countersNotWorking: number;
   servedToday: number;
   gaveUpToday: number;
   queuingCustomers: number;
@@ -1526,6 +1528,7 @@ export class GameController {
       },
       staffedCounters: getStaffedCounterCount(getActiveBranch(this.world)),
       usableCounters: getUsableCounters(getActiveBranch(this.world)).length,
+      countersNotWorking: brokenWorkstations(getActiveBranch(this.world)).counters.length,
       servedToday: this.world.customerFiguresToday.served,
       gaveUpToday: this.world.customerFiguresToday.gaveUp,
       queuingCustomers: getQueuingCustomerCount(getActiveBranch(this.world)),
