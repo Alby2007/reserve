@@ -1,5 +1,6 @@
 import { BANK_RUN_RULES } from './constants.js';
-import { rivalSavingsRateForLeavers, type LogDriver } from './rival.js';
+import { rivalSavingsRateForLeavers } from './rival.js';
+import type { LogDriver } from './townLog.js';
 import { worldTimeAtTick } from './time.js';
 import { trustAppealFactor } from './trust.js';
 import type { DepositProduct, Personality, TownServiceHistoryDay, World } from './world.js';
@@ -168,10 +169,11 @@ export function expectedLeavers(world: World, product: DepositProduct = 'savings
 
 /**
  * The strongest pull behind a joining decision, for the town log: the factor
- * furthest above parity among price, service and trust. Ties break towards
+ * furthest above parity among price, service and trust, or null when nothing
+ * is above parity — the joining then needs no explanation. Ties break towards
  * price, the most legible reason. Deterministic — no draws.
  */
-export function joinerDriver(world: World, product: DepositProduct): LogDriver {
+export function joinerDriver(world: World, product: DepositProduct): LogDriver | null {
   const price = productPricePart(world, product);
   const service = townServiceSummary(world.town.serviceHistory).service;
   const trustFactor = trustAppealFactor(world.town.trust);
@@ -188,6 +190,9 @@ export function joinerDriver(world: World, product: DepositProduct): LogDriver {
       bestPull = pull;
     }
   }
+  // Nothing pulled: every factor at or below parity means the joining needs
+  // no explanation, and the log does not invent one.
+  if (bestPull <= 0) return null;
   return best;
 }
 
@@ -196,10 +201,14 @@ export function joinerDriver(world: World, product: DepositProduct): LogDriver {
  * by counterfactual: how much of the account's leaving chance disappears when
  * one push is neutralised, everything else held as it is. Price and service
  * neutralise to parity, worry drops the panic term and holds trust at parity,
- * mood drops the mood multiplier. The largest loss wins; ties break in a
- * fixed order. Deterministic — no draws, as the brief requires.
+ * mood drops the mood multiplier. The largest loss wins, or null when no
+ * push explains any of the chance — the leaving then needs no explanation.
+ * Ties break in a fixed order. Deterministic — no draws, as the brief requires.
  */
-export function leaverDriver(world: World, account: World['savingsAccounts'][number]): LogDriver {
+export function leaverDriver(
+  world: World,
+  account: World['savingsAccounts'][number],
+): LogDriver | null {
   const serviceNow = townServiceSummary(world.town.serviceHistory).service;
   const trustNow = trustAppealFactor(world.town.trust);
   const priceNow = leaverPricePart(world, account.product, account.person.personality);
@@ -228,5 +237,8 @@ export function leaverDriver(world: World, account: World['savingsAccounts'][num
       bestDelta = delta;
     }
   }
+  // Nothing pushed: every account has a small nightly chance of leaving even
+  // when nothing is wrong, and the log does not invent a reason for it.
+  if (bestDelta <= 0) return null;
   return best;
 }

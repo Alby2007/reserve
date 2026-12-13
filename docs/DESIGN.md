@@ -272,7 +272,9 @@ savers facing a gap of at least half a point move a quarter to a half of their b
 Castlegate in an ordinary withdrawal visit, the account staying open, at most once a fortnight
 each. The Town panel shows Castlegate's current prices and any offer, a season summary line and
 the town log: joins, closures, part moves and the society's own moves, each with the day and a
-short reason worked out from whatever drove it. Trust is a
+short reason worked out from whatever drove it — or, when nothing drove it, no reason at all,
+because people sometimes just move. The season summary only names a reason when more people
+gave it than gave none. Trust is a
 whole number from 0 to 100 and starts at 40. A branch does not trade until the player completes
 its opening checklist and presses Open for business: banking hall with a working teller counter,
 usable vault, records office with a filing cabinet, and a hired teller. Opening is permanent.

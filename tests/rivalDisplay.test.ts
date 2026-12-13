@@ -63,6 +63,59 @@ describe('season summary line', () => {
     expect(text).toContain('Most who joined mentioned the good service.');
   });
 
+  it('names nothing when no-reason leavers are the majority', () => {
+    const log: TownLogEntry[] = [
+      entry({ day: 2, kind: 'left', driver: 'service' }),
+      entry({ day: 2, kind: 'left', driver: null }),
+      entry({ day: 2, kind: 'left', driver: null }),
+      entry({ day: 2, kind: 'joined', driver: 'price' }),
+      entry({ day: 2, kind: 'joined', driver: 'price' }),
+      entry({ day: 2, kind: 'joined', driver: 'price' }),
+    ];
+    const text = seasonSummaryText(log, 3)!;
+    // One service complaint against two no-reasons names nothing — and the
+    // joiner majority never takes over a leaver season's sentence.
+    expect(text).toContain('This season: 3 joined, 3 left.');
+    expect(text).not.toContain('Most who');
+  });
+
+  it('names nothing when no-reason leavers tie the real driver', () => {
+    const log: TownLogEntry[] = [
+      entry({ day: 2, kind: 'left', driver: 'price' }),
+      entry({ day: 2, kind: 'left', driver: null }),
+    ];
+    expect(seasonSummaryText(log, 3)).not.toContain('Most who');
+  });
+
+  it('still names a real driver when it beats the no-reason count', () => {
+    const log: TownLogEntry[] = [
+      entry({ day: 2, kind: 'left', driver: 'price' }),
+      entry({ day: 2, kind: 'left', driver: 'price' }),
+      entry({ day: 2, kind: 'left', driver: null }),
+    ];
+    const text = seasonSummaryText(log, 3);
+    expect(text).toContain("Most who left mentioned Castlegate's better rate.");
+  });
+
+  it('never switches to joiners when leavers give no reason', () => {
+    const log: TownLogEntry[] = [
+      entry({ day: 2, kind: 'left', driver: null }),
+      entry({ day: 2, kind: 'joined', driver: 'service' }),
+      entry({ day: 2, kind: 'joined', driver: 'service' }),
+    ];
+    const text = seasonSummaryText(log, 3)!;
+    expect(text).not.toContain('Most who');
+  });
+
+  it('applies the same majority rule to joiners in a joiner-only season', () => {
+    const log: TownLogEntry[] = [
+      entry({ day: 2, kind: 'joined', driver: 'price' }),
+      entry({ day: 2, kind: 'joined', driver: null }),
+      entry({ day: 2, kind: 'joined', driver: null }),
+    ];
+    expect(seasonSummaryText(log, 3)).not.toContain('Most who');
+  });
+
   it('never counts Castlegate lines as joins or leaves', () => {
     const log: TownLogEntry[] = [
       entry({ day: 2, kind: 'castlegate', driver: null, personName: null, product: null }),

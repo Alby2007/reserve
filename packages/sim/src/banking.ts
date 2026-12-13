@@ -19,7 +19,7 @@ import { noteMissedWithdrawal } from './insolvency.js';
 import { noteRegulatorDeposit } from './regulator.js';
 import { deskCashAccountId, ensureAssetAccount, getCashBalance } from './world.js';
 import { shockCoversDay, type Livelihood } from './livelihoods.js';
-import { joinerLogText, leaverLogText, movedLogText, pushLogLine } from './rival.js';
+import { joinerLogText, leaverLogText, movedLogText, pushLogLine } from './townLog.js';
 import { joinerDriver, leaverDriver } from './townAppeal.js';
 import { toMoney, type Money } from './money.js';
 import { reachableMovementTiles } from './movement.js';

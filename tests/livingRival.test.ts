@@ -6,7 +6,9 @@ import {
   forceRivalOffer,
   hashWorld,
   joinerDriver,
+  joinerLogText,
   leaverDriver,
+  leaverLogText,
   postTransaction,
   pushLogLine,
   RESERVE_ANNUAL_RATE_BPS,
@@ -511,9 +513,102 @@ describe('town log', () => {
     world.savingsRateBps = 300;
     expect(joinerDriver(world, 'savings')).toBe('price');
   });
+
+  it('gives no reason when nothing pushes a leaver at level terms', () => {
+    const world = createWorld({ seed: 71 });
+    const account = addSavingsAccount(world);
+    // Level rates, spotless service record (empty history is the best it
+    // gets), trust exactly at parity 60, mood content: every delta is zero.
+    world.savingsRateBps = 200;
+    world.town.trust = 60;
+    expect(leaverDriver(world, account)).toBeNull();
+  });
+
+  it('gives no reason when the player pays more than Castlegate', () => {
+    const world = createWorld({ seed: 71 });
+    const account = addSavingsAccount(world);
+    // The player outbids Castlegate: the price counterfactual changes
+    // nothing, so even the price delta is zero — better terms are not a push.
+    world.savingsRateBps = 300;
+    world.town.trust = 60;
+    expect(leaverDriver(world, account)).toBeNull();
+  });
+
+  it('still blames price at level normal rates while an offer runs', () => {
+    const world = createWorld({ seed: 71 });
+    const account = addSavingsAccount(world);
+    world.savingsRateBps = 200;
+    world.town.trust = 60;
+    // The offer rate is what leavers measure against: normal plus a point
+    // beats the player's level 2%, so the price push is real.
+    const today = worldTimeAtTick(world.tick).day;
+    forceRivalOffer(world.town.rival, today, world.town.rivalSavingsRateBps);
+    expect(leaverDriver(world, account)).toBe('price');
+  });
+
+  it('gives no reason for a joiner when nothing pulls', () => {
+    const world = createWorld({ seed: 83 });
+    // Level rates; a mediocre service record below parity; trust exactly at
+    // the parity of 60. Every pull is zero or negative.
+    world.savingsRateBps = 200;
+    world.town.trust = 60;
+    world.town.serviceHistory = [
+      { served: 10, gaveUp: 10, turnedAway: 10, unservedAtClosing: 0, totalWaitMinutes: 600 },
+    ];
+    expect(joinerDriver(world, 'savings')).toBeNull();
+  });
+
+  it('never words a null driver as a price line', () => {
+    for (const kind of ['joined', 'left'] as const) {
+      const text =
+        kind === 'joined'
+          ? joinerLogText(5, 'Mary Webb', 'savings', null)
+          : leaverLogText(5, 'Mary Webb', 'savings', null);
+      expect(text).not.toContain('rate');
+      expect(text).not.toContain('price');
+      expect(text).not.toContain('Castlegate');
+      expect(text).not.toContain('pay');
+      expect(text).toMatch(/No particular reason\.|They gave no reason\./);
+    }
+    // Both wording variants exist and nothing else appears, picked
+    // deterministically by day and name.
+    const reasons = new Set(
+      [1, 2, 3, 4, 5, 6, 7, 8].map(
+        (day) => leaverLogText(day, 'Mary Webb', 'savings', null).split('account. ')[1],
+      ),
+    );
+    expect([...reasons].sort()).toEqual(['No particular reason.', 'They gave no reason.']);
+  });
 });
 
 describe('living-rival saves', () => {
+  it('round-trips a log carrying null drivers on joined and left lines', () => {
+    const world = createWorld({ seed: 97 });
+    world.town.log = pushLogLine(world.town.log, {
+      day: 2,
+      kind: 'left',
+      product: 'savings',
+      personName: 'Mary Webb',
+      driver: null,
+      amountPence: 10000,
+      text: 'Day 2: Mary Webb closed a savings account. They gave no reason.',
+    });
+    world.town.log = pushLogLine(world.town.log, {
+      day: 3,
+      kind: 'joined',
+      product: 'current',
+      personName: 'Tom Carr',
+      driver: null,
+      amountPence: null,
+      text: 'Day 3: Tom Carr opened a current account. No particular reason.',
+    });
+    const restored = deserialise(serialise(world));
+    expect(restored.town.log).toEqual(world.town.log);
+    expect(restored.town.log[0]!.driver).toBeNull();
+    expect(restored.town.log[1]!.driver).toBeNull();
+    expect(hashWorld(restored)).toBe(hashWorld(world));
+  });
+
   it('round-trips the rival state, offer, log and part-move days byte-identically', () => {
     const world = createWorld({ seed: 89 });
     const today = worldTimeAtTick(world.tick).day;

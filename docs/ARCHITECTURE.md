@@ -623,12 +623,17 @@ once per account per fourteen days. The gap check comes first, so a frozen Castl
 no draws at all.
 
 The town log (`world.town.log`, capped at fifty lines, newest first) records joins, closures,
-part moves and Castlegate's own moves with the day. Join and leave lines carry a short reason
+part moves and Castlegate's own moves with the day; the wording lives in
+`packages/sim/src/townLog.ts`. Join and leave lines carry a short reason
 attributed deterministically — no draws — to the strongest driver: for leavers the largest of
 price, service, worry or the account's own mood by counterfactual elimination; for joiners the
-strongest pull among price, service and trust. Part-move lines carry the amount in
-structured fields for the measurement's drain attribution; closure amounts come from the
-deposit-movement bookkeeping instead, and the panel never shows amounts.
+strongest pull among price, service and trust. When nothing pushes or pulls — every driver at
+or below parity — the driver is null and the line says so ("No particular reason.") rather
+than inventing a cause: every account has a small nightly chance of moving either way even
+when nothing is wrong. The season summary names a driver only when more people gave it than
+gave no reason, and never switches from leavers to joiners when leavers gave none. Part-move
+lines carry the amount in structured fields for the measurement's drain attribution; closure
+amounts come from the deposit-movement bookkeeping instead, and the panel never shows amounts.
 
 Days have a kind by day number (first day is 1): day mod 7 = 5 is payday (x1.4), day mod 7 = 3 is
 market day (x1.15), all other days x0.9. `world.weather` stores today's and tomorrow's weather,

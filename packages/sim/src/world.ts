@@ -18,7 +18,8 @@ import {
   STARTING_TRUST,
   TRANSIT_FEE_PENCE,
 } from './constants.js';
-import { createRivalState, TOWN_RIVALS, type RivalState, type TownLogEntry } from './rival.js';
+import { createRivalState, TOWN_RIVALS, type RivalState } from './rival.js';
+import type { TownLogEntry } from './townLog.js';
 import { ACCOUNT_IDS, createInitialLedger, postTransaction, type LedgerState } from './ledger.js';
 import type { TilePosition } from './grid.js';
 import { toMoney, type Money } from './money.js';
