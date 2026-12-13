@@ -23,14 +23,20 @@ import {
 import { stripInsolvencyState } from './helpers/stripInsolvency.js';
 import { paceBankCommands } from '../scripts/paceBank.ts';
 
-// Hashes captured on main (2cb8573) by .artifacts/rush/captureRushParity.ts.
-// With rush delivery never used and the new state stripped, the world must
-// hash identically.
-// Pin history: the wall price cut (£500 to £350) intentionally changed
-// construction costs, so the pace bank capitalises less and every downstream
-// balance differs from day 1. Re-captured by .artifacts/wallprice/captureParity.ts,
-// which reproduced the previous pins exactly at the old price first.
-const MAIN_HASHES: Record<string, string> = {
+// Determinism snapshot hashes for the pace-bank scenario below, captured
+// through the stripping pipeline in stripSnapshotState. This is not a parity
+// comparison with main: the values have been recaptured after intentional
+// behaviour changes, and the strip removes far more than rush delivery —
+// nothing removes the rushDelivery field itself. What the pin proves: the
+// stripped projection of this scenario is unchanged since capture, so a
+// behaviour change in any state that survives stripping breaks it.
+// Pin history: first captured on main (2cb8573) by
+// .artifacts/rush/captureRushParity.ts. The wall price cut (£500 to £350)
+// intentionally changed construction costs, so the pace bank capitalises
+// less and every downstream balance differs from day 1. Re-captured by
+// .artifacts/wallprice/captureParity.ts, which reproduced the previous pins
+// exactly at the old price first.
+const SNAPSHOT_HASHES: Record<string, string> = {
   '1:day1': 'cee3874b5ab23bcb',
   '1:day2': '930c7da9469f63ad',
   '1:day3': 'e6f4912bb175a3f4',
@@ -88,14 +94,19 @@ function branch(world: World) {
   return world.branches[0];
 }
 
-function stripRushState(world: World): World {
+// What the snapshot strips, in total: stripInsolvencyState removes the whole
+// later-feature cascade — the insolvency record and staff unpaidDays, the
+// emergency lender's record and loans-seized ledger account, the bank-run
+// record and closing-queue peaks, all livelihood state, and all living-rival
+// state — and the deletions below remove the free-run flag, the regulator
+// record and pending sim events, the withdrawal-notice bookkeeping, the
+// deposit-movement and refusal-recovery records, the daily cash limit and
+// the per-account cash tally. Nothing removes the rushDelivery field itself:
+// the snapshot is today's game, feature state included, with only the listed
+// state deleted.
+function stripSnapshotState(world: World): World {
   const clone = structuredClone(stripInsolvencyState(world));
-  // regulatorEnabled entered the world for the free-run choice; stripping it keeps
-  // the comparison exact. It changes no behaviour while the regulator stays enabled.
   delete (clone as unknown as Record<string, unknown>)['regulatorEnabled'];
-  // Current main already carries every earlier feature's state; the only
-  // field missing there is withdrawalsServed in the customer figures, so
-  // stripping exactly that keeps the parity comparison exact.
   for (const figures of [clone.customerFiguresToday, clone.customerFiguresYesterday]) {
     delete (figures as unknown as Record<string, unknown>)['withdrawalsServed'];
     delete (figures as unknown as Record<string, unknown>)['withdrawalsBooked'];
@@ -358,8 +369,8 @@ describe('determinism', () => {
   }, 120_000);
 });
 
-describe('main parity with rush delivery never used', () => {
-  it('hashes identically to main with the new state stripped, 3 seeds x 5 days', () => {
+describe('determinism snapshot with rush delivery never used', () => {
+  it('reproduces the captured snapshot hashes with later-feature state stripped, 3 seeds x 5 days', () => {
     for (const seed of [1, 3, 4]) {
       const world = createWorld({ seed, plotId: 'edge-of-town' });
       for (const command of [
@@ -378,7 +389,7 @@ describe('main parity with rush delivery never used', () => {
         // cannot happen before day 7, so the society never acts in them.
         expect(world.town.rival.offer).toBeNull();
         expect(world.town.rivalSavingsRateBps).toBe(200);
-        expect(hashWorld(stripRushState(world))).toBe(MAIN_HASHES[`${seed}:day${day}`]);
+        expect(hashWorld(stripSnapshotState(world))).toBe(SNAPSHOT_HASHES[`${seed}:day${day}`]);
       }
     }
   }, 240_000);

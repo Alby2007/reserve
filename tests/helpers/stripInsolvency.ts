@@ -1,10 +1,12 @@
 import { ACCOUNT_IDS, type World } from '@reserve/sim';
 
 /**
- * Removes the emergency lender's state added after the insolvency milestone: the
- * world's `emergencyLender` record and the zero-balance `loans-seized` ledger
- * account. A bank that never borrowed must reproduce the previous pins once
- * these are stripped.
+ * Removes, in total: the world's `emergencyLender` record and the
+ * zero-balance `loans-seized` ledger account, plus everything
+ * `stripBankRunState` removes through its own cascade — the bank-run record
+ * and closing-queue peaks, all livelihood state, and all living-rival state;
+ * see those functions for the full list. Nothing else: the fields each
+ * feature added elsewhere in the world stay exactly as they are.
  */
 export function stripEmergencyLenderState(world: World): World {
   const clone = stripBankRunState(world);
@@ -15,12 +17,11 @@ export function stripEmergencyLenderState(world: World): World {
 }
 
 /**
- * Removes the livelihood state added after the bank-runs milestone: the
- * world's `livelihoodShocks` record and `livelihoodPrng` stream, and every
- * person's `livelihood` field. A town that never heard a rumour must hash
- * exactly as it did before once these are stripped — livelihood draws consume
- * only their own stream, and every shock mechanic draws only the shock
- * stream, so no existing randomness moves whether or not shocks ever fire.
+ * Removes, in total: the world's `livelihoodShocks` record and
+ * `livelihoodPrng` stream and every person's `livelihood` field, plus
+ * everything `stripRivalState` removes — the town's `rival` record, `log`
+ * and `rivalCurrentAccountFeePence`, and every account's `lastPartMoveDay`.
+ * Nothing else.
  */
 export function stripLivelihoodState(world: World): World {
   const clone = stripRivalState(world);
@@ -39,11 +40,10 @@ export function stripLivelihoodState(world: World): World {
 }
 
 /**
- * Removes the living-rival state added after the local-downturns milestone:
- * the town's `rival` record, `log` and `rivalCurrentAccountFeePence`, and
- * every account's `lastPartMoveDay`. Castlegate's rolls draw only from its
- * own stream, so a town where the society never moved must hash exactly as
- * it did before once these are stripped.
+ * Removes the living-rival state and nothing else: the town's `rival`
+ * record, `log` and `rivalCurrentAccountFeePence`, and every account's
+ * `lastPartMoveDay`. This is the bottom of the strip cascade — the clone
+ * every other stripper builds on.
  */
 export function stripRivalState(world: World): World {
   const clone = structuredClone(world);
@@ -57,15 +57,13 @@ export function stripRivalState(world: World): World {
 }
 
 /**
- * Removes the bank-run state added after the emergency-lender milestone: the
- * world's `bankRun` record and the two closing-queue peak figures. A bank
- * that never made news and never saw a queue must hash exactly as it did
- * before once these are stripped — but only with the run rules themselves
- * switched off (see the attribution tests), since news and queues now move
- * trust for any bank they touch.
+ * Removes, in total: the world's `bankRun` record and the two closing-queue
+ * peak figures, plus everything `stripLivelihoodState` removes through its
+ * own cascade — all livelihood state and all living-rival state; see those
+ * functions for the full list. Nothing else.
  */
 export function stripBankRunState(world: World): World {
-  const clone = stripRivalState(stripLivelihoodState(world));
+  const clone = stripLivelihoodState(world);
   delete (clone as unknown as Record<string, unknown>)['bankRun'];
   delete (clone as unknown as Record<string, unknown>)['closingQueuePeaksToday'];
   delete (clone as unknown as Record<string, unknown>)['closingQueuePeakYesterday'];
@@ -73,11 +71,12 @@ export function stripBankRunState(world: World): World {
 }
 
 /**
- * Removes all state added after the regulator-choice milestone so a world
- * hashes exactly as it did before: the emergency lender's state (see above),
- * the world's `insolvency` record, and each staff member's `unpaidDays`. A
- * world that never became insolvent, never missed a wage and never borrowed
- * must reproduce the old pins once these are stripped.
+ * Removes, in total: the world's `insolvency` record and each staff member's
+ * `unpaidDays`, plus everything `stripEmergencyLenderState` removes through
+ * its own cascade — the emergency lender's record and ledger account, the
+ * bank-run state, all livelihood state and all living-rival state; see those
+ * functions for the full list. Nothing else: in particular no withdrawal,
+ * cash-policy, rush-delivery or regulator state is removed here.
  */
 export function stripInsolvencyState(world: World): World {
   const clone = stripEmergencyLenderState(world);

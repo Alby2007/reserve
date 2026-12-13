@@ -97,22 +97,24 @@ describe('lastRefusalDay tracking', () => {
 
 describe('determinism', () => {
   it('makes no new PRNG draws across a midnight with the new rules', () => {
-    const world = createWorld({ seed: 5 });
-    const before = {
-      prng: world.prng.state,
-      credit: world.creditPrng.state,
-      economy: world.localEconomy.prng.state,
-    };
-    while (world.tick % 1440 !== 960) step(world);
-    // The midnight sequence is fixed; the trust arithmetic reads no randomness.
-    // Compare against a second identical world rather than main: both stepped
-    // the same ticks must end in identical PRNG states.
-    const twin = createWorld({ seed: 5 });
-    while (twin.tick < world.tick) step(twin);
-    expect(world.prng.state).toBe(twin.prng.state);
-    expect(world.creditPrng.state).toBe(twin.creditPrng.state);
-    expect(world.localEconomy.prng.state).toBe(twin.localEconomy.prng.state);
-    expect(before).not.toEqual({ prng: world.prng.state });
+    // Two identical worlds differing only in the withdrawal figures the trust
+    // rules read: one is refused a share of attempts overnight, the other is
+    // clean. If the trust arithmetic consumed randomness — per refusal, per
+    // served withdrawal, or per tier — the streams would diverge tonight.
+    const refused = createWorld({ seed: 5 });
+    refused.customerFiguresToday.withdrawalsRefused = 4;
+    refused.customerFiguresToday.withdrawalsServed = 96;
+    const clean = createWorld({ seed: 5 });
+    while (refused.tick % 1440 !== 960) step(refused);
+    while (clean.tick < refused.tick) step(clean);
+    // The trust rules really did different work in the two worlds — 4 of
+    // 100 attempts refused costs 4 trust — or matching streams would prove
+    // nothing.
+    expect(refused.town.trust).toBeLessThan(clean.town.trust);
+    expect(refused.prng.state).toBe(clean.prng.state);
+    expect(refused.creditPrng.state).toBe(clean.creditPrng.state);
+    expect(refused.localEconomy.prng.state).toBe(clean.localEconomy.prng.state);
+    expect(refused.town.rival.prng.state).toBe(clean.town.rival.prng.state);
   });
 
   it('same seed, same hash across a trust-affecting midnight', () => {

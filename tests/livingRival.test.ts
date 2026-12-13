@@ -233,13 +233,23 @@ describe('review rules', () => {
 
   it('resets the season tallies at each review', () => {
     const world = createWorld({ seed: 23 });
-    for (let day = 1; day <= 7; day += 1) {
-      world.town.rival.seasonJoiners.savings = 5;
-      stepDays(world, 1);
-    }
-    // After the day-7 review the counters are zeroed for the new season.
-    expect(world.town.rival.seasonJoiners.savings).toBeLessThanOrEqual(5);
-    expect(world.town.rival.seasonLeavers.savings).toBe(0);
+    // Nothing organic lands in this world — no branch is open, so nobody
+    // joins or leaves — which means the tally can only change where the
+    // review resets it.
+    world.town.rival.seasonJoiners.savings = 5;
+    world.town.rival.seasonLeavers.savings = 3;
+    // Step to the last tick before the midnight that opens day 7. The tally
+    // is still exactly what was set: ordinary midnights do not touch it.
+    while (worldTimeAtTick(world.tick + 1).day < 7) step(world);
+    expect(world.town.rival.seasonJoiners.savings).toBe(5);
+    expect(world.town.rival.seasonLeavers.savings).toBe(3);
+    // One more tick is the review midnight: tonight's (zero) joins and
+    // leaves accumulate, the review judges the season just ended, and both
+    // tallies start the new season empty — exactly, for both products.
+    step(world);
+    expect(worldTimeAtTick(world.tick).day).toBe(7);
+    expect(world.town.rival.seasonJoiners).toEqual({ savings: 0, current: 0 });
+    expect(world.town.rival.seasonLeavers).toEqual({ savings: 0, current: 0 });
   });
 
   it('the reserve rate never changes, whatever Castlegate does', () => {
@@ -336,17 +346,55 @@ describe('offers', () => {
     const world = createWorld({ seed: 43 });
     const today = worldTimeAtTick(world.tick).day;
     forceRivalOffer(world.town.rival, today, world.town.rivalSavingsRateBps);
-    const endDay = world.town.rival.offer!.endDay;
-    for (let day = 1; day <= 16; day += 1) stepDays(world, 1);
-    // The forced offer is gone; anything running now started naturally later.
-    if (world.town.rival.offer !== null) {
-      expect(world.town.rival.offer.startDay).toBeGreaterThanOrEqual(endDay);
+    const forced = { ...world.town.rival.offer! };
+    // Every distinct offer seen, in order of first appearance. Two offers
+    // can never share a start day — they cannot overlap — so the start day
+    // alone identifies one.
+    const seen: Array<{ startDay: number; endDay: number }> = [];
+    const record = (offer: World['town']['rival']['offer']): void => {
+      if (offer === null) return;
+      if (!seen.some((candidate) => candidate.startDay === offer.startDay)) {
+        seen.push({ startDay: offer.startDay, endDay: offer.endDay });
+      }
+    };
+    for (let day = 1; day <= 30; day += 1) {
+      stepDays(world, 1);
+      const now = worldTimeAtTick(world.tick).day;
+      const offer = world.town.rival.offer;
+      if (now < forced.endDay) {
+        // While the fortnight runs the offer is the forced one, every day.
+        expect(offer).toEqual(forced);
+      } else {
+        // After endDay the forced offer is gone for good, whatever else is
+        // running — no later offer can share its terms, because none can
+        // have its start day.
+        expect(offer).not.toEqual(forced);
+      }
+      record(offer);
+    }
+    // Natural offers are rare: if none started during the scan, start one
+    // through the same machinery so the non-overlap check below always has
+    // at least one transition to judge. Forcing stands in for a lucky roll,
+    // so it is only legitimate while nothing runs — the same condition the
+    // nightly roll requires.
+    if (seen.length < 2) {
+      expect(world.town.rival.offer).toBeNull();
+      forceRivalOffer(
+        world.town.rival,
+        worldTimeAtTick(world.tick).day,
+        world.town.rivalSavingsRateBps,
+      );
+      record(world.town.rival.offer);
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    for (let index = 1; index < seen.length; index += 1) {
+      expect(seen[index]!.startDay).toBeGreaterThanOrEqual(seen[index - 1]!.endDay);
     }
   });
 });
 
 describe('part moves', () => {
-  function bargainWorld(seed: number, accountCount: number): World {
+  function bargainWorld(seed: number, accountCount: number, playerRateBps = 100): World {
     const world = createWorld({ seed });
     for (let index = 0; index < accountCount; index += 1) {
       addSavingsAccount(world, {
@@ -354,8 +402,9 @@ describe('part moves', () => {
         balance: toMoney(100_000),
       });
     }
-    // The player's rate a full point under Castlegate's opens the gap.
-    world.savingsRateBps = 100;
+    // The player's rate sits under Castlegate's normal 2%: a full point by
+    // default, which opens the part-move gap with room to spare.
+    world.savingsRateBps = playerRateBps;
     return world;
   }
 
@@ -406,24 +455,40 @@ describe('part moves', () => {
   });
 
   it('respects the cooldown: one move per account per fortnight', () => {
-    const world = bargainWorld(61, 30);
-    const moveDays = new Map<string, number>();
+    // The player's rate sits exactly at the gap threshold: wide enough that
+    // bargain-hunters keep part-moving, narrow enough that most stay rather
+    // than turning into leavers — at a wider gap they leave long before a
+    // second move can land, and the repeat-move assertion below would have
+    // nothing to judge. This seed moves dozens of accounts over the month,
+    // several of them twice or more.
+    const world = bargainWorld(65, 100, 150);
+    const moveDays = new Map<string, number[]>();
     for (let day = 1; day <= 30; day += 1) {
       stepDays(world, 1);
-      const today = worldTimeAtTick(world.tick).day - 1;
+      // Scanned at 08:00: the midnight that opened today reset pendingVisits
+      // and scheduled today's moves into it, and no arrival minute (09:00
+      // onwards) has consumed them yet — the scan sees exactly tonight's
+      // batch, and the midnight that scheduled it opened this same day.
+      const today = worldTimeAtTick(world.tick).day;
       for (const visit of world.town.pendingVisits) {
         if (visit.kind !== 'part-move' || visit.accountId === null) continue;
-        const previous = moveDays.get(visit.accountId);
-        if (previous !== undefined) {
-          expect(today - previous).toBeGreaterThanOrEqual(RIVAL_RULES.partMoveCooldownDays);
-        }
-        moveDays.set(visit.accountId, today);
+        const days = moveDays.get(visit.accountId) ?? [];
+        days.push(today);
+        moveDays.set(visit.accountId, days);
       }
     }
     expect(moveDays.size).toBeGreaterThan(0);
+    let repeatAccounts = 0;
+    for (const days of moveDays.values()) {
+      if (days.length >= 2) repeatAccounts += 1;
+      for (let index = 1; index < days.length; index += 1) {
+        expect(days[index]! - days[index - 1]!).toBeGreaterThanOrEqual(
+          RIVAL_RULES.partMoveCooldownDays,
+        );
+      }
+    }
     // The cooldown really was exercised: at least one account moved twice.
-    const counts = new Map<string, number>();
-    for (const id of moveDays.keys()) counts.set(id, (counts.get(id) ?? 0) + 1);
+    expect(repeatAccounts).toBeGreaterThan(0);
   });
 
   it('counts the offer rate towards the gap while one runs', () => {

@@ -20,17 +20,23 @@ import {
 import { stripInsolvencyState } from './helpers/stripInsolvency.js';
 import { buildPaceBank, paceBankCommands } from '../scripts/paceBank.ts';
 
-// Hashes captured on main (ac75dd1, post return-cooling-off) by
-// .artifacts/cashwarnings/captureWithdrawalParity.ts. The scenario drives real counter
-// withdrawals from day 2-3 onwards, so the withdrawal-history bookkeeping is
-// exercised; with the display-only fields stripped the world must hash
-// identically - this pins the history as behaviour-neutral, PRNG state
-// included (the PRNG state is part of the world hash).
-// Pin history: the wall price cut (£500 to £350) intentionally changed
-// construction costs, so the pace bank capitalises less and every downstream
-// balance differs from day 1. Re-captured by .artifacts/wallprice/captureParity.ts,
-// which reproduced the previous pins exactly at the old price first.
-const MAIN_HASHES: Record<string, string> = {
+// Determinism snapshot hashes for the pace-bank scenario below, captured
+// through the stripping pipeline in stripSnapshotState. This is not a parity
+// comparison with main: the values have been recaptured after intentional
+// behaviour changes, and the strip removes far more than the display fields —
+// nothing removes the withdrawal history itself. What the pin proves: the
+// stripped projection of this scenario is unchanged since capture, so a
+// behaviour change in any state that survives stripping breaks it, PRNG state
+// included (the PRNG state is part of the world hash). The scenario drives
+// real counter withdrawals from day 2-3 onwards, so the history bookkeeping
+// is exercised inside the snapshot rather than stripped out of it.
+// Pin history: first captured on main (ac75dd1, post return-cooling-off) by
+// .artifacts/cashwarnings/captureWithdrawalParity.ts. The wall price cut
+// (£500 to £350) intentionally changed construction costs, so the pace bank
+// capitalises less and every downstream balance differs from day 1.
+// Re-captured by .artifacts/wallprice/captureParity.ts, which reproduced the
+// previous pins exactly at the old price first.
+const SNAPSHOT_HASHES: Record<string, string> = {
   '1:day1': '83897f8911a9b8dd',
   '1:day2': '2285999bcb1a8b2f',
   '1:day3': '9291387852cfc15f',
@@ -71,14 +77,19 @@ function buildOperatingBank(world: World, enableLoans = true): void {
   send(world, { type: 'cash.order', amount: 3_000_000, branchId: 'branch-1' });
 }
 
-function stripDisplayOnlyFields(world: World): World {
+// What the snapshot strips, in total: stripInsolvencyState removes the whole
+// later-feature cascade — the insolvency record and staff unpaidDays, the
+// emergency lender's record and loans-seized ledger account, the bank-run
+// record and closing-queue peaks, all livelihood state, and all living-rival
+// state — and the deletions below remove the free-run flag, the regulator
+// record and pending sim events, the withdrawal-notice bookkeeping, the
+// deposit-movement and refusal-recovery records, the daily cash limit and
+// the per-account cash tally. Nothing removes the withdrawal history fields
+// themselves: the snapshot is today's game, feature state included, with
+// only the listed state deleted.
+function stripSnapshotState(world: World): World {
   const clone = structuredClone(stripInsolvencyState(world));
-  // regulatorEnabled entered the world for the free-run choice; stripping it keeps
-  // the comparison exact. It changes no behaviour while the regulator stays enabled.
   delete (clone as unknown as Record<string, unknown>)['regulatorEnabled'];
-  // Current main already carries every earlier feature's state; the only
-  // field missing there is withdrawalsServed in the customer figures, so
-  // stripping exactly that keeps the parity comparison exact.
   for (const figures of [clone.customerFiguresToday, clone.customerFiguresYesterday]) {
     delete (figures as unknown as Record<string, unknown>)['withdrawalsServed'];
     delete (figures as unknown as Record<string, unknown>)['withdrawalsBooked'];
@@ -213,8 +224,8 @@ describe('withdrawal history rollover', () => {
   });
 });
 
-describe('withdrawal history parity', () => {
-  it('hashes identically to main with the display-only fields stripped, 3 seeds x 5 days', () => {
+describe('withdrawal history determinism snapshot', () => {
+  it('reproduces the captured snapshot hashes with later-feature state stripped, 3 seeds x 5 days', () => {
     for (const seed of [1, 3, 4]) {
       const world = createWorld({ seed, plotId: 'edge-of-town' });
       buildOperatingBank(world, false);
@@ -225,7 +236,7 @@ describe('withdrawal history parity', () => {
         // cannot happen before day 7, so the society never acts in them.
         expect(world.town.rival.offer).toBeNull();
         expect(world.town.rivalSavingsRateBps).toBe(200);
-        expect(hashWorld(stripDisplayOnlyFields(world))).toBe(MAIN_HASHES[`${seed}:day${day}`]);
+        expect(hashWorld(stripSnapshotState(world))).toBe(SNAPSHOT_HASHES[`${seed}:day${day}`]);
       }
       // The exercise was nonempty: withdrawals really flowed through the new
       // bookkeeping in every seed.
@@ -236,7 +247,9 @@ describe('withdrawal history parity', () => {
       expect(totalRecorded, `seed ${seed} recorded withdrawals`).toBeGreaterThan(0);
     }
   }, 240_000);
+});
 
+describe('withdrawal history replay', () => {
   it('a replay containing counter withdrawals verifies to the same hash', () => {
     const config = { seed: 2, plotId: 'edge-of-town' } as const;
     const world = createWorld(config);

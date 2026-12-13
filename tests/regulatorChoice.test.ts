@@ -220,6 +220,6 @@ describe('regulator choice: game layer', () => {
     expect(off.failingNowLine).toBeNull();
     expect(off.guidanceLine).toBeNull();
     expect(off.modeLabel).toBe('Free run');
-    expect(off.cushionText).not.toMatch(/b(thin|notice|regulator)b/i);
+    expect(off.cushionText).not.toMatch(/\b(thin|notice|regulator)\b/i);
   });
 });
