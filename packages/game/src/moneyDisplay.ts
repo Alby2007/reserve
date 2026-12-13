@@ -110,21 +110,53 @@ export function moneyRecentDaysLine(
   };
 }
 
-/** The profit row's label and display amount: losses flip sign and rename. */
-export function profitRowLabel(profit: Money): { label: string; amount: Money } {
-  return profit < 0
-    ? { label: 'Loss', amount: toMoney(0 - profit) }
-    : { label: 'Profit', amount: profit };
+/** Colour tone for one signed column: gain green, loss red, zero uncoloured. */
+export type MoneyTone = 'gain' | 'loss' | 'zero';
+
+/**
+ * The tone of one signed figure. Colour only ever reinforces the minus sign —
+ * the sign itself carries the meaning, so zero stays uncoloured rather than
+ * pretending to be a gain.
+ */
+export function profitTone(profit: Money): MoneyTone {
+  if (profit < 0) return 'loss';
+  if (profit > 0) return 'gain';
+  return 'zero';
+}
+
+export interface ProfitRowDisplay {
+  /** Always "Profit": the sign is carried by the amounts, never the label. */
+  label: 'Profit';
+  today: string;
+  yesterday: string;
+  todayTone: MoneyTone;
+  yesterdayTone: MoneyTone;
 }
 
 /**
- * One column of the profit row. The row's label follows today's sign, so a
- * column whose own sign agrees shows as a positive number — the brief's
- * wording — while a column that disagrees keeps a visible minus rather than
- * silently flipping meaning under the shared label.
+ * The profit row's display model. One label, signed amounts: a loss reads
+ * "-£200.00" next to a profitable day's "£476.72", so the two columns never
+ * need the label to disambiguate them — the mistake the label-switching
+ * version made visible.
  */
-export function profitColumnAmount(profit: Money, labelIsLoss: boolean): Money {
-  const magnitude = profitRowLabel(profit).amount;
-  const agrees = profit < 0 === labelIsLoss;
-  return agrees ? magnitude : toMoney(0 - magnitude);
+export function profitRowDisplay(todayProfit: Money, yesterdayProfit: Money): ProfitRowDisplay {
+  return {
+    label: 'Profit',
+    today: formatMoney(todayProfit),
+    yesterday: formatMoney(yesterdayProfit),
+    todayTone: profitTone(todayProfit),
+    yesterdayTone: profitTone(yesterdayProfit),
+  };
+}
+
+/**
+ * The one line the Money group says about timing: today's column is a day
+ * still running, and the interest that usually carries it only posts when
+ * the day ends.
+ */
+export const MONEY_TODAY_UNFINISHED_NOTE = 'Today so far. Interest is added at midnight.';
+
+/** The Income hover: the composition breakdown plus the timing note. */
+export function incomeBreakdownTooltip(breakdown: Array<[string, Money]>): string {
+  return `${moneyBreakdownTooltip(breakdown)}\n${MONEY_TODAY_UNFINISHED_NOTE}`;
 }

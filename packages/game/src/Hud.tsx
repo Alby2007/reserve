@@ -96,10 +96,12 @@ import {
   lenderStatusBarText,
 } from './lenderDisplay';
 import {
+  incomeBreakdownTooltip,
   moneyBreakdownTooltip,
   moneyPeriodFigures,
   moneyRecentDaysLine,
-  profitColumnAmount,
+  MONEY_TODAY_UNFINISHED_NOTE,
+  profitRowDisplay,
 } from './moneyDisplay';
 import type { GameController } from './gameController';
 import {
@@ -884,6 +886,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
       moneyPeriodFigures(entry.movements, snapshot.ledgerAccountTypes),
     ),
   );
+  const profitRow = profitRowDisplay(moneyToday.profit, moneyYesterday.profit);
   type FigureRow = [string, string, string] | [string, string, string, string];
   const todayGroups: Array<{ heading: string; rows: FigureRow[] }> = [
     {
@@ -893,7 +896,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
           'Income',
           formatMoney(moneyToday.income),
           formatMoney(moneyYesterday.income),
-          moneyBreakdownTooltip(moneyToday.incomeBreakdown),
+          incomeBreakdownTooltip(moneyToday.incomeBreakdown),
         ],
         ['Wages', formatMoney(moneyToday.wages), formatMoney(moneyYesterday.wages)],
         [
@@ -902,11 +905,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
           formatMoney(moneyYesterday.otherCosts),
           moneyBreakdownTooltip(moneyToday.otherCostBreakdown),
         ],
-        [
-          moneyToday.profit < 0 ? 'Loss' : 'Profit',
-          formatMoney(profitColumnAmount(moneyToday.profit, moneyToday.profit < 0)),
-          formatMoney(profitColumnAmount(moneyYesterday.profit, moneyToday.profit < 0)),
-        ],
+        [profitRow.label, profitRow.today, profitRow.yesterday],
       ],
     },
     {
@@ -1334,7 +1333,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
           {openPanel === 'today' && (
             <aside className="hud-panel today-panel" aria-label="Today and yesterday">
               <div className="hud-panel-heading">
-                <strong>Today / Yesterday</strong>
+                <strong>Today so far / Yesterday</strong>
               </div>
               <p>
                 <small>Local economy: {capitaliseFirst(snapshot.localEconomy)}</small>
@@ -1342,20 +1341,23 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
               {todayGroups.map((group) => (
                 <section key={group.heading}>
                   <p className="figures-heading">{group.heading}</p>
+                  {group.heading === 'Money' && (
+                    <p className="figures-today-note">
+                      <small>{MONEY_TODAY_UNFINISHED_NOTE}</small>
+                    </p>
+                  )}
                   <ul className="figures-list">
                     {group.rows.map(([label, todayValue, yesterdayValue, tooltip]) => (
                       <li key={label} title={tooltip}>
+                        <span>{label === 'Profit' ? <strong>{label}</strong> : label}</span>
                         <span>
-                          {label === 'Profit' || label === 'Loss' ? (
-                            <strong>{label}</strong>
-                          ) : (
-                            label
-                          )}
-                        </span>
-                        <span>
-                          {label === 'Profit' || label === 'Loss' ? (
+                          {label === 'Profit' ? (
                             <strong>
-                              {todayValue} / {yesterdayValue}
+                              <span className={`money-${profitRow.todayTone}`}>{todayValue}</span>
+                              {' / '}
+                              <span className={`money-${profitRow.yesterdayTone}`}>
+                                {yesterdayValue}
+                              </span>
                             </strong>
                           ) : (
                             `${todayValue} / ${yesterdayValue}`

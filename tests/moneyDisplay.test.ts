@@ -6,10 +6,13 @@
 import { describe, expect, it } from 'vitest';
 import { ACCOUNT_IDS, toMoney, type World } from '@reserve/sim';
 import {
+  incomeBreakdownTooltip,
+  MONEY_TODAY_UNFINISHED_NOTE,
   moneyBreakdownTooltip,
   moneyPeriodFigures,
   moneyRecentDaysLine,
-  profitColumnAmount,
+  profitRowDisplay,
+  profitTone,
 } from '../packages/game/src/moneyDisplay';
 
 /** Every fixture movement record is typed the way the real ledger types them. */
@@ -107,13 +110,47 @@ describe('moneyPeriodFigures', () => {
   });
 });
 
-describe('profitColumnAmount', () => {
-  it('shows the magnitude under a matching label and keeps a visible minus when not', () => {
-    expect(profitColumnAmount(toMoney(500), false)).toBe(toMoney(500));
-    expect(profitColumnAmount(toMoney(-500), true)).toBe(toMoney(500));
-    // A profitable yesterday under a loss-label day stays truthful.
-    expect(profitColumnAmount(toMoney(500), true)).toBe(toMoney(-500));
-    expect(profitColumnAmount(toMoney(-500), false)).toBe(toMoney(-500));
+describe('profitRowDisplay', () => {
+  it('shows a loss today against a profit yesterday signed, in both directions', () => {
+    // Today losing £2, yesterday up £4.77: the minus is on today.
+    const lossThenProfit = profitRowDisplay(toMoney(-200), toMoney(477));
+    expect(lossThenProfit.today).toBe('-£2.00');
+    expect(lossThenProfit.yesterday).toBe('£4.77');
+    expect(lossThenProfit.todayTone).toBe('loss');
+    expect(lossThenProfit.yesterdayTone).toBe('gain');
+    // And the reverse: today up, yesterday down.
+    const profitThenLoss = profitRowDisplay(toMoney(477), toMoney(-200));
+    expect(profitThenLoss.today).toBe('£4.77');
+    expect(profitThenLoss.yesterday).toBe('-£2.00');
+    expect(profitThenLoss.todayTone).toBe('gain');
+    expect(profitThenLoss.yesterdayTone).toBe('loss');
+  });
+
+  it('never labels the row anything but Profit, whatever the signs', () => {
+    // The label-switching version read "Loss" on bad days, which made a
+    // profitable yesterday under it read as a negative loss. Every sign
+    // combination must keep the one label.
+    for (const today of [-100, 0, 100]) {
+      for (const yesterday of [-100, 0, 100]) {
+        expect(profitRowDisplay(toMoney(today), toMoney(yesterday)).label).toBe('Profit');
+      }
+    }
+  });
+
+  it('leaves a zero column uncoloured rather than claiming a gain', () => {
+    expect(profitTone(toMoney(0))).toBe('zero');
+    expect(profitRowDisplay(toMoney(0), toMoney(0)).today).toBe('£0.00');
+  });
+});
+
+describe('incomeBreakdownTooltip', () => {
+  it('says today is unfinished and interest lands at midnight', () => {
+    const text = incomeBreakdownTooltip([['loan interest', toMoney(123)]]);
+    expect(text).toContain('loan interest:');
+    expect(text).toContain(MONEY_TODAY_UNFINISHED_NOTE);
+    // The note rides even an empty breakdown: the explanation matters most
+    // early in the day, when nothing has posted yet.
+    expect(incomeBreakdownTooltip([])).toContain(MONEY_TODAY_UNFINISHED_NOTE);
   });
 });
 

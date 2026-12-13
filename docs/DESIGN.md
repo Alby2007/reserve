@@ -211,10 +211,14 @@ outcome is remembered per borrower and shown inline in the application log. Defa
 to the market after two years — but the bank remembers, and a prior defaulter is treated as
 high risk whatever the latest assessment says, so only loose lending will touch them.
 
-The Today panel adds the bank's own money up per day under a Money heading: income, wages,
-other costs and profit — income minus every cost — each in the same today and yesterday columns
-as the other rows, with the profit row renaming to Loss and reading positive when the day loses
-money. Income covers loan interest, reserve interest, account fees and loan recoveries; costs
+The Today panel — headed "Today so far / Yesterday", because loan, savings and reserve
+interest only post at midnight and the running day reads as a loss almost every day however
+well the bank is doing — adds the bank's own money up per day under a Money heading: income,
+wages, other costs and profit — income minus every cost — each in the same today and yesterday
+columns as the other rows. The profit row is always labelled Profit and carries the sign in
+the amounts themselves: a loss reads "-£200.00" in red, a gain green, so two days of opposite
+fortunes never need the label to disambiguate them. A note under the heading says the same in
+words — today so far, interest is added at midnight — and the income hover repeats it. Income covers loan interest, reserve interest, account fees and loan recoveries; costs
 cover wages, savings interest, cash delivery and rush fees, emergency loan interest, loans
 written off, loans taken by the lender and losses on things sold; anything else falls into an
 "other" bucket so the rows always add up, and hovering income or other costs lists what is in
