@@ -1567,6 +1567,18 @@ button:disabled {
   font-weight: 700;
 }
 
+/* Filing-cabinet warning: amber while space remains, red once joiners are
+   really being turned away — the same red the panel uses for unmet states. */
+.filing-warning.filing-amber {
+  color: #ffd166;
+  font-weight: 700;
+}
+
+.filing-warning.filing-red {
+  color: #fca5a5;
+  font-weight: 700;
+}
+
 .regulator-section {
   margin-top: 0.8rem;
   padding-top: 0.6rem;

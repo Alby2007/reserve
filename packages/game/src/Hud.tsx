@@ -113,6 +113,7 @@ import {
   lendingWarnings,
   strictnessAcceptsLine,
 } from './lendingPanel';
+import { filingFullCardModel, filingHeaderWarning } from './filingDisplay';
 import { measuredPanelBottom, measuredPanelTop, panelAfterToggle } from './panelLayout';
 import { escapeLayerAction } from './escapeLayer';
 import { isEditableKeyTarget } from './keyboardTargets';
@@ -886,6 +887,16 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
       moneyPeriodFigures(entry.movements, snapshot.ledgerAccountTypes),
     ),
   );
+  const filingWarning = filingHeaderWarning({
+    accountsOpen: snapshot.savingsAccountsOpen,
+    cabinetCapacity: snapshot.savingsAccountCapacity,
+    playerLimit: snapshot.savingsAccountLimit,
+  });
+  const filingCard = filingFullCardModel({
+    accountsOpen: snapshot.savingsAccountsOpen,
+    cabinetCapacity: snapshot.savingsAccountCapacity,
+    playerLimit: snapshot.savingsAccountLimit,
+  });
   const profitRow = profitRowDisplay(moneyToday.profit, moneyYesterday.profit);
   type FigureRow = [string, string, string] | [string, string, string, string];
   const todayGroups: Array<{ heading: string; rows: FigureRow[] }> = [
@@ -1139,6 +1150,11 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
             {formatMoney(snapshot.drawerCashPence)}
           </span>
         </span>
+        {filingWarning !== null && (
+          <span className={`filing-warning filing-${filingWarning.tone}`}>
+            {filingWarning.text}
+          </span>
+        )}
         <span>
           Counters {snapshot.staffedCounters}/{snapshot.usableCounters}
           {snapshot.countersNotWorking > 0 && `, ${snapshot.countersNotWorking} not working`}
@@ -2607,6 +2623,18 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
           ))}
           <button type="button" onClick={() => controller.dismissBankRun()}>
             {bankRunCard.buttonText}
+          </button>
+        </div>
+      )}
+
+      {snapshot.filingFullOpen && (
+        <div className="regulator-card filing-card" role="alert">
+          <h2>{filingCard.title}</h2>
+          {filingCard.paragraphs.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+          <button type="button" onClick={() => controller.dismissFilingFull()}>
+            {filingCard.buttonText}
           </button>
         </div>
       )}
