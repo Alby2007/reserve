@@ -599,11 +599,11 @@ describe('M2 reachability, capacity and enclosure regressions', () => {
 });
 
 describe('M2 persistence, replay and invariants', () => {
-  it('round-trips a save version 46 world and rejects corrupt item/equipment saves', () => {
+  it('round-trips a save version 47 world and rejects corrupt item/equipment saves', () => {
     const world = createValidRoomWorld();
     const save = serialise(world);
-    expect(SAVE_VERSION).toBe(46);
-    expect((JSON.parse(save) as { version: number }).version).toBe(46);
+    expect(SAVE_VERSION).toBe(47);
+    expect((JSON.parse(save) as { version: number }).version).toBe(47);
     const loaded = deserialise(save);
     expect(hashWorld(loaded)).toBe(hashWorld(world));
     expect(loaded.branches[0].items).toHaveLength(world.branches[0].items.length);

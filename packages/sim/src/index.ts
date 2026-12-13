@@ -142,6 +142,12 @@ export { formatWorldTime, worldTimeAtTick } from './time.js';
 export type { WorldTime } from './time.js';
 
 export { ACCOUNT_IDS, createInitialLedger, postTransaction } from './ledger.js';
+export {
+  MONEY_FIGURES_HISTORY_DAYS,
+  moneyMovementsToday,
+  type MoneyDayMovements,
+  type MoneyFiguresState,
+} from './moneyFigures.js';
 export type {
   AccountType,
   LedgerAccount,

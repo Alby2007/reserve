@@ -1039,6 +1039,25 @@ debit-positive form, so the sum of all balances remains zero. Transaction histor
 history. Each product's deposits liability must equal the sum of that product's account balances
 exactly; total deposits and the player's money include both products.
 
+`world.moneyFigures` adds the income and expense accounts up per day. Because the transaction
+history is capped, the figures are derived from balances, never transactions: at each midnight
+rollover `packages/sim/src/moneyFigures.ts` records the balance of every account the ledger
+types as `income` or `expense`, so today's figure for an account is its balance now minus its
+balance at the start of the day. The account set is enumerated from the ledger itself rather
+than hand-picked, so a future income or expense account cannot silently drop out of the totals.
+The roll happens in `step.ts` immediately beside `rollCustomerDailyFigures`, after the midnight
+banking and loan write-off postings and before recoveries, so every posting lands in the same
+day-column here as in the existing customer rows: interest and write-offs belong to the day
+ending, recoveries to the day beginning. The state — start-of-day balances, yesterday's
+movements and up to seven completed days of per-account movements — is plain JSON, saved and
+validated like the rest of the world and included in the hash; saves contradicting the ledger's
+income/expense account set are rejected. The reconciliation invariant is exact: with no capital
+injection, each day's profit (income minus expenses across all tracked accounts) equals the
+day's change in net worth, because the ledger balances to zero and net worth is the asset and
+liability side of that identity. The display grouping — which accounts are income rows, which
+are cost rows, which fall into "other" — is the game shell's concern (`moneyDisplay.ts`); the
+sim keeps only the signed per-account movements.
+
 ## Banking products and services
 
 The world stores service switches, the savings rate, current-account fee, optional player account

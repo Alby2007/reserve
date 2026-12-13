@@ -4,7 +4,8 @@ import { ACCOUNT_IDS, type World } from '@reserve/sim';
  * Removes, in total: the world's `emergencyLender` record and the
  * zero-balance `loans-seized` ledger account, plus everything
  * `stripBankRunState` removes through its own cascade — the bank-run record
- * and closing-queue peaks, all livelihood state, and all living-rival state;
+ * and closing-queue peaks, all livelihood state, all living-rival state and
+ * the daily money figures;
  * see those functions for the full list. Nothing else: the fields each
  * feature added elsewhere in the world stay exactly as they are.
  */
@@ -20,7 +21,8 @@ export function stripEmergencyLenderState(world: World): World {
  * Removes, in total: the world's `livelihoodShocks` record and
  * `livelihoodPrng` stream and every person's `livelihood` field, plus
  * everything `stripRivalState` removes — the town's `rival` record, `log`
- * and `rivalCurrentAccountFeePence`, and every account's `lastPartMoveDay`.
+ * and `rivalCurrentAccountFeePence`, and every account's `lastPartMoveDay`,
+ * plus the daily money figures at the bottom of the cascade.
  * Nothing else.
  */
 export function stripLivelihoodState(world: World): World {
@@ -40,13 +42,13 @@ export function stripLivelihoodState(world: World): World {
 }
 
 /**
- * Removes the living-rival state and nothing else: the town's `rival`
- * record, `log` and `rivalCurrentAccountFeePence`, and every account's
- * `lastPartMoveDay`. This is the bottom of the strip cascade — the clone
- * every other stripper builds on.
+ * Removes the living-rival state plus everything `stripMoneyFiguresState`
+ * removes: the town's `rival` record, `log` and
+ * `rivalCurrentAccountFeePence`, and every account's `lastPartMoveDay`,
+ * on top of the daily money figures. Nothing else.
  */
 export function stripRivalState(world: World): World {
-  const clone = structuredClone(world);
+  const clone = stripMoneyFiguresState(world);
   delete (clone.town as unknown as Record<string, unknown>)['rival'];
   delete (clone.town as unknown as Record<string, unknown>)['log'];
   delete (clone.town as unknown as Record<string, unknown>)['rivalCurrentAccountFeePence'];
@@ -57,10 +59,22 @@ export function stripRivalState(world: World): World {
 }
 
 /**
+ * Removes the world's `moneyFigures` record — the daily income/expense
+ * balance snapshots — and nothing else. This is the bottom of the strip
+ * cascade: the money figures are the newest state in the world, so the clone
+ * every other stripper builds on starts here.
+ */
+export function stripMoneyFiguresState(world: World): World {
+  const clone = structuredClone(world);
+  delete (clone as unknown as Record<string, unknown>)['moneyFigures'];
+  return clone;
+}
+
+/**
  * Removes, in total: the world's `bankRun` record and the two closing-queue
  * peak figures, plus everything `stripLivelihoodState` removes through its
- * own cascade — all livelihood state and all living-rival state; see those
- * functions for the full list. Nothing else.
+ * own cascade — all livelihood state, all living-rival state and the daily
+ * money figures; see those functions for the full list. Nothing else.
  */
 export function stripBankRunState(world: World): World {
   const clone = stripLivelihoodState(world);
@@ -74,7 +88,8 @@ export function stripBankRunState(world: World): World {
  * Removes, in total: the world's `insolvency` record and each staff member's
  * `unpaidDays`, plus everything `stripEmergencyLenderState` removes through
  * its own cascade — the emergency lender's record and ledger account, the
- * bank-run state, all livelihood state and all living-rival state; see those
+ * bank-run state, all livelihood state, all living-rival state and the
+ * daily money figures; see those
  * functions for the full list. Nothing else: in particular no withdrawal,
  * cash-policy, rush-delivery or regulator state is removed here.
  */

@@ -620,6 +620,33 @@ button[aria-pressed='true'] {
   text-transform: uppercase;
 }
 
+.today-panel .figures-recent-line {
+  margin: 0.15rem 0 0.3rem;
+  color: #cbd5e1;
+}
+
+.today-panel .figures-today-note {
+  margin: 0 0 0.25rem;
+  color: #aab7ad;
+  font-style: italic;
+}
+
+/* Profit row tones: the minus sign carries the meaning, the colour only
+   reinforces it — the same green/red the panel uses for met/unmet elsewhere. */
+.today-panel .money-gain {
+  color: #86efac;
+}
+
+.today-panel .money-loss {
+  color: #fca5a5;
+}
+
+.staff-wage-bill {
+  margin: 0.25rem 0 0.4rem;
+  color: #e5e7eb;
+  font-size: 0.85rem;
+}
+
 .opening-card {
   position: absolute;
   z-index: 4;

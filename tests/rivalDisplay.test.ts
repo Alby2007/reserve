@@ -157,19 +157,24 @@ describe('rival state in the game controller', () => {
     expect(Array.isArray(snapshot.townLog)).toBe(true);
   });
 
-  it('an offer produces no card and no pause state anywhere in the snapshot', () => {
+  it('an offer changes only the rival-offer fields of the snapshot, nothing else', () => {
     const controller = new GameController(11, 'edge-of-town', true);
     const internals = internalsOf(controller);
+    internals.snapshot = internals.createSnapshot();
+    const baseline = controller.getSnapshot() as unknown as Record<string, unknown>;
     const today = worldTimeAtTick(internals.world.tick).day;
     forceRivalOffer(internals.world.town.rival, today, 200);
     internals.snapshot = internals.createSnapshot();
-    const snapshot = controller.getSnapshot() as unknown as Record<string, unknown>;
-    // No field in the snapshot carries an offer card, notice or pause: the
-    // only place the offer appears is the town panel data itself.
-    const cardLikeKeys = Object.keys(snapshot).filter(
-      (key) => /offer/i.test(key) && key !== 'rivalOffer',
+    const offered = controller.getSnapshot() as unknown as Record<string, unknown>;
+    // Compare the whole snapshot field by field: an offer must not produce a
+    // card, a pause or any other surprise anywhere — under any field name.
+    const differing = Object.keys(offered).filter(
+      (key) => JSON.stringify(offered[key]) !== JSON.stringify(baseline[key]),
     );
-    expect(cardLikeKeys).toHaveLength(0);
-    expect(snapshot['rivalOffer']).not.toBeNull();
+    expect(differing.sort()).toEqual(['rivalOffer']);
+    // Anti-vacuity: the offer really did land in the snapshot, so the
+    // comparison above had something to prove.
+    expect(offered['rivalOffer']).not.toBeNull();
+    expect(baseline['rivalOffer']).toBeNull();
   });
 });

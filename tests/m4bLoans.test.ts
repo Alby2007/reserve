@@ -234,16 +234,32 @@ describe('M4b loan applicants', () => {
 
   it('rejects saves whose loan visit carries a savings transaction', () => {
     const world = createOpenLoanWorld();
-    stepToTick(world, world.tick + 500);
+    // Loan customers are transient — they arrive, are interviewed and leave —
+    // so a fixed tick cannot promise one is in the branch. Step until one is,
+    // and prove it unconditionally: without a loan customer the corruption
+    // below never happens and the test would pass while proving nothing.
+    let loanCustomerPresent = false;
+    for (let elapsed = 0; elapsed < 1440 * 4 && !loanCustomerPresent; elapsed += 1) {
+      step(world);
+      loanCustomerPresent = world.branches[0].customers.some(
+        (customer) => customer.visitType === 'loan',
+      );
+    }
+    expect(
+      loanCustomerPresent,
+      'a loan customer must be in the branch for the corruption to bite',
+    ).toBe(true);
     const parsed = JSON.parse(serialise(world)) as {
       world: { branches: [{ customers: Array<Record<string, unknown>> }] };
     };
     const loan = parsed.world.branches[0].customers.find(
       (customer) => customer['visitType'] === 'loan',
     );
-    if (loan !== undefined) {
-      loan['transactionType'] = 'deposit';
-      expect(() => deserialise(JSON.stringify(parsed))).toThrow(/loan visit/);
-    }
+    // Unconditional: if no loan customer is around, the corruption below
+    // never happens and the test would pass without proving anything.
+    expect(loan, 'the save must contain a loan customer for the corruption to bite').toBeDefined();
+    if (loan === undefined) throw new Error('unreachable: loan customer proven above');
+    loan['transactionType'] = 'deposit';
+    expect(() => deserialise(JSON.stringify(parsed))).toThrow(/loan visit/);
   });
 });

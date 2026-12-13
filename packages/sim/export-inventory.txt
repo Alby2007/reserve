@@ -94,6 +94,7 @@ MINUTES_PER_HOUR
 MINUTES_PER_TICK
 MIN_COUNTER_CASH_CAPACITY_PENCE
 MIN_LOAN_RATE_BPS
+MONEY_FIGURES_HISTORY_DAYS
 PERSONALITIES
 PLOT_DEFINITIONS
 PLOT_IDS
@@ -275,6 +276,7 @@ localEconomyLoanAskFactor
 loanNightDefaultChance
 localEconomyRecoveryFactor
 localEconomyReturnFactor
+moneyMovementsToday
 moodBand
 movedLogText
 morningRefillAmount
@@ -422,6 +424,8 @@ type LoansSetRateCommand
 type LocalEconomyCondition
 type LocalEconomyState
 type Money
+type MoneyDayMovements
+type MoneyFiguresState
 type MoodBand
 type MovementAccess
 type PendingLoanRecovery
