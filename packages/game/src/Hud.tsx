@@ -1150,11 +1150,6 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
             {formatMoney(snapshot.drawerCashPence)}
           </span>
         </span>
-        {filingWarning !== null && (
-          <span className={`filing-warning filing-${filingWarning.tone}`}>
-            {filingWarning.text}
-          </span>
-        )}
         <span>
           Counters {snapshot.staffedCounters}/{snapshot.usableCounters}
           {snapshot.countersNotWorking > 0 && `, ${snapshot.countersNotWorking} not working`}
@@ -1298,6 +1293,14 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
             role={snapshot.lastMessage.tone === 'alert' ? 'alert' : 'status'}
           >
             {snapshot.lastMessage.text}
+          </span>
+        )}
+        {filingWarning !== null && (
+          // Dead last in the header on purpose: flex-wrap only ever moves
+          // items that come after the one that changed, so a warning with
+          // nothing after it can never shift a button under the pointer.
+          <span className={`filing-warning filing-${filingWarning.tone}`}>
+            {filingWarning.text}
           </span>
         )}
       </header>
