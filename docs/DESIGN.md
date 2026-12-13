@@ -253,6 +253,18 @@ the release commits nothing. Construction flyouts are persistent palettes:
 selecting a tool no longer closes them, and they close only through their category button,
 their × control or Escape.
 
+Build warnings as built: a placement is never refused for breaking a workstation, because
+players rearrange layouts on purpose — but the game says what will break. While a build command
+is hovered or dragged, the simulation compares the usable teller counters and loan desks before
+and after the command's own plan; if any working counter or desk would stop working, the
+placement ghost turns amber instead of green, each affected workstation is outlined in amber,
+and the cursor text adds the verdict after the cost — "Stops a counter working: …", with the
+real reason and, when several break, the count. Selling a counter's own chair warns about the
+counter; selling the counter itself does not. Afterwards, every counter or loan desk that does
+not work — whether broken or never finished — carries a small amber marker that clears as soon
+as it works, and the header's counter figure gains a "not working" count while any counter is
+down. Hovering a teller counter works on both of its tiles, the same as desks.
+
 ## Town and rival customers as built
 
 Ashcombe has 2,000 people. Every deposit-account customer banks with the player for either or

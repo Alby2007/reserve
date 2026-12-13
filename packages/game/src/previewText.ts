@@ -1,4 +1,11 @@
-import { formatMoney, type Customer, type Money, type MoodBand } from '@reserve/sim';
+import {
+  breakageNoun,
+  formatMoney,
+  type Customer,
+  type Money,
+  type MoodBand,
+  type WorkstationBreakage,
+} from '@reserve/sim';
 
 type CustomerHoverDetails = Pick<
   Customer,
@@ -72,4 +79,20 @@ export function counterHoverText(
     ? 'Counter — works as a teller counter'
     : `Counter — not a teller counter: ${status.reasons.join('; ')}`;
   return `${verdict}\nCash ${formatMoney(cashPence)} / ${formatMoney(capacityPence)}`;
+}
+
+/**
+ * The cursor warning for a command that would stop a working counter or loan
+ * desk: noun and count, then the reason. The reason is the last of the status
+ * function's list — the most specific, actionable one; structural entries like
+ * "banking hall is not valid" lead the list when they cascade, but they only
+ * surface here when they are the sole explanation.
+ */
+export function breakageWarningText(breakages: readonly WorkstationBreakage[]): string {
+  const first = breakages[0];
+  if (first === undefined) return '';
+  const reason = first.reasons[first.reasons.length - 1] ?? 'not reachable';
+  const noun = breakageNoun(breakages);
+  if (breakages.length === 1) return `Stops a ${noun} working: ${reason}`;
+  return `Stops ${breakages.length} ${noun} working: ${reason}`;
 }

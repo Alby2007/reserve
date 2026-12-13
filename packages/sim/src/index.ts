@@ -437,6 +437,12 @@ export {
 } from './workstations.js';
 export type { UsableCounter, UsableLoanDesk } from './workstations.js';
 export {
+  breakageNoun,
+  brokenWorkstations,
+  workstationBreakageAfter,
+} from './workstationBreakage.js';
+export type { BrokenWorkstations, WorkstationBreakage } from './workstationBreakage.js';
+export {
   getAccountCapacity,
   busyDayWithdrawalsPence,
   suggestedNoticeThresholdPence,

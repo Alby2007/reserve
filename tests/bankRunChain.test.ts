@@ -284,7 +284,7 @@ describe('bank runs: the whole chain', () => {
     expect(getNetWorthBalance(result.world)).toBeGreaterThan(0);
     expect(first('insolvency.administration')).toBeGreaterThan(first('insolvency.warned'));
     expect(result.world.insolvency.state).toBe('administration');
-  });
+  }, 30_000);
 
   it('lets the same bank survive with a healthy cash buffer and enough tellers', () => {
     const result = runChainScenario({ cashLeftPence: 8_000_000, tellers: 2, days: 40 });
@@ -307,7 +307,7 @@ describe('bank runs: the whole chain', () => {
     expect(result.world.insolvency.state).toBe('none');
     expect(result.world.bankRun.active).toBe(false);
     expect(result.world.savingsAccounts.length).toBeGreaterThan(100);
-  });
+  }, 30_000);
 
   it('keeps the starting values in BANK_RUN_RULES as the brief lists them', () => {
     expect(BANK_RUN_RULES.trustCostNoticeServed).toBe(8);

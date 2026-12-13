@@ -111,6 +111,19 @@ quote returns the cost, refund, affected tiles, or rejection reason without muta
 The browser ghost is therefore a preview of the same plan that will be applied, not a parallel
 implementation.
 
+`workstationBreakageAfter(world, command)` in `workstationBreakage.ts` extends the same idea:
+it applies the plan's tile mutations, item placements and removals to a throwaway copy of the
+branch and compares the usable teller counters and loan desks before and after, answering which
+working workstations the command would stop working and why — the reasons are the status
+functions' own. The query is read-only (the copy is a fresh object, so the layout-revision
+caches in movement, rooms and workstations recompute against it and nothing stale leaks back),
+memoised per branch against the layout revision and the exact command because it runs while
+the pointer moves, and limited to the eleven layout command types. A workstation the command
+itself removes is never reported, and neither is one that was not working beforehand. The
+companion `brokenWorkstations(branch)` lists every counter or desk that does not currently
+work — whether broken or never finished — for the persistent amber markers and the header
+count.
+
 Construction, item, room and staff hire/fire commands accept an optional `branchId`. It may
 be omitted only while the bank has one branch; with several branches omitting it is rejected,
 as is an unknown or invalid id. Construction commands are:

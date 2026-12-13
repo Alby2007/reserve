@@ -61,6 +61,7 @@ import {
   moodBand,
   tellerCounterStatus,
   toMoney,
+  workstationBreakageAfter,
   type World as SimWorld,
 } from '@reserve/sim';
 
@@ -71,7 +72,12 @@ import { pointerReleaseTargetsCanvas } from './pointerTarget';
 import { beginRightClick, isCleanRightClick, trackRightClickMove } from './cleanRightClick';
 import type { RightClickTracker } from './cleanRightClick';
 import { formatQuotePreviewText } from './quotePreviewText';
-import { combinePersonAndCommandPreview, counterHoverText, customerHoverText } from './previewText';
+import {
+  breakageWarningText,
+  combinePersonAndCommandPreview,
+  counterHoverText,
+  customerHoverText,
+} from './previewText';
 import { roomOverlayVisible } from './buildMenu';
 import { roomPanelLeftTop, roomPanelModel, roomPanelSide } from './roomPanelModel';
 import { formatStaffRole, formatStaffStatus } from './staffText';
@@ -192,12 +198,22 @@ export function PixiStage({ controller }: PixiStageProps) {
             return;
           }
           const quote = controller.quote(command);
+          const breakages = quote.ok ? workstationBreakageAfter(world as SimWorld, command) : [];
           const ghostPositions =
             hoverTool === undefined
               ? ghostPositionsForPreview(command, quote)
               : ghostPositionsForHover(hoverTool, command, quote);
-          renderer.drawGhost(ghostPositions, quote.ok, command);
-          const commandText = quote.ok ? formatQuotePreviewText(command, quote) : quote.reason;
+          renderer.drawGhost(
+            ghostPositions,
+            quote.ok,
+            command,
+            breakages.map((breakage) => itemTiles(breakage.item)),
+          );
+          let commandText = quote.ok ? formatQuotePreviewText(command, quote) : quote.reason;
+          if (quote.ok && breakages.length > 0) {
+            commandText = `${commandText}
+${breakageWarningText(breakages)}`;
+          }
           cursorPreview.textContent = combinePersonAndCommandPreview(personText, commandText);
           cursorPreview.className = quote.ok
             ? 'cursor-preview preview-valid'
@@ -293,8 +309,9 @@ export function PixiStage({ controller }: PixiStageProps) {
           const counter = getActiveBranch(world).items.find(
             (item) =>
               item.type === 'teller-counter' &&
-              item.x === lastPointer?.tile.x &&
-              item.y === lastPointer.tile.y,
+              itemTiles(item).some(
+                (tile) => tile.x === lastPointer?.tile.x && tile.y === lastPointer.tile.y,
+              ),
           );
           if (counter === undefined) return undefined;
           const counterStatus = tellerCounterStatus(getActiveBranch(simWorld), counter);
@@ -826,6 +843,7 @@ export function PixiStage({ controller }: PixiStageProps) {
         );
         applyCamera();
         renderer.redrawPeople(1);
+        renderer.redrawBrokenMarkers();
         renderer.setHighlightEnclosed(controller.getSnapshot().highlightEnclosed);
         renderer.redrawHighlight();
         renderer.setRoomOverlayVisible(
@@ -849,6 +867,7 @@ export function PixiStage({ controller }: PixiStageProps) {
           if (tilesChanged) {
             renderer.redrawHighlight();
             renderer.redrawRooms(controller.getRoomEvaluations());
+            renderer.redrawBrokenMarkers();
             updateRoomPanel();
           }
           updateCounterPanel();

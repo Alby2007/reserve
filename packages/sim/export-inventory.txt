@@ -495,3 +495,9 @@ vaultRemainingCapacity
 visitDayMultiplier
 worsenBand
 worldTimeAtTick
+
+breakageNoun
+brokenWorkstations
+workstationBreakageAfter
+type WorkstationBreakage
+type BrokenWorkstations

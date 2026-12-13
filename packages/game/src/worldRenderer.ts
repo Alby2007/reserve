@@ -1,8 +1,10 @@
 import {
+  brokenWorkstations,
   deriveDoorOrientation,
   getEnclosedAreas,
   getRooms,
   isInBounds,
+  itemTiles,
   tileIndex,
   type TilePosition,
   type World,
@@ -62,6 +64,7 @@ const COLOURS = {
   enclosed: 0x4fc3f7,
   validGhost: 0x44d66d,
   invalidGhost: 0xef4444,
+  warningGhost: 0xf59e0b,
 };
 
 /**
@@ -164,6 +167,7 @@ export class WorldRenderer {
   private readonly peopleContainer = new Container();
   private readonly gridGraphics = new Graphics();
   private readonly highlightGraphics = new Graphics();
+  private readonly brokenGraphics = new Graphics();
   private readonly ghostGraphics = new Graphics();
   private readonly ghostSpriteContainer = new Container();
   private readonly dimensionLabels = new Container();
@@ -200,6 +204,7 @@ export class WorldRenderer {
     this.worldContainer.addChild(this.doorContainer);
     this.worldContainer.addChild(this.roomGraphics);
     this.worldContainer.addChild(this.itemContainer);
+    this.worldContainer.addChild(this.brokenGraphics);
     this.peopleContainer.sortableChildren = true;
     this.worldContainer.addChild(this.peopleContainer);
     this.worldContainer.addChild(this.roomLabels);
@@ -423,6 +428,38 @@ export class WorldRenderer {
         graphics.circle(16, 16, 5).fill(0xfacc15);
       }
       this.itemContainer.addChild(graphics);
+    }
+  }
+
+  /**
+   * Amber warning markers on every counter or loan desk that does not currently
+   * work — whether something broke it or it was never finished. Redrawn with
+   * the items; the derivation behind `brokenWorkstations` is cached per layout
+   * revision, so the cost is the walk over the branch's items.
+   */
+  public redrawBrokenMarkers(): void {
+    this.brokenGraphics.clear();
+    const broken = brokenWorkstations(getActiveBranch(this.world));
+    for (const item of [...broken.counters, ...broken.desks]) {
+      const footprint = itemTiles(item);
+      const centreX = (footprint[0]?.x ?? item.x) * TILE_SIZE_PX + TILE_SIZE_PX / 2;
+      const topY = Math.min(...footprint.map((tile) => tile.y)) * TILE_SIZE_PX;
+      // A small warning triangle above the footprint's first tile: amber fill,
+      // dark exclamation stroke — readable at any zoom without a text glyph.
+      const cx = centreX;
+      const cy = topY + 9;
+      this.brokenGraphics
+        .moveTo(cx, cy - 7)
+        .lineTo(cx - 7, cy + 6)
+        .lineTo(cx + 7, cy + 6)
+        .closePath()
+        .fill({ color: COLOURS.warningGhost, alpha: 0.95 })
+        .stroke({ color: 0x1f2937, width: 1 });
+      this.brokenGraphics
+        .moveTo(cx, cy - 3)
+        .lineTo(cx, cy + 2)
+        .stroke({ color: 0x1f2937, width: 2 });
+      this.brokenGraphics.circle(cx, cy + 4.5, 1.2).fill(0x1f2937);
     }
   }
 
@@ -736,6 +773,7 @@ export class WorldRenderer {
     positions: readonly TilePosition[],
     ok: boolean,
     command: Command | null = null,
+    warningOutlines: readonly (readonly TilePosition[])[] = [],
   ): void {
     this.ghostGraphics.clear();
     for (const child of this.ghostSpriteContainer.removeChildren()) {
@@ -785,7 +823,11 @@ export class WorldRenderer {
       }
     }
 
-    const colour = ok ? COLOURS.validGhost : COLOURS.invalidGhost;
+    const colour = !ok
+      ? COLOURS.invalidGhost
+      : warningOutlines.length > 0
+        ? COLOURS.warningGhost
+        : COLOURS.validGhost;
     for (const position of positions) {
       if (!isInBounds(grid, position.x, position.y)) {
         continue;
@@ -832,6 +874,22 @@ export class WorldRenderer {
             .closePath()
             .fill(0xfde047);
         }
+      }
+    }
+
+    // Amber strokes around every workstation the command would stop working:
+    // the warning read that pairs with the amber ghost underlay.
+    for (const footprint of warningOutlines) {
+      for (const position of footprint) {
+        if (!isInBounds(grid, position.x, position.y)) continue;
+        this.ghostGraphics
+          .rect(
+            position.x * TILE_SIZE_PX + 1,
+            position.y * TILE_SIZE_PX + 1,
+            TILE_SIZE_PX - 2,
+            TILE_SIZE_PX - 2,
+          )
+          .stroke({ color: COLOURS.warningGhost, width: 2, alpha: 0.95 });
       }
     }
   }
