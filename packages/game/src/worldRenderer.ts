@@ -8,7 +8,6 @@ import {
   tileIndex,
   type TilePosition,
   type World,
-  type Branch,
   type RoomEvaluation,
   type ItemFacing,
   type Command,
@@ -440,7 +439,7 @@ export class WorldRenderer {
    */
   public redrawBrokenMarkers(): void {
     this.brokenGraphics.clear();
-    const broken = brokenWorkstations(getActiveBranch(this.world) as unknown as Branch);
+    const broken = brokenWorkstations(getActiveBranch(this.world));
     for (const item of [...broken.counters, ...broken.desks]) {
       const footprint = itemTiles(item);
       const centreX = (footprint[0]?.x ?? item.x) * TILE_SIZE_PX + TILE_SIZE_PX / 2;

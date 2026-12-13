@@ -6,8 +6,21 @@
  */
 import { reachableMovementTiles } from './movement.js';
 import { getRooms } from './rooms.js';
-import type { TilePosition } from './grid.js';
+import type { ReadableGridState, TilePosition } from './grid.js';
 import { itemTiles, type Branch, type Item } from './world.js';
+
+/**
+ * Everything workstation derivation reads, shaped readonly so render-side
+ * callers holding a deeply immutable world can query without a cast — the same
+ * contract `MovementWorld` and the rooms module's readable input already use.
+ * The derivation genuinely never writes: its cache lives in a module-level
+ * WeakMap keyed by object identity, not on the branch.
+ */
+export type WorkstationLayoutView = {
+  grid: ReadableGridState;
+  items: readonly Readonly<Item>[];
+  layoutRevision: number;
+};
 
 export interface UsableCounter {
   counter: Item;
@@ -42,7 +55,7 @@ interface StaffDerived {
   /** Chair tile keys claimed by usable workstations, mapped to the owning item id. */
   chairClaims: Map<string, string>;
 }
-const derivedCache = new WeakMap<Branch, StaffDerived>();
+const derivedCache = new WeakMap<WorkstationLayoutView, StaffDerived>();
 
 function key(position: TilePosition): string {
   return `${position.x},${position.y}`;
@@ -63,7 +76,7 @@ function counterCustomerOffset(facing: Item['facing']): TilePosition {
   const offset = facingOffset(facing);
   return { x: -offset.x, y: -offset.y };
 }
-export function derive(branch: Branch): StaffDerived {
+export function derive(branch: WorkstationLayoutView): StaffDerived {
   const cached = derivedCache.get(branch);
   if (cached?.revision === branch.layoutRevision) return cached;
   const reachable = reachableMovementTiles(branch);
@@ -260,16 +273,19 @@ export function derive(branch: Branch): StaffDerived {
   return derived;
 }
 
-export function getUsableCounters(branch: Branch): readonly UsableCounter[] {
+export function getUsableCounters(branch: WorkstationLayoutView): readonly UsableCounter[] {
   return derive(branch).counters;
 }
 
-export function getUsableLoanDesks(branch: Branch): readonly UsableLoanDesk[] {
+export function getUsableLoanDesks(branch: WorkstationLayoutView): readonly UsableLoanDesk[] {
   return derive(branch).loanDesks.filter((candidate) => candidate.applicantReachable);
 }
 
 /** Explains why an office desk does or does not work as a loan desk, for hover text. */
-export function loanDeskStatus(branch: Branch, desk: Item): { usable: boolean; reasons: string[] } {
+export function loanDeskStatus(
+  branch: WorkstationLayoutView,
+  desk: Item,
+): { usable: boolean; reasons: string[] } {
   const reasons: string[] = [];
   const deskKey = key(desk);
   const office = getRooms(branch).find(
@@ -323,7 +339,7 @@ export function loanDeskStatus(branch: Branch, desk: Item): { usable: boolean; r
 
 /** Explains why a banking-hall counter does or does not work, for hover text. */
 export function tellerCounterStatus(
-  branch: Branch,
+  branch: WorkstationLayoutView,
   counter: Item,
 ): { usable: boolean; reasons: string[] } {
   const reasons: string[] = [];
@@ -371,7 +387,7 @@ export function tellerCounterStatus(
 }
 
 /** Number of waiting places at a usable loan desk, for hover text. */
-export function loanDeskPlaceCount(branch: Branch, desk: Item): number {
+export function loanDeskPlaceCount(branch: WorkstationLayoutView, desk: Item): number {
   return (
     derive(branch).loanDesks.find((candidate) => candidate.desk.id === desk.id)?.places.length ?? 0
   );

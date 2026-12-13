@@ -19,6 +19,7 @@ import {
   getUsableLoanDesks,
   loanDeskStatus,
   tellerCounterStatus,
+  type WorkstationLayoutView,
 } from './workstations.js';
 import type { Branch, Item, World } from './world.js';
 
@@ -188,7 +189,7 @@ export interface BrokenWorkstations {
  * and the header count read this; it is cheap because the derivation behind it
  * is already cached per layout revision.
  */
-export function brokenWorkstations(branch: Branch): BrokenWorkstations {
+export function brokenWorkstations(branch: WorkstationLayoutView): BrokenWorkstations {
   const usableCounters = new Set(getUsableCounters(branch).map((usable) => usable.counter.id));
   const usableDesks = new Set(getUsableLoanDesks(branch).map((usable) => usable.desk.id));
   const counters: Item[] = [];
