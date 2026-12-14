@@ -69,7 +69,7 @@ describe('population loan ask calibration', () => {
     for (let seed = 1; seed <= 5; seed += 1) {
       const world = createWorld({ seed });
       expect(world.localEconomy.condition).toBe('steady');
-      for (const borrower of world.borrowers) {
+      for (const borrower of world.town.residents) {
         totals[borrower.creditworthiness].sum += theoreticalMeanAsk(borrower.means, 'steady');
         totals[borrower.creditworthiness].count += 1;
       }
@@ -96,7 +96,7 @@ describe('population loan ask calibration', () => {
     const counts: Record<LoanRisk, number> = { low: 0, medium: 0, high: 0 };
     for (let seed = 1; seed <= 5; seed += 1) {
       const world = createWorld({ seed });
-      for (const borrower of world.borrowers) {
+      for (const borrower of world.town.residents) {
         counts[borrower.creditworthiness] += 1;
         for (const condition of conditions) {
           totals[borrower.creditworthiness][condition] += theoreticalMeanAsk(
@@ -134,38 +134,39 @@ describe('legacy walk-in seam', () => {
     }
   });
 
-  // The first application now accepts where it once declined-terms: the high
-  // shift rose from +250 to +600bps, and every later application shifts with
-  // the intended extra origination draw. The pins below are the new values.
+  // Pure regression pins: the register migration reseated every draw in the
+  // walk-in stream (applicants are register residents now, not pool draws), so
+  // these values are simply what the seeded stream produces today. Any future
+  // change that moves them must explain which draw moved and why.
   it('pins the exact first seed-1 walk-in applications as regression values', () => {
     const world = createWorld({ seed: 1 });
     const pins = [
       {
-        requestedAmount: 880_000,
-        amount: 880_000,
+        requestedAmount: 1_290_000,
+        amount: 1_290_000,
         termDays: 28,
-        assessment: 'medium',
+        assessment: 'low',
         rateBps: 700,
         result: 'approved',
         reason: null,
       },
       {
-        requestedAmount: 230_000,
-        amount: 230_000,
-        termDays: 84,
-        assessment: 'high',
+        requestedAmount: 970_000,
+        amount: 970_000,
+        termDays: 56,
+        assessment: 'low',
         rateBps: 700,
-        result: 'declined',
-        reason: 'risk',
+        result: 'approved',
+        reason: null,
       },
       {
-        requestedAmount: 1_460_000,
-        amount: 1_460_000,
+        requestedAmount: 830_000,
+        amount: 830_000,
         termDays: 84,
-        assessment: 'high',
+        assessment: 'low',
         rateBps: 700,
-        result: 'declined',
-        reason: 'risk',
+        result: 'approved',
+        reason: null,
       },
     ] as const;
     for (const pin of pins) {
@@ -206,7 +207,7 @@ describe('population asks follow means and economy', () => {
   it('asks stay inside the per-borrower envelope and land on whole steps', () => {
     const world = createWorld({ seed: 1, startingCash: 500_000_000 });
     send(world, { type: 'loans.set-strictness', strictness: 'loose' });
-    for (const borrower of world.borrowers.slice(0, 60)) {
+    for (const borrower of world.town.residents.slice(0, 60)) {
       const scratch = { state: world.prng.state };
       const unit = nextPrng(scratch);
       const maxPence = Math.min(
@@ -237,7 +238,7 @@ describe('population asks follow means and economy', () => {
     };
     for (let seed = 1; seed <= 5; seed += 1) {
       const world = createWorld({ seed });
-      for (const borrower of world.borrowers) {
+      for (const borrower of world.town.residents) {
         sums[borrower.creditworthiness].ask += theoreticalMeanAsk(borrower.means, 'steady');
         sums[borrower.creditworthiness].count += 1;
       }
@@ -270,7 +271,7 @@ describe('loan band caps', () => {
     send(capped, { type: 'loans.set-band-cap', band: 'high', capPence: 300_000 });
 
     let sawCapped = 0;
-    for (const borrower of base.borrowers.slice(0, 80)) {
+    for (const borrower of base.town.residents.slice(0, 80)) {
       const freeApplication = decideLoanApplication(uncapped, borrower.id);
       const cappedApplication = decideLoanApplication(capped, borrower.id);
       // The ask is cap-independent: the cap consumes no draws.
@@ -295,7 +296,7 @@ describe('loan band caps', () => {
     // whose ask comfortably exceeds one step.
     let borrowerId: string | null = null;
     let ask = 0;
-    for (const borrower of base.borrowers) {
+    for (const borrower of base.town.residents) {
       const probe = structuredClone(base);
       const application = decideLoanApplication(probe, borrower.id);
       if (application.requestedAmount >= LOAN_MIN_AMOUNT_PENCE + LOAN_AMOUNT_STEP_PENCE * 5) {
@@ -342,7 +343,7 @@ describe('loan band caps', () => {
     send(world, { type: 'loans.set-band-cap', band: 'medium', capPence: 200_000 });
     send(world, { type: 'loans.set-band-cap', band: 'high', capPence: 200_000 });
     let approvedCapped = 0;
-    for (const borrower of world.borrowers.slice(0, 40)) {
+    for (const borrower of world.town.residents.slice(0, 40)) {
       const application = decideLoanApplication(world, borrower.id);
       if (application.result === 'approved') {
         const loan = world.loans.find((candidate) => candidate.id === application.id);
@@ -454,7 +455,7 @@ describe('determinism, replay and persistence', () => {
     const world = createWorld({ seed: 1, startingCash: 500_000_000 });
     send(world, { type: 'loans.set-strictness', strictness: 'loose' });
     send(world, { type: 'loans.set-band-cap', band: 'high', capPence: 170_000 });
-    for (const borrower of world.borrowers.slice(0, 10)) {
+    for (const borrower of world.town.residents.slice(0, 10)) {
       decideLoanApplication(world, borrower.id);
     }
     decideLoanApplication(world, null);
@@ -474,7 +475,7 @@ describe('determinism, replay and persistence', () => {
   it('rejects saves with missing or out-of-range caps or requested amounts', () => {
     const world = createWorld({ seed: 1, startingCash: 500_000_000 });
     send(world, { type: 'loans.set-strictness', strictness: 'loose' });
-    decideLoanApplication(world, world.borrowers[0]?.id ?? null);
+    decideLoanApplication(world, world.town.residents[0]?.id ?? null);
 
     const missingCaps = JSON.parse(serialise(world)) as {
       world: Record<string, unknown>;

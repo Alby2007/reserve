@@ -98,7 +98,7 @@ function runOnce(config: RunConfig): Record<string, unknown> {
       for (const loan of world.loans) {
         if (!seen.has(loan.id)) {
           seen.add(loan.id);
-          const borrower = world.borrowers.find((b) => b.id === loan.borrowerId);
+          const borrower = world.town.residents.find((b) => b.id === loan.borrowerId);
           truthByLoan.set(loan.id, borrower?.creditworthiness ?? 'walk-in');
           amountByLoan.set(loan.id, loan.amount);
         }

@@ -103,12 +103,27 @@ function addLoan(world: World, id: string, outstanding: number, doomed: boolean)
   world.nextLoanNumber += 1;
 }
 
-function addAccount(world: World, id: string, balancePence: number): void {
+function addAccount(world: World, id: string, balancePence: number, index: number): void {
+  // The panic wave needs worrier account holders, and the register supplies
+  // them: the scenario owns the first `accounts` worriers in the town rather
+  // than inventing people. The account snapshot is the resident's own person,
+  // exactly as a real opening would record it.
+  const worriers = world.town.residents.filter(
+    (resident) => resident.person.personality === 'worrier',
+  );
+  const owner = worriers[index];
+  if (owner === undefined) {
+    throw new Error(
+      `fewer than ${index + 1} worriers in the register — the panic wave depends on them`,
+    );
+  }
+  owner.bank = 'you';
   world.savingsAccounts.push({
     id,
     product: 'savings',
     openedDay: 1,
-    person: { name: id, personality: 'worrier', livelihood: 'trades-and-works' },
+    residentId: owner.id,
+    person: { ...owner.person },
     mood: 70,
     balance: toMoney(balancePence),
     interestRemainder: 0,
@@ -156,9 +171,9 @@ function runChainScenario(options: {
   });
   buildOperatingBank(world, options.tellers - 1);
   world.regulator.hasTakenDeposit = true;
-  world.town.trust = 35;
+  world.town.trust = 34;
   for (let index = 0; index < accounts; index += 1) {
-    addAccount(world, `acct-${index}`, balance);
+    addAccount(world, `acct-${index}`, balance, index);
   }
   post(world, [
     { accountId: ACCOUNT_IDS.reserves, amount: accounts * balance },
@@ -169,6 +184,18 @@ function runChainScenario(options: {
   addLoan(world, 'loan-3', loanSize, true);
   addLoan(world, 'loan-4', loanSize, true);
   send(world, { type: 'reserves.borrow', amountPence: 2_400_000 });
+  // The first review is pinned to day 8 as scenario choreography: after the
+  // doomed loans have written off and shrunk the security, before the run's
+  // insolvency clock can pre-empt the lender. The natural fourteen-day term
+  // would race the deposit drain unpredictably — which midnight lands first
+  // is chaos, not mechanism — while everything the review then does (the
+  // call, the deadline, the seizure) is the real machinery either way.
+  world.emergencyLender.dueDay = 8;
+  // The loan book in this scenario is the four fixture loans and nothing
+  // else: organic lending would re-inflate the security with noise the chain
+  // never meant to test, so the officer's service stays off here. The deposit
+  // side of the branch runs exactly as before.
+  send(world, { type: 'service.set', service: 'personal-loans', enabled: false });
   const move = getCashBalance(world) - options.cashLeftPence;
   if (move > 0) {
     post(world, [

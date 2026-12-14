@@ -1,7 +1,7 @@
 import type { SimEvent } from './events.js';
 import { enforceVaultCapacity, processBankingTick } from './banking.js';
 import { processCashCycle, processRushDeliveries } from './cashShipments.js';
-import { processBorrowerPopulationMidnight } from './borrowers.js';
+import { processBorrowFlagMidnight } from './residents.js';
 import { processLivelihoodShocksMidnight } from './livelihoods.js';
 import { processLoanRecoveriesMidnight, processLoansMidnight } from './loans.js';
 import { processCustomersTick, rollCustomerDailyFigures, spawnBankArrivals } from './customers.js';
@@ -48,7 +48,7 @@ export function step(world: World): SimEvent[] {
     }
     const loanWriteOff = processLoansMidnight(world);
     if (loanWriteOff !== null) events.push(loanWriteOff);
-    processBorrowerPopulationMidnight(world);
+    processBorrowFlagMidnight(world);
   }
   rollCustomerDailyFigures(world);
   // The money figures roll at exactly the same point as the customer ones, so

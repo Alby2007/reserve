@@ -16,7 +16,7 @@ import {
   type World,
 } from '@reserve/sim';
 import { buildOperatingBranch } from './helpers/m5Branches.js';
-import { testPerson } from './helpers/people.js';
+import { allocateResidentOwner, joinerVisitFor } from './helpers/residents.js';
 
 function stepToMinute(world: World, minuteOfDay: number): void {
   while (worldTimeAtTick(world.tick).minuteOfDay !== minuteOfDay) step(world);
@@ -63,11 +63,13 @@ function fixtureWorld(options: {
     { accountId: 'cash-branch-1', amount: toMoney(2_000_000) },
     { accountId: ACCOUNT_IDS.reserves, amount: toMoney(-2_000_000) },
   ]);
+  const owner = allocateResidentOwner(world);
   world.savingsAccounts.push({
     id: 'account-1',
     product: 'savings',
     openedDay: 1,
-    person: testPerson(),
+    residentId: owner.id,
+    person: { ...owner.person },
     mood: 70,
     balance: toMoney(options.balancePence),
     interestRemainder: 0,
@@ -86,11 +88,17 @@ function fixtureWorld(options: {
 // full balance at spawn, which is exactly the deterministic large-withdrawal
 // path these tests need. Partial organic withdrawals are covered separately.
 function injectLeaverVisit(world: World, minute = 9 * 60 + 5): void {
+  // The visit mirrors what midnight scheduling writes for a real leaver: the
+  // account's own resident and person copy.
+  const account = world.savingsAccounts.find((candidate) => candidate.id === 'account-1');
+  const owner = world.town.residents.find((resident) => resident.id === account?.residentId);
+  if (account === undefined || owner === undefined) throw new Error('fixture account missing');
   world.town.pendingVisits.push({
     kind: 'leaver',
     product: 'savings',
     accountId: 'account-1',
-    person: testPerson(),
+    residentId: owner.id,
+    person: { ...owner.person },
     minute,
   });
 }
@@ -209,24 +217,46 @@ describe('the limit at the counter', () => {
   });
 
   it('an organic withdrawal never pays more than the remaining allowance', () => {
-    // One non-leaving holder with a fat balance: every organic withdrawal in
-    // the bank is theirs, and whatever the PRNG-sized request, the counter
-    // can never hand over more than the cap that day.
+    // A handful of non-leaving holders with fat balances: every organic
+    // withdrawal in the bank is theirs, and whatever the PRNG-sized request,
+    // the counter can never hand over more than the cap that day. One holder
+    // alone visits too rarely for the cap to bite reliably — about two
+    // routine visits in ten days — so the fixture keeps several: the test's
+    // teeth are the bite happening at all, not the luck of one holder's
+    // calendar.
     const world = fixtureWorld({ balancePence: 500_000 });
+    for (let index = 1; index < 5; index += 1) {
+      const extraOwner = allocateResidentOwner(world);
+      world.savingsAccounts.push({
+        id: `account-${index + 1}`,
+        product: 'savings',
+        openedDay: 1,
+        residentId: extraOwner.id,
+        person: { ...extraOwner.person },
+        mood: 70,
+        balance: toMoney(500_000),
+        interestRemainder: 0,
+        cashPaidTodayPence: 0,
+        lastPartMoveDay: null,
+        leaving: false,
+      });
+    }
+    world.nextSavingsAccountNumber = 6;
     stepToMinute(world, 8 * 60);
     // Organic withdrawals run £20-£500, so the £100 minimum cap is the one
     // that ordinary life actually bites against.
     enableLimit(world, 10_000);
-    const account = world.savingsAccounts.find((a) => a.id === 'account-1')!;
     let sawLimited = false;
     const end = world.tick + 10 * 1440;
     while (world.tick < end) {
       step(world);
-      expect(account.cashPaidTodayPence).toBeLessThanOrEqual(10_000);
+      for (const account of world.savingsAccounts) {
+        expect(account.cashPaidTodayPence).toBeLessThanOrEqual(10_000);
+      }
       if (world.customerFiguresToday.withdrawalsLimited > 0) sawLimited = true;
     }
-    // Ten days of organic traffic: the cap bit at least once — and the amount
-    // actually paid never once exceeded the day's allowance.
+    // Ten days of organic traffic across five holders: the cap bit at least
+    // once — and the amount actually paid never once exceeded the allowance.
     expect(sawLimited).toBe(true);
   });
 
@@ -302,13 +332,12 @@ describe('the limit at the counter', () => {
     const world = fixtureWorld({ balancePence: 100_000 });
     stepToMinute(world, 8 * 60);
     enableLimit(world, 50_000);
-    world.town.pendingVisits.push({
-      kind: 'joiner',
-      product: 'savings',
-      accountId: null,
-      person: testPerson(),
-      minute: 9 * 60 + 5,
-    });
+    const joiner = world.town.residents.find(
+      (resident) =>
+        resident.bank === 'castlegate' && resident.id !== world.savingsAccounts[0]?.residentId,
+    );
+    if (joiner === undefined) throw new Error('no Castlegate resident available for the joiner');
+    world.town.pendingVisits.push(joinerVisitFor(joiner, 9 * 60 + 5));
     const lost = stepUntil(world, () => world.customerFiguresToday.accountsLost > 0, 2 * 1440);
     expect(lost).toBe(true);
     expect(world.savingsAccounts.length).toBe(1); // only the fixture account

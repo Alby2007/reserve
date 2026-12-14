@@ -33,7 +33,8 @@ import {
   getTotalOutstandingLoans,
   getRecentLoanApplications,
   getUsableLoanDesks,
-  countInMarketBorrowers,
+  countInMarketResidents,
+  countByBank,
   getBankTradingStatus,
   getBranchOpeningChecklist,
   getPlotDefinition,
@@ -85,7 +86,7 @@ import {
   type BranchOpeningChecklist,
   type DepositProduct,
   type ServiceId,
-  type Borrower,
+  type Resident,
   type Personality,
   type MoodBand,
   type DayKind,
@@ -108,7 +109,7 @@ import type { DeepReadonly } from './deepReadonly';
 import { staffQuitMessage } from './insolvencyDisplay';
 import { filingCabinetsFull } from './filingDisplay';
 import { lenderCallMetMessage, lenderRolledOverMessage } from './lenderDisplay';
-import { applicationMemoryDeclineDay } from './lendingPanel';
+import { applicationMemoryDeclineDay, countCastlegateLending } from './lendingPanel';
 import {
   livelihoodFalseAlarmText,
   loanBookByGroup,
@@ -253,6 +254,7 @@ export interface HudSnapshot {
     population: number;
     plotName: string;
     plotJoinerEffect: string;
+    bankingWithYou: number;
     castlegateCustomers: number;
     products: Record<
       DepositProduct,
@@ -359,7 +361,10 @@ export interface HudSnapshot {
   loanBandCapsPence: World['loanBandCapsPence'];
   loanBandStats: World['loanBandStats'];
   inMarketBorrowers: number;
-  borrowerPoolSize: number;
+  /** Residents carrying the would-ever-borrow flag — the demand universe
+   *  the in-market count is measured against, for the Lending panel. */
+  wouldEverBorrowResidents: number;
+  castlegateLending: { count: number; outstandingPence: Money };
   localEconomy: LocalEconomyCondition;
   loanStrictness: LoanStrictness;
   loanMinimumReservePence: Money;
@@ -386,11 +391,13 @@ export interface HudSnapshot {
  * Only memory and assessments are ever shown — never the hidden truth.
  */
 function creditMemoryText(
-  world: { borrowers: readonly Borrower[] },
+  world: { town: { residents: readonly Resident[] } },
   application: { borrowerId: string | null; day: number },
 ): string | null {
   if (application.borrowerId === null) return null;
-  const borrower = world.borrowers.find((candidate) => candidate.id === application.borrowerId);
+  const borrower = world.town.residents.find(
+    (candidate) => candidate.id === application.borrowerId,
+  );
   if (borrower === undefined) return null;
   const parts: string[] = [];
   const repaid = borrower.creditOutcomes.filter((outcome) => outcome.outcome === 'repaid').length;
@@ -1339,7 +1346,7 @@ export class GameController {
       livelihoodShockCard: this.livelihoodShockCard,
       loanBookByGroup: loanBookByGroup(
         getActiveLoans(this.world),
-        this.world.borrowers,
+        this.world.town.residents,
         this.world.livelihoodShocks.rumour,
         this.world.livelihoodShocks.shock,
       ),
@@ -1401,7 +1408,8 @@ export class GameController {
           population: this.world.town.population,
           plotName: plot.name,
           plotJoinerEffect: plotJoinerEffectText(plot.joinerFactor),
-          castlegateCustomers: this.world.town.population - this.world.savingsAccounts.length,
+          bankingWithYou: countByBank(this.world.town.residents).you,
+          castlegateCustomers: countByBank(this.world.town.residents).castlegate,
           products: {
             savings: {
               customers: this.world.savingsAccounts.filter(
@@ -1522,8 +1530,16 @@ export class GameController {
         medium: { ...this.world.loanBandStats.medium },
         high: { ...this.world.loanBandStats.high },
       },
-      inMarketBorrowers: countInMarketBorrowers(this.world),
-      borrowerPoolSize: this.world.borrowers.length,
+      inMarketBorrowers: countInMarketResidents(this.world),
+      wouldEverBorrowResidents: this.world.town.residents.filter(
+        (resident) => resident.wouldEverBorrow,
+      ).length,
+      castlegateLending: countCastlegateLending(
+        getActiveLoans(this.world),
+        (borrowerId) =>
+          this.world.town.residents.find((resident) => resident.id === borrowerId)?.bank ===
+          'castlegate',
+      ),
       localEconomy: this.world.localEconomy.condition,
       loanStrictness: this.world.loanStrictness,
       loanMinimumReservePence: this.world.loanMinimumReservePence,
@@ -1562,7 +1578,9 @@ export class GameController {
           application,
           application.borrowerId === null
             ? undefined
-            : this.world.borrowers.find((candidate) => candidate.id === application.borrowerId),
+            : this.world.town.residents.find(
+                (candidate) => candidate.id === application.borrowerId,
+              ),
         ),
       })),
       lendingFiguresToday: { ...this.world.lendingFiguresToday },

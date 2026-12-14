@@ -24,7 +24,7 @@ import {
   minimumAreaBankWorld,
   type UndersizedRoomType,
 } from './helpers/minimumAreaBanks.js';
-import { testPerson } from './helpers/people.js';
+import { allocateResidentOwner } from './helpers/residents.js';
 
 function stepToTick(world: World, tick: number): void {
   while (world.tick < tick) step(world);
@@ -184,8 +184,17 @@ describe('M6 unopened and trading behaviour', () => {
     expect(world.town.lastNightJoiners).toBeGreaterThan(0);
     expect(world.town.pendingVisits).toHaveLength(world.town.lastNightJoiners);
 
+    const joinerResident = world.town.residents.find((resident) => resident.bank === 'castlegate');
+    if (joinerResident === undefined) throw new Error('no Castlegate resident');
     world.town.pendingVisits = [
-      { kind: 'joiner', product: 'savings', accountId: null, person: testPerson(), minute: 9 * 60 },
+      {
+        kind: 'joiner',
+        product: 'savings',
+        accountId: null,
+        residentId: joinerResident.id,
+        person: joinerResident.person,
+        minute: 9 * 60,
+      },
     ];
     stepToTick(world, 960 + 12 * 60);
     expect(world.savingsAccounts.length).toBe(1);
@@ -227,12 +236,15 @@ describe('M6 unopened and trading behaviour', () => {
     expect(isBranchTrading(world.branches[0])).toBe(false);
     expect(expectedJoiners(world)).toBe(0);
 
+    const joinerResident = world.town.residents.find((resident) => resident.bank === 'castlegate');
+    if (joinerResident === undefined) throw new Error('no Castlegate resident');
     world.town.pendingVisits = [
       {
         kind: 'joiner',
         product: 'savings',
         accountId: null,
-        person: testPerson(),
+        residentId: joinerResident.id,
+        person: joinerResident.person,
         minute: 10 * 60,
       },
     ];
@@ -248,11 +260,14 @@ describe('M6 unopened and trading behaviour', () => {
     const branch2 = addTestBranch(world);
     buildOperatingBranch(world, branch2.id, false);
 
-    world.town.pendingVisits = Array.from({ length: 8 }, () => ({
+    const visitors = world.town.residents.filter((resident) => resident.bank === 'castlegate');
+    if (visitors.length < 8) throw new Error('not enough Castlegate residents');
+    world.town.pendingVisits = visitors.slice(0, 8).map((resident) => ({
       kind: 'joiner' as const,
       product: 'savings' as const,
       accountId: null,
-      person: testPerson(),
+      residentId: resident.id,
+      person: resident.person,
       minute: 12 * 60,
     }));
     stepToTick(world, 12 * 60 - 8 * 60);
@@ -300,11 +315,13 @@ describe('M6 opening persistence', () => {
       { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-50_000) },
     ]);
     expect(deposit.ok).toBe(true);
+    const accountOwner = allocateResidentOwner(world);
     world.savingsAccounts.push({
       id: 'account-1',
       product: 'savings',
       openedDay: 1,
-      person: testPerson(),
+      residentId: accountOwner.id,
+      person: { ...accountOwner.person },
       mood: 70,
       balance: toMoney(50_000),
       interestRemainder: 0,
@@ -314,12 +331,15 @@ describe('M6 opening persistence', () => {
     });
     send(world, { type: 'asset.sell', x: 4, y: 4, branchId: 'branch-1' });
 
+    // The leaver visit mirrors what midnight scheduling writes: the account
+    // owner's own resident id and person copy.
     world.town.pendingVisits = [
       {
         kind: 'leaver',
         product: 'savings',
         accountId: 'account-1',
-        person: testPerson(),
+        residentId: accountOwner.id,
+        person: { ...accountOwner.person },
         minute: 10 * 60,
       },
     ];

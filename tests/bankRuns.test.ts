@@ -24,6 +24,7 @@ import {
 } from '@reserve/sim';
 import { buildOperatingBranch } from './helpers/m5Branches.js';
 import { testPerson } from './helpers/people.js';
+import { allocateResidentOwner } from './helpers/residents.js';
 
 const TICKS_PER_DAY = 1440;
 
@@ -79,11 +80,13 @@ function addSavingsAccount(
   balancePence: number,
   personality: 'ordinary' | 'worrier' | 'loyal' | 'bargain' | 'impatient' = 'ordinary',
 ): void {
+  const owner = allocateResidentOwner(world, personality);
   world.savingsAccounts.push({
     id,
     product: 'savings',
     openedDay: 1,
-    person: testPerson(personality, `Person ${id}`),
+    residentId: owner.id,
+    person: { ...owner.person },
     mood: 70,
     balance: toMoney(balancePence),
     interestRemainder: 0,
@@ -191,6 +194,7 @@ describe('bank runs: queues spread fear', () => {
       product: 'savings' as const,
       accountId: null,
       borrowerId: null,
+      residentId: null,
       person: testPerson(),
       transactionAmount: toMoney(0),
       path: [],

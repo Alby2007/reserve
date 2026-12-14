@@ -79,6 +79,7 @@ function makeLoanCustomer(
     product: null,
     accountId: null,
     borrowerId: null,
+    residentId: null,
     person: testPerson(),
     transactionType: 'none',
     transactionAmount: 0 as World['branches'][number]['customers'][number]['transactionAmount'],

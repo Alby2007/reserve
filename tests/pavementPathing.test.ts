@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { testPerson } from './helpers/people.js';
 
 import {
   ACCOUNT_IDS,
@@ -14,6 +13,7 @@ import {
   type Command,
   type World,
 } from '@reserve/sim';
+import { allocateResidentOwner } from './helpers/residents.js';
 
 function send(world: World, command: Command): void {
   const events = applyCommand(world, command);
@@ -53,11 +53,13 @@ function fundAccounts(world: World, count: number, balancePence: number): void {
       { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-balancePence / 100) },
     ]);
     expect(result.ok).toBe(true);
+    const owner = allocateResidentOwner(world);
     world.savingsAccounts.push({
       id: `account-${index}`,
       product: 'savings',
       openedDay: 1,
-      person: testPerson(),
+      residentId: owner.id,
+      person: { ...owner.person },
       mood: 70,
       balance: toMoney(balancePence / 100),
       interestRemainder: 0,

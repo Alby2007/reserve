@@ -429,7 +429,7 @@ describe('emergency lender: taking loans', () => {
 
   it('never lets a taken loan pay, default or recover for the bank afterwards', () => {
     const world = freshWorld();
-    const borrower = world.borrowers[0]!;
+    const borrower = world.town.residents[0]!;
     addLoan(world, 'taken', 'low', 100_000, 1, {
       borrowerId: borrower.id,
       stressValue: 0,

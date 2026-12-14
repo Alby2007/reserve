@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { testPerson } from './helpers/people.js';
+import { allocateResidentOwner, castlegateResidents, joinerVisitFor } from './helpers/residents.js';
 
 import {
   ACCOUNT_IDS,
@@ -55,11 +56,16 @@ function addAccount(world: World, id: string, balance: number, leaving = false):
     { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-balance) },
   ]);
   expect(result.ok).toBe(true);
+  // Every account belongs to a real register resident who banks with you;
+  // validation compares the account's person copy with the resident's own
+  // exactly, so the fixture allocates an owner rather than inventing one.
+  const owner = allocateResidentOwner(world);
   world.savingsAccounts.push({
     id,
     product: 'savings',
     openedDay: 1,
-    person: testPerson(),
+    residentId: owner.id,
+    person: { ...owner.person },
     mood: 70,
     balance: toMoney(balance),
     interestRemainder: 0,
@@ -70,9 +76,10 @@ function addAccount(world: World, id: string, balance: number, leaving = false):
 }
 
 function customer(
+  world: World,
   overrides: Partial<World['branches'][number]['customers'][number]>,
 ): World['branches'][number]['customers'][number] {
-  return {
+  const visiting: World['branches'][number]['customers'][number] = {
     id: 'customer-1',
     x: 3,
     y: 4,
@@ -90,6 +97,7 @@ function customer(
     product: 'savings',
     accountId: 'account-1',
     borrowerId: null,
+    residentId: null,
     person: testPerson(),
     transactionType: 'withdraw',
     transactionAmount: toMoney(5_000),
@@ -107,6 +115,17 @@ function customer(
     departureEnd: null,
     ...overrides,
   };
+  // A customer carrying an account is that account's owner walking in — the
+  // same shape the spawner writes — so the fixture derives the resident and
+  // person copy from the account rather than inventing them.
+  if (visiting.accountId !== null && overrides.residentId === undefined) {
+    const account = world.savingsAccounts.find((candidate) => candidate.id === visiting.accountId);
+    const owner = world.town.residents.find((resident) => resident.id === account?.residentId);
+    if (account === undefined || owner === undefined) throw new Error('fixture account missing');
+    visiting.residentId = owner.id;
+    visiting.person = { ...owner.person };
+  }
+  return visiting;
 }
 
 function staffedAtCounter(world: World): void {
@@ -149,13 +168,9 @@ function moveCash(world: World, amount: number): void {
 describe('M4a rate-driven visits', () => {
   it('uses first deposits in range for scheduled joiner visits', () => {
     const world = bankWorld(9);
-    world.town.pendingVisits.push({
-      kind: 'joiner',
-      product: 'savings',
-      accountId: null,
-      person: testPerson(),
-      minute: 10 * 60,
-    });
+    const joiner = castlegateResidents(world, 1)[0];
+    if (joiner === undefined) throw new Error('no eligible Castlegate resident');
+    world.town.pendingVisits.push(joinerVisitFor(joiner, 10 * 60));
     ticks(world, 10 * 60 - 8 * 60);
 
     const joining = world.branches[0].customers.find((visiting) => visiting.visitType === 'joiner');
@@ -171,13 +186,9 @@ describe('M4a rate-driven visits', () => {
   ] as const)('counts applicants as lost without a valid %s', (_label, x, y) => {
     const world = bankWorld(12);
     send(world, { type: 'room.clear', x, y });
-    world.town.pendingVisits.push({
-      kind: 'joiner',
-      product: 'savings',
-      accountId: null,
-      person: testPerson(),
-      minute: 10 * 60,
-    });
+    const joiner = castlegateResidents(world, 1)[0];
+    if (joiner === undefined) throw new Error('no eligible Castlegate resident');
+    world.town.pendingVisits.push(joinerVisitFor(joiner, 10 * 60));
     ticks(world, 570);
 
     expect(world.customerFiguresToday.arrived).toBe(0);
@@ -188,20 +199,24 @@ describe('M4a rate-driven visits', () => {
   it('counts unserved applicants inside towards the account maximum', () => {
     const world = bankWorld(13);
     send(world, { type: 'savings.set-account-limit', limit: 1 });
-    world.town.pendingVisits.push({
-      kind: 'joiner',
-      product: 'savings',
-      accountId: null,
-      person: testPerson(),
-      minute: 10 * 60,
-    });
+    // The applicant already inside and the applicant due at 10:00 are two
+    // different people: one person never carries two joiner visits.
+    const residents = castlegateResidents(world, 2);
+    const insideResident = residents[0];
+    const scheduledResident = residents[1];
+    if (insideResident === undefined || scheduledResident === undefined) {
+      throw new Error('register has fewer than two eligible Castlegate residents');
+    }
+    world.town.pendingVisits.push(joinerVisitFor(scheduledResident, 10 * 60));
     world.branches[0].staff = [];
     world.branches[0].customers.push(
-      customer({
+      customer(world, {
         visitType: 'joiner',
         product: 'savings',
         accountId: null,
         borrowerId: null,
+        residentId: insideResident.id,
+        person: { ...insideResident.person },
         transactionType: 'open',
         transactionAmount: toMoney(10_000),
       }),
@@ -293,7 +308,7 @@ describe('M4a transaction completion visits', () => {
       { accountId: ACCOUNT_IDS.reserves, amount: toMoney(10_000) },
     ]);
     expect(emptyVault.ok).toBe(true);
-    const visiting = customer({});
+    const visiting = customer(world, {});
     serve(world, visiting);
 
     expect(visiting.served).toBe(true);
@@ -306,7 +321,7 @@ describe('M4a transaction completion visits', () => {
     const world = bankWorld(22);
     addAccount(world, 'account-1', 10_000);
     moveCash(world, 10_000);
-    const visiting = customer({});
+    const visiting = customer(world, {});
     serve(world, visiting);
 
     expect(visiting.served).toBe(true);
@@ -319,7 +334,7 @@ describe('M4a transaction completion visits', () => {
     const world = bankWorld(23);
     addAccount(world, 'account-1', 10_000, true);
     moveCash(world, 10_000);
-    const visiting = customer({
+    const visiting = customer(world, {
       visitType: 'leaver',
       borrowerId: null,
       product: 'savings',
@@ -339,7 +354,7 @@ describe('M4a transaction completion visits', () => {
     addAccount(world, 'account-1', 10_000, true);
     world.nextSavingsAccountNumber = 2;
     moveCash(world, 10_000);
-    const visiting = customer({
+    const visiting = customer(world, {
       visitType: 'leaver',
       borrowerId: null,
       product: 'savings',
@@ -370,7 +385,7 @@ describe('M4a transaction completion visits', () => {
     const world = bankWorld(24);
     addAccount(world, 'account-1', 10_000);
     moveCash(world, 10_000);
-    const visiting = customer({ x: 6, patienceRemainingTicks: 1 });
+    const visiting = customer(world, { x: 6, patienceRemainingTicks: 1 });
     staffedAtCounter(world);
     world.branches[0].customers.push(visiting);
     step(world);

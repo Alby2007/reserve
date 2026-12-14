@@ -11,7 +11,7 @@ describe('loan snapshot hygiene', () => {
     const world = (controller as unknown as { world: World }).world;
     world.loanRatesBps = { low: 100, medium: 100, high: 100 };
     world.loanStrictness = 'loose';
-    const borrower = world.borrowers[0];
+    const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
     decideLoanApplication(world, borrower.id, 85);
     expect(world.loans.length).toBeGreaterThan(0);

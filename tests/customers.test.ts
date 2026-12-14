@@ -11,7 +11,7 @@ import {
   type Command,
   type World,
 } from '@reserve/sim';
-import { testPerson } from './helpers/people.js';
+import { castlegateResidents, joinerVisitFor } from './helpers/residents.js';
 
 function send(world: World, command: Command) {
   const events = applyCommand(world, command);
@@ -40,15 +40,10 @@ function bankWorld(seed = 9): World {
   return world;
 }
 function scheduleJoiners(world: World): void {
-  for (let index = 0; index < 8; index += 1) {
-    world.town.pendingVisits.push({
-      kind: 'joiner',
-      product: 'savings',
-      accountId: null,
-      person: testPerson(),
-      minute: 9 * 60 + index * 30,
-    });
-  }
+  const residents = castlegateResidents(world, 8);
+  residents.forEach((resident, index) => {
+    world.town.pendingVisits.push(joinerVisitFor(resident, 9 * 60 + index * 30));
+  });
 }
 function ticks(world: World, count: number) {
   for (let index = 0; index < count; index += 1) step(world);

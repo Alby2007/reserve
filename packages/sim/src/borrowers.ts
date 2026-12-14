@@ -1,29 +1,22 @@
+/**
+ * The pure credit primitives: the hidden-trait draws, the interview noise,
+ * the underwriting memory window and the cooling-off arithmetic. Everything
+ * here is draw-order-explicit pure machinery operating on structural slices —
+ * the register that owns the people these describe lives in residents.ts.
+ */
 import {
-  BORROWER_DAILY_REFRESH_CHANCE,
-  BORROWER_DEFAULTER_COOLING_OFF_DAYS,
   BORROWER_HIGH_RISK_MEMORY_DAYS,
-  BORROWER_POOL_MAX,
-  BORROWER_POOL_SIZE,
-  BORROWER_REFRESH_CHANCE_CAP,
   BORROWER_RATE_THRESHOLD_MIN_BPS,
   BORROWER_RATE_THRESHOLD_SPAN_BPS,
   BORROWER_RATE_TOLERANCE_HIGH_BPS,
   BORROWER_RATE_TOLERANCE_MEDIUM_BPS,
   BORROWER_REPAYMENT_COOLING_OFF_DAYS,
   MAX_LOAN_RATE_BPS,
-  STARTING_TRUST,
 } from './constants.js';
-import {
-  localEconomyBorrowerGrowthFactor,
-  localEconomyReturnFactor,
-  type LocalEconomyCondition,
-} from './localEconomy.js';
-import { trustAppealFactor } from './trust.js';
-import { TOWN_LIVELIHOOD_MIXES } from './livelihoods.js';
-import { drawPerson, type Person, type Personality } from './people.js';
+import { localEconomyReturnFactor, type LocalEconomyCondition } from './localEconomy.js';
 import { nextPrng, type PrngState } from './prng.js';
 import { assessmentCorrectBps } from './staffProfile.js';
-import { worldTimeAtTick } from './time.js';
+import type { Personality } from './people.js';
 
 export type LoanRisk = 'low' | 'medium' | 'high';
 
@@ -47,49 +40,9 @@ export interface CreditOutcome {
 }
 
 /**
- * One latent potential borrower in the town population. The rate threshold is
- * hidden individual rate sensitivity: the borrower is in the market while the
- * player rate is at or below it. Creditworthiness is the hidden persistent
- * truth drawn once at creation; credit memory is the bank's permanent record
- * of assessments and outcomes. Active loans remove borrowers from the market;
- * repaid borrowers return after cooling off; defaulters return after a much
- * longer cooling-off.
- */
-export interface Borrower {
-  id: string;
-  person: Person;
-  /** Raw hidden rate tolerance before the creditworthiness shift. As well as
-   * acceptance, it drives the adverse-selection multiplier on default chance. */
-  rateThresholdBps: number;
-  /** Hidden persistent creditworthiness: drawn once at creation, fixed for
-   *  life, the sole driver of the class base default probability. Never displayed. */
-  creditworthiness: LoanRisk;
-  /** Hidden persistent recoverable wealth in [0,1], loosely correlated with
-   *  creditworthiness but noisy. Never displayed or used in underwriting. */
-  means: number;
-  /** Credit memory: every interview assessment, dated. Banks don't forget. */
-  assessments: CreditAssessment[];
-  /** Credit memory: every completed loan outcome, dated. */
-  creditOutcomes: CreditOutcome[];
-  coolingUntilDay: number | null;
-  /** Memory flag: this borrower has defaulted at least once. Market re-entry
-   *  is governed purely by the long cooling-off; this flag drives the
-   *  strictness override (treated as high risk regardless of assessment). */
-  defaulted: boolean;
-}
-
-/** The structural slice of world state population mechanics read and write.
- *  World satisfies it structurally; the leaf module never imports world.js. */
-interface BorrowerWorldView {
-  tick: number;
-  loanRatesBps: LoanRatesBps;
-  borrowers: Borrower[];
-  loans: readonly { borrowerId: string | null }[];
-}
-
-/**
- * Personality mix of the latent borrower pool — the same mix the old
- * aggregate loan demand drew per applicant.
+ * Personality weights of the lending population — the same mix the old
+ * aggregate loan demand drew per applicant, and the weights the register's
+ * would-borrow flag growth leans with.
  */
 export const BORROWER_PERSON_WEIGHTS = {
   ordinary: 60,
@@ -186,95 +139,6 @@ export function drawAssessment(prng: PrngState, truth: LoanRisk, accuracy = 50):
   return inNeighbourMiss ? 'medium' : 'low';
 }
 
-function drawBorrower(
-  prng: PrngState,
-  creditPrng: PrngState,
-  livelihoodPrng: PrngState,
-  nextNumber: number,
-): Borrower {
-  // Only Ashcombe is playable; the mix lookup is keyed by town id so a new
-  // town is a data change. Borrowers are Ashcombe people whatever branch they
-  // visit.
-  const person = drawPerson(
-    prng,
-    BORROWER_PERSON_WEIGHTS,
-    livelihoodPrng,
-    TOWN_LIVELIHOOD_MIXES.ashcombe,
-  );
-  const rateThresholdBps = drawRateThresholdBps(prng);
-  const creditworthiness = drawCreditworthiness(prng);
-  return {
-    id: `borrower-${nextNumber}`,
-    person,
-    rateThresholdBps,
-    creditworthiness,
-    means: drawMeans(creditPrng, creditworthiness),
-    assessments: [],
-    creditOutcomes: [],
-    coolingUntilDay: null,
-    defaulted: false,
-  };
-}
-
-/**
- * The latent borrower pool seeded at world creation — and, as the documented
- * one-time migration, drawn at load for pre-population saves. Draw order is
- * fixed so identical seeds produce identical populations.
- */
-export function generateInitialBorrowers(
-  prng: PrngState,
-  creditPrng: PrngState,
-  livelihoodPrng: PrngState,
-): {
-  borrowers: Borrower[];
-  nextBorrowerNumber: number;
-} {
-  const borrowers: Borrower[] = [];
-  for (let index = 0; index < BORROWER_POOL_SIZE; index += 1) {
-    borrowers.push(drawBorrower(prng, creditPrng, livelihoodPrng, index + 1));
-  }
-  return { borrowers, nextBorrowerNumber: BORROWER_POOL_SIZE + 1 };
-}
-
-function activeLoanBorrowerIds(world: BorrowerWorldView): Set<string> {
-  const ids = new Set<string>();
-  for (const loan of world.loans) {
-    if (loan.borrowerId !== null) ids.add(loan.borrowerId);
-  }
-  return ids;
-}
-
-/**
- * A borrower is in the market when they hold no active loan, have finished
- * any cooling-off, and the advertised lowest band rate is at or below their
- * effective hidden threshold. Defaulters re-enter on the same terms once
- * their long cooling-off elapses.
- */
-export function isBorrowerInMarket(
-  world: BorrowerWorldView,
-  borrower: Borrower,
-  loanedIds: ReadonlySet<string>,
-): boolean {
-  if (loanedIds.has(borrower.id)) return false;
-  const day = worldTimeAtTick(world.tick).day;
-  if (borrower.coolingUntilDay !== null && borrower.coolingUntilDay > day) return false;
-  return (
-    world.loanRatesBps.low <=
-    effectiveRateThresholdBps(borrower.creditworthiness, borrower.rateThresholdBps)
-  );
-}
-
-export function getInMarketBorrowers(world: BorrowerWorldView): Borrower[] {
-  const loanedIds = activeLoanBorrowerIds(world);
-  return world.borrowers.filter((borrower) => isBorrowerInMarket(world, borrower, loanedIds));
-}
-
-/** Count of borrowers in the market at the current rate — the honest
- *  replacement for the old noiseless demand multiplier in the UI snapshot. */
-export function countInMarketBorrowers(world: BorrowerWorldView): number {
-  return getInMarketBorrowers(world).length;
-}
-
 /**
  * The day of the borrower's most recent high-risk assessment inside the
  * underwriting memory window, or null when nothing binds. Pure and draw-free:
@@ -295,18 +159,6 @@ export function recentHighRiskAssessmentDay(
     if (latest === null || assessment.day > latest) latest = assessment.day;
   }
   return latest;
-}
-
-/** Record the interview assessment in credit memory, dated. */
-export function noteAssessed(
-  world: { tick: number; borrowers: Borrower[] },
-  borrowerId: string | null,
-  risk: LoanRisk,
-): void {
-  if (borrowerId === null) return;
-  const borrower = world.borrowers.find((candidate) => candidate.id === borrowerId);
-  if (borrower === undefined) return;
-  borrower.assessments.push({ day: worldTimeAtTick(world.tick).day, risk });
 }
 
 /**
@@ -362,92 +214,4 @@ export function repaymentCoolingOffDays(
       1_000_000,
   );
   return clampRepaymentCoolingOffDays(scaled);
-}
-
-/** Release bookkeeping when a loan repays: the outcome enters credit memory
- *  and the borrower cools off, then returns to the market. */
-export function noteLoanRepaid(
-  world: {
-    tick: number;
-    borrowers: Borrower[];
-    localEconomy: { condition: LocalEconomyCondition };
-  },
-  borrowerId: string | null,
-): void {
-  if (borrowerId === null) return;
-  const borrower = world.borrowers.find((candidate) => candidate.id === borrowerId);
-  if (borrower === undefined) return;
-  const day = worldTimeAtTick(world.tick).day;
-  borrower.creditOutcomes.push({ day, outcome: 'repaid' });
-  // The count includes the outcome pushed just above; the economy condition is
-  // the one in force on this repayment day.
-  const repaidCount = borrower.creditOutcomes.filter((entry) => entry.outcome === 'repaid').length;
-  borrower.coolingUntilDay =
-    day +
-    repaymentCoolingOffDays(borrower.person.personality, repaidCount, world.localEconomy.condition);
-}
-
-/** Default is a long absence, not an exit: the outcome enters credit memory,
- *  the defaulter flag is set (the strictness override reads it), and the
- *  borrower re-enters the market after the defaulter cooling-off. */
-export function noteLoanDefaulted(
-  world: { tick: number; borrowers: Borrower[] },
-  borrowerId: string | null,
-): void {
-  if (borrowerId === null) return;
-  const borrower = world.borrowers.find((candidate) => candidate.id === borrowerId);
-  if (borrower === undefined) return;
-  const day = worldTimeAtTick(world.tick).day;
-  borrower.creditOutcomes.push({ day, outcome: 'defaulted' });
-  borrower.defaulted = true;
-  borrower.coolingUntilDay = day + BORROWER_DEFAULTER_COOLING_OFF_DAYS;
-}
-
-/**
- * The daily probability that one new latent borrower enters the pool: the
- * base rate scaled by the trust the bank has earned (exactly 1.0 at the
- * starting trust) and by the town economy, hard-capped so demand never
- * becomes near-certain. Pure and draw-free.
- */
-export function borrowerRefreshChance(trust: number, condition: LocalEconomyCondition): number {
-  const trustFactor = trustAppealFactor(trust) / trustAppealFactor(STARTING_TRUST);
-  return Math.min(
-    BORROWER_REFRESH_CHANCE_CAP,
-    Math.max(
-      0,
-      BORROWER_DAILY_REFRESH_CHANCE * trustFactor * localEconomyBorrowerGrowthFactor(condition),
-    ),
-  );
-}
-
-/**
- * Midnight population processing: new latent borrowers arrive at a rate the
- * bank earns through trust and the town economy, bounded by the pool ceiling
- * so demand stays finite. Midnight ordering: this runs BEFORE
- * processTownMidnight in step.ts, so the trust and local economy read here
- * are the values in force during the day just ended — tonight's town and
- * economy updates have not been applied yet. Exactly one generator draw per
- * midnight in the same position as the retired flat-chance rule, and at most
- * one new borrower a day; the draw is consumed even when the pool is full, so
- * the draw stream never depends on pool size. At the starting trust in a
- * steady economy the chance is exactly BORROWER_DAILY_REFRESH_CHANCE and
- * behaviour is identical to the retired flat rule until the pool ceiling
- * binds.
- */
-export function processBorrowerPopulationMidnight(world: {
-  prng: PrngState;
-  creditPrng: PrngState;
-  livelihoodPrng: PrngState;
-  borrowers: Borrower[];
-  nextBorrowerNumber: number;
-  town: { trust: number };
-  localEconomy: { condition: LocalEconomyCondition };
-}): void {
-  const chance = borrowerRefreshChance(world.town.trust, world.localEconomy.condition);
-  if (nextPrng(world.prng) < chance && world.borrowers.length < BORROWER_POOL_MAX) {
-    world.borrowers.push(
-      drawBorrower(world.prng, world.creditPrng, world.livelihoodPrng, world.nextBorrowerNumber),
-    );
-    world.nextBorrowerNumber += 1;
-  }
 }

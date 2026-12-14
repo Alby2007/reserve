@@ -268,13 +268,21 @@ describe('M5 part 2 multi-branch cash', () => {
     transactionType: 'open' | 'deposit' | 'withdraw' | 'close',
     amount: number,
     accountId: string | null = null,
+    residentId: string | null = null,
   ) =>
     ({
       transactionType,
       transactionAmount: toMoney(amount),
       accountId,
+      residentId,
       person: testPerson(),
     }) as Parameters<typeof completeCustomerTransaction>[2];
+
+  const firstResidentId = (world: World): string => {
+    const resident = world.town.residents[0];
+    if (resident === undefined) throw new Error('register empty');
+    return resident.id;
+  };
 
   function reduceReservesTo(world: World, target: number): void {
     const current = world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0;
@@ -305,7 +313,11 @@ describe('M5 part 2 multi-branch cash', () => {
 
   it('puts an opening deposit only in its own branch vault', () => {
     const world = operatingTwoBranchWorld();
-    completeCustomerTransaction(world, world.branches[1]!, customer('open', 25_000));
+    completeCustomerTransaction(
+      world,
+      world.branches[1]!,
+      customer('open', 25_000, null, firstResidentId(world)),
+    );
     expect(getVaultCashBalance(world, world.branches[0])).toBe(0);
     expect(getVaultCashBalance(world, world.branches[1]!)).toBe(25_000);
     expect(world.savingsAccounts).toHaveLength(1);
@@ -313,11 +325,15 @@ describe('M5 part 2 multi-branch cash', () => {
 
   it('refuses a withdrawal from an empty branch vault even when another branch has cash', () => {
     const world = operatingTwoBranchWorld();
+    const accountOwner = world.town.residents[0];
+    if (accountOwner === undefined) throw new Error('register empty');
+    accountOwner.bank = 'you';
     world.savingsAccounts.push({
       id: 'account-1',
       product: 'savings',
       openedDay: 1,
-      person: testPerson(),
+      residentId: accountOwner.id,
+      person: accountOwner.person,
       mood: 70,
       balance: toMoney(20_000),
       interestRemainder: 0,

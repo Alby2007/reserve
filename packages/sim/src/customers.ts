@@ -36,7 +36,7 @@ import {
   type MovementAccess,
   type MovementOptions,
 } from './movement.js';
-import { isBorrowerInMarket } from './borrowers.js';
+import { isResidentInMarket } from './residents.js';
 import { toMoney } from './money.js';
 import { decideLoanApplication } from './loans.js';
 import { visitDayMultiplier } from './town.js';
@@ -622,6 +622,7 @@ interface VisitSpec {
   product: Customer['product'];
   accountId: string | null;
   borrowerId: string | null;
+  residentId: string | null;
   person: Person;
   transactionType: Customer['transactionType'];
   transactionAmount: Customer['transactionAmount'];
@@ -777,6 +778,7 @@ function spawnVisit(world: World, branch: Branch, visit: VisitSpec): SpawnVisitF
     product: visit.product,
     accountId: visit.accountId,
     borrowerId: visit.borrowerId,
+    residentId: visit.residentId,
     person: visit.person,
     transactionType: visit.transactionType,
     transactionAmount: visit.transactionAmount,
@@ -842,6 +844,7 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
       product: pending.product,
       accountId: null,
       borrowerId: null,
+      residentId: pending.residentId,
       person: pending.person,
       transactionType: 'open',
       transactionAmount: firstDepositAmount(world, pending.product),
@@ -879,6 +882,7 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
       product: account.product,
       accountId: account.id,
       borrowerId: null,
+      residentId: account.residentId,
       person: account.person,
       transactionType: 'withdraw',
       transactionAmount: toMoney(Math.min(pending.amountPence ?? 0, account.balance)),
@@ -903,6 +907,7 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
     product: account.product,
     accountId: account.id,
     borrowerId: null,
+    residentId: account.residentId,
     person: account.person,
     transactionType: isCollection && booking !== undefined && !booking.close ? 'withdraw' : 'close',
     transactionAmount:
@@ -927,9 +932,11 @@ export function spawnBankArrivals(world: World): void {
   }
 
   const dayMultiplier = visitDayMultiplier(world);
-  // Population-driven loan demand: each in-market borrower independently
+  // Population-driven loan demand: each in-market resident independently
   // decides whether today is the day they apply. Demand is uncertain because
-  // pool composition is hidden, and finite because the pool depletes.
+  // flag composition is hidden, and finite because flag-holders deplete.
+  // Register order is the canonical iteration order, and non-borrowers skip
+  // before any draw, so filtering first would leave the sequence unchanged.
   if (world.services['personal-loans']) {
     const perTickChance =
       (BORROWER_DAILY_VISIT_PROBABILITY / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
@@ -945,9 +952,14 @@ export function spawnBankArrivals(world: World): void {
         if (customer.borrowerId !== null) inBankIds.add(customer.borrowerId);
       }
     }
-    for (const borrower of world.borrowers) {
-      if (inBankIds.has(borrower.id)) continue;
-      if (!isBorrowerInMarket(world, borrower, loanedIds)) continue;
+    // The flag mirror lists exactly the flagged positions in register order,
+    // so iterating it draws in precisely the order the whole-register scan
+    // would — the scan's content without the scan's cost.
+    for (const position of world.town.borrowerFlaggedPositions) {
+      const resident = world.town.residents[position];
+      if (resident === undefined) continue;
+      if (inBankIds.has(resident.id)) continue;
+      if (!isResidentInMarket(world, resident, loanedIds)) continue;
       if (nextPrng(world.prng) >= perTickChance) continue;
       const branch = randomBranch(world, openedBranches);
       if (branch === null) continue;
@@ -955,8 +967,9 @@ export function spawnBankArrivals(world: World): void {
         visitType: 'loan',
         product: null,
         accountId: null,
-        borrowerId: borrower.id,
-        person: borrower.person,
+        borrowerId: resident.id,
+        residentId: resident.id,
+        person: resident.person,
         transactionType: 'none',
         transactionAmount: toMoneyZero(),
       });
@@ -1000,6 +1013,7 @@ export function spawnBankArrivals(world: World): void {
       product: account.product,
       accountId: account.id,
       borrowerId: null,
+      residentId: account.residentId,
       person: account.person,
       transactionType: transaction.type,
       transactionAmount: transaction.amount,

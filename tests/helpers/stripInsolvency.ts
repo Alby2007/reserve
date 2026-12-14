@@ -32,7 +32,7 @@ export function stripLivelihoodState(world: World): World {
   const stripPerson = (person: unknown): void => {
     delete (person as Record<string, unknown>)['livelihood'];
   };
-  for (const borrower of clone.borrowers) stripPerson(borrower.person);
+  for (const resident of clone.town.residents) stripPerson(resident.person);
   for (const account of clone.savingsAccounts) stripPerson(account.person);
   for (const branch of clone.branches) {
     for (const customer of branch.customers) stripPerson(customer.person);

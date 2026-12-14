@@ -13,7 +13,13 @@ export const MINUTES_PER_DAY = MINUTES_PER_HOUR * HOURS_PER_DAY;
 
 export const DEFAULT_STARTING_CASH_PENCE = 15_000_000;
 export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
-export const SAVE_VERSION = 47;
+/**
+ * Save format history of note: 47 → 48 removes the latent borrower pool and
+ * fixed population in favour of the town register (residents on the town
+ * state, accounts and visits tied to residents by id, the arrival stream).
+ * There is no conversion: pre-register saves fail the version check.
+ */
+export const SAVE_VERSION = 48;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;

@@ -43,7 +43,7 @@ function approvePopulationLoan(
   truth: LoanRisk,
 ): { world: World; loan: ActiveLoan } {
   const world = lendableWorld();
-  const borrower = world.borrowers[0];
+  const borrower = world.town.residents[0];
   if (borrower === undefined) throw new Error('pool empty');
   borrower.rateThresholdBps = drawnThresholdBps;
   borrower.creditworthiness = truth;
@@ -78,13 +78,13 @@ describe('adverse-selection tolerance factor', () => {
     }
   });
 
-  it('averages within 2% of 1.0 in each creditworthiness class of a fresh 300-borrower pool', () => {
+  it('averages within 2% of 1.0 in each creditworthiness class of a fresh register', () => {
     const world = createWorld({ seed: 42 });
-    expect(world.borrowers).toHaveLength(300);
+    expect(world.town.residents).toHaveLength(2_000);
     for (const risk of ['low', 'medium', 'high'] as const) {
-      const factors = world.borrowers
-        .filter((borrower) => borrower.creditworthiness === risk)
-        .map((borrower) => toleranceDefaultFactorBps(borrower.rateThresholdBps) / 10_000);
+      const factors = world.town.residents
+        .filter((resident) => resident.creditworthiness === risk)
+        .map((resident) => toleranceDefaultFactorBps(resident.rateThresholdBps) / 10_000);
       expect(factors.length).toBeGreaterThan(0);
       const mean = factors.reduce((sum, factor) => sum + factor, 0) / factors.length;
       expect(mean).toBeGreaterThan(0.98);
@@ -149,7 +149,7 @@ describe('adverse selection at approval', () => {
 
   it('consumes no extra PRNG draws for a population approval', () => {
     const world = lendableWorld();
-    const borrower = world.borrowers[0];
+    const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
     const expectedPrng = { state: world.prng.state };
     const expectedCreditPrng = { state: world.creditPrng.state };
@@ -168,11 +168,11 @@ describe('adverse selection at approval', () => {
 
 describe('adverse-selection determinism and replay', () => {
   it('bumps the save version and rejects the prior version without migration', () => {
-    expect(SAVE_VERSION).toBe(47);
+    expect(SAVE_VERSION).toBe(48);
     const save = serialise(createWorld({ seed: 42 }));
-    expect(JSON.parse(save)).toMatchObject({ version: 47 });
-    const prior = save.replace('"version":47', '"version":46');
-    expect(() => deserialise(prior)).toThrow('unsupported save version: 46');
+    expect(JSON.parse(save)).toMatchObject({ version: 48 });
+    const prior = save.replace('"version":48', '"version":47');
+    expect(() => deserialise(prior)).toThrow('unsupported save version: 47');
   });
 
   it('same seed, same hash with population loans, including a save round-trip', () => {
@@ -180,7 +180,7 @@ describe('adverse-selection determinism and replay', () => {
       let world = lendableWorld(19);
       for (let tick = 0; tick < 2 * 1440; tick += 1) {
         if (tick % 240 === 0) {
-          const borrower = world.borrowers[(tick / 240) % world.borrowers.length];
+          const borrower = world.town.residents[(tick / 240) % world.town.residents.length];
           if (borrower !== undefined) decideLoanApplication(world, borrower.id, 85);
         }
         if (roundTrip && tick === 700) world = deserialise(serialise(world));

@@ -106,6 +106,7 @@ import {
 } from './moneyDisplay';
 import type { GameController } from './gameController';
 import {
+  castlegateLendingText,
   inMarketBorrowersText,
   loanCapWipeOutWarning,
   applicationResultLabel,
@@ -2083,6 +2084,11 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                   <p>Not trading. Missing: {snapshot.town.missing.join(', ')}.</p>
                 </div>
               )}
+              <p className="town-register-line">
+                {snapshot.town.name}: {snapshot.town.population.toLocaleString()} people.{' '}
+                {snapshot.town.bankingWithYou.toLocaleString()} bank with you,{' '}
+                {snapshot.town.castlegateCustomers.toLocaleString()} with Castlegate.
+              </p>
               <dl className="bank-facts">
                 <div>
                   <dt>Population</dt>
@@ -2422,8 +2428,18 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
               })}
               <small>
                 The low rate is what the town sees advertised:{' '}
-                {inMarketBorrowersText(snapshot.inMarketBorrowers, snapshot.borrowerPoolSize)}.
-                Rates must stay low &lt;= medium &lt;= high in 0.25% steps.
+                {inMarketBorrowersText(
+                  snapshot.inMarketBorrowers,
+                  snapshot.wouldEverBorrowResidents,
+                )}
+                . Rates must stay low &lt;= medium &lt;= high in 0.25% steps.
+              </small>
+              <small>
+                {castlegateLendingText(
+                  snapshot.castlegateLending.count,
+                  snapshot.castlegateLending.outstandingPence,
+                )}
+                .
               </small>
 
               {(['low', 'medium', 'high'] as const).map((band) => (

@@ -95,7 +95,7 @@ staffed drawers have emptied back into the vault overnight, it warns when that c
 fill every staffed drawer to its refill target. It does not expose the calculation as a formula.
 
 Savings and current accounts share filing capacity: 100 accounts per filing cabinet in a valid
-office, up to the town limit of 2,000 and any player-set limit. Savings applicants are attracted
+office, up to the town's population and any player-set limit. Savings applicants are attracted
 by the savings rate and make first deposits of £100 to £2,000; current applicants compare the
 weekly fee with Castlegate's and deposit £50 to £800. Existing holders visit occasionally, pay in
 or withdraw product-sized amounts fixed on arrival, with at most one visit per account in the
@@ -146,8 +146,9 @@ slump shrinks them. As a rough shape, low-risk applicants average around £10,00
 £8,000 and high-risk around £5,500 in a steady economy, always in whole hundreds and never
 below £1,000. The bank never simply meets the ask: the player caps how much the bank will lend
 in a single loan per risk band, and the offer is the smaller of the ask and that band's cap.
-The term (28, 56 or 84 days) and risk (low, medium or high) are drawn for each
-applicant. Strict lending approves only low risk, normal adds medium and loose approves
+The term (28, 56 or 84 days) is drawn for each applicant; their hidden creditworthiness — low,
+medium or high — is theirs for life, and the interview only ever produces a noisy assessment
+of it. Strict lending approves only low risk, normal adds medium and loose approves
 everything; any strictness declines the loan if central bank reserves, minus any pending cash
 order, would drop below the player's minimum reserve once the offered amount goes out. Approved loans move money from reserves
 into a loans asset account at the quoted risk-band rate, fixed for the life of that loan — vault
@@ -157,10 +158,10 @@ Every approved loan secretly carries a stress value and a trouble day of its ter
 at approval. When the trouble day arrives the loan is tested once: it defaults if its stress
 value is below the borrower's stored base default chance, scaled by the local economy on that
 very day (strong ×0.75, steady ×1, soft ×1.3, slump ×1.8); otherwise it is never tested again.
-For a population borrower that stored base is the true creditworthiness class chance — 2% low,
+For a borrower from the register that stored base is the true creditworthiness class chance — 2% low,
 6% medium, 18% high — multiplied by a hidden adverse-selection factor read from the borrower's
 raw, pre-shift rate tolerance: 0.67 at the bottom of the tolerance range, exactly 1.0 on
-average and 1.33 at the top. The legacy no-population walk-in seam keeps factor 1.0. This does
+average and 1.33 at the top. The legacy walk-in seam with no resident behind it keeps factor 1.0. This does
 not change the mean default rate of any creditworthiness class across the whole town, though
 a rate-selected loan book can still skew high or low; within each class, the borrowers most
 willing to accept a high rate are the worse risks. On a default there is no payment and the
@@ -177,31 +178,42 @@ nothing or very little and a few recover much more, but never more than the writ
 player sets three loan rates — low, medium and high risk, always ordered low ≤ medium ≤ high —
 plus a per-band loan cap, strictness and the minimum reserve. The Lending panel warns when a
 cap accepted by the current strictness exceeds the bank's own money; it does not block lending. The low rate is the advertised "from" rate the town
-uses when deciding whether to come in. After the interview and the bank's strictness/reserve
+uses when deciding whether to come in; the panel counts the borrowers currently in the market
+at that rate against everyone who would ever borrow — most of the town never does at any rate, so
+raw population would read as untapped when the market is saturated — and totals how much of the loan book
+is lent to
+residents who still bank with Castlegate, since affiliation never gates applications. After the interview and the bank's strictness/reserve
 checks, the applicant is quoted their decision band's rate; a prior defaulter is always quoted
 high. If the quote is above what they will personally accept, they decline the terms, no loan
 is made, and they cool off for 14 days. There are no collections controls. Early repayment, player decisions on individual applications and other loan types are
 still out of scope.
 
-Loan demand is a population, not a tap. Ashcombe carries a latent pool of 300 potential
-borrowers, each with a hidden individual rate threshold drawn triangularly around the rival
+Loan demand is a population, not a tap. Ashcombe is a register of 2,000 residents at the
+start, and about one in seven of them — 15% at creation, so roughly 300 people — carry a hidden
+would-ever-borrow flag, the share calibrated to match the retired latent pool of 300. Every resident has a
+hidden individual rate threshold drawn triangularly around the rival
 rate. Hidden creditworthiness shifts that tolerance upward by +150bps for medium-risk and
 +600bps for high-risk borrowers (clamped at the 2,000bps command maximum), because riskier
 borrowers have fewer alternatives; this is a deterministic transform, not another random draw.
-A borrower is in the market while the advertised low rate is at or below their effective threshold, and
-each in-market borrower independently decides whether today is the day they apply — so demand
-is lumpy and uncertain even at a fixed rate. Taking a loan removes the borrower from the
+A flagged resident is in the market while the advertised low rate is at or below their effective threshold, and
+each in-market resident independently decides whether today is the day they apply — so demand
+is lumpy and uncertain even at a fixed rate. Which bank they use for their savings never
+enters it: Castlegate's customers apply at the player's bank exactly as the player's own
+customers do. Taking a loan removes the borrower from the
 market; repaid borrowers return after a cooling-off that starts from 90 days scaled by
 personality (loyal borrowers return sooner), by relationship (each successive repaid loan shortens
 it) and by the town economy on the repayment day, rounded to whole days and bounded between
 21 and 120 days — the average first return is about 55 days in a steady economy; applicants who decline the quoted
 rate return after 14 days; defaulters return only after a 730-day cooling-off.
-New latent borrowers move to town at a rate the bank earns: a base trickle of 0.3 per day in
+More residents come to consider borrowing at a rate the bank earns: a base trickle of 0.3 per day in
 expectation, scaled up by the trust the bank has built (no effect at the starting trust) and by
-the town economy — more arrivals in a strong economy, half the rate in a slump — never more than
-one a day, never more than a 95% daily chance, and never past a town ceiling of 600 latent
-borrowers, so demand grows but can never become infinite. The practical shape:
-cutting the rate activates diminishing segments of the pool, and sustained aggressive lending
+the town economy — more conversions in a strong economy, half the rate in a slump — never more than
+one a day, never more than a 95% daily chance, and the conversion never pushes the count past a
+ceiling of 600 flag-holders,
+so demand grows but can never become infinite. Growth now means an existing resident starts
+considering a loan, never a new person being invented; newcomers can arrive carrying the flag
+too, at the same share, whatever the count. The practical shape:
+cutting the rate activates diminishing segments of the town, and sustained aggressive lending
 visibly saturates the market.
 
 Every borrower also carries a hidden creditworthiness — low, medium or high, drawn once for
@@ -215,7 +227,10 @@ appears in the UI, player-facing exports or logs. The interview never reveals cr
 officer's assessment is noisy evidence, right only about six times in ten and wrong in both
 directions, no matter how often the same person applies. What the bank shows everywhere is the
 assessment, never the truth. And the bank never forgets: every past assessment and every loan
-outcome is remembered per borrower and shown inline in the application log. The memory binds,
+outcome is remembered per borrower and shown inline in the application log. The memory belongs
+to the person, not the product: a saver who later applies for a loan is underwritten with
+everything the bank already knows, and a borrower who opens an account afterwards is the same
+face at the counter with the same record behind them. The memory binds,
 too: under normal and strict lending, anyone this bank has rated high risk within the last
 ninety days is treated as high risk whatever today's interview says — one lucky re-interview
 no longer washes a bad record clean, and the application log says so ("Declined: rated high
@@ -321,8 +336,9 @@ down. Hovering a teller counter works on both of its tiles, the same as desks.
 
 ## Town and rival customers as built
 
-Ashcombe has 2,000 people. Every deposit-account customer banks with the player for either or
-both products; everyone else is counted with Castlegate Building Society, whose savings rate and
+Ashcombe is a register of 2,000 residents at the start, and every one of them banks with
+exactly one of the two banks — the player or Castlegate, never both, never neither. Everyone starts with
+Castlegate Building Society, whose savings rate and
 current-account fee start at 2% and £1 and then move under its own review rules: every seventh
 midnight the society judges the season just ended. It is a sleepy building society: a rule must
 fire before it moves at all, it moves at most one step a season, and against a quiet bank
@@ -340,7 +356,21 @@ each. The Town panel shows Castlegate's current prices and any offer, a season s
 the town log: joins, closures, part moves and the society's own moves, each with the day and a
 short reason worked out from whatever drove it — or, when nothing drove it, no reason at all,
 because people sometimes just move. The season summary only names a reason when more people
-gave it than gave none. Trust is a
+gave it than gave none. The Town panel also counts the population and how it splits between
+the two banks.
+
+The register is the whole of customer identity. Opening a first account with the player flips
+the resident's bank; opening a missing second product changes nothing about it, and closing
+their last account flips them back to Castlegate. Nobody is invented at the counter and nobody is counted twice:
+one person holds at most one savings and one current account, and no two residents share a
+full name. The town also grows slowly: at most one newcomer a night, at a one-in-three nightly
+chance so the spacing is irregular, up to a cap of 2,500. A newcomer picks a bank by the
+savings appeal in force at the arrival moment — the player's appeal against one unit of
+Castlegate's, so a coin flip when the two appeals are level — and one who picks the player
+comes in to open
+a savings account the next day, as long as the bank offers savings and is trading. The choice
+is an intention, not an affiliation: the newcomer banks with Castlegate until the account
+actually opens, and if the visit never happens the choice lapses. Trust is a
 whole number from 0 to 100 and starts at 40. A branch does not trade until the player completes
 its opening checklist and presses Open for business: banking hall with a working teller counter,
 usable vault, records office with a filing cabinet, and a hired teller. Opening is permanent.
@@ -351,11 +381,15 @@ minimisable opening checklist card, removes it after opening, and reports "Open.
 join from tomorrow." The Services panel switches savings, current accounts and personal loans,
 moves the savings-rate control from Bank, and sets the current-account fee.
 
-Customers are individual people. Every account, pending visit and visitor belongs to a named
-person with a personality: ordinary, loyal, bargain, impatient or worrier. Joiner personalities
-are drawn at midnight weighted 60/10/10/10/10 at level prices, with the bargain weight following
-the bargain-hunter price part (0.8 price sensitivity instead of 0.4); borrower personalities draw a
-flat 60/10/10/10/10 when the pool member is generated. Impatient people have 0.6 times the usual patience. The Town
+Customers are individual people — the town's residents, never invented at the counter. Every
+account, pending visit and visitor belongs to one named resident with a personality: ordinary,
+loyal, bargain, impatient or worrier. Personalities are drawn in 60/10/10/10/10 proportions
+when the resident is created, so the town itself carries that mix and neither savers nor
+borrowers are a separate draw. The nightly joiner pick chooses among the eligible residents
+weighted by the price tilt alone — most personalities feel the normal price part,
+bargain-hunters the bargain price part (0.8 price sensitivity instead of 0.4) — so at level
+prices every eligible resident is equally likely and the joiner mix follows the town's real
+composition. Impatient people have 0.6 times the usual patience. The Town
 panel counts customers of each personality and mood band.
 
 Each account has its own mood, an integer from 0 to 100 starting at 70, banded content (50+),
@@ -383,8 +417,9 @@ and slump. It changes at midnight through a seeded, persistent transition: stead
 common, slumps are rarer and usually recover rather than lasting forever. The cycle is visible
 only as a label in the lending and Today panels — no numbers or forecast. Underneath it scales
 the loan book's risks and rewards: trouble-day default chances run from 0.75 times in a strong
-economy to 1.8 times in a slump, recoveries pay best in strong times, and loan asks, borrower-pool
-growth and repayment cooling-off all move with it. It does not change deposit demand, customer
+economy to 1.8 times in a slump, recoveries pay best in strong times, and loan asks, the
+trickle of residents starting to consider borrowing and repayment cooling-off all move with
+it. It does not change deposit demand, customer
 arrivals or any player-visible risk assessment.
 
 Every person in town also earns their living somewhere, fixed for life: trades and works
@@ -430,13 +465,16 @@ time divided by served customers. Each product's appeal multiplies its price fac
 service and trust. The price part is blended: 0.9 of the normal `1 + 0.4 x difference` plus 0.1
 of the bargain `1 + 0.8 x difference`, each clamped from 0.2 to 2.5. Savings uses
 `player rate - Castlegate rate` in points; current accounts use `Castlegate fee - player fee` in
-pounds. Nightly joiners come from
-Castlegate customers only while the corresponding service is enabled. Each product's expected
-count is 0.4% of those customers multiplied by its appeal and by the best joiner factor among
+pounds. Nightly joiners are picked from the register while the corresponding service is
+enabled: eligible residents are those who do not already hold that product — almost all of
+them Castlegate customers, plus the player's own customers yet to open the second product.
+Each product's expected
+count is 0.4% of the eligible residents multiplied by its appeal and by the best joiner factor among
 trading branches (1.30 on High Street, 1.00 at Edge of town). There are no joiners while no
 branch is trading, including when filing-cabinet capacity is zero. Fractional people are rounded
 by
-seeded chance. Joiners and leaving accounts receive product-tagged visits in the 09:00-16:30
+seeded chance, and the night's picks are weighted without replacement, so one person never
+carries two joiner visits on the same day. Joiners and leaving accounts receive product-tagged visits in the 09:00-16:30
 arrival window, with peak minutes twice as likely.
 
 Large withdrawals can require a day's notice, per branch. A withdrawal at or above the threshold
@@ -470,8 +508,8 @@ the local economy already looks; changing the amount, and turning it off, cost n
 turning it back on pays again. It lives in the Bank panel's Crisis measures section beside
 emergency borrowing, because using it tells the town something is wrong.
 
-Joiners open the product carried by their visit. If they cannot open one, they stay with
-Castlegate and count as a lost joiner. Leavers close that product's account for its balance at
+Joiners open the product carried by their visit. If they cannot open one, nothing changes — a
+Castlegate resident stays with Castlegate — and the visit counts as a lost joiner. Leavers close that product's account for its balance at
 arrival; if refused or unserved they keep the leaving flag and return the next day. Routine
 holder visits happen once per account across the bank, never once per branch, and leaving
 accounts do not make them; current accounts visit at 0.4 per day, twice the 0.2 savings chance.
@@ -535,7 +573,8 @@ foundations are now built; licences, extra towns, services, cash vans and branch
 
 The current map shows the five agreed towns with placeholder shapes, population, one-line
 character and licence requirement. Only Ashcombe is playable; locked towns remain readable.
-Each town's people are intended to be a fixed pool split between the player and the rival
+Each town's people are intended to be a bounded register of persistent residents split between
+the player and the rival
 Castlegate Building Society, won or lost on rates, queue times and trust. Ashcombe already
 works that way with Castlegate starting with all 2,000 people.
 

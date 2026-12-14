@@ -65,27 +65,27 @@ describe('livelihoods and the town mix', () => {
   it('the borrower pool mix matches the town mix, and livelihoods are fixed for life', () => {
     const world = createWorld({ seed: 3 });
     const counts: Record<string, number> = {};
-    for (const borrower of world.borrowers) {
+    for (const borrower of world.town.residents) {
       counts[borrower.person.livelihood] = (counts[borrower.person.livelihood] ?? 0) + 1;
     }
-    const total = world.borrowers.length;
+    const total = world.town.residents.length;
     expect((counts['trades-and-works'] ?? 0) / total).toBeGreaterThan(0.38);
     expect((counts['trades-and-works'] ?? 0) / total).toBeLessThan(0.52);
-    const before = world.borrowers.map((borrower) => borrower.person.livelihood);
+    const before = world.town.residents.map((borrower) => borrower.person.livelihood);
     for (let tick = 0; tick < 2 * 1440; tick += 1) step(world);
-    expect(world.borrowers.map((borrower) => borrower.person.livelihood)).toEqual(before);
+    expect(world.town.residents.map((borrower) => borrower.person.livelihood)).toEqual(before);
   });
 
-  it('adding livelihoods does not move the legacy or credit draw streams', () => {
-    // Pin the exact generator states after creation: the initial pool draw
-    // order is part of the cross-version neutrality contract — livelihoods
-    // consume only their own stream, so these states are the legacy ones.
-    // Measured against a build of main at .artifacts/main-post-runs: both
-    // streams land in exactly these states there too — the livelihood draws
-    // moved nothing.
+  it('creation leaves the legacy and credit draw streams in their pinned states', () => {
+    // The register rebuilds creation's draw topology from scratch — there is
+    // no cross-version neutrality contract with the invented-pool era any
+    // more. What remains worth pinning is regression protection: the exact
+    // generator states after creation, so any future reordering of the
+    // creation draws (a livelihood draw leaking into the legacy stream, say)
+    // fails loudly here.
     const world = createWorld({ seed: 1 });
-    expect(world.prng.state).toBe(1278286235);
-    expect(world.creditPrng.state).toBe(1588171814);
+    expect(world.prng.state).toBe(1105395414);
+    expect(world.creditPrng.state).toBe(737141674);
   });
 });
 
@@ -115,8 +115,7 @@ interface SchedulerView {
   livelihoodShocks: World['livelihoodShocks'];
   localEconomy: { condition: 'strong' | 'steady' | 'soft' | 'slump' };
   loans: { id: string; borrowerId: string | null }[];
-  borrowers: { id: string; person: { livelihood: Livelihood } }[];
-  town: { id: 'ashcombe' };
+  town: { id: 'ashcombe'; residents: { id: string; person: { livelihood: Livelihood } }[] };
 }
 
 function schedulerView(seed: number): SchedulerView {
@@ -125,8 +124,7 @@ function schedulerView(seed: number): SchedulerView {
     livelihoodShocks: world.livelihoodShocks,
     localEconomy: world.localEconomy,
     loans: [],
-    borrowers: [],
-    town: { id: 'ashcombe' },
+    town: { id: 'ashcombe', residents: [] },
   };
 }
 
@@ -197,7 +195,7 @@ describe('rumour and shock scheduling', () => {
 
   it('schedules one extra check per active group loan inside the window, none outside', () => {
     const view = schedulerView(5);
-    view.borrowers = [
+    view.town.residents = [
       { id: 'borrower-in', person: { livelihood: 'farming' } },
       { id: 'borrower-out', person: { livelihood: 'public-jobs' } },
     ];
@@ -264,7 +262,7 @@ describe('shock effects on loans and applicants', () => {
     forceShockAssuming(world, 'farming');
     let medium = 0;
     let total = 0;
-    for (const borrower of world.borrowers.slice(0, 60)) {
+    for (const borrower of world.town.residents.slice(0, 60)) {
       borrower.creditworthiness = 'low';
       borrower.person.livelihood = 'farming';
       borrower.rateThresholdBps = 9999;
@@ -280,7 +278,7 @@ describe('shock effects on loans and applicants', () => {
     forceShockAssuming(world, 'farming');
     let low = 0;
     let total = 0;
-    for (const borrower of world.borrowers.slice(0, 60)) {
+    for (const borrower of world.town.residents.slice(0, 60)) {
       borrower.creditworthiness = 'low';
       borrower.person.livelihood = 'public-jobs';
       borrower.rateThresholdBps = 9999;
@@ -306,7 +304,7 @@ describe('shock effects on loans and applicants', () => {
     };
     let worsened = 0;
     let total = 0;
-    for (const borrower of world.borrowers.slice(0, 80)) {
+    for (const borrower of world.town.residents.slice(0, 80)) {
       borrower.creditworthiness = 'low';
       borrower.person.livelihood = 'farming';
       borrower.rateThresholdBps = 9999;
@@ -329,7 +327,7 @@ describe('shock effects on loans and applicants', () => {
     };
     let low = 0;
     let total = 0;
-    for (const borrower of world.borrowers.slice(0, 60)) {
+    for (const borrower of world.town.residents.slice(0, 60)) {
       borrower.creditworthiness = 'low';
       borrower.person.livelihood = 'public-jobs';
       borrower.rateThresholdBps = 9999;
@@ -344,7 +342,7 @@ describe('shock effects on loans and applicants', () => {
 
   it('an active group loan defaults on its extra check day when the stress hits', () => {
     const world = lendableWorld();
-    const borrower = world.borrowers[0];
+    const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
     borrower.creditworthiness = 'low';
     borrower.person.livelihood = 'farming';
@@ -371,7 +369,7 @@ describe('shock effects on loans and applicants', () => {
 
   it('a low-risk loan outside the hit group is untouched by the same check machinery', () => {
     const world = lendableWorld();
-    const borrower = world.borrowers[0];
+    const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
     borrower.creditworthiness = 'low';
     borrower.person.livelihood = 'public-jobs';
@@ -394,7 +392,7 @@ function forceShockAssuming(world: World, group: Livelihood): void {
 describe('lifelong-high borrowers under a shock', () => {
   it('stay high but their nightly default chance is raised by the multiplier', () => {
     const world = lendableWorld();
-    const borrower = world.borrowers[0];
+    const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
     borrower.creditworthiness = 'high';
     borrower.person.livelihood = 'farming';
@@ -513,11 +511,11 @@ describe('livelihood saves', () => {
   it('rejects a save with an unknown livelihood on a person', () => {
     const world = createWorld({ seed: 12 });
     const save = JSON.parse(serialise(world)) as {
-      world: { borrowers: { person: { livelihood: string } }[] };
+      world: { town: { residents: { person: { livelihood: string } }[] } };
     };
-    const borrower = save.world.borrowers[0];
-    if (borrower === undefined) throw new Error('pool empty');
-    borrower.person.livelihood = 'astronaut';
+    const resident = save.world.town.residents[0];
+    if (resident === undefined) throw new Error('register empty');
+    resident.person.livelihood = 'astronaut';
     expect(() => deserialise(JSON.stringify(save))).toThrow();
   });
 });

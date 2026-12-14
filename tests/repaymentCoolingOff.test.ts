@@ -73,7 +73,7 @@ describe('repaymentCoolingOffDays', () => {
 
   it('reads the economy condition on the repayment day, not later', () => {
     const world = createWorld({ seed: 5 });
-    const borrower = world.borrowers[0];
+    const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
     while (world.tick <= 960) step(world);
     world.localEconomy.condition = 'slump';
@@ -91,7 +91,7 @@ describe('repaymentCoolingOffDays', () => {
 
   it('counts the just-recorded repayment in the relationship factor', () => {
     const world = createWorld({ seed: 5 });
-    const borrower = world.borrowers[0];
+    const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
     while (world.tick <= 960) step(world);
     world.localEconomy.condition = 'steady';
@@ -113,7 +113,7 @@ describe('repaymentCoolingOffDays', () => {
 
   it('makes no PRNG draws: the state after a repayment is untouched', () => {
     const world = createWorld({ seed: 5 });
-    const borrower = world.borrowers[0];
+    const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
     while (world.tick <= 960) step(world);
     const before = { ...world.prng };
@@ -123,7 +123,7 @@ describe('repaymentCoolingOffDays', () => {
 
   it('defaulters are unchanged: 730 days and the strictness memory flag', () => {
     const world = createWorld({ seed: 5 });
-    const borrower = world.borrowers[0];
+    const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
     while (world.tick <= 960) step(world);
     noteLoanDefaulted(world, borrower.id);
@@ -136,11 +136,11 @@ describe('repaymentCoolingOffDays', () => {
   it('serialises the cooling-off bit-identically', () => {
     const world = createWorld({ seed: 11 });
     for (let tick = 0; tick < 2000; tick += 1) step(world);
-    const borrower = world.borrowers[3];
+    const borrower = world.town.residents[3];
     if (borrower === undefined) throw new Error('pool empty');
     noteLoanRepaid(world, borrower.id);
     const restored = deserialise(serialise(world));
-    expect(restored.borrowers).toEqual(world.borrowers);
+    expect(restored.town.residents).toEqual(world.town.residents);
   });
 
   it('a replay containing repaid loans verifies to the same hash', () => {
@@ -168,7 +168,7 @@ describe('repaymentCoolingOffDays', () => {
     const maxTicks = 960 * 150;
     while (world.tick < maxTicks && repaidSeen === 0) {
       step(world);
-      repaidSeen = world.borrowers.reduce(
+      repaidSeen = world.town.residents.reduce(
         (total, borrower) =>
           total + borrower.creditOutcomes.filter((entry) => entry.outcome === 'repaid').length,
         0,
@@ -181,16 +181,16 @@ describe('repaymentCoolingOffDays', () => {
     expect(result.hash).toBe(hashWorld(world));
   }, 90_000);
 
-  it('mean first-return cooling-off over a fresh 300-borrower pool is about 55 days', () => {
-    // Fresh pool, steady economy, relationship factor 1.0 (first return).
+  it('mean first-return cooling-off over a fresh register is about 55 days', () => {
+    // Fresh register, steady economy, relationship factor 1.0 (first return).
     let total = 0;
     let count = 0;
     const world = createWorld({ seed: 5 });
-    for (const borrower of world.borrowers) {
-      total += repaymentCoolingOffDays(borrower.person.personality, 1, 'steady');
+    for (const resident of world.town.residents) {
+      total += repaymentCoolingOffDays(resident.person.personality, 1, 'steady');
       count += 1;
     }
-    expect(count).toBe(300);
+    expect(count).toBe(2_000);
     const mean = total / count;
     expect(mean).toBeGreaterThanOrEqual(55 * 0.95);
     expect(mean).toBeLessThanOrEqual(55 * 1.05);

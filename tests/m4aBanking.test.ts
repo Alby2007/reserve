@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { testPerson } from './helpers/people.js';
 import { minimumAreaBankWorld } from './helpers/minimumAreaBanks.js';
+import { allocateResidentOwner, castlegateResidents } from './helpers/residents.js';
 
 import {
   ACCOUNT_IDS,
@@ -64,6 +64,32 @@ function vaultCash(world: World): number {
   return world.ledger.balances['cash-branch-1'] ?? 0;
 }
 
+// Every account belongs to a real register resident who banks with you, so a
+// fixture account allocates its owner from the register rather than inventing
+// a person; validation compares the account's person copy with the resident's
+// own exactly.
+function pushFixtureAccount(world: World, id: string, balance: number): void {
+  const owner = allocateResidentOwner(world);
+  world.savingsAccounts.push({
+    id,
+    product: 'savings',
+    openedDay: 1,
+    residentId: owner.id,
+    person: { ...owner.person },
+    mood: 70,
+    balance: toMoney(balance),
+    interestRemainder: 0,
+    cashPaidTodayPence: 0,
+    lastPartMoveDay: null,
+    leaving: false,
+  });
+  // The manual push bypasses the opening path, so the id counter must be
+  // bumped by hand: serialization rejects a counter that does not exceed
+  // every existing account number.
+  const accountNumber = Number(id.replace('account-', ''));
+  world.nextSavingsAccountNumber = Math.max(world.nextSavingsAccountNumber, accountNumber + 1);
+}
+
 function reserves(world: World): number {
   return world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0;
 }
@@ -101,7 +127,15 @@ function createOpenBankWorld(): World {
   return world;
 }
 
-function makeApplicant(amount: number): World['branches'][number]['customers'][number] {
+function makeApplicant(
+  world: World,
+  amount: number,
+): World['branches'][number]['customers'][number] {
+  // The applicant is a real Castlegate resident walking in to switch: opening
+  // resolves the register entry, so an invented person would end as a broken
+  // visit rather than an account.
+  const resident = castlegateResidents(world, 1)[0];
+  if (resident === undefined) throw new Error('no eligible Castlegate resident');
   return {
     id: 'customer-1',
     x: 2,
@@ -120,7 +154,8 @@ function makeApplicant(amount: number): World['branches'][number]['customers'][n
     product: 'savings',
     accountId: null,
     borrowerId: null,
-    person: testPerson(),
+    residentId: resident.id,
+    person: { ...resident.person },
     transactionType: 'open',
     transactionAmount: toMoney(amount),
     path: [],
@@ -142,7 +177,7 @@ function serveApplicant(
   world: World,
   amount = 10_000,
 ): World['branches'][number]['customers'][number] {
-  const customer = makeApplicant(amount);
+  const customer = makeApplicant(world, amount);
   world.branches[0].customers.push(customer);
   world.nextCustomerNumber = 2;
   world.nextCustomerQueueNumber = 2;
@@ -176,18 +211,7 @@ describe('M4a banking clock and exact interest', () => {
       },
     ]);
     expect(deposit.ok).toBe(true);
-    world.savingsAccounts.push({
-      id: 'account-1',
-      product: 'savings',
-      openedDay: 1,
-      person: testPerson(),
-      mood: 70,
-      balance: toMoney(openingBalance),
-      interestRemainder: 0,
-      cashPaidTodayPence: 0,
-      lastPartMoveDay: null,
-      leaving: false,
-    });
+    pushFixtureAccount(world, 'account-1', openingBalance);
 
     stepToTick(world, 960);
     expect(world.tick).toBe(960);
@@ -221,32 +245,8 @@ describe('M4a banking clock and exact interest', () => {
       { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-2_000) },
     ]);
     expect(deposit.ok).toBe(true);
-    world.savingsAccounts.push(
-      {
-        id: 'account-1',
-        product: 'savings',
-        openedDay: 1,
-        person: testPerson(),
-        mood: 70,
-        balance: toMoney(1_000),
-        interestRemainder: 0,
-        cashPaidTodayPence: 0,
-        lastPartMoveDay: null,
-        leaving: false,
-      },
-      {
-        id: 'account-2',
-        product: 'savings',
-        openedDay: 1,
-        person: testPerson(),
-        mood: 70,
-        balance: toMoney(1_000),
-        interestRemainder: 0,
-        cashPaidTodayPence: 0,
-        lastPartMoveDay: null,
-        leaving: false,
-      },
-    );
+    pushFixtureAccount(world, 'account-1', 1_000);
+    pushFixtureAccount(world, 'account-2', 1_000);
 
     stepToTick(world, 960);
     expect(world.savingsAccounts.map((account) => account.balance)).toEqual([1_000, 1_000]);
@@ -302,32 +302,8 @@ describe('M4a savings rate and account limits', () => {
       { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-20_000) },
     ]);
     expect(deposit.ok).toBe(true);
-    world.savingsAccounts.push(
-      {
-        id: 'account-1',
-        product: 'savings',
-        openedDay: 1,
-        person: testPerson(),
-        mood: 70,
-        balance: toMoney(10_000),
-        interestRemainder: 0,
-        cashPaidTodayPence: 0,
-        lastPartMoveDay: null,
-        leaving: false,
-      },
-      {
-        id: 'account-2',
-        product: 'savings',
-        openedDay: 1,
-        person: testPerson(),
-        mood: 70,
-        balance: toMoney(10_000),
-        interestRemainder: 0,
-        cashPaidTodayPence: 0,
-        lastPartMoveDay: null,
-        leaving: false,
-      },
-    );
+    pushFixtureAccount(world, 'account-1', 10_000);
+    pushFixtureAccount(world, 'account-2', 10_000);
 
     send(world, { type: 'savings.set-account-limit', limit: 1 });
     expect(getSavingsAccountMaximum(world)).toBe(1);
@@ -359,7 +335,7 @@ describe('M4a savings rate and account limits', () => {
 
   it('re-checks vault capacity when service completes and counts a failed opening as lost', () => {
     const world = createOpenBankWorld();
-    const customer = makeApplicant(10_000);
+    const customer = makeApplicant(world, 10_000);
     world.branches[0].customers.push(customer);
     world.nextCustomerNumber = 2;
     world.nextCustomerQueueNumber = 2;

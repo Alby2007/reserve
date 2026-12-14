@@ -10,13 +10,15 @@ import {
   stripRivalState,
 } from './helpers/stripInsolvency.js';
 
-// These pins lock the exact hash output for fixed worlds. The determinism
-// infrastructure's value is cross-version comparability — before/after evidence
-// in refactors depends on the same world always producing the same hash — so the
-// algorithm's output is frozen here, not merely checked for internal consistency.
-// If either pin fails, either world semantics or the hash function changed;
-// neither may change silently.
-// Pin history (why values legitimately change):
+// These pins lock the exact hash output for fixed worlds. They are
+// same-version regression pins: if one fails, current world semantics, the
+// fixed-step trajectory, the strip helpers, or the hash function changed;
+// none may change silently. The algorithm's output is frozen here, not merely
+// checked for internal consistency.
+// Pin history (why values legitimately change). Entries through daily-profit
+// record the cross-version stripping ladder as it existed at those milestones;
+// they are not claims about the current values. The final entry explains why
+// that ladder cannot continue across the register migration.
 // - cash-collection milestone: the chart of accounts gained `transit-fees` at
 //   creation (zero balance), so even a fresh world's serialization differs.
 //   No behavior changed for worlds that never ship cash; the pins below are
@@ -57,7 +59,7 @@ import {
 //   byte-identical pace output. Pins updated for the shape change only.
 // - regulator-choice milestone: the world gains regulatorEnabled. Nothing else
 //   moved: with the flag stripped, both worlds hash exactly to the previous
-//   pins, verified by the stripped-flag regression test below. Pins updated.
+//   pins, verified at that milestone by a stripped-flag regression test. Pins updated.
 // - insolvency milestone: the world gains `insolvency` and each staff member
 //   `unpaidDays`. With both stripped, the previous pins (38260408347804dd,
 //   816072f447a5efd6) reproduce exactly, and with regulatorEnabled stripped too
@@ -103,72 +105,83 @@ import {
 //   reads it back, so behaviour is bit-identical by construction. With the
 //   record stripped, the previous pins (015edfbce47f1b26, f0e7cc596b226fbd)
 //   reproduce exactly. Pins updated for the shape change only.
+// - town-register milestone: the invented borrower pool is replaced by
+//   Ashcombe's persistent register of 2,000 uniquely named residents. The
+//   register reseats every seeded draw sequence in world generation, so no
+//   stripping can reproduce the pre-register pins. The cross-version
+//   comparability ladder ends here. Every pin in this file, including every
+//   stripped-world pin, is a same-version regression pin recaptured at the
+//   register milestone and verified deterministic across runs.
+//
+// The stripped-world tests therefore pin the exact output of each current
+// strip cascade for this version only. They catch drift in either the world or
+// the strip helper; they do not claim reproduction of any pre-register hash.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('006c9361a5d445de');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('92df01715bd391e9');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('04bdbea6b83fac45');
+    expect(hashWorld(world)).toBe('6c3eaeeeb5b81250');
   });
 
-  it('reproduces the pre-profit pins exactly when only the money figures are stripped', () => {
-    expect(hashWorld(stripMoneyFiguresState(createWorld({ seed: 1 })))).toBe('015edfbce47f1b26');
+  it('pins the hash with the money figures stripped', () => {
+    expect(hashWorld(stripMoneyFiguresState(createWorld({ seed: 1 })))).toBe('67929e7c31c5d841');
     const stepped = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(stepped);
-    expect(hashWorld(stripMoneyFiguresState(stepped))).toBe('f0e7cc596b226fbd');
+    expect(hashWorld(stripMoneyFiguresState(stepped))).toBe('f0de365ed8b11df8');
   });
 
-  it('reproduces the pre-rival pins exactly when only the rival state is stripped', () => {
-    expect(hashWorld(stripRivalState(createWorld({ seed: 1 })))).toBe('19b68f459eb3879b');
+  it('pins the hash with the rival state stripped', () => {
+    expect(hashWorld(stripRivalState(createWorld({ seed: 1 })))).toBe('8d2f58d4116c12a2');
     const stepped = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(stepped);
-    expect(hashWorld(stripRivalState(stepped))).toBe('867ed7d6c0e05d50');
+    expect(hashWorld(stripRivalState(stepped))).toBe('d697dfdd3d30f753');
   });
 
-  it('reproduces the pre-downturn pins exactly when only the livelihood state is stripped', () => {
-    expect(hashWorld(stripLivelihoodState(createWorld({ seed: 1 })))).toBe('2e3ae612f4793241');
+  it('pins the hash with the livelihood state stripped', () => {
+    expect(hashWorld(stripLivelihoodState(createWorld({ seed: 1 })))).toBe('0033292cb36db664');
     const stepped = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(stepped);
-    expect(hashWorld(stripLivelihoodState(stepped))).toBe('afede0bf47ff7df2');
+    expect(hashWorld(stripLivelihoodState(stepped))).toBe('bee0281a9146f287');
   });
 
-  it('reproduces the pre-run pins exactly when only the bank-run state is stripped', () => {
-    expect(hashWorld(stripBankRunState(createWorld({ seed: 1 })))).toBe('ce3a3c3b21b59cbb');
+  it('pins the hash with the bank-run state stripped', () => {
+    expect(hashWorld(stripBankRunState(createWorld({ seed: 1 })))).toBe('a2cbed000f8fc44a');
     const stepped = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(stepped);
-    expect(hashWorld(stripBankRunState(stepped))).toBe('fc140287cadd5238');
+    expect(hashWorld(stripBankRunState(stepped))).toBe('6797899db515e861');
   });
 
-  it('reproduces the pre-lender pins exactly when the lender state is stripped', () => {
-    expect(hashWorld(stripEmergencyLenderState(createWorld({ seed: 1 })))).toBe('55d65b8dfd575594');
+  it('pins the hash with the lender state stripped', () => {
+    expect(hashWorld(stripEmergencyLenderState(createWorld({ seed: 1 })))).toBe('4440466731885ae3');
     const stepped = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(stepped);
-    expect(hashWorld(stripEmergencyLenderState(stepped))).toBe('38b047615ed1b6c9');
+    expect(hashWorld(stripEmergencyLenderState(stepped))).toBe('f8eb1fa8587c54e6');
   });
 
-  it('reproduces the pre-insolvency pins exactly when the insolvency state is stripped', () => {
+  it('pins the hash with the insolvency state stripped', () => {
     const fresh = stripInsolvencyState(createWorld({ seed: 1 }));
-    expect(hashWorld(fresh)).toBe('38260408347804dd');
+    expect(hashWorld(fresh)).toBe('649b5c346d82a6d4');
     const stepped = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(stepped);
-    expect(hashWorld(stripInsolvencyState(stepped))).toBe('816072f447a5efd6');
+    expect(hashWorld(stripInsolvencyState(stepped))).toBe('ad7ef6926faac42f');
   });
 
-  it('reproduces the previous pins exactly when the new flag is stripped', () => {
-    // Proof that only the flag moved: deleting regulatorEnabled reproduces the
-    // pre-flag pins exactly. Kept as regression evidence for cross-version
-    // comparisons, in the style of tests/cashPolicy.test.ts.
+  it('pins the hash with the insolvency cascade and regulator flag stripped', () => {
+    // Regression pin for stripInsolvencyState plus the regulator flag. This is
+    // same-version evidence only: it cannot reproduce pre-flag pins across the
+    // register migration.
     const strip = (world: object): object => {
       const clone = stripInsolvencyState(world as never) as unknown as Record<string, unknown>;
       delete clone['regulatorEnabled'];
       return clone;
     };
-    expect(hashWorld(strip(createWorld({ seed: 1 })) as never)).toBe('8e0e0726617aa0ef');
+    expect(hashWorld(strip(createWorld({ seed: 1 })) as never)).toBe('c4e5867cb031afea');
     const stepped = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(stepped);
-    expect(hashWorld(strip(stepped) as never)).toBe('4d876cdc865e16ec');
+    expect(hashWorld(strip(stepped) as never)).toBe('8afa55cbbd28d781');
   });
 });

@@ -283,7 +283,8 @@ export type {
   LoanBandStatisticsByBand,
   LoanDailyFigures,
   ActiveLoan,
-  Borrower,
+  Resident,
+  ResidentBank,
   CreditAssessment,
   CreditOutcome,
   LoanApplication,
@@ -319,25 +320,36 @@ export type { RoomRequirementDefinition } from './roomRequirements.js';
 export { toleranceDefaultFactorBps } from './adverseSelection.js';
 export {
   BORROWER_PERSON_WEIGHTS,
-  countInMarketBorrowers,
   drawAssessment,
   drawCreditworthiness,
   drawMeans,
   drawRateThresholdBps,
   effectiveRateThresholdBps,
-  noteAssessed,
   recentHighRiskAssessmentDay,
-  generateInitialBorrowers,
-  getInMarketBorrowers,
-  isBorrowerInMarket,
-  noteLoanDefaulted,
-  noteLoanRepaid,
   clampRepaymentCoolingOffDays,
   repaymentCoolingOffDays,
   REPAYMENT_COOLING_OFF_PERSONALITY_PERCENT,
-  borrowerRefreshChance,
-  processBorrowerPopulationMidnight,
 } from './borrowers.js';
+export {
+  borrowFlagGrowthChance,
+  countByBank,
+  countInMarketResidents,
+  drawUniquePerson,
+  findResident,
+  generateInitialResidents,
+  getInMarketResidents,
+  isResidentInMarket,
+  newcomerPicksYouChance,
+  noteAssessed,
+  noteLoanDefaulted,
+  noteLoanRepaid,
+  POPULATION_PERSON_WEIGHTS,
+  processBorrowFlagMidnight,
+  processResidentArrivalsMidnight,
+  residentNamesAreUnique,
+  TOWN_DEMOGRAPHY,
+} from './residents.js';
+export type { TownDemography } from './residents.js';
 export {
   calculateNetRecovery,
   decideLoanApplication,
@@ -514,8 +526,10 @@ export type {
 } from './opening.js';
 
 export {
+  canJoinProduct,
   dayKind,
   expectedJoiners,
+  pickJoinerResident,
   currentFeeAppeal,
   expectedLeavers,
   getTownAppeal,

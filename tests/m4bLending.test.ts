@@ -12,7 +12,7 @@ import {
   getYourMoneyBalance,
   getTotalOutstandingLoans,
   hashWorld,
-  countInMarketBorrowers,
+  countInMarketResidents,
   processLoansMidnight,
   serialise,
   step,
@@ -117,11 +117,11 @@ describe('M4b part 2: loan settings commands', () => {
     // the seeded population rather than a deterministic linear curve.
     const world = createWorld({ seed: 7 });
     send(world, { type: 'loans.set-rate', rateBps: 550 });
-    const floor = countInMarketBorrowers(world);
+    const floor = countInMarketResidents(world);
     send(world, { type: 'loans.set-rate', rateBps: 700 });
-    const parity = countInMarketBorrowers(world);
+    const parity = countInMarketResidents(world);
     send(world, { type: 'loans.set-rate', rateBps: 2000 });
-    const ceiling = countInMarketBorrowers(world);
+    const ceiling = countInMarketResidents(world);
     expect(parity).toBeLessThan(floor);
     expect(ceiling).toBeLessThan(parity);
     expect(ceiling).toBe(0);

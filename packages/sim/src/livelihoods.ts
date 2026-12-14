@@ -176,8 +176,10 @@ interface LivelihoodShockWorldView {
   livelihoodShocks: LivelihoodShockState;
   localEconomy: { condition: 'strong' | 'steady' | 'soft' | 'slump' };
   loans: readonly { id: string; borrowerId: string | null }[];
-  borrowers: readonly { id: string; person: { livelihood: Livelihood } }[];
-  town: { id: 'ashcombe' };
+  town: {
+    id: 'ashcombe';
+    residents: readonly { id: string; person: { livelihood: Livelihood } }[];
+  };
 }
 
 export interface LivelihoodMidnightEvent {
@@ -196,9 +198,9 @@ function drawGroup(prng: PrngState): Livelihood {
 
 function scheduleExtraChecks(world: LivelihoodShockWorldView, shock: LivelihoodShock): void {
   const groupBorrowerIds = new Set(
-    world.borrowers
-      .filter((borrower) => borrower.person.livelihood === shock.group)
-      .map((borrower) => borrower.id),
+    world.town.residents
+      .filter((resident) => resident.person.livelihood === shock.group)
+      .map((resident) => resident.id),
   );
   const window = LIVELIHOOD_SHOCK_RULES.extraCheckWindowDays;
   for (const loan of world.loans) {

@@ -32,15 +32,22 @@ describe('credit memory', () => {
   it('creditworthiness is drawn once at creation with the parity distribution and never changes', () => {
     const world = createWorld({ seed: 21 });
     const counts = { low: 0, medium: 0, high: 0 };
-    for (const borrower of world.borrowers) counts[borrower.creditworthiness] += 1;
+    for (const borrower of world.town.residents) counts[borrower.creditworthiness] += 1;
     // 45/30/25 weights: low dominant, high the minority — same shape as the
     // retired per-application draw, so pacing is preserved by construction.
     expect(counts.low).toBeGreaterThan(counts.medium);
     expect(counts.medium).toBeGreaterThan(counts.high);
     expect(counts.high).toBeGreaterThan(0);
-    const before = world.borrowers.map((borrower) => borrower.creditworthiness);
+    const before = new Map(
+      world.town.residents.map((borrower) => [borrower.id, borrower.creditworthiness]),
+    );
     for (let tick = 0; tick < 3000; tick += 1) step(world);
-    expect(world.borrowers.map((borrower) => borrower.creditworthiness)).toEqual(before);
+    // Newcomers arrive over 3,000 ticks, so compare the founding residents by
+    // id rather than the array — the invariant is that nobody's truth moves.
+    for (const resident of world.town.residents) {
+      const original = before.get(resident.id);
+      if (original !== undefined) expect(resident.creditworthiness).toBe(original);
+    }
   });
 
   it('assessment noise runs in both directions', () => {
@@ -73,7 +80,7 @@ describe('credit memory', () => {
 
   it('interviews record dated assessments in memory and decisions use the assessment', () => {
     const world = createWorld({ seed: 7, startingCash: 500_000_000 });
-    const borrower = world.borrowers[0];
+    const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
     send(world, { type: 'loans.set-strictness', strictness: 'loose' });
     const before = borrower.assessments.length;
@@ -90,7 +97,7 @@ describe('credit memory', () => {
 
   it('strictness override: prior defaulters are treated as high regardless of assessment', () => {
     const world = createWorld({ seed: 7, startingCash: 500_000_000 });
-    const borrower = world.borrowers[0];
+    const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
     borrower.defaulted = true;
     // Even a lucky low assessment cannot save a prior defaulter at strict or normal.
@@ -124,7 +131,7 @@ describe('credit memory', () => {
       ['high', 0.18],
     ] as const) {
       const world = createWorld({ seed: 8, startingCash: 500_000_000 });
-      const borrower = world.borrowers[0];
+      const borrower = world.town.residents[0];
       if (borrower === undefined) throw new Error('pool empty');
       borrower.creditworthiness = truth;
       send(world, { type: 'loans.set-strictness', strictness: 'loose' });
@@ -148,7 +155,7 @@ describe('credit memory', () => {
 
   it('memory accumulates outcomes across multiple loans per borrower', () => {
     const world = createWorld({ seed: 5 });
-    const borrower = world.borrowers[0];
+    const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
     while (world.tick <= 960) step(world);
     noteLoanDefaulted(world, borrower.id);
@@ -168,7 +175,7 @@ describe('credit memory', () => {
 
   it('defaulter cooling-off duration is the signed 730 days', () => {
     const world = createWorld({ seed: 5 });
-    const borrower = world.borrowers[0];
+    const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
     while (world.tick <= 960) step(world);
     noteLoanDefaulted(world, borrower.id);
@@ -180,48 +187,25 @@ describe('credit memory', () => {
   it('serialization round-trips credit memory mid-flight', () => {
     const world = createWorld({ seed: 11 });
     for (let tick = 0; tick < 1500; tick += 1) step(world);
-    const borrower = world.borrowers[2];
+    const borrower = world.town.residents[2];
     if (borrower === undefined) throw new Error('pool empty');
     noteLoanDefaulted(world, borrower.id);
     const restored = deserialise(serialise(world));
-    expect(restored.borrowers[2]?.creditworthiness).toBe(borrower.creditworthiness);
-    expect(restored.borrowers[2]?.assessments).toEqual(borrower.assessments);
-    expect(restored.borrowers[2]?.creditOutcomes).toEqual(borrower.creditOutcomes);
+    expect(restored.town.residents[2]?.creditworthiness).toBe(borrower.creditworthiness);
+    expect(restored.town.residents[2]?.assessments).toEqual(borrower.assessments);
+    expect(restored.town.residents[2]?.creditOutcomes).toEqual(borrower.creditOutcomes);
     for (let tick = 0; tick < 400; tick += 1) {
       step(world);
       step(restored);
     }
-    expect(restored.borrowers).toEqual(world.borrowers);
+    expect(restored.town.residents).toEqual(world.town.residents);
   });
 
-  it('migrates pre-credit saves: truth drawn deterministically, memory reconstructed from active loans', () => {
+  it('pre-register saves are rejected at the version check: there is no conversion', () => {
     const world = createWorld({ seed: 13 });
-    const borrower = world.borrowers[4];
-    if (borrower === undefined) throw new Error('pool empty');
-    // Simulate an active loan predating credit memory.
-    send(world, { type: 'loans.set-strictness', strictness: 'loose' });
-    send(world, { type: 'loans.set-minimum-reserve', amount: 0 });
-    decideLoanApplication(world, borrower.id);
-    const legacy = JSON.parse(serialise(world)) as {
-      world: { borrowers: Array<Record<string, unknown>> };
-    };
-    for (const entry of legacy.world.borrowers) {
-      delete entry['creditworthiness'];
-      delete entry['assessments'];
-      delete entry['creditOutcomes'];
-    }
-    const migrated = deserialise(JSON.stringify(legacy));
-    const migratedAgain = deserialise(JSON.stringify(legacy));
-    expect(migrated.borrowers.map((candidate) => candidate.creditworthiness)).toEqual(
-      migratedAgain.borrowers.map((candidate) => candidate.creditworthiness),
-    );
-    // The active loan's approval-day assessment is honestly reconstructed.
-    const migratedBorrower = migrated.borrowers[4];
-    expect(migratedBorrower?.assessments.length).toBeGreaterThan(0);
-    expect(migratedBorrower?.creditOutcomes).toEqual([]);
-    for (const candidate of migrated.borrowers) {
-      expect(['low', 'medium', 'high']).toContain(candidate.creditworthiness);
-    }
+    const saved = JSON.parse(serialise(world)) as { version: number; world: unknown };
+    saved.version = 47;
+    expect(() => deserialise(JSON.stringify(saved))).toThrow(/unsupported save version/);
   });
 });
 
@@ -238,7 +222,7 @@ describe('underwriting memory', () => {
   }
 
   function firstBorrower(world: World) {
-    const borrower = world.borrowers[0];
+    const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
     return borrower;
   }
@@ -352,9 +336,9 @@ describe('underwriting memory', () => {
 
   it('the memory rule never reads the hidden truth: same records, different truth, same decisions', () => {
     const world = lendableWorld(12, 'normal');
-    const lowTruth = world.borrowers[0];
-    const highTruth = world.borrowers[1];
-    const controlNoMemory = world.borrowers[2];
+    const lowTruth = world.town.residents[0];
+    const highTruth = world.town.residents[1];
+    const controlNoMemory = world.town.residents[2];
     if (lowTruth === undefined || highTruth === undefined || controlNoMemory === undefined) {
       throw new Error('pool empty');
     }
@@ -398,10 +382,10 @@ describe('underwriting memory', () => {
     expect(controlApproved).toBe(true);
   });
 
-  it('loose play is bit-identical to the ruleless game: no new draws anywhere on the loose path', () => {
-    // Reference captured on main before the rule existed — Loose never
-    // consults the memory, so the whole loose path must match the pre-rule
-    // game exactly: same interviews, same decisions, same world hash.
+  it('loose play reproduces the captured loose-path sequence and world hash', () => {
+    // Loose never consults the memory. The embedded reference is a
+    // post-register capture of exactly this path: a regression pin for
+    // interviews, decisions and world state, not a surviving pre-rule comparison.
     const world = createWorld({ seed: 17, startingCash: 500_000_000 });
     send(world, { type: 'loans.set-strictness', strictness: 'loose' });
     send(world, { type: 'loans.set-minimum-reserve', amount: 0 });
@@ -423,50 +407,52 @@ describe('underwriting memory', () => {
   });
 });
 
-// Captured on main at 126368f (pre-rule) with exactly the scenario above:
-// the loose-path sequence and world hash the memory rule must not disturb.
+// Re-captured on the post-town-register code with exactly the scenario above.
+// The pre-register pin is meaningless here — the register redraws the whole
+// world — so this is a within-version regression pin: the loose path's
+// interviews, decisions and hash move if any future change adds a draw to it.
 const LOOSE_PATH_REFERENCE = {
   record: [
-    'low:approved:860000:100',
-    'medium:approved:250000:100',
-    'low:approved:1710000:100',
-    'medium:approved:350000:100',
-    'medium:approved:1710000:100',
-    'low:approved:500000:100',
-    'high:approved:1620000:100',
-    'medium:approved:2270000:100',
-    'high:approved:1600000:100',
-    'medium:approved:2300000:100',
-    'medium:approved:1320000:100',
+    'low:approved:1300000:100',
+    'low:approved:340000:100',
+    'low:approved:1010000:100',
+    'low:approved:940000:100',
+    'low:approved:1030000:100',
+    'low:approved:840000:100',
+    'low:approved:910000:100',
+    'low:approved:930000:100',
+    'low:approved:1640000:100',
+    'low:approved:1400000:100',
+    'low:approved:1900000:100',
+    'low:approved:2060000:100',
+    'low:approved:690000:100',
+    'low:approved:1290000:100',
+    'low:approved:980000:100',
+    'high:approved:1710000:100',
+    'high:approved:280000:100',
+    'medium:approved:590000:100',
+    'low:approved:1930000:100',
+    'low:approved:1380000:100',
+    'medium:approved:2160000:100',
+    'medium:approved:930000:100',
+    'medium:approved:750000:100',
+    'medium:approved:1030000:100',
+    'medium:approved:430000:100',
+    'medium:approved:1850000:100',
     'low:approved:440000:100',
-    'low:approved:2220000:100',
-    'low:approved:2170000:100',
-    'high:approved:1400000:100',
-    'low:approved:1500000:100',
-    'medium:approved:2460000:100',
-    'low:approved:310000:100',
+    'medium:approved:620000:100',
     'medium:approved:2240000:100',
-    'low:approved:1910000:100',
-    'low:approved:2300000:100',
-    'low:approved:2170000:100',
-    'low:approved:1480000:100',
-    'low:approved:560000:100',
-    'low:approved:610000:100',
-    'low:approved:1650000:100',
-    'low:approved:2190000:100',
-    'medium:approved:380000:100',
+    'low:approved:1410000:100',
     'low:approved:1020000:100',
-    'low:approved:2120000:100',
-    'low:approved:1130000:100',
-    'medium:approved:1660000:100',
-    'medium:approved:1470000:100',
-    'low:approved:1610000:100',
-    'medium:approved:290000:100',
-    'low:approved:350000:100',
-    'low:approved:1420000:100',
-    'medium:approved:1790000:100',
-    'medium:approved:270000:100',
-    'low:approved:1630000:100',
+    'low:approved:630000:100',
+    'medium:approved:1300000:100',
+    'low:approved:2380000:100',
+    'low:approved:850000:100',
+    'medium:approved:1580000:100',
+    'low:approved:1090000:100',
+    'low:approved:1150000:100',
+    'low:approved:2290000:100',
+    'medium:approved:1910000:100',
   ],
-  hash: '3db3b7ff3f7e3479',
+  hash: '4e15f90bf071530b',
 };

@@ -10,7 +10,7 @@ import {
   drawRateThresholdBps,
   effectiveRateThresholdBps,
   hashWorld,
-  isBorrowerInMarket,
+  isResidentInMarket,
   nextPrng,
   processLoanRecoveriesMidnight,
   processLoansMidnight,
@@ -87,10 +87,10 @@ describe('risk-based borrower thresholds and quotes', () => {
     const world = createWorld({ seed: 21, startingCash: 500_000_000 });
     send(world, { type: 'loans.set-strictness', strictness: 'loose' });
     setRates(world, 500, 700, 900);
-    for (const borrower of world.borrowers) borrower.rateThresholdBps = 2000;
+    for (const borrower of world.town.residents) borrower.rateThresholdBps = 2000;
 
     const quoted = new Map<LoanRisk, number>();
-    for (const borrower of world.borrowers) {
+    for (const borrower of world.town.residents) {
       const application = decideLoanApplication(world, borrower.id);
       if (application.result === 'approved' && !quoted.has(application.assessment)) {
         quoted.set(application.assessment, application.rateBps);
@@ -105,7 +105,7 @@ describe('risk-based borrower thresholds and quotes', () => {
       ]),
     );
 
-    const defaulter = world.borrowers.find((borrower) => borrower.creditworthiness === 'low');
+    const defaulter = world.town.residents.find((borrower) => borrower.creditworthiness === 'low');
     expect(defaulter).toBeDefined();
     if (defaulter === undefined) return;
     defaulter.defaulted = true;
@@ -118,7 +118,7 @@ describe('risk-based borrower thresholds and quotes', () => {
     const world = createWorld({ seed: 22, startingCash: 500_000_000 });
     send(world, { type: 'loans.set-strictness', strictness: 'loose' });
     setRates(world, 700, 700, 700);
-    const borrower = world.borrowers.find((candidate) => candidate.creditworthiness === 'low');
+    const borrower = world.town.residents.find((candidate) => candidate.creditworthiness === 'low');
     expect(borrower).toBeDefined();
     if (borrower === undefined) return;
     borrower.rateThresholdBps = 550;
@@ -133,7 +133,7 @@ describe('risk-based borrower thresholds and quotes', () => {
     expect(world.lendingFiguresToday.declinedReserves).toBe(0);
     expect(world.loanBandStats[application.assessment].declinedTerms).toBe(1);
     expect(borrower.coolingUntilDay).toBe(15);
-    expect(isBorrowerInMarket(world, borrower, new Set())).toBe(false);
+    expect(isResidentInMarket(world, borrower, new Set())).toBe(false);
   });
 });
 

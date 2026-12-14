@@ -864,3 +864,72 @@ trims the officer-50 share by another 0.1 point (inside seed noise) while lockin
 another 44 innocent applicants, and 60 gives up real protection (20.1% vs 18.8%, two
 more closures). 90 is the knee of the trade, and it matches the repayment cooling-off
 already in the design, so the bank's two memory horizons read consistently.
+
+## Town register: demand, survival and cost
+
+Method: `scripts/leanBank.ts`, seeds 1-50 (search) and 51-100 (confirmation), day 120, the standard
+£36,700 target at Normal strictness with officer accuracy 50 — the same configuration as the
+underwriting-memory rows above, so the register's effect is measured against the game those rows
+measured. "main" is the pre-register checkout at `d452c4e` in a worktree, driven by the same harness
+through `scripts/underwritingMemoryMeasure.ts`:
+
+    node scripts/underwritingMemoryMeasure.ts --repo <checkout> --seeds 1-50 --parallel 8 \
+      --out out.json -- --target-pence 3670000 --strictness normal --officer-accuracy 50 --label x
+
+### Calibration, seeds 1-50 (confirmation 51-100 in parentheses)
+
+| metric                          |          register |              main | verdict              |
+| ------------------------------- | ----------------: | ----------------: | -------------------- |
+| loan applications, total        |   15,385 (15,223) |   15,697 (15,241) | parity               |
+| applications/day, days 1-60     |       2.92 (2.97) |       2.87 (2.91) | +1.7% (+2.1%)        |
+| applications/day, days 61-120   |       2.21 (2.11) |       2.36 (2.17) | −6.4% (−2.8%)        |
+| mean population, day 120        | 2,038.2 (2,036.6) | 2,000.0 (2,000.0) | growth working       |
+| mean accounts, day 30           |             183.1 |             183.1 | exact parity         |
+| mean accounts, day 60           |             238.9 |             236.0 | parity               |
+| mean accounts, day 120          |             251.9 |             252.7 | parity               |
+| median day-120 money, 100 seeds |           £27,368 |           £27,646 | −1.0%, noise         |
+| runs closed by regulator        |            5 (11) |            4 (10) | see below            |
+| runs entering administration    |             4 (3) |             1 (2) | see below            |
+| runs with duplicate full names  |     **0** (**0**) |   **50** (**50**) | the brief's core fix |
+
+Demand sits inside the brief's ±10% calibration band in both halves of both batches — the late
+period reads −6.4% on the first fifty seeds but −2.8% on the second, so no tuning was applied: the
+would-ever-borrow share stays at the flat 15% draw the brief specified, reproducing the retired
+pool's one-in-seven conversion arithmetic through the flags' growth rule. The duplicate-name rows
+quantify what the migration is for: on main, **every single one of the 100 measured runs** ended
+with at least one pair of same-named account holders; on the register, none ever can.
+
+### Survival, paired by seed
+
+Over all 100 seeds, 6 fail in both versions — the same seeds are simply hard. Totals: register 23
+failures against main's 17 — +4 over main on the seeds 1-50 measurement batch against the brief's
+no-more-than-3 budget, +2 on the 51-100 confirmation. Of the discordant seeds 17 fail only on the
+register and 11 only on main: a McNemar-style count of 17 against 11 is well inside noise
+(χ² ≈ 1.3), but the budget overshoot on the primary batch is reported plainly rather than argued
+away. Of the register's 23 total
+failures 8 had a bank run first, against 3 of main's 17 — the register's runs bite a little harder.
+Why is not pinned down here: account holders were already persistent people on main once their
+accounts existed, so the difference is upstream — the fixed composition of the town, joiners drawn
+from it in realized rather than freshly redrawn proportions, and second-product accounts giving one
+person more to panic with. No tuning was applied for it: the brief sanctions tuning for loan
+demand, which is met, and the survival difference is statistically inseparable from noise.
+
+### Performance
+
+Measured on this machine with `tsx` driving the source build, an operating one-counter bank at day 9
+(warmup 3 days, mean over 6), and an empty unbuilt world alongside:
+
+| scenario                        | main @2,000 | register @2,000 | register @2,500 |
+| ------------------------------- | ----------: | --------------: | --------------: |
+| game-day cost, no branch        |      6.7 ms |    6.8 ms (+1%) |               — |
+| game-day cost, operating branch |     56.1 ms |   61.2 ms (+9%) |         72.2 ms |
+| save file size, day ~9          |     307 KiB |         841 KiB |               — |
+
+The idle world is unchanged — the register costs nothing when nobody is banking. The operating cost
+grows ~9% at the starting population: customer processing dominates a game day, and the register
+adds per-person identity to it. The growth is not in the loan loop — the per-tick demand scan
+iterates a maintained mirror of flagged register positions rather than the register itself, proven
+draw-order-identical by pinned A/B hashes — nor in joiner picking, which indexes holdings rather
+than squaring the town. At the 2,500-person cap the cost scales roughly linearly with population.
+Saves grow ~530 KiB for the register itself — the price of 2,000 persistent identities, and the
+reason `SAVE_VERSION` moved without conversion.

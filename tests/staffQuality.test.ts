@@ -25,7 +25,7 @@ import {
   type LoanRisk,
   type World,
 } from '@reserve/sim';
-import { testPerson } from './helpers/people.js';
+import { castlegateResidents, joinerVisitFor } from './helpers/residents.js';
 
 function legacyAssessment(draw: number, truth: LoanRisk): LoanRisk {
   if (truth === 'medium') {
@@ -200,14 +200,8 @@ describe('staff quality monotonicity', () => {
       });
       send(world, { type: 'savings.set-account-limit', limit: 100 });
       send(world, { type: 'branch.open' });
-      for (let index = 0; index < 28; index += 1) {
-        world.town.pendingVisits.push({
-          kind: 'joiner',
-          product: 'savings',
-          accountId: null,
-          person: testPerson(),
-          minute: 9 * 60,
-        });
+      for (const resident of castlegateResidents(world, 28)) {
+        world.town.pendingVisits.push(joinerVisitFor(resident, 9 * 60));
       }
       return world;
     }

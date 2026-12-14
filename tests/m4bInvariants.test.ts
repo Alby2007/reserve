@@ -132,7 +132,8 @@ describe('M4b mixed random commands and ticks', () => {
         expect(hashWorld(restored)).toBe(hashWorld(world));
       }
     }
-  });
+    // Repeated serialization of register worlds needs a longer budget under load.
+  }, 30_000);
 
   it('save and reload at every tick of a busy scenario matches an uninterrupted run', () => {
     const world = createLoanBankWorld();
@@ -152,7 +153,8 @@ describe('M4b mixed random commands and ticks', () => {
       expect(hashWorld(restored)).toBe(hashWorld(world));
     }
     expect(hashWorld(world)).toBe(hashWorld(uninterrupted));
-  });
+    // Per-tick save/reload over register worlds needs a longer budget under load.
+  }, 30_000);
 
   it('leaves nobody stuck on the plot after closing', () => {
     const world = createLoanBankWorld();

@@ -26,9 +26,10 @@ import {
   DESK_CASH_CAPACITY_PENCE,
   DESK_CASH_FLOAT_PENCE,
   type Customer,
+  type Resident,
   type World,
 } from '@reserve/sim';
-import { testPerson } from './helpers/people.js';
+import { allocateResidentOwner, castlegateResidents } from './helpers/residents.js';
 
 /** Restoration target under mid-band semantics: fetch, overflow and morning
  * refill all settle the desk here rather than at either bound. */
@@ -104,10 +105,11 @@ function seatTeller(world: World): void {
   staff.path = [];
 }
 
-function withdrawalCustomer(world: World, amount: number, counter: string): Customer {
+function counterCustomer(amount: number, counter: string, resident: Resident): Customer {
   return {
     id: 'customer-1',
-    person: testPerson(),
+    residentId: resident.id,
+    person: { ...resident.person },
     x: 4,
     y: 3,
     status: 'being-served',
@@ -115,7 +117,7 @@ function withdrawalCustomer(world: World, amount: number, counter: string): Cust
     accountId: null,
     transactionType: 'withdraw',
     transactionAmount: toMoney(amount),
-    product: null,
+    product: 'savings',
     served: false,
     arrivedTick: 30,
     queueOrdinal: null,
@@ -141,17 +143,19 @@ function withdrawalCustomer(world: World, amount: number, counter: string): Cust
   };
 }
 
-function addSavingsAccount(world: World, id: string, balance: number): void {
+function addSavingsAccount(world: World, id: string, balance: number): Resident {
   const result = postTransaction(world.ledger, world.tick, 'Test account funding', [
     { accountId: ACCOUNT_IDS.reserves, amount: toMoney(balance) },
     { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-balance) },
   ]);
   expect(result.ok).toBe(true);
+  const owner = allocateResidentOwner(world);
   world.savingsAccounts.push({
     id,
     product: 'savings',
-    openedDay: 0,
-    person: testPerson(),
+    openedDay: 1,
+    residentId: owner.id,
+    person: { ...owner.person },
     mood: 70,
     balance: toMoney(balance),
     interestRemainder: 0,
@@ -159,6 +163,11 @@ function addSavingsAccount(world: World, id: string, balance: number): void {
     lastPartMoveDay: null,
     leaving: false,
   });
+  const idNumber = Number(id.replace('account-', ''));
+  if (Number.isSafeInteger(idNumber)) {
+    world.nextSavingsAccountNumber = Math.max(world.nextSavingsAccountNumber, idNumber + 1);
+  }
+  return owner;
 }
 
 function ticks(world: World, count: number): void {
@@ -171,9 +180,12 @@ describe('teller cash logistics', () => {
     seatTeller(world);
     const branch = world.branches[0];
     const counter = counterId(world);
-    const customer = withdrawalCustomer(world, 30_000, counter);
+    const joiner = castlegateResidents(world, 1)[0];
+    if (joiner === undefined) throw new Error('register has no joiner for the fixture');
+    const customer = counterCustomer(30_000, counter, joiner);
     customer.transactionType = 'open';
     customer.accountId = null;
+    customer.visitType = 'joiner';
     completeCustomerTransaction(world, branch, customer);
     expect(getDeskCashBalance(world, counter)).toBe(30_000);
     expect(getVaultCashBalance(world, branch)).toBe(0);
@@ -185,8 +197,8 @@ describe('teller cash logistics', () => {
     const branch = world.branches[0];
     const counter = counterId(world);
     injectDeskCash(world, 100_000);
-    addSavingsAccount(world, 'account-1', 200_000);
-    const customer = withdrawalCustomer(world, 40_000, counter);
+    const owner = addSavingsAccount(world, 'account-1', 200_000);
+    const customer = counterCustomer(40_000, counter, owner);
     customer.accountId = 'account-1';
     completeCustomerTransaction(world, branch, customer);
     expect(getDeskCashBalance(world, counter)).toBe(60_000);
@@ -198,8 +210,8 @@ describe('teller cash logistics', () => {
     const world = bankWorld();
     const branch = world.branches[0];
     injectVaultCash(world, 100_000);
-    addSavingsAccount(world, 'account-1', 200_000);
-    const customer = withdrawalCustomer(world, 40_000, '');
+    const owner = addSavingsAccount(world, 'account-1', 200_000);
+    const customer = counterCustomer(40_000, '', owner);
     customer.counterId = null;
     customer.accountId = 'account-1';
     completeCustomerTransaction(world, branch, customer);

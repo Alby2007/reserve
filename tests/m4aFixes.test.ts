@@ -84,6 +84,7 @@ function makeCustomer(
     product: 'savings',
     accountId: null,
     borrowerId: null,
+    residentId: null,
     person: testPerson(),
     transactionType: 'open',
     transactionAmount: toMoney(10_000),

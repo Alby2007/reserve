@@ -15,10 +15,12 @@ import {
   step,
   toMoney,
   townServiceSummary,
+  type PendingTownVisit,
+  type Personality,
   type World,
 } from '@reserve/sim';
 import { buildOperatingBranch } from './helpers/m5Branches.js';
-import { testPerson } from './helpers/people.js';
+import { allocateResidentOwner } from './helpers/residents.js';
 
 function stepToTick(world: World, tick: number): void {
   while (world.tick < tick) step(world);
@@ -36,11 +38,13 @@ function addAccount(world: World, id: string, balance: number, leaving = false):
     { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-balance) },
   ]);
   expect(result.ok).toBe(true);
+  const owner = allocateResidentOwner(world);
   world.savingsAccounts.push({
     id,
     product: 'savings',
     openedDay: 1,
-    person: testPerson(),
+    residentId: owner.id,
+    person: { ...owner.person },
     mood: 70,
     balance: toMoney(balance),
     interestRemainder: 0,
@@ -48,6 +52,22 @@ function addAccount(world: World, id: string, balance: number, leaving = false):
     lastPartMoveDay: null,
     leaving,
   });
+}
+
+/** A leaver visit exactly as midnight scheduling writes it for the account:
+ *  the account owner's own resident id and person copy. */
+function leaverVisitFor(world: World, accountId: string, minute: number): PendingTownVisit {
+  const account = world.savingsAccounts.find((candidate) => candidate.id === accountId);
+  const owner = world.town.residents.find((resident) => resident.id === account?.residentId);
+  if (account === undefined || owner === undefined) throw new Error('fixture account missing');
+  return {
+    kind: 'leaver',
+    product: account.product,
+    accountId,
+    residentId: owner.id,
+    person: { ...owner.person },
+    minute,
+  };
 }
 
 describe('M5 part 3 town formulas', () => {
@@ -78,11 +98,13 @@ describe('M5 part 3 town formulas', () => {
     const world = createWorld({ seed: 2 });
     world.town.trust = 0;
     for (let index = 1; index <= 200; index += 1) {
+      const owner = allocateResidentOwner(world, 'ordinary');
       world.savingsAccounts.push({
         id: `account-${index}`,
         product: 'savings',
         openedDay: 1,
-        person: testPerson(),
+        residentId: owner.id,
+        person: { ...owner.person },
         mood: 70,
         balance: toMoney(1),
         interestRemainder: 0,
@@ -94,12 +116,23 @@ describe('M5 part 3 town formulas', () => {
     // appeal = 1.0 x service 1.2 x trust factor 0.5 = 0.6; panic = 0.004 x 30 = 0.12
     // per-account chance = 0.004/0.36 + 0.12 ~ 0.1311, total 26.22 stays under 30
     expect(expectedLeavers(world, 'savings')).toBeCloseTo(26.2222222222, 8);
-    for (const account of world.savingsAccounts) account.person.personality = 'worrier';
+    // The formula reads the account's person copy, and validation requires the
+    // copy to match the owning resident exactly — so the personality phases
+    // re-label owner and copy together, keeping every account a valid snapshot
+    // of a real resident rather than an invented person.
+    const relabelPersonality = (personality: Personality): void => {
+      for (const account of world.savingsAccounts) {
+        account.person.personality = personality;
+        const owner = world.town.residents.find((resident) => resident.id === account.residentId);
+        if (owner !== undefined) owner.person.personality = personality;
+      }
+    };
+    relabelPersonality('worrier');
     // worrier panic = 0.008 x 35 = 0.28; chance ~0.2911 each, total 58.2.
     // The bank-runs milestone raises the cap with fear: at trust 0 it is 30%
     // of staying (60), not the flat 15% it was before, so the total is uncapped.
     expect(expectedLeavers(world, 'savings')).toBeCloseTo(58.2222222222, 8);
-    for (const account of world.savingsAccounts) account.person.personality = 'ordinary';
+    relabelPersonality('ordinary');
     world.town.trust = 40;
     // trust factor = 0.5 + 40/120 = 5/6, appeal = 1.0; no panic; chance = 0.004 each
     expect(expectedLeavers(world, 'savings')).toBeCloseTo(0.8, 8);
@@ -120,9 +153,22 @@ describe('M5 part 3 town behaviour', () => {
     const world = openWorld(4);
     stepToTick(world, 960);
     expect(world.town.lastNightJoiners).toBeGreaterThan(0);
-    expect(world.town.pendingVisits.length).toBe(world.town.lastNightJoiners);
+    // Newcomers who picked you overnight add their own opening visits on top
+    // of the organic joiners, so the queue holds at least the organic tally.
+    expect(
+      world.town.pendingVisits.filter((visit) => visit.kind === 'joiner').length,
+    ).toBeGreaterThanOrEqual(world.town.lastNightJoiners);
+    const joinerResident = world.town.residents.find((resident) => resident.bank === 'castlegate');
+    if (joinerResident === undefined) throw new Error('no Castlegate resident');
     world.town.pendingVisits = [
-      { kind: 'joiner', product: 'savings', accountId: null, person: testPerson(), minute: 9 * 60 },
+      {
+        kind: 'joiner',
+        product: 'savings',
+        accountId: null,
+        residentId: joinerResident.id,
+        person: joinerResident.person,
+        minute: 9 * 60,
+      },
     ];
     stepToTick(world, 960 + 12 * 60);
     expect(world.savingsAccounts.length).toBe(1);
@@ -132,12 +178,15 @@ describe('M5 part 3 town behaviour', () => {
   it('counts a joiner lost exactly once when no counter is staffed', () => {
     const world = openWorld(6);
     world.branches[0].staff = [];
+    const lostResident = world.town.residents.find((resident) => resident.bank === 'castlegate');
+    if (lostResident === undefined) throw new Error('no Castlegate resident');
     world.town.pendingVisits = [
       {
         kind: 'joiner',
         product: 'savings',
         accountId: null,
-        person: testPerson(),
+        residentId: lostResident.id,
+        person: lostResident.person,
         minute: 10 * 60,
       },
     ];
@@ -155,15 +204,7 @@ describe('M5 part 3 town behaviour', () => {
       { accountId: 'cash-branch-1', amount: toMoney(-50_000) },
     ]);
     expect(drain.ok).toBe(true);
-    world.town.pendingVisits = [
-      {
-        kind: 'leaver',
-        product: 'savings',
-        accountId: 'account-1',
-        person: testPerson(),
-        minute: 10 * 60,
-      },
-    ];
+    world.town.pendingVisits = [leaverVisitFor(world, 'account-1', 10 * 60)];
     stepToTick(world, 960);
     expect(world.customerFiguresYesterday.withdrawalsRefused).toBe(1);
     expect(world.savingsAccounts[0]?.leaving).toBe(true);
@@ -178,15 +219,7 @@ describe('M5 part 3 town behaviour', () => {
     const world = openWorld(8);
     addAccount(world, 'account-1', 50_000, true);
     world.branches[0].staff = [];
-    world.town.pendingVisits = [
-      {
-        kind: 'leaver',
-        product: 'savings',
-        accountId: 'account-1',
-        person: testPerson(),
-        minute: 10 * 60,
-      },
-    ];
+    world.town.pendingVisits = [leaverVisitFor(world, 'account-1', 10 * 60)];
     stepToTick(world, 10 * 60 - 8 * 60);
     expect(world.customerFiguresToday.turnedAway).toBe(1);
     expect(world.customerFiguresToday.withdrawalsRefused).toBe(1);

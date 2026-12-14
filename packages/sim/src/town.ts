@@ -26,11 +26,10 @@ import {
   townServiceSummary,
   type TownAppealSummary,
 } from './townAppeal.js';
-import { TOWN_LIVELIHOOD_MIXES } from './livelihoods.js';
 import { processLocalEconomyMidnight } from './localEconomy.js';
 import { isBankTrading, isBranchTrading } from './opening.js';
 import { nextPrng } from './prng.js';
-import { drawPerson } from './people.js';
+import { processResidentArrivalsMidnight, type Resident } from './residents.js';
 import { getPlotDefinition } from './plots.js';
 import { worldTimeAtTick } from './time.js';
 import { trustAppealFactor } from './trust.js';
@@ -80,12 +79,16 @@ export function getTownAppeal(
 
 export function expectedJoiners(world: World, product: DepositProduct = 'savings'): number {
   if (!world.services[product] || !isBankTrading(world)) return 0;
-  const castlegate = world.town.population - world.savingsAccounts.length;
+  // The pool of potential joiners is every resident who does not already hold
+  // this product with you — the whole Castlegate side plus your own customers
+  // yet to open the second product. At the start that is the whole town,
+  // exactly as the retired population-minus-accounts arithmetic began.
+  const held = holdingsIndex(world);
+  const eligible = world.town.residents.filter(
+    (resident) => !holdsProduct(held, product, resident),
+  ).length;
   return (
-    castlegate *
-    0.004 *
-    getTownAppeal(world, product).appeal *
-    highestTradingPlotJoinerFactor(world)
+    eligible * 0.004 * getTownAppeal(world, product).appeal * highestTradingPlotJoinerFactor(world)
   );
 }
 
@@ -132,21 +135,88 @@ export function visitDayMultiplier(world: World): number {
   return kindMultiplier * (world.weather.today === 'fine' ? 1.05 : 0.75);
 }
 
-function drawJoinerPerson(world: World, product: DepositProduct): Person {
-  const normal = productPricePart(world, product);
-  const bargain = personPricePart(world, product, 'bargain');
-  return drawPerson(
-    world.prng,
-    {
-      ordinary: 60 * normal,
-      loyal: 10 * normal,
-      bargain: 10 * bargain,
-      impatient: 10 * normal,
-      worrier: 10 * normal,
-    },
-    world.livelihoodPrng,
-    TOWN_LIVELIHOOD_MIXES[world.town.id],
+/**
+ * The weight one resident carries in tonight's joiner pick for a product.
+ * The retired invented-person draw weighted personality by population base
+ * times price tilt; the register's candidates already exist in population
+ * proportions, so only the price tilt belongs in the per-person weight —
+ * bargain-hunters are pulled hardest when the price is good, exactly as
+ * before. Pure and draw-free.
+ */
+function joinerPickWeight(
+  world: World,
+  product: DepositProduct,
+  personality: Person['personality'],
+): number {
+  return personality === 'bargain'
+    ? personPricePart(world, product, 'bargain')
+    : productPricePart(world, product);
+}
+
+/**
+ * Whether a resident can be picked for a joiner visit of this product at all:
+ * Castlegate residents, who switch banks when their account opens, and your
+ * own residents who do not yet hold this product — the second-product opening
+ * the register makes possible, which changes nothing about their bank. One
+ * person holds at most one account per product.
+ */
+export function canJoinProduct(world: World, product: DepositProduct, resident: Resident): boolean {
+  return !world.savingsAccounts.some(
+    (account) => account.residentId === resident.id && account.product === product,
   );
+}
+
+/** The same question with the account book pre-indexed — the midnight joiner
+ *  flow asks it once per resident per pick, where the naive scan would square
+ *  the town inside a single night. Keys are `residentId|product`. The lookup
+ *  is identical to `canJoinProduct`, never a different rule. */
+function holdingsIndex(world: World): Set<string> {
+  const held = new Set<string>();
+  for (const account of world.savingsAccounts) {
+    held.add(`${account.residentId}|${account.product}`);
+  }
+  return held;
+}
+
+function holdsProduct(
+  held: ReadonlySet<string>,
+  product: DepositProduct,
+  resident: Resident,
+): boolean {
+  return held.has(`${resident.id}|${product}`);
+}
+
+/**
+ * Pick tonight's joiner from the register: a weighted draw without
+ * replacement across the night's picks (the caller excludes residents already
+ * picked tonight). Consumes exactly one generator draw per pick. Returns null
+ * only when nobody is eligible — a whole town banking with you, or every
+ * eligible resident already picked tonight.
+ */
+export function pickJoinerResident(
+  world: World,
+  product: DepositProduct,
+  excludedIds: ReadonlySet<string>,
+): Resident | null {
+  const candidates: Resident[] = [];
+  const weights: number[] = [];
+  let total = 0;
+  const held = holdingsIndex(world);
+  for (const resident of world.town.residents) {
+    if (excludedIds.has(resident.id)) continue;
+    if (holdsProduct(held, product, resident)) continue;
+    const weight = joinerPickWeight(world, product, resident.person.personality);
+    candidates.push(resident);
+    weights.push(weight);
+    total += weight;
+  }
+  if (candidates.length === 0 || total <= 0) return null;
+  let draw = nextPrng(world.prng) * total;
+  for (let index = 0; index < candidates.length; index += 1) {
+    draw -= weights[index] ?? 0;
+    if (draw < 0) return candidates[index] ?? null;
+  }
+  return candidates[candidates.length - 1] ?? null;
 }
 
 function rollLeavers(world: World, product: DepositProduct): number {
@@ -384,17 +454,49 @@ export function processTownMidnight(world: World): void {
   world.town.lastNightLeavers = leaversByProduct.savings + leaversByProduct.current;
   world.town.lastNightJoinersByProduct = joinersByProduct;
   world.town.lastNightLeaversByProduct = leaversByProduct;
+  // New residents move in before tonight's joiners are picked. One who chose
+  // you at the arrival moment is coming to open their account tomorrow — the
+  // choice is an intention, not an affiliation: they bank with Castlegate
+  // until the account actually opens, and it is the opening that switches
+  // them. Their visit is scheduled on top of the organic flow, never inside
+  // it. Savings is the account a newcomer opens: it is the product every
+  // bank runs from its first day.
+  const appealTonight = getTownAppeal(world, 'savings').appeal;
+  const arrival = processResidentArrivalsMidnight(world, appealTonight);
+  const arrivalJoinerResident = arrival !== null && arrival.pickedYou ? arrival.resident : null;
+
   world.town.pendingVisits = [];
+  const pickedTonight = new Set<string>();
+  // The newcomer is coming in tomorrow regardless, so tonight's organic
+  // picks leave them alone: one person never carries two joiner visits.
+  if (arrivalJoinerResident !== null) pickedTonight.add(arrivalJoinerResident.id);
   for (const product of products) {
     for (let index = 0; index < joinersByProduct[product]; index += 1) {
+      const joiner = pickJoinerResident(world, product, pickedTonight);
+      if (joiner === null) continue;
+      pickedTonight.add(joiner.id);
       world.town.pendingVisits.push({
         kind: 'joiner',
         product,
         accountId: null,
-        person: drawJoinerPerson(world, product),
+        residentId: joiner.id,
+        person: joiner.person,
         minute: randomArrivalMinute(world),
       });
     }
+  }
+  // The newcomer is coming to open an account — but nobody walks in to open
+  // one at a bank that plainly cannot open accounts tonight, the same gate
+  // the organic joiner flow observes.
+  if (arrivalJoinerResident !== null && world.services.savings && isBankTrading(world)) {
+    world.town.pendingVisits.push({
+      kind: 'joiner',
+      product: 'savings',
+      accountId: null,
+      residentId: arrivalJoinerResident.id,
+      person: arrivalJoinerResident.person,
+      minute: randomArrivalMinute(world),
+    });
   }
   for (const account of world.savingsAccounts) {
     // Booked accounts arrive as collection visits on collectDay instead of
@@ -412,6 +514,7 @@ export function processTownMidnight(world: World): void {
         kind: 'collection',
         product: account.product,
         accountId: account.id,
+        residentId: account.residentId,
         person: account.person,
         minute: randomArrivalMinute(world),
       });
@@ -428,6 +531,7 @@ export function processTownMidnight(world: World): void {
       kind: 'leaver',
       product: account.product,
       accountId: account.id,
+      residentId: account.residentId,
       person: account.person,
       minute: randomArrivalMinute(world),
     });
@@ -470,6 +574,7 @@ export function processTownMidnight(world: World): void {
           kind: 'part-move',
           product: account.product,
           accountId: account.id,
+          residentId: account.residentId,
           person: account.person,
           minute: randomArrivalMinute(world),
           amountPence,

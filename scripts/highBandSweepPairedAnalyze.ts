@@ -174,8 +174,8 @@ console.log(
 );
 console.log('| offer | low truth | medium truth | high truth |');
 console.log('| --- | --- | --- | --- |');
-const initialPoolBorrowers = Array.from({ length: 12 }, (_, index) => index + 1).flatMap(
-  (seed) => createWorld({ seed }).borrowers,
+const initialPoolBorrowers = Array.from({ length: 12 }, (_, index) => index + 1).flatMap((seed) =>
+  createWorld({ seed }).town.residents.filter((resident) => resident.wouldEverBorrow),
 );
 const acceptorCell = (rateBps: number, truth: 'low' | 'medium' | 'high'): string => {
   const factors = initialPoolBorrowers

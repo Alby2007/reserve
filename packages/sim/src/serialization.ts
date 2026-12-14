@@ -1,4 +1,3 @@
-import { drawCreditworthiness, drawMeans, generateInitialBorrowers } from './borrowers.js';
 import {
   CURRENT_ACCOUNT_FEE_STEP_PENCE,
   CUSTOMER_ARRIVAL_END_MINUTE,
@@ -41,15 +40,9 @@ import { worldTimeAtTick } from './time.js';
 import type { RivalOffer, RivalState } from './rival.js';
 import type { LogDriver, TownLogEntry, TownLogKind } from './townLog.js';
 import { itemTiles, vaultCashAccountId } from './world.js';
-import {
-  createLivelihoodPrng,
-  LIVELIHOODS,
-  type Livelihood,
-  type LivelihoodShockState,
-} from './livelihoods.js';
+import { LIVELIHOODS, type Livelihood, type LivelihoodShockState } from './livelihoods.js';
 import { validateStaffPoolState } from './staffPool.js';
 import type {
-  Borrower,
   FloorKind,
   Item,
   ItemFacing,
@@ -64,6 +57,7 @@ import type {
   DepositProduct,
   Person,
   Personality,
+  Resident,
   ServiceId,
   Tile,
   Branch,
@@ -228,6 +222,91 @@ function requirePerson(value: unknown, name: string): Person {
     name: requireString(value['name'], `${name} name`),
     personality: personality as Personality,
     livelihood: livelihood as Livelihood,
+  };
+}
+
+const RESIDENT_ID_PATTERN = /^resident-([1-9]\d*)$/;
+
+/**
+ * One register entry, syntax-validated: traits in range, memory entries
+ * dated, bank spelled exactly. Cross-checks that need the rest of the world —
+ * account ownership, population agreement — happen after everything is
+ * parsed, alongside the other consistency passes.
+ */
+function requireResident(value: unknown, index: number): Resident {
+  if (!isRecord(value) || typeof value['id'] !== 'string') {
+    fail(`resident ${index} must be an object with an id`);
+  }
+  if (RESIDENT_ID_PATTERN.exec(value['id']) === null) {
+    fail(`resident ${index} id must have the form resident-N`);
+  }
+  const rateThresholdBps = value['rateThresholdBps'];
+  if (!Number.isSafeInteger(rateThresholdBps)) {
+    fail(`resident ${index} rate threshold must be a safe integer`);
+  }
+  const creditworthiness = value['creditworthiness'];
+  if (creditworthiness !== 'low' && creditworthiness !== 'medium' && creditworthiness !== 'high') {
+    fail(`resident ${index} creditworthiness must be low, medium or high`);
+  }
+  const means = value['means'];
+  if (typeof means !== 'number' || !Number.isFinite(means) || means < 0 || means > 1) {
+    fail(`resident ${index} means must be a finite number in [0,1]`);
+  }
+  if (typeof value['wouldEverBorrow'] !== 'boolean') {
+    fail(`resident ${index} would-ever-borrow flag must be boolean`);
+  }
+  const bank = value['bank'];
+  if (bank !== 'you' && bank !== 'castlegate') {
+    fail(`resident ${index} bank must be you or castlegate`);
+  }
+  const coolingUntilDay = value['coolingUntilDay'];
+  if (
+    coolingUntilDay !== null &&
+    (!Number.isSafeInteger(coolingUntilDay) || (coolingUntilDay as number) < 1)
+  ) {
+    fail(`resident ${index} cooling-off day must be null or a positive integer`);
+  }
+  if (typeof value['defaulted'] !== 'boolean') {
+    fail(`resident ${index} defaulted flag must be boolean`);
+  }
+  const rawAssessments = value['assessments'];
+  if (!Array.isArray(rawAssessments)) fail(`resident ${index} assessments must be an array`);
+  const assessments: { day: number; risk: 'low' | 'medium' | 'high' }[] = [];
+  for (const entry of rawAssessments) {
+    if (!isRecord(entry) || !Number.isSafeInteger(entry['day'])) {
+      fail(`resident ${index} assessment entries must be dated`);
+    }
+    const risk = entry['risk'];
+    if (risk !== 'low' && risk !== 'medium' && risk !== 'high') {
+      fail(`resident ${index} assessment risk must be low, medium or high`);
+    }
+    assessments.push({ day: entry['day'] as number, risk });
+  }
+  const rawOutcomes = value['creditOutcomes'];
+  if (!Array.isArray(rawOutcomes)) fail(`resident ${index} outcomes must be an array`);
+  const creditOutcomes: { day: number; outcome: 'repaid' | 'defaulted' }[] = [];
+  for (const entry of rawOutcomes) {
+    if (!isRecord(entry) || !Number.isSafeInteger(entry['day'])) {
+      fail(`resident ${index} outcome entries must be dated`);
+    }
+    const outcome = entry['outcome'];
+    if (outcome !== 'repaid' && outcome !== 'defaulted') {
+      fail(`resident ${index} outcome must be repaid or defaulted`);
+    }
+    creditOutcomes.push({ day: entry['day'] as number, outcome });
+  }
+  return {
+    id: value['id'],
+    person: requirePerson(value['person'], `resident ${index} person`),
+    rateThresholdBps: rateThresholdBps as number,
+    creditworthiness,
+    means,
+    wouldEverBorrow: value['wouldEverBorrow'],
+    bank,
+    assessments,
+    creditOutcomes,
+    coolingUntilDay: coolingUntilDay as number | null,
+    defaulted: value['defaulted'],
   };
 }
 
@@ -949,6 +1028,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       product,
       accountId,
       borrowerId: (customerValue['borrowerId'] ?? null) as string | null,
+      residentId: (customerValue['residentId'] ?? null) as string | null,
       person,
       transactionType,
       transactionAmount,
@@ -1548,6 +1628,7 @@ function normalizeWorld(value: unknown): World {
       id: string;
       product: unknown;
       openedDay: unknown;
+      residentId: unknown;
       person: unknown;
       mood: unknown;
       balance: unknown;
@@ -1573,6 +1654,9 @@ function normalizeWorld(value: unknown): World {
     }
     if (!isMoneyValue(record.balance) || record.balance < 0) invalid();
     if (typeof record.leaving !== 'boolean') invalid();
+    if (typeof record.residentId !== 'string' || !record.residentId.startsWith('resident-')) {
+      invalid();
+    }
     const person = requirePerson(record.person, `account ${record.id} person`);
     if (
       !Number.isSafeInteger(record.mood) ||
@@ -1605,6 +1689,7 @@ function normalizeWorld(value: unknown): World {
       id: record.id,
       product: record.product as DepositProduct,
       openedDay: record.openedDay as number,
+      residentId: record.residentId as string,
       person,
       mood: record.mood as number,
       balance: record.balance as World['savingsAccounts'][number]['balance'],
@@ -1656,7 +1741,34 @@ function normalizeWorld(value: unknown): World {
   const townRecord = townValue as Record<string, unknown>;
   if (townRecord['id'] !== 'ashcombe') invalid();
   if (townRecord['name'] !== 'Ashcombe') invalid();
-  if (townRecord['population'] !== 2_000) invalid();
+  if (!Array.isArray(townRecord['residents'])) invalid();
+  const residents = (townRecord['residents'] as unknown[]).map((residentValue, residentIndex) =>
+    requireResident(residentValue, residentIndex),
+  );
+  // The register invariants: ids are unique, names are unique — the whole
+  // point of the register is that two people never share one — and the
+  // population figure is exactly the register's length.
+  const residentIds = new Set<string>();
+  const residentNames = new Set<string>();
+  for (const resident of residents) {
+    if (residentIds.has(resident.id)) invalid();
+    residentIds.add(resident.id);
+    if (residentNames.has(resident.person.name)) invalid();
+    residentNames.add(resident.person.name);
+  }
+  if (townRecord['population'] !== residents.length) invalid();
+  // The borrower-flag mirror is derived state, but it is validated rather
+  // than trusted: it must be exactly the ascending positions of the flagged
+  // residents, or the demand loop would draw over a different sequence.
+  if (!Array.isArray(townRecord['borrowerFlaggedPositions'])) invalid();
+  const expectedPositions = residents.flatMap((resident, index) =>
+    resident.wouldEverBorrow ? [index] : [],
+  );
+  const mirrorPositions = townRecord['borrowerFlaggedPositions'] as unknown[];
+  if (mirrorPositions.length !== expectedPositions.length) invalid();
+  for (let index = 0; index < mirrorPositions.length; index += 1) {
+    if (mirrorPositions[index] !== expectedPositions[index]) invalid();
+  }
   if (townRecord['rivalName'] !== 'Castlegate Building Society') invalid();
   if (
     !Number.isSafeInteger(townRecord['rivalSavingsRateBps']) ||
@@ -1754,7 +1866,8 @@ function normalizeWorld(value: unknown): World {
       if (!isRecord(visit)) invalid();
       const visitRecord = visit as Record<string, unknown>;
       const kind = visitRecord['kind'];
-      if (kind !== 'joiner' && kind !== 'leaver' && kind !== 'part-move') invalid();
+      if (kind !== 'joiner' && kind !== 'leaver' && kind !== 'collection' && kind !== 'part-move')
+        invalid();
       const product = visitRecord['product'];
       if (product !== 'savings' && product !== 'current') invalid();
       const accountId = visitRecord['accountId'];
@@ -1767,6 +1880,16 @@ function normalizeWorld(value: unknown): World {
         invalid();
       }
       const person = requirePerson(visitRecord['person'], 'pending visit person');
+      const visitResidentId = visitRecord['residentId'];
+      if (typeof visitResidentId !== 'string' || !residentIds.has(visitResidentId)) invalid();
+      const visitResident = residents.find((candidate) => candidate.id === visitResidentId);
+      if (
+        visitResident === undefined ||
+        visitResident.person.name !== person.name ||
+        visitResident.person.personality !== person.personality
+      ) {
+        invalid();
+      }
       if (kind === 'joiner') {
         if (accountId !== null) invalid();
       } else if (kind === 'leaver') {
@@ -1776,15 +1899,29 @@ function normalizeWorld(value: unknown): World {
           account === undefined ||
           !account.leaving ||
           account.product !== product ||
-          account.person.name !== person.name ||
-          account.person.personality !== person.personality
+          account.residentId !== visitResidentId
         ) {
           invalid();
         }
         pendingLeaverIds.add(accountId as string);
+      } else if (kind === 'collection') {
+        // collection: a booked withdrawal come due. The account must exist,
+        // belong to this resident and match the product — it need not be
+        // leaving, since holders collect without closing. The booking itself
+        // is validated in the branch state; the visit only outlives it by
+        // minutes, so no stricter cross-check belongs here.
+        if (typeof accountId !== 'string') invalid();
+        const account = savingsAccounts.find((candidate) => candidate.id === accountId);
+        if (
+          account === undefined ||
+          account.product !== product ||
+          account.residentId !== visitResidentId
+        ) {
+          invalid();
+        }
       } else {
         // part-move: the account must exist as a savings account belonging to
-        // this person, not already leaving, and the amount must be positive
+        // this resident, not already leaving, and the amount must be positive
         // and within the balance.
         if (typeof accountId !== 'string') invalid();
         const account = savingsAccounts.find((candidate) => candidate.id === accountId);
@@ -1794,8 +1931,7 @@ function normalizeWorld(value: unknown): World {
           account.product !== 'savings' ||
           product !== 'savings' ||
           account.leaving ||
-          account.person.name !== person.name ||
-          account.person.personality !== person.personality ||
+          account.residentId !== visitResidentId ||
           !Number.isSafeInteger(amountPence) ||
           (amountPence as number) <= 0 ||
           (amountPence as number) > account.balance
@@ -1804,9 +1940,10 @@ function normalizeWorld(value: unknown): World {
         }
       }
       return {
-        kind: kind as 'joiner' | 'leaver' | 'part-move',
+        kind: kind as 'joiner' | 'leaver' | 'collection' | 'part-move',
         product: product as DepositProduct,
         accountId: accountId as string | null,
+        residentId: visitResidentId as string,
         person,
         minute: minute as number,
         ...(kind === 'part-move' ? { amountPence: visitRecord['amountPence'] as number } : {}),
@@ -1950,7 +2087,11 @@ function normalizeWorld(value: unknown): World {
   const town: TownState = {
     id: 'ashcombe',
     name: 'Ashcombe',
-    population: 2_000,
+    population: residents.length,
+    residents,
+    borrowerFlaggedPositions: residents.flatMap((resident, index) =>
+      resident.wouldEverBorrow ? [index] : [],
+    ),
     rivalName: 'Castlegate Building Society',
     rivalSavingsRateBps: townRecord['rivalSavingsRateBps'] as number,
     rivalCurrentAccountFeePence: townRecord['rivalCurrentAccountFeePence'] as number,
@@ -2656,122 +2797,57 @@ function normalizeWorld(value: unknown): World {
     accountIdsWithCustomers.add(customer.accountId);
   }
 
-  // Absent-means-default migration: pre-population saves have no borrower
-  // pool. The pool is drawn at load from the world's own seeded PRNG — a
-  // documented one-time migration draw — so identical saves migrate
-  // identically. Loans already in flight carry null borrower ids and repay
-  // without returning anyone to the market.
+  // The register is the one population: there is no borrower pool any more,
+  // and pre-register saves fail the version check before reaching here — no
+  // conversion. What remains is the cross-checking that needs both halves of
+  // the world in hand: every account's resident exists, banks with you, and
+  // is the person the account's immutable copy claims.
+  for (const account of savingsAccounts) {
+    const owner = residents.find((candidate) => candidate.id === account.residentId);
+    if (owner === undefined) {
+      invalid();
+    } else if (
+      owner.bank !== 'you' ||
+      owner.person.name !== account.person.name ||
+      owner.person.personality !== account.person.personality ||
+      owner.person.livelihood !== account.person.livelihood
+    ) {
+      invalid();
+    }
+  }
+  // The affiliation invariant runs both ways. The flip to your bank happens
+  // when the first account opens and the flip back when the last one closes,
+  // so nobody may be marked as banking with you while holding nothing — a
+  // save naming such a resident did not come from the sim.
+  const accountOwnerIds = new Set(savingsAccounts.map((account) => account.residentId));
+  for (const resident of residents) {
+    if (resident.bank === 'you' && !accountOwnerIds.has(resident.id)) invalid();
+  }
+
   const prng = { state: prngState };
   const creditPrng = { state: creditPrngState };
-  let borrowers: Borrower[];
-  let nextBorrowerNumber: number;
-  if (value['borrowers'] === undefined) {
-    const migration = generateInitialBorrowers(prng, creditPrng, createLivelihoodPrng(seed));
-    borrowers = migration.borrowers;
-    nextBorrowerNumber = migration.nextBorrowerNumber;
-  } else {
-    if (!Array.isArray(value['borrowers'])) fail('world borrowers must be an array');
-    const borrowerIds = new Set<string>();
-    borrowers = (value['borrowers'] as unknown[]).map((borrowerValue, borrowerIndex) => {
-      if (!isRecord(borrowerValue) || typeof borrowerValue['id'] !== 'string') {
-        fail(`borrower ${borrowerIndex} must be an object with an id`);
-      }
-      if (borrowerIds.has(borrowerValue['id'])) fail(`borrower ${borrowerIndex} id is duplicated`);
-      borrowerIds.add(borrowerValue['id']);
-      const rateThresholdBps = borrowerValue['rateThresholdBps'];
-      if (!Number.isSafeInteger(rateThresholdBps)) {
-        fail(`borrower ${borrowerIndex} rate threshold must be a safe integer`);
-      }
-      const coolingUntilDay = borrowerValue['coolingUntilDay'];
-      if (
-        coolingUntilDay !== null &&
-        (!Number.isSafeInteger(coolingUntilDay) || (coolingUntilDay as number) < 1)
-      ) {
-        fail(`borrower ${borrowerIndex} cooling-off day must be null or a positive integer`);
-      }
-      if (typeof borrowerValue['defaulted'] !== 'boolean') {
-        fail(`borrower ${borrowerIndex} defaulted flag must be boolean`);
-      }
-      // Credit-memory migration: pre-credit saves carry no creditworthiness
-      // or memory. Truth is drawn at load from the world's own PRNG in pool
-      // order — deterministic per save. Memory is honestly reconstructed
-      // where cheap: active loans linked to this borrower contribute their
-      // approval-day assessment. Outcomes of loans that completed before the
-      // credit-memory milestone left no per-borrower trace — empty, disclosed.
-      let creditworthiness = borrowerValue['creditworthiness'];
-      if (creditworthiness === undefined) {
-        creditworthiness = drawCreditworthiness(prng);
-      }
-      if (
-        creditworthiness !== 'low' &&
-        creditworthiness !== 'medium' &&
-        creditworthiness !== 'high'
-      ) {
-        fail(`borrower ${borrowerIndex} creditworthiness must be low, medium or high`);
-      }
-      let means = borrowerValue['means'];
-      if (means === undefined) {
-        means = drawMeans(creditPrng, creditworthiness);
-      }
-      if (typeof means !== 'number' || !Number.isFinite(means) || means < 0 || means > 1) {
-        fail(`borrower ${borrowerIndex} means must be a finite number in [0,1]`);
-      }
-      const rawAssessments = borrowerValue['assessments'];
-      const rawOutcomes = borrowerValue['creditOutcomes'];
-      const assessments: { day: number; risk: 'low' | 'medium' | 'high' }[] = [];
-      const creditOutcomes: { day: number; outcome: 'repaid' | 'defaulted' }[] = [];
-      if (rawAssessments === undefined) {
-        for (const loan of loans) {
-          if (loan.borrowerId === borrowerValue['id']) {
-            assessments.push({ day: loan.approvedDay, risk: loan.assessment });
-          }
-        }
-      } else {
-        if (!Array.isArray(rawAssessments))
-          fail(`borrower ${borrowerIndex} assessments must be an array`);
-        for (const entry of rawAssessments) {
-          if (!isRecord(entry) || !Number.isSafeInteger(entry['day'])) {
-            fail(`borrower ${borrowerIndex} assessment entries must be dated`);
-          }
-          const risk = entry['risk'];
-          if (risk !== 'low' && risk !== 'medium' && risk !== 'high') {
-            fail(`borrower ${borrowerIndex} assessment risk must be low, medium or high`);
-          }
-          assessments.push({ day: entry['day'] as number, risk });
-        }
-      }
-      if (rawOutcomes !== undefined) {
-        if (!Array.isArray(rawOutcomes))
-          fail(`borrower ${borrowerIndex} outcomes must be an array`);
-        for (const entry of rawOutcomes) {
-          if (!isRecord(entry) || !Number.isSafeInteger(entry['day'])) {
-            fail(`borrower ${borrowerIndex} outcome entries must be dated`);
-          }
-          const outcome = entry['outcome'];
-          if (outcome !== 'repaid' && outcome !== 'defaulted') {
-            fail(`borrower ${borrowerIndex} outcome must be repaid or defaulted`);
-          }
-          creditOutcomes.push({ day: entry['day'] as number, outcome });
-        }
-      }
-      return {
-        id: borrowerValue['id'],
-        person: requirePerson(borrowerValue['person'], `borrower ${borrowerIndex} person`),
-        rateThresholdBps: rateThresholdBps as number,
-        creditworthiness,
-        means,
-        assessments,
-        creditOutcomes,
-        coolingUntilDay: coolingUntilDay as number | null,
-        defaulted: borrowerValue['defaulted'],
-      };
-    });
-    const rawNext = value['nextBorrowerNumber'];
-    if (!Number.isSafeInteger(rawNext) || (rawNext as number) < 1) {
-      fail('world nextBorrowerNumber must be a positive safe integer');
-    }
-    nextBorrowerNumber = rawNext as number;
+  const arrivalPrngValue = value['arrivalPrng'];
+  if (!isRecord(arrivalPrngValue)) fail('world arrivalPrng must be an object');
+  const arrivalPrngState = requireSafeInteger(
+    arrivalPrngValue['state'],
+    'world arrival prng state',
+    1,
+  );
+  if (arrivalPrngState > 0xffffffff) {
+    fail('world arrival prng state must be a uint32');
   }
+  const rawNextResidentNumber = value['nextResidentNumber'];
+  if (!Number.isSafeInteger(rawNextResidentNumber) || (rawNextResidentNumber as number) < 1) {
+    fail('world nextResidentNumber must be a positive safe integer');
+  }
+  // The numbering must not collide with the register's existing ids.
+  const highestResidentNumber = residents.reduce((highest, resident) => {
+    const match = /^resident-(\d+)$/.exec(resident.id);
+    return match === null ? highest : Math.max(highest, Number(match[1]));
+  }, 0);
+  if ((rawNextResidentNumber as number) <= highestResidentNumber) invalid();
+  const arrivalPrng = { state: arrivalPrngState };
+  const nextResidentNumber = rawNextResidentNumber as number;
 
   const poolValidation = validateStaffPoolState(value['staffPool']);
   if (!poolValidation.ok) invalid();
@@ -2809,8 +2885,8 @@ function normalizeWorld(value: unknown): World {
     loanMinimumReservePence: loanMinimumReservePence as World['loanMinimumReservePence'],
     loans,
     pendingRecoveries,
-    borrowers,
-    nextBorrowerNumber,
+    nextResidentNumber,
+    arrivalPrng,
     loanApplications,
     nextLoanNumber,
     lendingFiguresToday,

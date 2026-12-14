@@ -1,6 +1,6 @@
 import {
   ACCOUNT_IDS,
-  countInMarketBorrowers,
+  countInMarketResidents,
   createWorld,
   START_OF_DAY_MINUTES,
   step,
@@ -174,8 +174,8 @@ function runTask(seed: number, plotId: EconomyPlotId, styleName: HarnessStyleNam
     const lending = world.lendingFiguresYesterday;
     days.push({
       day: completedDay,
-      poolSize: world.borrowers.length,
-      inMarket: countInMarketBorrowers(world),
+      poolSize: world.town.residents.length,
+      inMarket: countInMarketResidents(world),
       activeLoans: world.loans.length,
       approved: lending.approved,
       applications:

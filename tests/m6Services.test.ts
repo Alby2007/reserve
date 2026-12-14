@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { testPerson } from './helpers/people.js';
 
 import {
   ACCOUNT_IDS,
@@ -53,11 +52,23 @@ function addAccount(
     { accountId: ledgerId, amount: toMoney(-balance) },
   ]);
   expect(deposit.ok).toBe(true);
+  // Fixture accounts belong to real register residents — nobody is invented.
+  // Each allocation takes the next resident who does not already hold this
+  // product in the fixture, so several accounts never collide on one person.
+  const owner = world.town.residents.find(
+    (resident) =>
+      !world.savingsAccounts.some(
+        (account) => account.residentId === resident.id && account.product === product,
+      ),
+  );
+  if (owner === undefined) throw new Error('no free resident for fixture account');
+  owner.bank = 'you';
   world.savingsAccounts.push({
     id,
     product,
     openedDay: worldTimeAtTick(world.tick).day,
-    person: testPerson(),
+    residentId: owner.id,
+    person: owner.person,
     mood: 70,
     balance: toMoney(balance),
     interestRemainder: 0,
@@ -91,12 +102,17 @@ describe('M6 services', () => {
 
   it('lets already scheduled joiners arrive after their service is switched off', () => {
     const world = openWorld(2);
+    const switchedResident = world.town.residents.find(
+      (resident) => resident.bank === 'castlegate',
+    );
+    if (switchedResident === undefined) throw new Error('no Castlegate resident');
     world.town.pendingVisits = [
       {
         kind: 'joiner',
         product: 'savings',
         accountId: null,
-        person: testPerson(),
+        residentId: switchedResident.id,
+        person: switchedResident.person,
         minute: 10 * 60,
       },
     ];
@@ -158,12 +174,15 @@ describe('M6 current accounts', () => {
   it('uses the current product for first deposits and counter service', () => {
     const world = openWorld(7);
     send(world, { type: 'service.set', service: 'current', enabled: true });
+    const joinerResident = world.town.residents.find((resident) => resident.bank === 'castlegate');
+    if (joinerResident === undefined) throw new Error('no Castlegate resident');
     world.town.pendingVisits = [
       {
         kind: 'joiner',
         product: 'current',
         accountId: null,
-        person: testPerson(),
+        residentId: joinerResident.id,
+        person: joinerResident.person,
         minute: 10 * 60,
       },
     ];
@@ -215,12 +234,17 @@ describe('M6 product town rules', () => {
     send(world, { type: 'service.set', service: 'current', enabled: true });
     send(world, { type: 'savings.set-account-limit', limit: 1 });
     addAccount(world, 'account-1', 'savings', 10_000);
+    const capacityResident = world.town.residents.find(
+      (resident) => resident.bank === 'castlegate',
+    );
+    if (capacityResident === undefined) throw new Error('no Castlegate resident');
     world.town.pendingVisits = [
       {
         kind: 'joiner',
         product: 'current',
         accountId: null,
-        person: testPerson(),
+        residentId: capacityResident.id,
+        person: capacityResident.person,
         minute: 10 * 60,
       },
     ];
