@@ -54,6 +54,24 @@ previews/    Mock-ups made from the assets, for a quick look only.
 gemini-originals/   The raw Gemini images the sheets were cut from, one per item,
                     in case anything needs redrawing.
 
-STILL TO DO
------------
-Dirt ground and road tiles (pavement, kerb, lines, tarmac) are not drawn yet.
+GROUND AND ROAD (ground-and-road/)
+---------------------------------
+Each file is one 64x64 tile (32 art px drawn at 2x), seamless on all sides.
+Base textures for dirt and tarmac come from Ludo.ai's Tileset Generator
+(raw outputs in ludo-originals/); the pavement slabs, kerbs, white edge lines
+and centre dash are drawn in code so they line up exactly.
+
+  dirt.png                   default outdoor ground
+  pavement_plain.png         one slab per tile; joint on bottom and right edges
+  pavement_kerb_east.png     slab with kerbstones on the east edge
+  pavement_kerb_west.png     mirror of the above
+  tarmac.png                 plain road surface
+  tarmac_edge_line_west.png  solid white line near the west edge
+  tarmac_edge_line_east.png  mirror of the above
+  tarmac_centreline.png      one white dash per tile, tiles vertically
+
+Road columns west to east (roadTextureAt column 0..7):
+  0 pavement_kerb_east, 1 tarmac_edge_line_west, 2 tarmac, 3 tarmac_centreline,
+  4 tarmac, 5 tarmac_edge_line_east, 6 pavement_kerb_west, 7 pavement_plain
+(column 6 now has a kerb facing the road; the PA version had none.)
+See previews/road_and_dirt.png.
