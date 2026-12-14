@@ -14,7 +14,7 @@ import {
   type ItemType,
   getActiveBranch,
 } from '@reserve/sim';
-import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text, TextStyle, type Texture } from 'pixi.js';
 
 import type { DimensionLabel } from './dimensionLabels';
 
@@ -50,6 +50,7 @@ import {
   type PersonFacing,
 } from './peopleVisuals';
 import { ROOM_LABEL_FONT_SIZE_PX, roomLabelScaleForZoom } from './roomLabels';
+import { reconcileStackLabels } from './stackLabels';
 
 const COLOURS = {
   ground: 0x5f7f4c,
@@ -147,6 +148,35 @@ export function drawOrientationJambs(
 /** Dimension-label font size in screen pixels: the original 12px scaled up 35% per user review. */
 export const DIMENSION_LABEL_FONT_SIZE_PX = 12 * 1.35;
 
+/* Shared text styles. A TextStyle carries a per-instance id that PixiJS 8 uses
+   in its text-texture cache key, and keys the cache releases are nulled rather
+   than deleted — so any code that builds a fresh style object per Text grows
+   that cache key-set without bound until the browser itself throws (the
+   day-125 playtest blank: RangeError after hours of queue labels). One shared
+   instance means identical text reuses one cache entry everywhere, forever. */
+const STACK_LABEL_STYLE = new TextStyle({
+  fill: 0xffffff,
+  fontSize: 11,
+  fontWeight: 'bold',
+  stroke: { color: 0x000000, width: 2 },
+});
+const ROOM_LABEL_STYLE_VALID = new TextStyle({
+  fill: 0x22c55e,
+  fontSize: ROOM_LABEL_FONT_SIZE_PX,
+  fontWeight: 'bold',
+});
+const ROOM_LABEL_STYLE_INVALID = new TextStyle({
+  fill: 0xef4444,
+  fontSize: ROOM_LABEL_FONT_SIZE_PX,
+  fontWeight: 'bold',
+});
+const DIMENSION_LABEL_STYLE = new TextStyle({
+  fill: 0xffffff,
+  fontSize: DIMENSION_LABEL_FONT_SIZE_PX,
+  fontWeight: 'bold',
+  stroke: { color: 0x000000, width: 3, join: 'round' },
+});
+
 interface PersonVisual {
   readonly root: Container;
   readonly sprite: Sprite;
@@ -190,6 +220,12 @@ export class WorldRenderer {
   /** Wall-clock timestamp of the last people-frame, for slide tweening. */
   private doorFrameTime: number | null = null;
   private readonly peopleVisuals = new Map<string, PersonVisual>();
+  /** One reusable count label per stacked tile, keyed "x,y" — never recreated per frame. */
+  private readonly stackLabels = new Map<string, Text>();
+  /** Reusable room-name labels, indexed by order in the evaluation list. */
+  private readonly roomLabelPool: Text[] = [];
+  /** Reusable dimension labels, indexed by order in the drag's label list. */
+  private readonly dimensionLabelPool: Text[] = [];
 
   private constructor(app: Application, world: DeepReadonly<World>) {
     this.app = app;
@@ -596,31 +632,19 @@ export class WorldRenderer {
       }
     }
 
-    for (const child of this.peopleContainer.children.filter((child) => child instanceof Text)) {
-      child.destroy();
-    }
     const stacks = new Map<string, number>();
     for (const customer of getActiveBranch(this.world).customers) {
       if (customer.x === -1 && customer.y === -1) continue;
       const tileKey = `${customer.x},${customer.y}`;
       stacks.set(tileKey, (stacks.get(tileKey) ?? 0) + 1);
     }
-    for (const [tileKey, count] of stacks) {
-      if (count < 2) continue;
-      const [x, y] = tileKey.split(',').map(Number);
-      const label = new Text({
-        text: String(count),
-        style: {
-          fill: 0xffffff,
-          fontSize: 11,
-          fontWeight: 'bold',
-          stroke: { color: 0x000000, width: 2 },
-        },
-      });
-      label.position.set((x ?? 0) * TILE_SIZE_PX + 20, (y ?? 0) * TILE_SIZE_PX + 2);
-      label.zIndex = 100000;
-      this.peopleContainer.addChild(label);
-    }
+    reconcileStackLabels(
+      stacks,
+      this.stackLabels,
+      STACK_LABEL_STYLE,
+      (label) => this.peopleContainer.addChild(label),
+      TILE_SIZE_PX,
+    );
 
     this.updateDoorOpenness(opennessPositions, amount);
   }
@@ -702,9 +726,6 @@ export class WorldRenderer {
     rooms: readonly RoomEvaluation[] = getRooms(getActiveBranch(this.world)),
   ): void {
     this.roomGraphics.clear();
-    for (const child of this.roomLabels.removeChildren()) {
-      child.destroy();
-    }
 
     const colours: Record<string, number> = {
       'banking-hall': COLOURS.hall,
@@ -740,22 +761,32 @@ export class WorldRenderer {
 
       const first = room.tiles[0];
       if (first !== undefined) {
-        const label = new Text({
-          text: `${names[room.roomType] ?? room.roomType} ${room.valid ? '✓' : '✗'}`,
-          style: {
-            fill: room.valid ? 0x22c55e : 0xef4444,
-            fontSize: ROOM_LABEL_FONT_SIZE_PX,
-            fontWeight: 'bold',
-          },
-        });
+        // Pooled reuse, as with the stack labels: even though room redraws are
+        // rare, fresh style objects would still add permanent keys to PixiJS's
+        // text-texture cache on every one.
+        const index = rooms.indexOf(room);
+        let label = this.roomLabelPool[index];
+        if (label === undefined) {
+          label = new Text({ text: '', style: ROOM_LABEL_STYLE_VALID });
+          this.roomLabelPool[index] = label;
+          this.roomLabels.addChild(label);
+        }
+        const wantedStyle = room.valid ? ROOM_LABEL_STYLE_VALID : ROOM_LABEL_STYLE_INVALID;
+        if (label.style !== wantedStyle) label.style = wantedStyle;
+        const text = `${names[room.roomType] ?? room.roomType} ${room.valid ? '✓' : '✗'}`;
+        if (label.text !== text) label.text = text;
         label.scale.set(
           Number.isFinite(this.gridZoom) && this.gridZoom > 0
             ? roomLabelScaleForZoom(this.gridZoom)
             : 1,
         );
         label.position.set(first.x * TILE_SIZE_PX + 2, first.y * TILE_SIZE_PX + 1);
-        this.roomLabels.addChild(label);
+        label.visible = true;
       }
+    }
+    for (let index = rooms.length; index < this.roomLabelPool.length; index += 1) {
+      const label = this.roomLabelPool[index];
+      if (label !== undefined) label.visible = false;
     }
   }
 
@@ -903,25 +934,29 @@ export class WorldRenderer {
    * alike (disclosed in the PR per the brief).
    */
   public drawDimensionLabels(labels: readonly DimensionLabel[]): void {
-    for (const child of this.dimensionLabels.removeChildren()) {
-      child.destroy({ children: true });
-    }
     const zoom = Number.isFinite(this.gridZoom) && this.gridZoom > 0 ? this.gridZoom : 1;
     const scale = roomLabelScaleForZoom(zoom);
-    for (const label of labels) {
-      const text = new Text({
-        text: label.text,
-        style: {
-          fill: 0xffffff,
-          fontSize: DIMENSION_LABEL_FONT_SIZE_PX,
-          fontWeight: 'bold',
-          stroke: { color: 0x000000, width: 3, join: 'round' },
-        },
-      });
-      text.anchor.set(0.5);
+    // Pooled reuse on every pointer move, same disease and cure as the stack
+    // labels: destroy-and-recreate here leaks a permanent text-texture cache
+    // key per move, even though the numbers themselves change honestly.
+    for (let index = 0; index < labels.length; index += 1) {
+      const label = labels[index];
+      if (label === undefined) continue;
+      let text = this.dimensionLabelPool[index];
+      if (text === undefined) {
+        text = new Text({ text: '', style: DIMENSION_LABEL_STYLE });
+        text.anchor.set(0.5);
+        this.dimensionLabelPool[index] = text;
+        this.dimensionLabels.addChild(text);
+      }
+      if (text.text !== label.text) text.text = label.text;
       text.position.set(label.x * TILE_SIZE_PX, label.y * TILE_SIZE_PX);
       text.scale.set(scale);
-      this.dimensionLabels.addChild(text);
+      text.visible = true;
+    }
+    for (let index = labels.length; index < this.dimensionLabelPool.length; index += 1) {
+      const text = this.dimensionLabelPool[index];
+      if (text !== undefined) text.visible = false;
     }
   }
 
