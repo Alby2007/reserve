@@ -26,7 +26,7 @@ import {
   type DepositMovementInput,
 } from '../packages/game/src/bankPanelModel';
 import { buildOperatingBranch } from './helpers/m5Branches.js';
-import { testPerson } from './helpers/people.js';
+import { allocateResidentOwner } from './helpers/residents.js';
 
 /** The playtest shape: both normal rates level, the offer a point above. */
 const playtestInput = (overrides: Partial<DepositMovementInput> = {}): DepositMovementInput => ({
@@ -124,11 +124,13 @@ describe('in a real game with a forced offer', () => {
         { accountId: 'cash-branch-1', amount: toMoney(100_000) },
         { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-100_000) },
       ]);
+      const owner1 = allocateResidentOwner(world);
       world.savingsAccounts.push({
         id: `fixture-saver-${index}`,
         product: 'savings',
         openedDay: 1,
-        person: testPerson(),
+        residentId: owner1.id,
+        person: { ...owner1.person },
         mood: 70,
         balance: toMoney(100_000),
         interestRemainder: 0,

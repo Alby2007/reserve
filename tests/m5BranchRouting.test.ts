@@ -7,7 +7,7 @@ import {
   type Command,
   type World,
 } from '@reserve/sim';
-import { testPerson } from './helpers/people.js';
+import { castlegateResidents, joinerVisitFor } from './helpers/residents.js';
 
 function send(world: World, command: Command): void {
   const events = applyCommand(world, command);
@@ -54,15 +54,9 @@ function twoBranchWorld(): World {
   const world = createWorld({ seed: 9, startingCash: 80_000_000 });
   const branch2 = addTestBranch(world);
   buildOperatingBranch(world, branch2.id);
-  for (let index = 0; index < 8; index += 1) {
-    world.town.pendingVisits.push({
-      kind: 'joiner',
-      product: 'savings',
-      accountId: null,
-      person: testPerson(),
-      minute: 9 * 60 + index * 20,
-    });
-  }
+  castlegateResidents(world, 8).forEach((resident, index) => {
+    world.town.pendingVisits.push(joinerVisitFor(resident, 9 * 60 + index * 20));
+  });
   return world;
 }
 

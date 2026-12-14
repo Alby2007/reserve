@@ -120,6 +120,7 @@ function runOverlapScenario(world: World): OverlapRun {
             kind: 'leaver',
             product: account.product,
             accountId: account.id,
+            residentId: account.residentId,
             person: account.person,
             minute: time.minuteOfDay + 2,
           });
@@ -219,6 +220,7 @@ describe('overlapping visits for one account', () => {
           kind: 'part-move',
           product: account.product,
           accountId: account.id,
+          residentId: account.residentId,
           person: account.person,
           minute: time.minuteOfDay + 2,
           amountPence: originalBalance,
@@ -235,6 +237,7 @@ describe('overlapping visits for one account', () => {
             kind: 'leaver',
             product: account.product,
             accountId: account.id,
+            residentId: account.residentId,
             person: account.person,
             minute: time.minuteOfDay + 2,
           });
@@ -311,6 +314,7 @@ describe('overlapping visits for one account', () => {
             kind: 'part-move',
             product: holderAccount.product,
             accountId: holderAccount.id,
+            residentId: holderAccount.residentId,
             person: holderAccount.person,
             minute: time.minuteOfDay + 1,
             amountPence: 1000,
@@ -341,6 +345,7 @@ describe('overlapping visits for one account', () => {
                 kind: 'part-move',
                 product: account2.product,
                 accountId: account2.id,
+                residentId: account2.residentId,
                 person: account2.person,
                 minute: time.minuteOfDay + 1,
                 amountPence: 1000,
@@ -444,6 +449,7 @@ describe('overlapping visits for one account', () => {
             kind: 'leaver',
             product: account.product,
             accountId: account.id,
+            residentId: account.residentId,
             person: account.person,
             minute: timeBefore.minuteOfDay + 2,
           });

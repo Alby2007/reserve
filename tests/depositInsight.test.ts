@@ -26,7 +26,7 @@ import {
   type World,
 } from '@reserve/sim';
 import { buildOperatingBranch } from './helpers/m5Branches.js';
-import { testPerson } from './helpers/people.js';
+import { allocateResidentOwner } from './helpers/residents.js';
 
 function bankWorld(): World {
   const world = createWorld({ seed: 5, startingCash: 80_000_000 });
@@ -47,11 +47,13 @@ function addAccount(
     { accountId: 'cash-branch-1', amount: toMoney(balancePence) },
     { accountId: depositsLedger, amount: toMoney(-balancePence) },
   ]);
+  const owner1 = allocateResidentOwner(world);
   world.savingsAccounts.push({
     id,
     product,
     openedDay: 1,
-    person: testPerson(),
+    residentId: owner1.id,
+    person: { ...owner1.person },
     mood: 70,
     balance: toMoney(balancePence),
     interestRemainder: 0,

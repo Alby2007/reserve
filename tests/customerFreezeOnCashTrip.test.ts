@@ -95,6 +95,7 @@ function seatTeller(world: World): void {
 function walkingCustomer(id: string, x: number, y: number, counter: string): Customer {
   return {
     id,
+    residentId: null,
     person: testPerson(),
     x,
     y,

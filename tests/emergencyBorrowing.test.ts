@@ -37,22 +37,27 @@ import { paceBankCommands } from '../scripts/paceBank.ts';
 // capitalises less and every downstream balance differs from day 1.
 // Re-captured by .artifacts/wallprice/captureParity.ts, which reproduced the
 // previous pins exactly at the old price first.
+// Town-register milestone: replacing the borrower pool with the persistent
+// 2,000-resident register reseated creation-time draws and every downstream
+// sequence. The values below were re-captured after that migration with
+// exactly this scenario and stripping pipeline; they are within-version
+// regression pins, not cross-version evidence.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  '1:day1': 'cee3874b5ab23bcb',
-  '1:day2': '930c7da9469f63ad',
-  '1:day3': 'e6f4912bb175a3f4',
-  '1:day4': 'af0472005c02b13b',
-  '1:day5': '70ebd610f94fb92a',
-  '4:day1': '05e11f67553bf819',
-  '4:day2': 'f640c36684e0f0cf',
-  '4:day3': '45341594e6d9be39',
-  '4:day4': '57bb4adf9c48f62b',
-  '4:day5': '624841bf28c21849',
-  '3:day1': 'b82597065c41de89',
-  '3:day2': '9c333db39c5f239a',
-  '3:day3': '0aa9dd13033a64c4',
-  '3:day4': '1150ac813a0c0eb2',
-  '3:day5': '7c05117faf269860',
+  '1:day1': 'cb1f13f215c36d29',
+  '1:day2': '682afc397776d5d9',
+  '1:day3': '8ce183b4c797e810',
+  '1:day4': '282c0403da4292e7',
+  '1:day5': 'd34ae2fe5f92f4cc',
+  '4:day1': 'f94e2da8d0885578',
+  '4:day2': '822585528331cc53',
+  '4:day3': 'de97bdde1bd7a529',
+  '4:day4': 'b1e792388cfd22b5',
+  '4:day5': '81dc6ec0286d5287',
+  '3:day1': '5aee493bb835cc72',
+  '3:day2': 'ba210ff28c81e0a5',
+  '3:day3': '9f87934794d76dac',
+  '3:day4': '86912110cb60662c',
+  '3:day5': '8361b20d63e24286',
 };
 
 function send(world: World, command: Command): SimEvent[] {

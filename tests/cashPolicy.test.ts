@@ -35,29 +35,26 @@ import { buildPaceBank } from '../scripts/paceBank.ts';
 // rule — nothing removes the cashPolicy field itself. What the pin proves:
 // the stripped projection of this scenario is unchanged since capture, so a
 // behaviour change in any state that survives stripping breaks it.
-// Pin history: first captured on main (f5eff93) by
-// .artifacts/cashrule/captureMain.ts before any standing-cash-rule change.
-// The loan-size-by-means milestone intentionally changed lending behaviour —
-// population asks now scale with hidden means and the local economy, the
-// world carries loanBandCapsPence, and applications record requestedAmount —
-// so the values below are the post-loan-size captures. The wall price cut
-// (£500 to £350) then intentionally changed construction costs, so the pace
-// bank capitalises less and every downstream balance differs from day 1;
-// re-captured by .artifacts/wallprice/captureParity.ts, which reproduced the
-// previous pins exactly at the old price first.
+// Pin history: first captured on main (f5eff93) before any standing-cash-rule
+// change, then re-captured across the intentional loan-size and wall-price
+// milestones. The town-register migration replaced the borrower pool with the
+// persistent 2,000-resident register, reseating creation-time draws and every
+// downstream sequence. The values below are fresh register-era captures of
+// exactly this scenario and stripping pipeline: within-version regression pins,
+// not cross-version evidence.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  'edge-of-town:day1': '7ae02f0ad6398f9c',
-  'edge-of-town:day2': '25ec910d616493cc',
-  'edge-of-town:day3': '96fa4fe0331808ae',
-  'edge-of-town:day4': '3c626eed29c7eb4a',
-  'edge-of-town:day5': 'f1e79b513c24c184',
-  'edge-of-town:day6': '50720054cee8378b',
-  'high-street:day1': 'd54fb40ed8840be9',
-  'high-street:day2': 'fd021a8f64646b29',
-  'high-street:day3': '4286feb1dc6a61c0',
-  'high-street:day4': 'e0c77d6bdba51a8f',
-  'high-street:day5': 'b8e9792ed64f2c44',
-  'high-street:day6': '34b976c5f6b044ae',
+  'edge-of-town:day1': 'ed0a780a393107a9',
+  'edge-of-town:day2': 'fb9a1d9835467235',
+  'edge-of-town:day3': '336dacfe92d2d538',
+  'edge-of-town:day4': '44adc65187c758d8',
+  'edge-of-town:day5': '42e9a36ae08f502d',
+  'edge-of-town:day6': 'ae977128c03b87e9',
+  'high-street:day1': '55dfb24d3b64c06b',
+  'high-street:day2': '2a66bb6f042e8605',
+  'high-street:day3': '6da3cd54ab782b7e',
+  'high-street:day4': '9870c051a6e14208',
+  'high-street:day5': 'cf3f9256ccc023b7',
+  'high-street:day6': 'ba076722c27eb79d',
 };
 
 function send(world: World, command: Command): SimEvent[] {

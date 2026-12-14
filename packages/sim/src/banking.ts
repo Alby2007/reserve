@@ -420,13 +420,36 @@ export function completeCustomerTransaction(
       return;
     }
     const product = customer.product ?? 'savings';
+    // Every account belongs to a resident — nobody is invented at the
+    // counter. A joiner visit without a register entry behind it is a broken
+    // visit, not a new person: it ends as a lost opening, like any other
+    // turned-away joiner.
+    const resident =
+      customer.residentId === null
+        ? undefined
+        : world.town.residents.find((candidate) => candidate.id === customer.residentId);
+    if (resident === undefined) {
+      figures.accountsLost += 1;
+      return;
+    }
+    // One person holds at most one account per product. It cannot arise from
+    // tonight's picks — nobody is picked twice — so a duplicate here means
+    // the visit outlived its own account state; the visit ends untouched.
+    if (
+      world.savingsAccounts.some(
+        (account) => account.residentId === resident.id && account.product === product,
+      )
+    ) {
+      return;
+    }
     const id = `account-${world.nextSavingsAccountNumber}`;
     world.nextSavingsAccountNumber += 1;
     world.savingsAccounts.push({
       id,
       product,
       openedDay: worldTimeAtTick(world.tick).day,
-      person: customer.person,
+      residentId: resident.id,
+      person: resident.person,
       mood: 70,
       balance: amount,
       interestRemainder: 0,
@@ -434,6 +457,10 @@ export function completeCustomerTransaction(
       leaving: false,
       lastPartMoveDay: null,
     });
+    // A new customer is a Castlegate resident who switches — the flip happens
+    // when the first account opens, and opening a second product changes
+    // nothing.
+    resident.bank = 'you';
     world.town.depositMovementToday[product].opened += 1;
     const joinedDay = worldTimeAtTick(world.tick).day;
     const joinedDriver = joinerDriver(world, product);
@@ -663,6 +690,15 @@ export function completeCustomerTransaction(
     world.savingsAccounts = world.savingsAccounts.filter(
       (candidate) => candidate.id !== account.id,
     );
+    // A resident whose last account with you closes goes back to Castlegate.
+    // Closing one of two products changes nothing about their bank.
+    const owner = world.town.residents.find((candidate) => candidate.id === account.residentId);
+    if (
+      owner !== undefined &&
+      !world.savingsAccounts.some((candidate) => candidate.residentId === owner.id)
+    ) {
+      owner.bank = 'castlegate';
+    }
     customer.accountId = null;
     figures.accountsClosed += 1;
     world.town.depositMovementToday[product].closed += 1;

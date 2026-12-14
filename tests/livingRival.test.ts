@@ -20,10 +20,10 @@ import {
   step,
   toMoney,
   worldTimeAtTick,
+  type Personality,
   type TownLogEntry,
   type World,
 } from '@reserve/sim';
-import { testPerson } from './helpers/people.js';
 
 function stepToTick(world: World, tick: number): void {
   while (world.tick < tick) step(world);
@@ -33,15 +33,34 @@ function stepDays(world: World, days: number): void {
   stepToTick(world, world.tick + days * 1440);
 }
 
+/** Accounts belong to real register residents now, and save validation
+ *  requires the account's person copy to match the resident exactly — so a
+ *  fixture that wants a bargain or worrier holder must allocate a resident
+ *  who genuinely is one. Personality-selecting allocation does that; the
+ *  resident's bank flips to you as a real opening would. */
 function addSavingsAccount(
   world: World,
-  overrides: Partial<World['savingsAccounts'][number]> = {},
+  overrides: Partial<Omit<World['savingsAccounts'][number], 'person' | 'residentId'>> = {},
+  personality: Personality = 'ordinary',
 ): World['savingsAccounts'][number] {
+  const owner = world.town.residents.find(
+    (resident) =>
+      resident.bank === 'castlegate' &&
+      resident.person.personality === personality &&
+      !world.savingsAccounts.some(
+        (account) => account.residentId === resident.id && account.product === 'savings',
+      ),
+  );
+  if (owner === undefined) {
+    throw new Error(`no unbanked ${personality} resident left in the register`);
+  }
+  owner.bank = 'you';
   const account = {
     id: `account-${world.nextSavingsAccountNumber}`,
     product: 'savings' as const,
     openedDay: 1,
-    person: testPerson('ordinary', `Person ${world.nextSavingsAccountNumber}`),
+    residentId: owner.id,
+    person: { ...owner.person },
     mood: 70,
     balance: toMoney(100_000),
     interestRemainder: 0,
@@ -320,10 +339,7 @@ describe('offers', () => {
     const build = (withOffer: boolean): World => {
       const world = createWorld({ seed: 101 });
       for (let index = 0; index < 40; index += 1) {
-        addSavingsAccount(world, {
-          person: testPerson('ordinary', `Saver ${index}`),
-          balance: toMoney(10_000),
-        });
+        addSavingsAccount(world, { balance: toMoney(10_000) }, 'ordinary');
       }
       world.savingsRateBps = 200;
       if (withOffer) {
@@ -397,10 +413,7 @@ describe('part moves', () => {
   function bargainWorld(seed: number, accountCount: number, playerRateBps = 100): World {
     const world = createWorld({ seed });
     for (let index = 0; index < accountCount; index += 1) {
-      addSavingsAccount(world, {
-        person: testPerson('bargain', `Bargain ${index}`),
-        balance: toMoney(100_000),
-      });
+      addSavingsAccount(world, { balance: toMoney(100_000) }, 'bargain');
     }
     // The player's rate sits under Castlegate's normal 2%: a full point by
     // default, which opens the part-move gap with room to spare.
@@ -431,8 +444,8 @@ describe('part moves', () => {
   it('never moves ordinary or worrier savers, however large the gap', () => {
     const world = createWorld({ seed: 53 });
     for (let index = 0; index < 20; index += 1) {
-      addSavingsAccount(world, { person: testPerson('ordinary', `Ordinary ${index}`) });
-      addSavingsAccount(world, { person: testPerson('worrier', `Worrier ${index}`) });
+      addSavingsAccount(world, {}, 'ordinary');
+      addSavingsAccount(world, {}, 'worrier');
     }
     world.savingsRateBps = 100;
     for (let day = 1; day <= 10; day += 1) {
@@ -444,7 +457,7 @@ describe('part moves', () => {
   it('never moves when the gap is below half a point', () => {
     const world = createWorld({ seed: 59 });
     for (let index = 0; index < 30; index += 1) {
-      addSavingsAccount(world, { person: testPerson('bargain', `Bargain ${index}`) });
+      addSavingsAccount(world, {}, 'bargain');
     }
     // 25bps short of the threshold: the gap is 25bps, the rule wants 50.
     world.savingsRateBps = 200 - RIVAL_RULES.partMoveGapBps + 25;
@@ -494,7 +507,7 @@ describe('part moves', () => {
   it('counts the offer rate towards the gap while one runs', () => {
     const world = createWorld({ seed: 67 });
     for (let index = 0; index < 30; index += 1) {
-      addSavingsAccount(world, { person: testPerson('bargain', `Bargain ${index}`) });
+      addSavingsAccount(world, {}, 'bargain');
     }
     // Player at parity with the normal rate: no gap without the offer.
     world.savingsRateBps = 200;
@@ -558,7 +571,7 @@ describe('town log', () => {
 
   it('blames worry when trust has collapsed for a worrier', () => {
     const world = createWorld({ seed: 73 });
-    const account = addSavingsAccount(world, { person: testPerson('worrier', 'Worried') });
+    const account = addSavingsAccount(world, {}, 'worrier');
     // Price at parity, service fine, but trust at zero: panic dominates.
     world.savingsRateBps = 200;
     world.town.trust = 0;

@@ -5,6 +5,7 @@ import { ACCOUNT_IDS, toMoney, type World } from '@reserve/sim';
 import { GameController } from '../packages/game/src/gameController';
 import { attemptManualSave, createAutosaveWriter } from '../packages/game/src/saveWrites';
 import type { ReserveSaveFile } from '../packages/game/src/saveFormat';
+import { allocateResidentOwner } from './helpers/residents.js';
 
 function mutableWorld(controller: GameController): World {
   return (controller as unknown as { world: World }).world;
@@ -23,24 +24,30 @@ function mirrorAccountInLedger(world: World, balancePence: number): void {
   world.ledger.balances[ACCOUNT_IDS.reserves] = toMoney(reserves + balancePence);
 }
 
-/** A controller whose world deliberately fails the save validation. */
-function controllerWithNegativeBalance(): GameController {
-  const controller = new GameController(11, 'edge-of-town');
-  const world = mutableWorld(controller);
+/** An account fixture whose only deliberate invalidity may be its balance. */
+function addFixtureAccount(world: World, balancePence: number): void {
+  const owner = allocateResidentOwner(world);
   world.savingsAccounts.push({
     id: 'account-1',
     product: 'savings',
     openedDay: 1,
-    person: { name: 'Test Saver', personality: 'ordinary', livelihood: 'trades-and-works' },
+    residentId: owner.id,
+    person: { ...owner.person },
     mood: 70,
-    balance: toMoney(-5736),
+    balance: toMoney(balancePence),
     interestRemainder: 0,
     cashPaidTodayPence: 0,
     leaving: false,
     lastPartMoveDay: null,
   });
   world.nextSavingsAccountNumber = 2;
-  mirrorAccountInLedger(world, -5736);
+  mirrorAccountInLedger(world, balancePence);
+}
+
+/** A controller whose world deliberately fails the save validation. */
+function controllerWithNegativeBalance(): GameController {
+  const controller = new GameController(11, 'edge-of-town');
+  addFixtureAccount(mutableWorld(controller), -5736);
   return controller;
 }
 
@@ -54,13 +61,7 @@ describe('attemptManualSave', () => {
     // Control: the same account with a positive balance saves fine, so the
     // failure below is caused by the negative balance and nothing else.
     const control = new GameController(11, 'edge-of-town');
-    const controlWorld = mutableWorld(control);
-    controlWorld.savingsAccounts.push({
-      ...mutableWorld(controller).savingsAccounts[0]!,
-      balance: toMoney(5736),
-    });
-    controlWorld.nextSavingsAccountNumber = 2;
-    mirrorAccountInLedger(controlWorld, 5736);
+    addFixtureAccount(mutableWorld(control), 5736);
     expect(() => control.createSaveFile('x', 'manual')).not.toThrow();
     // The world really is invalid: building the save through the production
     // path throws before any write is attempted.

@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { testPerson } from './helpers/people.js';
+import { allocateResidentOwner } from './helpers/residents.js';
 import {
   ACCOUNT_IDS,
   applyCommand,
@@ -239,11 +240,13 @@ describe('empty-vault deadlock', () => {
       { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-10_000) },
     ]);
     expect(opened.ok).toBe(true);
+    const owner1 = allocateResidentOwner(world);
     world.savingsAccounts.push({
       id: 'account-1',
       product: 'savings',
       openedDay: 1,
-      person: testPerson(),
+      residentId: owner1.id,
+      person: { ...owner1.person },
       mood: 70,
       balance: toMoney(10_000),
       interestRemainder: 0,
@@ -279,6 +282,7 @@ describe('empty-vault deadlock', () => {
       product: 'savings' as const,
       accountId: 'account-1',
       borrowerId: null,
+      residentId: null,
       person: testPerson(),
       transactionType: 'withdraw' as const,
       transactionAmount: toMoney(5_000),

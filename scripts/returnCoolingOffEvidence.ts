@@ -1,6 +1,6 @@
 import {
   ACCOUNT_IDS,
-  countInMarketBorrowers,
+  countInMarketResidents,
   createWorld,
   START_OF_DAY_MINUTES,
   step,
@@ -197,7 +197,7 @@ function runTask(seed: number, plotId: EconomyPlotId, styleName: HarnessStyleNam
     if (completedDay < 1 || completedDay > HORIZON_DAYS) continue;
     const customer = world.customerFiguresYesterday;
     const lending = world.lendingFiguresYesterday;
-    for (const borrower of world.borrowers) {
+    for (const borrower of world.town.residents) {
       const repaidCount = borrower.creditOutcomes.filter(
         (entry) => entry.outcome === 'repaid',
       ).length;
@@ -215,15 +215,15 @@ function runTask(seed: number, plotId: EconomyPlotId, styleName: HarnessStyleNam
     for (const loan of world.loans) {
       if (loan.approvedDay !== completedDay || loan.borrowerId === null) continue;
       totalPopulationApprovals += 1;
-      const borrower = world.borrowers.find((candidate) => candidate.id === loan.borrowerId);
+      const borrower = world.town.residents.find((candidate) => candidate.id === loan.borrowerId);
       if (borrower !== undefined && (repaidSeenByBorrower.get(borrower.id) ?? 0) > 0) {
         repeatApprovals += 1;
       }
     }
     days.push({
       day: completedDay,
-      poolSize: world.borrowers.length,
-      inMarket: countInMarketBorrowers(world),
+      poolSize: world.town.residents.length,
+      inMarket: countInMarketResidents(world),
       activeLoans: world.loans.length,
       approved: lending.approved,
       applications:

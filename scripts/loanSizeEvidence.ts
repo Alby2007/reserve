@@ -137,7 +137,9 @@ function runTask(
     for (const application of world.loanApplications) {
       if (seenApplications.has(application.id)) continue;
       seenApplications.add(application.id);
-      const borrower = world.borrowers.find((candidate) => candidate.id === application.borrowerId);
+      const borrower = world.town.residents.find(
+        (candidate) => candidate.id === application.borrowerId,
+      );
       asks.push({
         creditworthiness: borrower?.creditworthiness ?? 'walk-in',
         assessment: application.assessment,

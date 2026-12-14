@@ -5,12 +5,9 @@ import {
   drawMeans,
   drawRateThresholdBps,
   effectiveRateThresholdBps,
-  noteAssessed,
-  noteLoanDefaulted,
-  noteLoanRepaid,
   recentHighRiskAssessmentDay,
-  type Borrower,
 } from './borrowers.js';
+import { findResident, noteAssessed, noteLoanDefaulted, noteLoanRepaid } from './residents.js';
 import {
   BORROWER_RATE_REFUSAL_COOLING_OFF_DAYS,
   INTEREST_DENOMINATOR,
@@ -80,7 +77,7 @@ function riskApprovedByStrictness(world: World, risk: LoanRisk): boolean {
  * local economy. One generator draw, exactly like the legacy flat formula.
  */
 function populationAskPence(
-  borrower: Borrower,
+  borrower: { means: number },
   condition: LocalEconomyCondition,
   unit: number,
 ): number {
@@ -114,10 +111,7 @@ export function decideLoanApplication(
   // The borrower lookup is draw-free and sits before the ask draw so the ask
   // can follow the borrower. Draw order is unchanged: ask, term,
   // creditworthiness (walk-in only), assessment, threshold, default/recovery.
-  const borrower =
-    borrowerId === null
-      ? undefined
-      : world.borrowers.find((candidate) => candidate.id === borrowerId);
+  const borrower = borrowerId === null ? undefined : findResident(world.town.residents, borrowerId);
   const askUnit = nextPrng(world.prng);
   const requestedAmount = toMoney(
     borrower === undefined
@@ -338,7 +332,7 @@ export function loanNightDefaultChance(loan: ActiveLoan, world: World, day: numb
   if (loan.borrowerId === null) return loan.baseDefaultChance;
   const shock = world.livelihoodShocks.shock;
   if (shock === null) return loan.baseDefaultChance;
-  const borrower = world.borrowers.find((candidate) => candidate.id === loan.borrowerId);
+  const borrower = findResident(world.town.residents, loan.borrowerId);
   if (borrower === undefined) return loan.baseDefaultChance;
   const truth = effectiveCreditworthiness(
     borrower.creditworthiness,

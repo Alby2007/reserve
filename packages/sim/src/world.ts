@@ -1,4 +1,4 @@
-import { generateInitialBorrowers } from './borrowers.js';
+import { generateInitialResidents } from './residents.js';
 import { createLocalEconomyState, type LocalEconomyState } from './localEconomy.js';
 import {
   createLivelihoodPrng,
@@ -14,7 +14,6 @@ import {
   DEFAULT_PLOT_WIDTH,
   DEFAULT_STARTING_CASH_PENCE,
   DEFAULT_CURRENT_ACCOUNT_FEE_PENCE,
-  ASHCOMBE_POPULATION,
   STARTING_TRUST,
   TRANSIT_FEE_PENCE,
 } from './constants.js';
@@ -217,6 +216,11 @@ export interface SavingsAccount {
   id: string;
   product: DepositProduct;
   openedDay: number;
+  /** The resident who owns this account. Person data below is their immutable
+   *  copy — name, personality and livelihood are fixed for life — kept here so
+   *  the counter and town pipelines read it without a join; validation checks
+   *  the copy against the register. */
+  residentId: string;
   person: Person;
   mood: number;
   balance: Money;
@@ -242,6 +246,9 @@ export interface PendingTownVisit {
   kind: 'joiner' | 'leaver' | 'collection' | 'part-move';
   product: DepositProduct;
   accountId: string | null;
+  /** The resident making the visit: the picked joiner for joiner visits, the
+   *  account's owner for account-tied visits. */
+  residentId: string;
   person: Person;
   minute: number;
   /** Part moves carry the amount decided at midnight; absent otherwise. */
@@ -264,7 +271,21 @@ export interface DepositMovementDay extends DepositMovementTally {
 export interface TownState {
   id: 'ashcombe';
   name: string;
+  /** The number of residents — derived state, rewritten whenever the
+   * register changes; anything that once read the fixed constant reads this. */
   population: number;
+  /** The town register: every person in Ashcombe, each banking with exactly
+   * one of the two banks. Savers and borrowers are the same people. */
+  residents: Resident[];
+  /** Register positions of residents whose would-ever-borrow flag is set, in
+   * ascending order — derived state rebuilt wherever a flag changes (initial
+   * generation, the nightly growth, arrivals) and validated against the
+   * register in saves. Residents are append-only, so positions are stable;
+   * the per-tick demand loop iterates the few hundred flagged positions
+   * instead of scanning the whole town. Ascending positions are exactly the
+   * register order filtered to the flagged, so the demand draw sequence is
+   * identical either way. */
+  borrowerFlaggedPositions: number[];
   rivalName: string;
   rivalSavingsRateBps: number;
   rivalCurrentAccountFeePence: number;
@@ -316,6 +337,10 @@ export interface Customer {
   accountId: string | null;
   /** The population member visiting; set for loan applicants, null otherwise. */
   borrowerId: string | null;
+  /** The resident visiting, when the visit is tied to a person in the
+   *  register: joiners, leavers, holders, collectors, part-movers and loan
+   *  applicants alike. Null only on legacy walk-in seams. */
+  residentId: string | null;
   person: Person;
   transactionType: 'open' | 'deposit' | 'withdraw' | 'close' | 'none';
   transactionAmount: Money;
@@ -385,8 +410,8 @@ export interface ActiveLoan {
   borrowerId: string | null;
 }
 
-export type { Borrower } from './borrowers.js';
-import type { Borrower } from './borrowers.js';
+export type { Resident, ResidentBank } from './residents.js';
+import type { Resident } from './residents.js';
 
 export interface LoanApplication {
   id: string;
@@ -657,8 +682,11 @@ export interface World {
   loanMinimumReservePence: Money;
   loans: ActiveLoan[];
   pendingRecoveries: PendingLoanRecovery[];
-  borrowers: Borrower[];
-  nextBorrowerNumber: number;
+  nextResidentNumber: number;
+  /** Independent seeded stream for town arrivals: every newcomer draw —
+   * whether anyone arrives, who they are, their traits and their bank choice
+   * — comes from here, so arrivals never reshuffle any other randomness. */
+  arrivalPrng: PrngState;
   loanApplications: LoanApplication[];
   nextLoanNumber: number;
   lendingFiguresToday: LendingDailyFigures;
@@ -769,6 +797,10 @@ export function addTestBranch(world: World, branchId = 'branch-2'): Branch {
   return branch;
 }
 
+/** Seed mixer for the dedicated arrival stream — the same isolation
+ *  approach as LOCAL_ECONOMY_SEED_XOR and the livelihood streams. */
+const ARRIVAL_SEED_XOR = 0x51f7a3c9;
+
 export function createWorld(config: WorldConfig): World {
   if (!Number.isSafeInteger(config.seed)) {
     throw new Error('World seed must be a safe integer');
@@ -834,7 +866,9 @@ export function createWorld(config: WorldConfig): World {
   const livelihoodPrng = createLivelihoodPrng(config.seed);
   const drawWeather = (): Weather => (nextPrng(prng) < 0.85 ? 'fine' : 'bad');
   const weather: WeatherState = { today: drawWeather(), tomorrow: drawWeather() };
-  const population = generateInitialBorrowers(prng, creditPrng, livelihoodPrng);
+  const register = generateInitialResidents(prng, creditPrng, livelihoodPrng, 'ashcombe');
+  // The register and its draws must be complete before any other creation
+  // randomness — the draw order here is the seeded canonical order.
 
   return {
     seed: config.seed,
@@ -847,7 +881,11 @@ export function createWorld(config: WorldConfig): World {
     town: {
       id: 'ashcombe',
       name: 'Ashcombe',
-      population: ASHCOMBE_POPULATION,
+      population: register.residents.length,
+      residents: register.residents,
+      borrowerFlaggedPositions: register.residents.flatMap((resident, index) =>
+        resident.wouldEverBorrow ? [index] : [],
+      ),
       rivalName: TOWN_RIVALS.ashcombe.name,
       rivalSavingsRateBps: TOWN_RIVALS.ashcombe.savingsRateBps,
       rivalCurrentAccountFeePence: TOWN_RIVALS.ashcombe.currentAccountFeePence,
@@ -891,8 +929,8 @@ export function createWorld(config: WorldConfig): World {
     loanMinimumReservePence: toMoney(DEFAULT_LOAN_MINIMUM_RESERVE_PENCE),
     loans: [],
     pendingRecoveries: [],
-    borrowers: population.borrowers,
-    nextBorrowerNumber: population.nextBorrowerNumber,
+    nextResidentNumber: register.nextResidentNumber,
+    arrivalPrng: createPrngState(config.seed ^ ARRIVAL_SEED_XOR),
     loanApplications: [],
     nextLoanNumber: 1,
     lendingFiguresToday: emptyLendingDailyFigures(),

@@ -11,8 +11,8 @@ import {
   applyCommand,
   createWorld,
   getAccountCapacity,
-  serialise,
   step,
+  toMoney,
   type World,
 } from '@reserve/sim';
 import {
@@ -21,6 +21,7 @@ import {
   filingHeaderWarning,
 } from '../packages/game/src/filingDisplay';
 import { paceBankCommands } from '../scripts/paceBank.ts';
+import { allocateResidentOwner } from './helpers/residents.js';
 
 const input = (
   accountsOpen: number,
@@ -180,25 +181,8 @@ describe('the filing-full card in the controller', () => {
     buildPaceBankWithOneCabinet(internals.world);
     seedOneAccount(internals.world);
     setAccounts(internals, 100);
-    const saveFile = {
-      reserveSave: 1,
-      meta: {
-        name: 'full-save',
-        kind: 'manual',
-        savedAt: '2026-12-13T00:00:00.000Z',
-        saveVersion: 47,
-        townName: 'Ashcombe',
-        plotName: 'Edge of town',
-        day: 2,
-        minuteOfDay: 600,
-        netWorthPence: 0,
-        resumeSpeed: 1,
-      },
-      config: { seed: 11, plotId: 'edge-of-town', regulatorEnabled: true },
-      commandLog: [],
-      state: JSON.parse(serialise(internals.world)) as Record<string, unknown>,
-    };
-    const loaded = GameController.fromSave(saveFile as never);
+    const saveFile = first.createSaveFile('full-save', 'manual');
+    const loaded = GameController.fromSave(saveFile);
     const loadedInternals = loaded as unknown as ControllerInternals;
     // The first frame after loading fires the edge — loading starts paused,
     // and the card appears without the game ever unpausing.
@@ -297,20 +281,20 @@ function buildPaceBankWithOneCabinet(world: World): void {
 const FIXTURE_ACCOUNT_FIRST = 9001;
 
 function fixtureAccount(world: World, serial: number): void {
-  const person = world.borrowers[0]?.person;
-  if (person === undefined) throw new Error('fixture needs a person to hold the account');
+  const owner = allocateResidentOwner(world);
   world.savingsAccounts.push({
     id: `account-${FIXTURE_ACCOUNT_FIRST + serial}`,
     product: 'savings',
     openedDay: 1,
-    person: structuredClone(person),
+    residentId: owner.id,
+    person: structuredClone(owner.person),
     mood: 100,
-    balance: 0 as never,
+    balance: toMoney(0),
     interestRemainder: 0,
     leaving: false,
     cashPaidTodayPence: 0,
     lastPartMoveDay: null,
-  } as never);
+  });
   world.nextSavingsAccountNumber = Math.max(
     world.nextSavingsAccountNumber,
     FIXTURE_ACCOUNT_FIRST + serial + 1,

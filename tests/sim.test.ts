@@ -401,11 +401,15 @@ describe('save format', () => {
     expect(() => deserialise(negativeRate)).toThrow('world state is invalid');
 
     const badAccount = mutateSave((world) => {
+      const owner = world.town.residents[0];
+      if (owner === undefined) throw new Error('register empty');
+      owner.bank = 'you';
       world.savingsAccounts.push({
         id: 'not-an-account',
         product: 'savings',
         openedDay: 1,
-        person: testPerson(),
+        residentId: owner.id,
+        person: owner.person,
         mood: 70,
         balance: toMoney(-1),
         interestRemainder: 0,
@@ -419,11 +423,15 @@ describe('save format', () => {
 
   it('rejects savings balances that do not match the deposits ledger', () => {
     const save = mutateSave((world) => {
+      const owner = world.town.residents[0];
+      if (owner === undefined) throw new Error('register empty');
+      owner.bank = 'you';
       world.savingsAccounts.push({
         id: 'account-1',
         product: 'savings',
         openedDay: 1,
-        person: testPerson(),
+        residentId: owner.id,
+        person: owner.person,
         mood: 70,
         balance: toMoney(1_000),
         interestRemainder: 0,
@@ -439,6 +447,7 @@ describe('save format', () => {
   function savedCustomer(accountId: string | null): World['branches'][number]['customers'][number] {
     return {
       id: 'customer-1',
+      residentId: null,
       x: 0,
       y: 0,
       status: 'walking-in',
@@ -478,11 +487,15 @@ describe('save format', () => {
     mutateCustomer?: (customer: World['branches'][number]['customers'][number]) => void,
   ): string {
     return mutateSave((world) => {
+      const owner = world.town.residents[0];
+      if (owner === undefined) throw new Error('register empty');
+      owner.bank = 'you';
       world.savingsAccounts.push({
         id: 'account-1',
         product: 'savings',
         openedDay: 1,
-        person: testPerson(),
+        residentId: owner.id,
+        person: owner.person,
         mood: 70,
         balance: toMoney(1_000),
         interestRemainder: 0,
@@ -612,11 +625,15 @@ describe('save format', () => {
     expect(() => deserialise(missing)).toThrow('world state is invalid');
 
     const duplicate = mutateSave((world) => {
+      const owner = world.town.residents[0];
+      if (owner === undefined) throw new Error('register empty');
+      owner.bank = 'you';
       world.savingsAccounts.push({
         id: 'account-1',
         product: 'savings',
         openedDay: 1,
-        person: testPerson(),
+        residentId: owner.id,
+        person: owner.person,
         mood: 70,
         balance: toMoney(1_000),
         interestRemainder: 0,
@@ -708,5 +725,9 @@ describe('ledger invariants over deterministic random command sequences', () => 
         }
       }
     }
-  });
+    // 1,500 world hashes over a 2,000-resident register world: hashing is the
+    // sweep's cost and scales with the serialized world, so the register makes
+    // each hash inherently heavier — full-suite parallel load inflates it
+    // several times beyond the solo cost.
+  }, 120_000);
 });

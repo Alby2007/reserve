@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { testPerson } from './helpers/people.js';
+import { allocateResidentOwner } from './helpers/residents.js';
 
 import {
   ACCOUNT_IDS,
@@ -27,11 +27,13 @@ function openWorldOnPlot(plotId: PlotId, seed = 5): World {
 
 function addAccounts(world: World, count: number): void {
   for (let index = 1; index <= count; index += 1) {
+    const owner = allocateResidentOwner(world);
     world.savingsAccounts.push({
       id: `account-${index}`,
       product: 'savings',
       openedDay: 1,
-      person: testPerson(),
+      residentId: owner.id,
+      person: { ...owner.person },
       mood: 70,
       balance: toMoney(10_000),
       interestRemainder: 0,

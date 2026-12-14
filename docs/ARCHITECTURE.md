@@ -27,11 +27,14 @@ work; that measurement is not part of the world and cannot influence the hash.
 
 `createWorld(config)` creates plain JSON-safe data:
 
-- `seed` and mixed xorshift32 `prng.state`, plus independent seeded `creditPrng.state` and
-  `localEconomy.prng.state` streams. `prng` remains the legacy customer/town/layout stream;
-  `creditPrng` isolates hidden borrower means and loan recovery draws so those additions
+- `seed` and mixed xorshift32 `prng.state`, plus independent seeded `creditPrng.state`,
+  `localEconomy.prng.state` and `arrivalPrng.state` streams. `prng` remains the legacy
+  customer/town/layout stream;
+  `creditPrng` isolates hidden resident means and loan recovery draws so those additions
   do not perturb the legacy stream; `localEconomy` isolates the economy cycle;
   `livelihoodPrng` isolates the livelihood draws so adding them does not reshuffle anything;
+  `arrivalPrng` isolates every newcomer draw — whether anyone arrives, who they are, their
+  hidden traits and which bank they pick — so the town growing never reshuffles anything else;
 - integer `tick`, where tick 0 is Day 1 at 08:00;
 - `branches`, a non-empty list of branch objects. Each branch has an id (`branch-1` for the
   initial branch), a permanent `plotId`, a finite rectangular grid (default 40 x 30), items,
@@ -527,20 +530,29 @@ visually between tile positions without changing simulation state. The staff pan
 three stable portrait slots for tellers and three for loan officers, with rarity borders, expiry
 emphasis, keyboard-usable selection, one shared Hire/Pass pair, and viewport-clamped hover cards;
 empty slots show their refill time. Hired staff rows reuse the same look-derived sprite in small
-form. The status bar shows counters with seated tellers out of usable counters. The status bar shows counters with seated tellers out of usable counters.
+form. The status bar shows counters with seated tellers out of usable counters.
 At 1x the browser advances 5 ticks per second (10 at 2x and 20 at 4x). Between 17:00 and 08:30,
 when nobody is on the plot, the loop multiplies the selected speed by eight, except before the first shift on Day 1; pause still pauses.
 
 ## Town, rivalry and switching
 
-`world.town` is plain saved state for Ashcombe: population 2,000, Castlegate Building Society's
+`world.town` is plain saved state for Ashcombe: the residents register — every person in town,
+each a permanent `resident-N` id, a unique full name, personality and livelihood, the hidden
+credit and demand traits lending reads, a dated credit memory, cooling-off state and exactly one bank
+affiliation — the derived population count and borrower-flag position mirror, Castlegate
+Building Society's
 current savings rate and current-account fee (starting at 2% and £1, then moving under the
-review rules below), integer trust, the last three counter-service days, pending product joiner
-and leaver visits, the town log, and the previous night's total and per-product switching
-counts. `world.services` records whether the bank offers savings, current accounts and
+review rules below), integer trust, the last three counter-service days, pending product-tagged
+visits, the town log, and the previous night's total and per-product switching
+counts. The register's own counters live beside the town: `world.nextResidentNumber` and the
+dedicated `world.arrivalPrng` stream. `world.services` records whether the bank offers savings, current accounts and
 personal loans; `service.set {service, enabled}` toggles each service. Deposit accounts carry a
-`savings` or `current` product and remain in one shared list. `packages/sim/src/town.ts` owns the
-nightly trust, service, per-product appeal, joining, leaving and visit-scheduling rules; it runs
+`savings` or `current` product and remain in one shared list; every account belongs to a
+resident by `residentId` and keeps its own copy of their person, which save validation checks
+against the register exactly. `packages/sim/src/residents.ts` owns the register itself —
+generation, the unique-name rule, arrivals, the would-borrow flag lifecycle and the market
+reads — as a leaf module over structural world slices. `packages/sim/src/town.ts` owns the
+nightly trust, service, per-product appeal, joining, leaving, arrival and visit-scheduling rules; it runs
 at midnight after daily figures roll over. `packages/sim/src/people.ts` owns the name lists,
 personality draws and the mood-band labels used by the HUD.
 
@@ -558,8 +570,10 @@ A branch is trading when it has opened and currently has a usable vault, usable 
 hired non-fired teller. The bank is trading when at least one branch is trading and filing-
 cabinet account capacity is positive. `expectedJoiners(world, product)` is the single source for
 nightly joining. It returns zero unless the bank is trading and that product's service is
-enabled; otherwise it multiplies Castlegate's customer count (population minus all deposit
-accounts) by 0.004, that product's appeal, and the highest joiner factor among trading branches.
+enabled; otherwise it multiplies the count of residents not already holding that product —
+the whole Castlegate side plus the player's own customers yet to open it, the whole town at
+the start, exactly as the retired population-minus-accounts arithmetic began — by 0.004, that
+product's appeal, and the highest joiner factor among trading branches.
 High Street has factor 1.3 and Edge of town has factor 1.0. The plot factor changes only joiners,
 not appeal or leavers, and midnight trust rise uses the same `isBankTrading` predicate. Product
 appeal is a blended price factor times shared service and trust; the blend is 0.9 of the normal
@@ -569,12 +583,18 @@ clamped from 0.2 to 2.5. For savings the difference is `player rate - rival rate
 points; for current accounts it is `rival fee - player fee` in pounds. The Town panel displays
 the normal price part only.
 
-Joiner visits draw a person (name plus personality) at midnight from the weights
-`ordinary 60 x normal part`, `loyal 10 x normal part`, `impatient 10 x normal part`,
-`worrier 10 x normal part` and `bargain 10 x bargain part`; at level prices the shares are
-60/10/10/10/10 and joiner numbers are unchanged. Borrower personalities are drawn with flat
-60/10/10/10/10 weights when the pool member is generated, not on arrival. The person travels with the pending visit, the visitor and then the
-account. Impatient people get `ceil(0.6 x base)` patience at counters and loan desks.
+Nobody is drawn at midnight any more: joiner visits pick a real resident from the register.
+The town itself is drawn in the base 60/10/10/10/10 personality proportions at creation —
+savers and borrowers alike — so the per-person pick weight carries only the price tilt: the
+normal price part for most personalities, the bargain part for bargain-hunters. At level
+prices every weight is 1 and the pick is uniform, so the joiner mix follows the town's real
+composition rather than a fresh draw's, while joiner numbers are unchanged. The night's picks
+are weighted without replacement — one resident never carries two joiner visits on one day —
+and each pick consumes exactly one generator draw. Eligibility is product ownership, not bank
+affiliation: any resident not already holding the product can be picked, so a Castlegate
+resident switching and the player's own customer opening their missing second product come
+through the same flow. The resident's person data travels with the pending visit and the
+visitor; the account then stores its own copy. Impatient people get `ceil(0.6 x base)` patience at counters and loan desks.
 
 Each account stores its own integer mood from 0 to 100, starting at 70. Serving a holder within
 five minutes adds 5, serving after more than ten minutes subtracts 5, giving up or being turned
@@ -591,6 +611,24 @@ the loyal factor is 0.4 for loyal people. If the product's chances total more th
 staying accounts, they all scale down to that cap; `expectedLeavers(world, product)` is their sum
 after the cap, and leaving still applies while a service is off. The midnight order is: trust and
 service update, leaving rolls against current mood, then every mood below 70 rises by one.
+
+Town growth is the register's own midnight arrival process, run inside `processTownMidnight`
+before the pending visits are rebuilt: at most one newcomer a night, at a nightly chance of one
+in `arrivalEveryDays` (3) so the spacing is irregular rather than metronomic, never past
+`capResidents` (2,500), and nobody ever moves away — there is no departure side. Every draw —
+the chance, the person (redrawn until the full name is unused, so no two residents ever share
+one), the hidden traits, the would-borrow flag at the creation share and the bank choice —
+comes from the dedicated `arrivalPrng` stream in a fixed order, so an arrival never reshuffles
+any other randomness in the game. The newcomer picks a bank with chance
+`appeal / (appeal + 1)` over the savings appeal in force at that midnight — Castlegate's appeal
+is exactly one unit by construction, so this is a coin flip when the player's appeal is level
+with theirs — and one who picks the player counts with the player's bank at once; when savings is
+offered and the bank is trading, their savings account-opening visit is scheduled for the next
+day on top of the organic joiner flow, and the organic picks leave them alone. Newcomers start
+with empty credit memory and no cooling-off. `TOWN_DEMOGRAPHY` keys the start count, cap,
+spacing and would-borrow share by town id, the same approach as the livelihood mix; Ashcombe
+starts at 2,000. `world.town.population` is derived state rewritten whenever the register
+changes, and it is what the account maximum reads as the town limit.
 
 ## The living rival
 
@@ -666,49 +704,66 @@ tomorrow's weather draw, before trust, leaving and visit scheduling; that fixed 
 single daily transition draw. The transition matrix is deliberately persistent: strong/steady
 usually hold, soft usually holds but can improve or worsen, and slump usually persists but has no downward or direct-to-strong exit, so recovery passes
 back through soft or steady. The local economy changes no customer arrival probabilities
-directly; it scales loan asks, trouble-day default chances, recovery amounts, borrower-pool
+directly; it scales loan asks, trouble-day default chances, recovery amounts, would-borrow flag
 growth and repayment cooling-off as described in their owning sections, and is otherwise a
 plain HUD label.
 
-Loan demand is population-driven rather than an aggregate rate: `world.borrowers` holds a latent
-pool seeded at creation (300 members, or drawn once at load for pre-population saves). Each member
+Loan demand is register-driven rather than an aggregate rate: there is no borrower pool, only
+the town. A share of residents carry the hidden `wouldEverBorrow` flag — 15% at creation
+(`BORROWER_POOL_SIZE` over the starting 2,000), calibrated so the starting count matches the
+retired pool of 300 in expectation. Every resident
 carries a hidden raw rate threshold — triangular over 550-850bps, centred on the rival rate. The
 effective acceptance threshold adds +150bps for hidden medium creditworthiness or +600bps for hidden
 high creditworthiness and clamps at 2,000bps, without consuming another PRNG draw. The raw pre-shift
 threshold also determines the borrower's adverse-selection multiplier through the pure exported
 `toleranceDefaultFactorBps`: fixed-point integer arithmetic over the 550-850bps range, running from
-0.67 at the bottom through 1.0 at the centre to 1.33 at the top. At approval a population loan's stored
+0.67 at the bottom through 1.0 at the centre to 1.33 at the top. At approval a resident-linked loan's stored
 `baseDefaultChance` is the hidden-truth class base multiplied by that factor; the legacy walk-in seam
 keeps factor 1.0. Neither the factor nor the underlying p is stored as separate state or exposed in a
-snapshot. The borrower is in
-the market while the advertised low band rate is at or below that effective threshold, they hold no active loan, any post-repayment
-cooling-off has elapsed (90 days scaled by personality, repayment count and the repayment-day economy, clamped to 21-120), and they are not inside a rate-refusal, repayment or defaulter cooling-off. Each in-market
-borrower rolls a small per-visit probability every tick of the arrival window, so demand is uncertain
-at fixed rates and finite under sustained lending. Active loans link back to their borrower
-(`loan.borrowerId`, null on migrated legacy loans); midnight repayment starts the cooling-off — sized by `repaymentCoolingOffDays` from the borrower's
+snapshot. The resident is in
+the market while they would ever borrow at all, the advertised low band rate is at or below that
+effective threshold, they hold no active loan, any post-repayment
+cooling-off has elapsed (90 days scaled by personality, repayment count and the repayment-day economy, clamped to 21-120), and they are not inside a rate-refusal, repayment or defaulter cooling-off. Bank
+affiliation never enters the rule: Castlegate's customers apply at the player's bank exactly as
+its own do. Each in-market
+resident rolls a small per-visit probability every tick of the arrival window, so demand is uncertain
+at fixed rates and finite under sustained lending; a resident already inside the bank does not
+roll again. The per-tick loop never scans the whole town: `town.borrowerFlaggedPositions` mirrors
+the ascending register positions of flagged residents, rebuilt wherever a flag changes and
+validated exactly in saves, so iterating it draws in precisely the order a whole-register scan
+would. Active loans link back to their borrower
+(`loan.borrowerId`, null on the legacy walk-in seam); midnight repayment starts the cooling-off — sized by `repaymentCoolingOffDays` from the borrower's
 personality, their count of repaid outcomes including the one just recorded, and the local economy
 condition in force on the repayment day — and
 midnight write-off starts the 730-day defaulter
-cooling-off, after which defaulters return to the market. A slow midnight refresh keeps the long game alive well below sustainable lending throughput.
-The refresh chance is earned rather than flat: the base 0.3 entrants/day scaled by the trust
+cooling-off, after which defaulters return to the market. A slow midnight growth keeps the long game alive well below sustainable lending throughput.
+Growth means an existing resident starts considering a loan, never a new person being invented:
+the chance is earned rather than flat — the base 0.3 conversions/day scaled by the trust
 ratio (`trustAppealFactor(trust) / trustAppealFactor(STARTING_TRUST)`, exactly 1.0 at the
 starting trust) and the local-economy growth factor (strong 1.25, steady 1.0, soft 0.75, slump
-0.5), hard-capped at 0.95 so demand never becomes near-certain, with at most one new borrower a
-day and an absolute pool ceiling of 600 (`BORROWER_POOL_MAX`). Population processing runs before
+0.5), hard-capped at 0.95 so demand never becomes near-certain — with at most one conversion a
+day and an absolute ceiling of 600 flag-holders (`BORROWER_POOL_MAX`) the conversion never
+crosses. When the chance hits, a second draw picks who gains the flag, weighted by the borrower
+personality weights among the unflagged; newcomers arriving through the arrival stream draw
+their own flag at the same 15% share whatever the count. Flag-growth processing runs before
 the town/economy midnight update in `step.ts`, so it reads the trust and economy in force during
 the day just ended; exactly one generator draw is consumed every midnight, in the same position
 as the retired flat rule, even when the ceiling binds. At the starting trust in a steady economy
-the chance is exactly 0.3 and behaviour is bit-identical to the flat rule until the ceiling
-binds. `borrowers.ts` is a leaf module: it owns the pool mechanics over structural world slices
-and never imports `world.js` — the trust appeal factor lives in the tiny `trust.ts` leaf so the
+the chance is exactly the retired flat 0.3. `residents.ts` owns the register — generation, the
+unique-name rule, arrivals, the flag lifecycle and the market reads — and `borrowers.ts` keeps
+the slim pure credit primitives: the hidden-trait draws, the interview noise, the memory window
+and the cooling-off arithmetic. Both are leaf modules over structural world slices and neither
+imports `world.js` — the trust appeal factor lives in the tiny `trust.ts` leaf so the
 dependency direction stays acyclic.
 
-Credit memory lives on the borrower: `creditworthiness` is the hidden persistent truth (45/30/25
+Credit memory lives on the resident: `creditworthiness` is the hidden persistent truth (45/30/25
 low/medium/high at creation, fixed for life) and never reaches any UI-visible form. It sets the class
 base default chance, which adverse selection then scales within the class as described above. `means` is a second hidden persistent trait in [0,1], centred at
 0.68/0.45/0.22 for low/medium/high creditworthiness with triangular ±0.45 noise clamped to the
 unit interval. It is recoverable wealth, not credit truth: it affects recovery amounts and the
-size of the borrower's loan ask, and is never visible to players. `assessments` and `creditOutcomes` are the permanent dated memory. The
+size of the borrower's loan ask, and is never visible to players. `assessments` and `creditOutcomes` are the permanent dated memory, and because they sit on the
+person rather than the product, a saver who later applies — or a borrower who later opens an
+account — is underwritten with everything the bank already knows. The
 interview draws a noisy assessment using the interviewing officer's accuracy: correct probability
 is piecewise linear at 40%/60%/90% for ratings 0/50/100. Edge-truth misses split 75% neighbouring
 band and 25% far band; medium-truth misses split evenly. At rating 50 this is exactly the legacy
@@ -724,12 +779,12 @@ decision band selects the quote from `world.loanRatesBps`. The quote happens aft
 minimum-reserve checks; if it exceeds the effective hidden threshold the result is
 `declined-terms` with reason `rate`, a 14-day cooling-off and no loan/default path.
 `LoanApplication.assessment` and `ActiveLoan.assessment` are display evidence; legacy `risk` keys in
-saves migrate to them. Migration draws creditworthiness per pool member at load and reconstructs
-memory assessments from active loans where linked; pre-change outcomes left no trace.
+saves migrate to them.
 
 Every person — borrowers and savers alike — carries a `livelihood`, one of four groups
-(trades-and-works, shops-and-market, public-jobs, farming), drawn once at creation from the
-independent `livelihoodPrng` stream and fixed for life. The group mix is town data keyed by town
+(trades-and-works, shops-and-market, public-jobs, farming), drawn once when the person is
+created — from the independent `livelihoodPrng` stream for the starting register, from the
+arrival stream for newcomers — and fixed for life. The group mix is town data keyed by town
 id (`TOWN_LIVELIHOOD_MIXES` in `livelihoods.ts`, a leaf module), so adding a town is a data
 change; Ashcombe is 45/25/15/15, the working town's blue-collar majority. `world.livelihoodShocks`
 holds the downturn machinery: at most one rumour and one shock at a time, the scheduled extra
@@ -784,11 +839,17 @@ failure counts as turned away; withdrawal and closure visits turned away for lac
 counter, working teller or route also count one refused withdrawal. Save version 16 validates the
 services, current fee, town product totals, pending visit products, account product/opening day,
 customer products, weather, every person's name and personality, account moods, and each
-branch's existing state. Leaver pending visits must carry the same person as their account.
+branch's existing state. Every pending visit carries a resident id that must resolve to the
+register with the person copy matching the resident, and account-tied visits must belong to
+that resident's own account.
 
 ## Customers and queues
 
-`SAVE_VERSION` 37 changes no state shape: adverse selection is derived deterministically at approval
+`SAVE_VERSION` 48 removes the latent borrower pool and the fixed population in favour of the
+town register: the residents list on the town state, accounts and visits tied to residents by
+id, the borrower-flag position mirror, the arrival stream and the next-resident counter. There
+is no conversion: version 47 and older saves and replay exports are rejected rather than
+inventing people for a town already in flight. `SAVE_VERSION` 37 changes no state shape: adverse selection is derived deterministically at approval
 from the already-persisted raw borrower rate threshold and folded into the already-persisted loan
 `baseDefaultChance`. Replays containing loans would re-simulate differently, so version 36 and older
 saves and replay exports are rejected with no migration. `SAVE_VERSION` 36 replaced the predetermined
@@ -858,7 +919,8 @@ Version 11 stored one vault cash ledger
 account and one pending cash order per branch; earlier version 9 added lending state on top of version 8, which added plain-data customers, banking state, the next customer/queue/account
 numbers, pending cash orders, interest remainders, and today/yesterday customer figures.
 Customers store position, status, assigned counter, arrival tick, queue ordinal, waiting and
-patience, service timing, visit type, account reference, transaction type and amount, remaining
+patience, service timing, visit type, account reference, resident and borrower references,
+transaction type and amount, remaining
 path and target/layout revision, route-failure revision/target, and leaving/unstaffed
 timestamps. These are deliberate world data so save/reload remains exact. No migration exists.
 
@@ -930,8 +992,9 @@ still one per place, subject to the usual unstaffed timeout.
 Loan applicants use a separate movement access. Chairs block them except the rear chair of the
 desk they are heading to and any chair they are already on (they may always leave their chair).
 They may enter only offices that contain a usable loan desk; banking halls remain public and vault
-doors stay closed. Other customers cannot enter offices. Applicants arrive 4 per expected day
-inside the same hours and midday doubling as other visits, queue with 30–60 minute patience, and
+doors stay closed. Other customers cannot enter offices. Applicants arrive inside the same
+hours and midday doubling as other visits, driven by the per-resident demand loop described in
+the town section, queue with 30–60 minute patience, and
 the base interview takes 20–40 minutes in the rear chair before the interviewing officer's speed
 multiplier (the same 140%/100%/60% duration mapping as teller service). No money moves. Loan figures (arrived,
 interviewed, gave up, turned away, unserved at closing) are recorded in separate
@@ -943,14 +1006,19 @@ tiles, and a layout change either re-paths applicants or sends them home, so nob
 
 `loans.set-rate` (100–2000 basis points in steps of 25, starting at 700), `loans.set-strictness`
 (`strict`/`normal`/`loose`, starting `normal`) and `loans.set-minimum-reserve` (whole pounds,
-starting £10,000) are free settings commands in the same shape as the savings settings. The
-expected number of loan applicants per day is 4 times a rate multiplier: 1, less 0.10 per
-percentage point above the rival loan rate (700), plus 0.20 per point below, clamped to [0.1, 2].
+starting £10,000) are free settings commands in the same shape as the savings settings. There
+is no aggregate applicant-expectation curve any more: applicant flow is the register demand
+described in the town section, the advertised low band rate deciding who is in the market at
+all.
 
 When a loan interview finishes, `decideLoanApplication` in `packages/sim/src/loans.ts` — the
 single decision point, so a later milestone can let the player override some outcomes — draws
-the ask, term (28, 56 or 84 days) and risk (low 45%, medium 30%, high 25%) from the seeded
-generator. The ask follows the borrower: a population borrower asks a uniform whole-hundred
+the ask and the term (28, 56 or 84 days) from the seeded generator. The applicant's true
+creditworthiness is not drawn here: a register borrower carries it as a hidden persistent
+trait (45/30/25 low/medium/high at creation), the interview produces only the noisy assessment
+described in the credit-memory section, and the legacy walk-in seam draws a one-off
+creditworthiness in the same proportions. The ask follows the borrower: a borrower from the
+register asks a uniform whole-hundred
 amount between £1,000 and a per-borrower maximum that scales with their hidden means
 (£5,200 base plus £21,350 times means, before the economy factor) and with the local economy
 (`localEconomyLoanAskFactor`: strong 1.15, steady 1.0, soft 0.85, slump 0.7 — deliberately a
@@ -969,17 +1037,22 @@ committed shipment fees minus the offered amount must not fall below the minimum
 Approved loans
 post a double-entry transfer from `central-bank-reserves` to the `loans` asset account at the
 current rate, fixed for that loan; the application is recorded (day, requested amount, offered
-amount, term, risk, rate,
-result, reason) in a log capped at the latest 200.
+amount, term, assessment, rate,
+result, reason, borrower id) in a log capped at the latest 200.
 
-Default behaviour is drawn at approval: low/medium/high loans default with 2%/8%/60% probability
-over the whole term, on a uniformly drawn day of the term. All of those original draws use the
-legacy `prng` stream in their old positions. When and only when the loan is drawn to default,
-the independent `creditPrng` then draws or copies the borrower means, a recovery noise value and
-a whole-day delay (`7 + floor(u * 36)`, therefore 7–42 inclusive). Pool borrowers reuse their
-persistent means without consuming a means draw; walk-ins without a borrower record consume a
-one-off means draw first. Recovery inputs are stored on `ActiveLoan` exactly like the default
-flag and day.
+Default behaviour is drawn at approval: every approved loan draws a hidden stress value uniform
+in [0,1) and a uniformly drawn trouble day of its term, both from the legacy `prng` stream —
+the stress draw sits in the exact position of the retired verdict draw, and the trouble-day
+draw is unconditional. The verdict itself is no longer predetermined: on the trouble day the
+loan defaults if its stress value falls below the stored `baseDefaultChance` — the hidden-truth
+class base (2%/6%/18% for low/medium/high), scaled for register borrowers by the
+adverse-selection factor — multiplied by the local-economy factor in force that day; otherwise
+it is never tested again. Recovery inputs are drawn for every approved loan, since any loan can
+default once the economy weighs in: the independent `creditPrng` copies or draws the borrower
+means, then a recovery noise value and a whole-day delay (`7 + floor(u * 36)`, therefore 7–42
+inclusive). Register borrowers reuse their persistent means without consuming a means draw;
+walk-ins without a borrower record consume a one-off means draw first. Recovery inputs are
+stored on `ActiveLoan` exactly like the stress value and trouble day.
 
 `processLoansMidnight` runs at minute 0: each active loan pays interest on its outstanding
 balance at annual rate / 28 days using the same integer remainder method as savings interest
@@ -1106,7 +1179,7 @@ another branch's results. Vault capacity and account capacity are bank-wide tota
 all branches. A usable vault is a valid vault with positive reachable-safe capacity. Vault capacity
 is £100,000 per reachable safe in valid vaults. Account capacity is 100 accounts per filing
 cabinet in valid offices. The account maximum is the lowest of account capacity, the player
-limit, and the town limit of 2,000. Account opening is checked again when service completes;
+limit, and the town's live population. Account opening is checked again when service completes;
 without a usable vault or room, no account opens and the applicant is counted lost.
 
 Costs are paid from reserves first and vault cash second, while affordability uses their sum.
@@ -1145,7 +1218,7 @@ closing account loses its fraction of a penny.
 `serialise(world)` writes a versioned JSON envelope:
 
 ```json
-{ "version": 20, "world": { "...": "..." } }
+{ "version": 48, "world": { "...": "..." } }
 ```
 
 `deserialise(text)` validates the version and reconstructs a normalized plain-data world. It
@@ -1162,13 +1235,18 @@ account products/ids/balances/opening days, account numbering, per-product depos
 equality, customer visit type/product/transaction type/amount,
 unserved applicant, holder and loan visit shapes, missing or negative daily money figures, loan daily figures, staff roles, looks and role-correct workstation references, candidate-pool slots/candidates/refills/counter/PRNG, customer/account
 reference uniqueness and existence, pending-order and remainder ranges, town product totals, and
-vault cash capacity.
+vault cash capacity. The register invariants are checked exactly: unique resident ids, unique
+full names, the population figure matching the register length, the borrower-flag mirror equal
+to the ascending positions of the flagged residents, every account's owner resolving to a
+resident whose bank is `'you'` and who matches the account's person copy in name, personality
+and livelihood, every pending visit's resident resolving with a matching person copy, and the
+next resident number sitting above every existing id.
 Loan applicants walking in or leaving may transiently stand on any chair (for example the applicant
 chair of a desk that was just removed or whose officer was fired), but a queuing or interviewed
 applicant may only ever be on the rear chair of the desk their `counterId` references; any other
 chair position is rejected as outside the allowed customer floor. Unsupported versions and
 malformed saves throw errors. No migration path exists: each version increase — most recently
-version 24's staff-pool addition — leaves older saves unsupported.
+version 48's town register — leaves older saves unsupported.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object
 keys, then hashes it with 64-bit FNV-1a. The hash is stable across object key insertion order
@@ -1268,7 +1346,8 @@ after drawers are filled and shows the drawer total beside the inputs. A plain-E
 warning appears when vault cash plus the cash in staffed drawers is below the sum of those drawers'
 refill targets, using the same simulation refill-plan helper as the cash rule and the real morning
 refill to decide which counters are staffed. The Town panel shows
-the branch plot name and its joiner effect. React reads formatted
+the population and how it splits between the two banks, the branch plot name and its joiner
+effect. React reads formatted
 snapshot values and changes banking state only through simulation commands; it does not inspect
 or mutate ledger internals.
 
@@ -1296,6 +1375,10 @@ table, never the panel. The Lending panel's assessed-risk table is transposed �
 rows, the three bands as columns — because eight columns of mixed counts and money cannot fit
 240px readably while three bands can; the data is unchanged. Its band-rates help text opens on
 hover or focus of its heading like every other help text, rather than rendering permanently.
+The same panel reads the register two ways: the count of residents currently in the market at
+the advertised low rate against the town's population (`countInMarketResidents`, the honest
+replacement for the retired noiseless demand multiplier), and the count and outstanding
+principal of active loans whose borrower still banks with Castlegate.
 
 The filing-cabinet warning is display-only derivation over figures the snapshot already carried,
 owned by `filingDisplay.ts`: the amber count from 90% of cabinet capacity, the red full notice,
@@ -1483,7 +1566,7 @@ Staff use their simulation-owned cosmetic `look` modulo the available role picks
 staff-menu portrait are the same person. Customers are split into two pick lists,
 `customer-everyday` (tradespeople, workers and casual clothes) and `customer-smart` (suits and
 office wear), because most people visit a small market-town bank in everyday clothes while loan
-applicants dress up to look solvent. The choice is keyed by the population person's name, never
+applicants dress up to look solvent. The choice is keyed by the resident's name, never
 the per-visit customer id, so one person keeps the same everyday look on every casual visit and
 the same smart look on every loan visit. About 1 in 11 people (`hash(name + "|dress") % 11 === 0`)
 dress smart every day; everyone else uses the everyday list for non-loan visits. Loan applicants

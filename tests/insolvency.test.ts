@@ -19,7 +19,7 @@ import {
   type World,
 } from '@reserve/sim';
 import { buildOperatingBranch, send } from './helpers/m5Branches.js';
-import { testPerson } from './helpers/people.js';
+import { allocateResidentOwner } from './helpers/residents.js';
 
 const TICKS_PER_DAY = 1440;
 
@@ -231,11 +231,13 @@ function operatingWorldWithLeaver(
     ]);
     expect(getCashBalance(world)).toBe(cashLeftPence);
   }
+  const owner1 = allocateResidentOwner(world);
   world.savingsAccounts.push({
     id: 'account-1',
     product: 'savings',
     openedDay: 1,
-    person: testPerson(),
+    residentId: owner1.id,
+    person: { ...owner1.person },
     mood: 70,
     balance: toMoney(50_000),
     interestRemainder: 0,
@@ -244,12 +246,17 @@ function operatingWorldWithLeaver(
     leaving: true,
   });
   if (shutDoors) send(world, { type: 'asset.sell', x: 4, y: 4, branchId: 'branch-1' });
+  const owner = world.town.residents.find(
+    (resident) => resident.id === world.savingsAccounts[0]?.residentId,
+  );
+  if (owner === undefined) throw new Error('fixture account owner missing');
   world.town.pendingVisits = [
     {
       kind: 'leaver',
       product: 'savings',
       accountId: 'account-1',
-      person: testPerson(),
+      residentId: owner.id,
+      person: { ...owner.person },
       minute: 10 * 60,
     },
   ];

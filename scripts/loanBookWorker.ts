@@ -1,7 +1,7 @@
 import { parentPort } from 'node:worker_threads';
 
 import {
-  countInMarketBorrowers,
+  countInMarketResidents,
   createWorld,
   getActiveBranch,
   getDepositsBalance,
@@ -246,7 +246,7 @@ function makeDailyLine(
     savingsRateBps: world.savingsRateBps,
     loanRateBps: world.loanRatesBps.low,
     strictness: world.loanStrictness,
-    inMarketBorrowers: countInMarketBorrowers(world),
+    inMarketBorrowers: countInMarketResidents(world),
   };
 }
 
@@ -374,7 +374,7 @@ function adaptIfNeeded(
     pendingCashOrder: branch.pendingCashOrderPence,
     savingsRateBps: state.world.savingsRateBps,
     loanRateBps: state.world.loanRatesBps.low,
-    inMarketBorrowers: countInMarketBorrowers(state.world),
+    inMarketBorrowers: countInMarketResidents(state.world),
     daysSinceSavingsRateChange: day - lastChangeDays.savingsRate,
     daysSinceLoanRateChange: day - lastChangeDays.loanRate,
   });

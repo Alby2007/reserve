@@ -186,8 +186,12 @@ describe('applicationMemoryDeclineDay', () => {
 
 describe('inMarketBorrowersText', () => {
   it('formats the in-market borrower count', () => {
-    expect(inMarketBorrowersText(142, 318)).toBe('142 borrowers in market, of 318 in town');
-    expect(inMarketBorrowersText(0, 300)).toBe('0 borrowers in market, of 300 in town');
+    expect(inMarketBorrowersText(142, 318)).toBe(
+      '142 borrowers in market, of 318 who would ever borrow',
+    );
+    expect(inMarketBorrowersText(0, 300)).toBe(
+      '0 borrowers in market, of 300 who would ever borrow',
+    );
   });
 });
 

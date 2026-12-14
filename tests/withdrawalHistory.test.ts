@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ACCOUNT_IDS,
   applyCommand,
   busyDayWithdrawalsPence,
   createWorld,
   deserialise,
   getActiveBranch,
   hashWorld,
+  postTransaction,
   replay,
   serialise,
   step,
@@ -18,6 +20,7 @@ import {
   type World,
 } from '@reserve/sim';
 import { stripInsolvencyState } from './helpers/stripInsolvency.js';
+import { allocateResidentOwner } from './helpers/residents.js';
 import { buildPaceBank, paceBankCommands } from '../scripts/paceBank.ts';
 
 // Determinism snapshot hashes for the pace-bank scenario below, captured
@@ -36,22 +39,27 @@ import { buildPaceBank, paceBankCommands } from '../scripts/paceBank.ts';
 // capitalises less and every downstream balance differs from day 1.
 // Re-captured by .artifacts/wallprice/captureParity.ts, which reproduced the
 // previous pins exactly at the old price first.
+// Town-register milestone: replacing the borrower pool with the persistent
+// 2,000-resident register reseated creation-time draws and every downstream
+// sequence. The values below were re-captured after that migration with
+// exactly this scenario and stripping pipeline; they are within-version
+// regression pins, not cross-version evidence.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  '1:day1': '83897f8911a9b8dd',
-  '1:day2': '2285999bcb1a8b2f',
-  '1:day3': '9291387852cfc15f',
-  '1:day4': 'e52ffe827cd4c2cf',
-  '1:day5': 'b97e36ac3dd418a5',
-  '4:day1': 'c901993e4542dbed',
-  '4:day2': 'd307b4e73d4876e1',
-  '4:day3': '6b11dd569aea7a76',
-  '4:day4': '51fb6258ecb2f1d0',
-  '4:day5': 'caa140e358519869',
-  '3:day1': '52682f88520d6073',
-  '3:day2': '6e8478476055388d',
-  '3:day3': 'c9f087d9b712209a',
-  '3:day4': 'ac41fae02f0dacdf',
-  '3:day5': '13eb4baab5f43962',
+  '1:day1': '541d45d8332727ad',
+  '1:day2': '61ef80791b99e06b',
+  '1:day3': 'e4354f8f12ba3d3f',
+  '1:day4': '228256c9daedee20',
+  '1:day5': '584ff25de0f08db0',
+  '4:day1': '5445336f0e8b48f6',
+  '4:day2': 'aa0f988bc2845da1',
+  '4:day3': 'b36e5f20d130336a',
+  '4:day4': '17e91db7ead56bcf',
+  '4:day5': 'ed5bcf29f3a8d06d',
+  '3:day1': 'ecf094e8220871e2',
+  '3:day2': '9961bbf1745e34ac',
+  '3:day3': 'caf2af1f38764a9b',
+  '3:day4': '2ff85d3bf94c0424',
+  '3:day5': 'cb7d37c25b57f5bf',
 };
 
 function send(world: World, command: Command): SimEvent[] {
@@ -337,6 +345,7 @@ describe('withdrawal history records cash actually paid', () => {
             kind: 'leaver',
             product: account.product,
             accountId: account.id,
+            residentId: account.residentId,
             person: account.person,
             minute: time.minuteOfDay + 2,
           });
@@ -428,6 +437,7 @@ describe('withdrawal history edge cases', () => {
           kind: 'part-move',
           product,
           accountId,
+          residentId: account.residentId,
           person,
           minute: time.minuteOfDay + 2,
           amountPence: partMovePence,
@@ -439,6 +449,7 @@ describe('withdrawal history edge cases', () => {
           kind: 'leaver',
           product,
           accountId,
+          residentId: account.residentId,
           person,
           minute: time.minuteOfDay + 2,
         });
@@ -514,7 +525,35 @@ describe('withdrawal history edge cases', () => {
     while (world.tick < 1440 * 3) stepTracked();
 
     // A leaver closure for a fat account, far above the £200 notice threshold:
-    // the visit books for tomorrow instead of paying today.
+    // the visit books for tomorrow instead of paying today. The fixture owns
+    // the account through a real register resident, exactly as validation
+    // requires, and posts the cash and liability together so the ledger stays
+    // balanced; the edge case does not depend on organic account growth.
+    const owner = allocateResidentOwner(world);
+    const fixtureBalancePence = 500_000;
+    const depositResult = postTransaction(world.ledger, world.tick, 'Test deposit', [
+      { accountId: 'cash-branch-1', amount: toMoney(fixtureBalancePence) },
+      { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-fixtureBalancePence) },
+    ]);
+    expect(depositResult.ok).toBe(true);
+    const accountId = `account-${world.nextSavingsAccountNumber}`;
+    world.nextSavingsAccountNumber += 1;
+    world.savingsAccounts.push({
+      id: accountId,
+      product: 'savings',
+      openedDay: worldTimeAtTick(world.tick).day,
+      residentId: owner.id,
+      person: { ...owner.person },
+      mood: 70,
+      balance: toMoney(fixtureBalancePence),
+      interestRemainder: 0,
+      cashPaidTodayPence: 0,
+      lastPartMoveDay: null,
+      leaving: false,
+    });
+    const account = world.savingsAccounts.find((candidate) => candidate.id === accountId);
+    if (account === undefined) throw new Error('fixture account missing');
+
     let injected = false;
     let bookedSeen = false;
     let collectedSeen = false;
@@ -523,20 +562,16 @@ describe('withdrawal history edge cases', () => {
     while (world.tick < endTick && !collectedSeen) {
       const time = worldTimeAtTick(world.tick);
       if (!injected && time.minuteOfDay >= 9 * 60 && time.minuteOfDay < 12 * 60) {
-        const account = world.savingsAccounts.find(
-          (candidate) => !candidate.leaving && candidate.balance >= 200_000,
-        );
-        if (account !== undefined) {
-          account.leaving = true;
-          world.town.pendingVisits.push({
-            kind: 'leaver',
-            product: account.product,
-            accountId: account.id,
-            person: account.person,
-            minute: time.minuteOfDay + 2,
-          });
-          injected = true;
-        }
+        account.leaving = true;
+        world.town.pendingVisits.push({
+          kind: 'leaver',
+          product: account.product,
+          accountId: account.id,
+          residentId: account.residentId,
+          person: account.person,
+          minute: time.minuteOfDay + 2,
+        });
+        injected = true;
       }
       stepTracked();
       if (world.customerFiguresToday.withdrawalsBooked > 0) bookedSeen = true;

@@ -565,5 +565,6 @@ describe('building saves and invariants', () => {
         expectPremisesInvariant(world);
       }
     }
-  });
+    // Seeded build sequences over a 2,000-resident world need a longer budget under load.
+  }, 30_000);
 });

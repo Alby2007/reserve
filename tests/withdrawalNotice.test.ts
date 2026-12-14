@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { testPerson } from './helpers/people.js';
+import { allocateResidentOwner } from './helpers/residents.js';
 import {
   applyCommand,
   createWorld,
@@ -94,11 +94,13 @@ describe('notice threshold validation', () => {
     // Ten accounts, balances £1,000..£10,000: nearest-rank ceil(0.9 x 10) = 9,
     // the £9,000 entry — itself an exact £500 multiple.
     for (let index = 0; index < 10; index += 1) {
+      const owner = allocateResidentOwner(world);
       world.savingsAccounts.push({
         id: `acct-${index}`,
         product: 'savings',
         openedDay: 1,
-        person: testPerson(),
+        residentId: owner.id,
+        person: { ...owner.person },
         mood: 70,
         balance: toMoney((index + 1) * 100_000),
         interestRemainder: 0,
@@ -115,11 +117,13 @@ describe('notice threshold validation', () => {
     // 11 accounts, £1,000..£11,000: rank ceil(9.9) = 10 -> the £10,000
     // entry, NOT the £11,000 maximum an interpolating method would reach.
     for (let index = 0; index < 11; index += 1) {
+      const owner = allocateResidentOwner(world);
       world.savingsAccounts.push({
         id: `acct-${index}`,
         product: 'savings',
         openedDay: 1,
-        person: testPerson(),
+        residentId: owner.id,
+        person: { ...owner.person },
         mood: 70,
         balance: toMoney((index + 1) * 100_000),
         interestRemainder: 0,
@@ -135,11 +139,13 @@ describe('notice threshold validation', () => {
     const world = createWorld({ seed: 9 });
     // A single £934 balance is the 90th percentile: 93_400 pence rounds
     // down to £900 (90_000), below the floor — so £2,000 applies.
+    const owner = allocateResidentOwner(world);
     world.savingsAccounts.push({
       id: 'acct-1',
       product: 'savings',
       openedDay: 1,
-      person: testPerson(),
+      residentId: owner.id,
+      person: { ...owner.person },
       mood: 70,
       balance: toMoney(93_400),
       interestRemainder: 0,
@@ -152,11 +158,13 @@ describe('notice threshold validation', () => {
 
   it('rounds a large percentile down to the £500 step without hitting the cap', () => {
     const world = createWorld({ seed: 9 });
+    const owner = allocateResidentOwner(world);
     world.savingsAccounts.push({
       id: 'acct-1',
       product: 'savings',
       openedDay: 1,
-      person: testPerson(),
+      residentId: owner.id,
+      person: { ...owner.person },
       mood: 70,
       balance: toMoney(587_654),
       interestRemainder: 0,
@@ -170,11 +178,13 @@ describe('notice threshold validation', () => {
 
   it('caps at £1,000,000 and defaults to £2,000 with no accounts', () => {
     const rich = createWorld({ seed: 9 });
+    const owner = allocateResidentOwner(rich);
     rich.savingsAccounts.push({
       id: 'acct-1',
       product: 'savings',
       openedDay: 1,
-      person: testPerson(),
+      residentId: owner.id,
+      person: { ...owner.person },
       mood: 70,
       balance: toMoney(500_000_000),
       interestRemainder: 0,

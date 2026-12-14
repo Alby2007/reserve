@@ -20,8 +20,11 @@ import {
   type Personality,
   type World,
   leaverCapShare,
+  pickJoinerResident,
+  type PendingTownVisit,
 } from '@reserve/sim';
 import { buildOperatingBranch, send } from './helpers/m5Branches.js';
+import { allocateResidentOwner, joinerVisitFor } from './helpers/residents.js';
 
 function openWorld(seed = 5): World {
   const world = createWorld({ seed, startingCash: 80_000_000 });
@@ -47,11 +50,16 @@ function addAccount(
     { accountId: ledgerId, amount: toMoney(-1_000) },
   ]);
   expect(deposit.ok).toBe(true);
+  // Accounts belong to real register residents now, and validation requires
+  // the account's person copy to match the resident exactly — so a fixture
+  // that wants a personality must allocate a resident who genuinely has it.
+  const owner = allocateResidentOwner(world, personality, product);
   world.savingsAccounts.push({
     id,
     product,
     openedDay: 1,
-    person: testPerson(personality),
+    residentId: owner.id,
+    person: { ...owner.person },
     mood,
     balance: toMoney(1_000),
     interestRemainder: 0,
@@ -93,6 +101,7 @@ function makeHolder(
     borrowerId: null,
     product: 'savings',
     accountId,
+    residentId: account?.residentId ?? null,
     person: account?.person ?? testPerson(),
     transactionType: 'deposit',
     transactionAmount: toMoney(1_000),
@@ -109,6 +118,22 @@ function makeHolder(
     arrivalEnd: 'south',
     departureEnd: null,
     ...overrides,
+  };
+}
+
+/** A leaver visit exactly as midnight scheduling writes it for the account:
+ *  the account owner's own resident id and person copy. */
+function leaverVisitFor(world: World, accountId: string, minute: number): PendingTownVisit {
+  const account = world.savingsAccounts.find((candidate) => candidate.id === accountId);
+  const owner = world.town.residents.find((resident) => resident.id === account?.residentId);
+  if (account === undefined || owner === undefined) throw new Error('fixture account missing');
+  return {
+    kind: 'leaver',
+    product: account.product,
+    accountId,
+    residentId: owner.id,
+    person: { ...owner.person },
+    minute,
   };
 }
 
@@ -146,21 +171,41 @@ describe('M6 part 3 people', () => {
     }
   });
 
-  it('raises the bargain share when the player price is better', () => {
-    const level = openWorld(22);
-    const levelCounts = collectJoinerPersonalities(level, 60);
-    const levelTotal = [...levelCounts.values()].reduce((sum, count) => sum + count, 0);
-    const levelBargain = (levelCounts.get('bargain') ?? 0) / levelTotal;
-
-    const better = openWorld(22);
-    send(better, { type: 'savings.set-rate', rateBps: 300 });
-    const betterCounts = collectJoinerPersonalities(better, 60);
-    const betterTotal = [...betterCounts.values()].reduce((sum, count) => sum + count, 0);
-    const betterBargain = (betterCounts.get('bargain') ?? 0) / betterTotal;
-    expect(betterBargain).toBeGreaterThan(levelBargain);
-    // Two full 60-day simulations: the wall-clock cost sits near the default
-    // timeout even unloaded, so the budget is explicit rather than flaky.
-  }, 30_000);
+  it('raises the bargain pick share when the player price is better', () => {
+    // The register makes joining a stock-flow problem: a better price pulls
+    // bargain-hunters in EARLIER, and because nobody is invented any more the
+    // eligible pool then drains of them — so a flat share over a long window
+    // cannot measure the tilt. What the price really moves is the nightly pick
+    // distribution itself, measured here by repeated picks over independent
+    // clones of the same frozen register — before any depletion can act.
+    const pickShare = (rateBps: number | null): number => {
+      const base = openWorld(22);
+      if (rateBps !== null) {
+        send(base, { type: 'savings.set-rate', rateBps });
+      }
+      // Sequential picks on one world: each pick consumes its draw but
+      // nothing else — nobody joins, nobody is excluded — so the sequence
+      // measures the frozen pick distribution, never the depletion.
+      let bargain = 0;
+      const iterations = 400;
+      for (let iteration = 0; iteration < iterations; iteration += 1) {
+        const picked = pickJoinerResident(base, 'savings', new Set());
+        expect(picked).not.toBeNull();
+        if (picked?.person.personality === 'bargain') bargain += 1;
+      }
+      return bargain / iterations;
+    };
+    const levelShare = pickShare(null);
+    // 300bps — inside the unclamped response range, the same price the
+    // pre-register version of this test used. At 700 both personality weights
+    // saturate the 2.5 clamp and the differential tilt disappears entirely.
+    const betterShare = pickShare(300);
+    expect(betterShare).toBeGreaterThan(levelShare + 0.01);
+    // The level-price share stays near the population's bargain base rate —
+    // price indifference means the pick is a population census, not a tilt.
+    expect(levelShare).toBeGreaterThan(0.05);
+    expect(levelShare).toBeLessThan(0.18);
+  });
 
   it('still expects eight savings and eight current joiners at level prices', () => {
     const world = openWorld(23);
@@ -189,28 +234,27 @@ describe('M6 part 3 people', () => {
   });
 
   it('gives impatient visitors about three fifths of the usual patience', () => {
+    // Joiners are real Castlegate residents now: each world injects the visit
+    // of a genuine resident of the personality under test. Both towns share
+    // the seed, so the patience draw is identical and only the personality
+    // multiplier can differ.
+    const castlegateWith = (world: World, personality: Personality) => {
+      const resident = world.town.residents.find(
+        (candidate) =>
+          candidate.bank === 'castlegate' && candidate.person.personality === personality,
+      );
+      if (resident === undefined) throw new Error(`no Castlegate ${personality} resident`);
+      return resident;
+    };
+
     const ordinary = openWorld(25);
-    ordinary.town.pendingVisits = [
-      {
-        kind: 'joiner',
-        product: 'savings',
-        accountId: null,
-        person: testPerson('ordinary'),
-        minute: 10 * 60,
-      },
-    ];
+    ordinary.town.pendingVisits = [joinerVisitFor(castlegateWith(ordinary, 'ordinary'), 10 * 60)];
     stepToTick(ordinary, 121);
     const ordinaryPatience = ordinary.branches[0].customers[0]?.patienceRemainingTicks;
 
     const impatient = openWorld(25);
     impatient.town.pendingVisits = [
-      {
-        kind: 'joiner',
-        product: 'savings',
-        accountId: null,
-        person: testPerson('impatient'),
-        minute: 10 * 60,
-      },
+      joinerVisitFor(castlegateWith(impatient, 'impatient'), 10 * 60),
     ];
     stepToTick(impatient, 121);
     const impatientPatience = impatient.branches[0].customers[0]?.patienceRemainingTicks;
@@ -287,15 +331,7 @@ describe('M6 part 3 mood', () => {
     const world = openWorld(33);
     addAccount(world, 'account-1', 'savings', 'ordinary', 70, true);
     world.branches[0].staff = [];
-    world.town.pendingVisits = [
-      {
-        kind: 'leaver',
-        product: 'savings',
-        accountId: 'account-1',
-        person: world.savingsAccounts[0]?.person ?? testPerson(),
-        minute: 10 * 60,
-      },
-    ];
+    world.town.pendingVisits = [leaverVisitFor(world, 'account-1', 10 * 60)];
     stepToTick(world, 10 * 60);
     expect(world.customerFiguresToday.turnedAway).toBe(1);
     expect(world.savingsAccounts[0]?.mood).toBe(45);
@@ -309,15 +345,7 @@ describe('M6 part 3 mood', () => {
       { accountId: ACCOUNT_IDS.reserves, amount: toMoney(1_000) },
     ]);
     expect(drain.ok).toBe(true);
-    world.town.pendingVisits = [
-      {
-        kind: 'leaver',
-        product: 'savings',
-        accountId: 'account-1',
-        person: world.savingsAccounts[0]?.person ?? testPerson(),
-        minute: 10 * 60,
-      },
-    ];
+    world.town.pendingVisits = [leaverVisitFor(world, 'account-1', 10 * 60)];
     stepToTick(world, 11 * 60);
     expect(world.customerFiguresToday.withdrawalsRefused).toBe(1);
     expect(world.savingsAccounts[0]?.mood).toBe(30);
@@ -336,15 +364,7 @@ describe('M6 part 3 mood', () => {
     const world = openWorld(36);
     addAccount(world, 'account-1', 'savings', 'ordinary', 2, true);
     world.branches[0].staff = [];
-    world.town.pendingVisits = [
-      {
-        kind: 'leaver',
-        product: 'savings',
-        accountId: 'account-1',
-        person: world.savingsAccounts[0]?.person ?? testPerson(),
-        minute: 10 * 60,
-      },
-    ];
+    world.town.pendingVisits = [leaverVisitFor(world, 'account-1', 10 * 60)];
     stepToTick(world, 10 * 60);
     expect(world.savingsAccounts[0]?.mood).toBe(0);
   });

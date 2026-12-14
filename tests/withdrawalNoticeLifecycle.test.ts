@@ -4,6 +4,9 @@ import {
   ACCOUNT_IDS,
   applyCommand,
   createWorld,
+  deserialise,
+  hashWorld,
+  serialise,
   getVaultCashBalance,
   getActiveBranch,
   postTransaction,
@@ -13,7 +16,7 @@ import {
   type World,
 } from '@reserve/sim';
 import { buildOperatingBranch } from './helpers/m5Branches.js';
-import { testPerson } from './helpers/people.js';
+import { allocateResidentOwner } from './helpers/residents.js';
 
 function stepToMinute(world: World, minuteOfDay: number): void {
   while (worldTimeAtTick(world.tick).minuteOfDay !== minuteOfDay) step(world);
@@ -44,11 +47,13 @@ function fixtureWorld(options: { balancePence: number; close?: boolean }): World
     { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-options.balancePence) },
   ]);
   expect(result.ok).toBe(true);
+  const owner = allocateResidentOwner(world);
   world.savingsAccounts.push({
     id: 'account-1',
     product: 'savings',
     openedDay: 1,
-    person: testPerson(),
+    residentId: owner.id,
+    person: { ...owner.person },
     mood: 70,
     balance: toMoney(options.balancePence),
     interestRemainder: 0,
@@ -56,17 +61,27 @@ function fixtureWorld(options: { balancePence: number; close?: boolean }): World
     lastPartMoveDay: null,
     leaving: true,
   });
+  // The manual push bypasses the opening path, so the id counter must be
+  // bumped by hand: serialization rejects a counter that does not exceed
+  // every existing account number.
+  world.nextSavingsAccountNumber = 2;
   return world;
 }
 
 function injectLeaverVisit(world: World): void {
   // Arrive at 10:00 tomorrow morning. Injecting after midnight means the
-  // midnight reset does not wipe the entry.
+  // midnight reset does not wipe the entry. The visit mirrors what midnight
+  // scheduling writes for a real leaver: the account's own resident and
+  // person copy.
+  const account = world.savingsAccounts.find((candidate) => candidate.id === 'account-1');
+  const owner = world.town.residents.find((resident) => resident.id === account?.residentId);
+  if (account === undefined || owner === undefined) throw new Error('fixture account missing');
   world.town.pendingVisits.push({
     kind: 'leaver',
     product: 'savings',
     accountId: 'account-1',
-    person: testPerson(),
+    residentId: owner.id,
+    person: { ...owner.person },
     minute: 9 * 60 + 5,
   });
 }
@@ -140,6 +155,14 @@ describe('booking lifecycle through real visits', () => {
 
   it('an unpayable collection is refused and rolls to the next day', () => {
     const world = fixtureWorld({ balancePence: 5_000_000 });
+    // Organic openings are noise here for the same reason organic lending
+    // is: their deposit traffic keeps the one teller walking cash back and
+    // forth while the collection customer waits, and an empty counter means
+    // no service and no refusal. Cap accounts at the fixture's one so the
+    // test exercises the refusal itself. The other tests in this suite need
+    // organic deposit cash to cover interest on paid collections, so the
+    // cap is scoped to this test.
+    applyCommand(world, { type: 'savings.set-account-limit', limit: 1 });
     stepToMinute(world, 8 * 60);
     injectLeaverVisit(world);
     const branch = getActiveBranch(world);
@@ -202,5 +225,40 @@ describe('booking lifecycle through real visits', () => {
     for (const visit of visits) {
       expect(visit.kind).toBe('collection');
     }
+  });
+
+  it('a save written with a collection visit still pending reloads byte-identically', () => {
+    // Regression: validation once accepted only joiner/leaver/part-move pending
+    // visits, so any save written between the midnight scheduling a collection
+    // and its arrival minute — ordinary play with notice active — could not
+    // reload. Build the real thing: a booking, then the midnight that turns it
+    // into a collection visit.
+    const world = fixtureWorld({ balancePence: 5_000_000 });
+    stepToMinute(world, 8 * 60);
+    injectLeaverVisit(world);
+    const branch = getActiveBranch(world);
+    const booked = stepUntil(
+      world,
+      () => branch.withdrawalBookings.some((booking) => booking.accountId === 'account-1'),
+      3 * 1440,
+    );
+    expect(booked).toBe(true);
+    // Through the next midnight: the collection is scheduled and still pending.
+    stepToMinute(world, 1);
+    stepToMinute(world, 2);
+    // Unconditional occurrence check — the save really does hold a collection
+    // visit, or the round-trip below proves nothing.
+    expect(
+      world.town.pendingVisits.some(
+        (visit) => visit.kind === 'collection' && visit.accountId === 'account-1',
+      ),
+    ).toBe(true);
+    const restored = deserialise(serialise(world));
+    expect(hashWorld(restored)).toBe(hashWorld(world));
+    expect(
+      restored.town.pendingVisits.some(
+        (visit) => visit.kind === 'collection' && visit.accountId === 'account-1',
+      ),
+    ).toBe(true);
   });
 });

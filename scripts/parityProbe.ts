@@ -34,7 +34,7 @@ for (const seed of seeds) {
   ];
   for (const command of extra) send(world, command);
   for (let index = 0; index < 960 * 30; index += 1) step(world);
-  const repaidCount = world.borrowers.reduce(
+  const repaidCount = world.town.residents.reduce(
     (total, borrower) =>
       total + borrower.creditOutcomes.filter((entry) => entry.outcome === 'repaid').length,
     0,

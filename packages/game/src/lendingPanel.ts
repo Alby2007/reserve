@@ -1,4 +1,5 @@
 import {
+  formatMoney,
   LOAN_MIN_AMOUNT_PENCE,
   recentHighRiskAssessmentDay,
   type LoanApplication,
@@ -101,10 +102,38 @@ export function applicationResultLabel(
   return 'Declined: not enough reserves';
 }
 
-/** Borrowers currently in the market at the player rate against the whole
- * latent town pool, e.g. "142 borrowers in market, of 318 in town". */
-export function inMarketBorrowersText(count: number, poolSize: number): string {
-  return `${count} borrowers in market, of ${poolSize} in town`;
+/**
+ * Lending to Castlegate customers: the count and outstanding principal of
+ * active loans whose borrower banks with the rival. Pure aggregation over
+ * already-resolved affiliations — the caller decides who banks where.
+ */
+export function countCastlegateLending(
+  loans: readonly { borrowerId: string | null; outstanding: Money }[],
+  banksWithCastlegate: (borrowerId: string) => boolean,
+): { count: number; outstandingPence: Money } {
+  let count = 0;
+  let outstandingPence = 0;
+  for (const loan of loans) {
+    if (loan.borrowerId === null || !banksWithCastlegate(loan.borrowerId)) continue;
+    count += 1;
+    outstandingPence += loan.outstanding;
+  }
+  return { count, outstandingPence: outstandingPence as Money };
+}
+
+/** The panel line, e.g. "To Castlegate customers: 7 loans, £41,200.00". */
+export function castlegateLendingText(count: number, outstandingPence: Money): string {
+  const noun = count === 1 ? 'loan' : 'loans';
+  return `To Castlegate customers: ${count} ${noun}, ${formatMoney(outstandingPence)}`;
+}
+
+/** Borrowers currently in the market at the player rate against everyone
+ * who would ever borrow, e.g. "142 borrowers in market, of 318 who would
+ * ever borrow". The second number is the demand universe — most of the
+ * town never borrows at any rate, so measuring against raw population
+ * would read as if the market were untapped when it is saturated. */
+export function inMarketBorrowersText(count: number, wouldEverBorrow: number): string {
+  return `${count} borrowers in market, of ${wouldEverBorrow} who would ever borrow`;
 }
 
 export interface RiskCounts {

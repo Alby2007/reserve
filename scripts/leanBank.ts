@@ -70,6 +70,11 @@ interface DaySnapshot {
   ownMoneyPence: number;
   loansOutstandingPence: number;
   depositsPence: number;
+  /** Open savings+current accounts — the customer-base measurement. */
+  accounts: number;
+  /** Town population: the constant on pre-register saves, the register's
+   *  length after the town-register milestone. */
+  population: number;
 }
 
 interface RunResult {
@@ -120,6 +125,9 @@ interface RunResult {
   closures: { count: number; amountPence: number };
   /** What the log blamed for closures, for the attribution check. */
   leaverDrivers: Record<string, number>;
+  /** Duplicate full names in the register at the run's end — the register's
+   *  uniqueness invariant, measured rather than assumed. Always zero. */
+  duplicateNames: number;
   snapshots: Record<number, DaySnapshot>;
   perDayPence: {
     loanInterest: number;
@@ -133,7 +141,7 @@ interface RunResult {
   };
 }
 
-const SAMPLE_DAYS = [14, 35, 60, 120] as const;
+const SAMPLE_DAYS = [14, 30, 35, 60, 120] as const;
 const HORIZON_DAY = 120;
 const PROBE_STARTING_CASH_PENCE = 50_000_000;
 
@@ -376,6 +384,8 @@ function snapshot(world: World): DaySnapshot {
     ownMoneyPence: getYourMoneyBalance(world),
     loansOutstandingPence: getTotalOutstandingLoans(world),
     depositsPence: getDepositsBalance(world),
+    accounts: world.savingsAccounts.length,
+    population: world.town.population,
   };
 }
 
@@ -569,7 +579,8 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   const groupOfBorrower = (borrowerId: string | null): string => {
     if (borrowerId === null) return 'other';
     return (
-      world.borrowers.find((candidate) => candidate.id === borrowerId)?.person.livelihood ?? 'other'
+      world.town.residents.find((candidate) => candidate.id === borrowerId)?.person.livelihood ??
+      'other'
     );
   };
   let minTrust = world.town.trust;
@@ -687,13 +698,15 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
             truth:
               application.borrowerId === null
                 ? null
-                : (world.borrowers.find((candidate) => candidate.id === application.borrowerId)
+                : (world.town.residents.find((candidate) => candidate.id === application.borrowerId)
                     ?.creditworthiness ?? null),
             rememberedHighDay:
               application.borrowerId === null
                 ? null
                 : latestHighAssessmentDayBefore(
-                    world.borrowers.find((candidate) => candidate.id === application.borrowerId),
+                    world.town.residents.find(
+                      (candidate) => candidate.id === application.borrowerId,
+                    ),
                     application.day,
                   ),
           });
@@ -758,6 +771,14 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     filledSnapshots[day] = snapshots[day] ?? finalSnapshot;
   }
   const elapsedDays = Math.max(world.tick / 1440, 1 / 1440);
+  const nameCounts = new Map<string, number>();
+  for (const resident of world.town.residents) {
+    nameCounts.set(resident.person.name, (nameCounts.get(resident.person.name) ?? 0) + 1);
+  }
+  let duplicateNames = 0;
+  for (const count of nameCounts.values()) {
+    if (count > 1) duplicateNames += 1;
+  }
   return {
     seed,
     closedDay,
@@ -774,6 +795,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     partMoves,
     closures,
     leaverDrivers,
+    duplicateNames,
     minTrust,
     staffQuits,
     elapsedDays,
