@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { loadGameArt } from '../packages/game/src/artState';
 import type { ArtCatalog } from '../packages/game/src/artCatalog';
-import { parsePeoplePicks } from '../packages/game/src/peopleArt';
+import {
+  parsePeoplePicks,
+  peopleFrameTexture,
+  peoplePickSource,
+} from '../packages/game/src/peopleArt';
 import {
   cosmeticPeopleLookIndex,
   facingFromMotion,
@@ -86,6 +90,146 @@ describe('parsePeoplePicks', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+});
+
+describe('parsePeoplePicks pixel-form picks', () => {
+  it('accepts cell and pixel forms in the same list and keeps them in order', () => {
+    const parsed = parsePeoplePicks(
+      JSON.stringify({
+        sheet: 'people.png',
+        cellPx: 64,
+        frames: 4,
+        roles: {
+          'customer-everyday': [[3, 5], { sheet: 'objects_d11_2.png', x: 832, y: 2784 }, [7, 9]],
+        },
+      }),
+    );
+    expect(parsed?.roles['customer-everyday']).toEqual([
+      [3, 5],
+      { sheet: 'objects_d11_2.png', x: 832, y: 2784 },
+      [7, 9],
+    ]);
+  });
+
+  it('drops a pixel pick naming a sheet the dev server cannot serve', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const parsed = parsePeoplePicks(
+        JSON.stringify({
+          sheet: 'people.png',
+          cellPx: 64,
+          frames: 4,
+          roles: {
+            'customer-everyday': [{ sheet: 'invented-no-such-sheet.png', x: 0, y: 0 }, [3, 5]],
+          },
+        }),
+      );
+      expect(parsed?.roles['customer-everyday']).toEqual([[3, 5]]);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('drops a pixel pick whose four frames run off its sheet, using the real sheet size', () => {
+    // objects_d11_2.png is really 4096 px square: four 64 px frames fit only
+    // when x + 256 <= 4096 and y + 64 <= 4096. The boundary entries are exact.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const parsed = parsePeoplePicks(
+        JSON.stringify({
+          sheet: 'people.png',
+          cellPx: 64,
+          frames: 4,
+          roles: {
+            'customer-everyday': [
+              { sheet: 'objects_d11_2.png', x: 3840, y: 4032 },
+              { sheet: 'objects_d11_2.png', x: 3841, y: 0 },
+              { sheet: 'objects_d11_2.png', x: 0, y: 4033 },
+              { sheet: 'objects_d11_2.png', x: -1, y: 0 },
+              { sheet: 'objects_d11_2.png', x: 832.5, y: 0 },
+            ],
+          },
+        }),
+      );
+      expect(parsed?.roles['customer-everyday']).toEqual([
+        { sheet: 'objects_d11_2.png', x: 3840, y: 4032 },
+      ]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        'people picks: ignored 4 malformed or out-of-bounds entries',
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('an old file with only cell entries parses to exactly the same picks as before', () => {
+    // The pre-pixel parser passed cell pairs through verbatim; the regression
+    // risk is normalising them into another shape. Both customer split lists
+    // and the staff roles are exercised so nothing can special-case one role.
+    const parsed = parsePeoplePicks(VALID_PICKS);
+    expect(parsed?.roles.teller).toEqual([[3, 5]]);
+    expect(parsed?.roles['loan-officer']).toEqual([[7, 9]]);
+    expect(parsed?.roles.customer).toEqual([
+      [11, 13],
+      [15, 17],
+    ]);
+    expect(parsed?.roles['customer-everyday']).toEqual([]);
+    expect(parsed?.roles['customer-smart']).toEqual([]);
+  });
+
+  it('resolves cell picks against the file sheet and pixel picks against their own', () => {
+    const parsed = parsePeoplePicks(
+      JSON.stringify({
+        sheet: 'people.png',
+        cellPx: 64,
+        frames: 4,
+        roles: {
+          'customer-everyday': [[3, 5], { sheet: 'objects_d11_2.png', x: 832, y: 2784 }],
+        },
+      }),
+    );
+    const picks = parsed?.roles['customer-everyday'] ?? [];
+    expect(peoplePickSource(parsed!, picks[0]!)).toEqual({
+      sheet: 'people.png',
+      xPx: 192,
+      yPx: 320,
+    });
+    expect(peoplePickSource(parsed!, picks[1]!)).toEqual({
+      sheet: 'objects_d11_2.png',
+      xPx: 832,
+      yPx: 2784,
+    });
+  });
+});
+
+describe('people frame texture cache keys', () => {
+  // The texture path copies through a canvas; with no real DOM the 2d context
+  // is null and the texture is blank, but cache identity is what these tests
+  // measure — the key decides sharing, not the pixels.
+  function stubDocument(): void {
+    (globalThis as Record<string, unknown>)['document'] = {
+      createElement: () => ({ width: 0, height: 0, getContext: () => null }),
+    };
+  }
+
+  it('two picks at the same position on different sheets get different textures', () => {
+    stubDocument();
+    const image = {} as HTMLImageElement;
+    const first = peopleFrameTexture('people.png', image, 64, 832, 2784, 0);
+    const second = peopleFrameTexture('objects_d11_2.png', image, 64, 832, 2784, 0);
+    expect(first).not.toBe(second);
+  });
+
+  it('the same pick on the same sheet reuses one texture, and frames differ', () => {
+    stubDocument();
+    const image = {} as HTMLImageElement;
+    const first = peopleFrameTexture('objects_d11_2.png', image, 64, 832, 2784, 0);
+    expect(peopleFrameTexture('objects_d11_2.png', image, 64, 832, 2784, 0)).toBe(first);
+    expect(peopleFrameTexture('objects_d11_2.png', image, 64, 832, 2784, 1)).not.toBe(first);
+    expect(peopleFrameTexture('objects_d11_2.png', image, 64, 896, 2784, 0)).not.toBe(first);
   });
 });
 
@@ -197,7 +341,7 @@ describe('people fallback and role colours', () => {
       spritebanks: { objects: [], objects_d11: [], objects_d11_2: [] },
       missingFiles: [],
       people: {},
-      peopleSheet: null,
+      peopleSheets: {},
       peoplePicks: null,
     };
     const art = loadGameArt(emptyCatalog, {

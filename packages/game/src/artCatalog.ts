@@ -7,7 +7,7 @@ import {
   type MaterialEntry,
   type SpritebankEntry,
 } from './artFormat';
-import { parsePeoplePicks, type PeoplePicks } from './peopleArt';
+import { parsePeoplePicks, PEOPLE_PICK_SHEETS, type PeoplePicks } from './peopleArt';
 
 /**
  * Browser-side loader for the owner's local art, served by the dev-only vite
@@ -35,7 +35,13 @@ export interface ArtCatalog {
   readonly spritebanks: Readonly<Record<SheetId, readonly SpritebankEntry[]>>;
   readonly missingFiles: readonly string[];
   readonly people: Readonly<Record<string, HTMLImageElement | null>>;
-  readonly peopleSheet: HTMLImageElement | null;
+  /**
+   * Every sheet the picks file can draw from, keyed by file name: people.png
+   * always, plus each additional sheet any kept pick names, loaded once. A
+   * sheet that fails to load is present with null. Pick consumers resolve
+   * their sheet through this map rather than assuming people.png.
+   */
+  readonly peopleSheets: Readonly<Record<string, HTMLImageElement | null>>;
   readonly peoplePicks: PeoplePicks | null;
 }
 
@@ -97,10 +103,30 @@ export async function loadArtCatalog(): Promise<ArtCatalog> {
       ),
     ]);
 
-  const [peopleSheet, peoplePicksText] = await Promise.all([
-    loadImage('/local-art/people.png'),
-    fetchText('/local-art/people-picks.json'),
-  ]);
+  const peoplePicksText = await fetchText('/local-art/people-picks.json');
+  const peoplePicks = parsePeoplePicks(peoplePicksText);
+  // people.png always loads — cell picks address it — plus each extra sheet a
+  // pixel pick names, once per sheet, under the same /local-art/ exact-key
+  // serving as everything else. Sheets the parser dropped never get here: a
+  // pick naming one is already gone.
+  const pickSheetNames = new Set<string>(['people.png']);
+  if (peoplePicks !== null) {
+    // Cell picks address the file's declared sheet — people.png in practice —
+    // so make sure that sheet is loaded too rather than assuming it. Only the
+    // served sheets are loadable; anything else would be a pointless 404.
+    if (peoplePicks.sheet in PEOPLE_PICK_SHEETS) pickSheetNames.add(peoplePicks.sheet);
+    for (const role of Object.values(peoplePicks.roles)) {
+      for (const pick of role) {
+        if ('sheet' in pick) pickSheetNames.add(pick.sheet);
+      }
+    }
+  }
+  const sheetNames = [...pickSheetNames];
+  const sheetImages = await Promise.all(sheetNames.map((name) => loadImage(`/local-art/${name}`)));
+  const peopleSheets: Record<string, HTMLImageElement | null> = {};
+  sheetNames.forEach((name, index) => {
+    peopleSheets[name] = sheetImages[index] ?? null;
+  });
 
   const bankTexts = await Promise.all([
     fetchText('/local-art/objects.spritebank'),
@@ -151,8 +177,8 @@ export async function loadArtCatalog(): Promise<ArtCatalog> {
     },
     missingFiles,
     people,
-    peopleSheet,
-    peoplePicks: parsePeoplePicks(peoplePicksText),
+    peopleSheets,
+    peoplePicks,
   };
 }
 

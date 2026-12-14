@@ -1467,7 +1467,13 @@ circles. `people.png` is a uniform grid of four-frame people — front, back, si
 alternate front expression — and the side frame faces left, so west uses it unflipped and east is
 the same frame mirrored horizontally. Pick positions stay in the gitignored local picks file and
 are validated at runtime; malformed or out-of-bounds entries are ignored with one console
-warning. The pure `peopleVisuals.ts` module owns stable visual choices and facing derivation.
+warning. Picks take two forms: a `[column, row]` cell pair in `people.png`, or a pixel object
+`{"sheet": ..., "x": ..., "y": ...}` giving the top-left of the front frame in any sheet the dev
+server serves — for sheets like `objects_d11_2.png` whose people rows do not sit on the cell
+grid. Either way a person is four frames of `cellPx` side by side in one row; bounds are checked
+against the named sheet's real pixel size, a pick naming an unserved sheet is dropped, each named
+sheet is loaded once, and frame texture cache keys include the sheet and pixel position so picks
+from different sheets never share a texture. The pure `peopleVisuals.ts` module owns stable visual choices and facing derivation.
 Staff use their simulation-owned cosmetic `look` modulo the available role picks, so the walking sprite and
 staff-menu portrait are the same person. Customers are split into two pick lists,
 `customer-everyday` (tradespeople, workers and casual clothes) and `customer-smart` (suits and

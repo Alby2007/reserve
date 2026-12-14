@@ -8,7 +8,13 @@ import {
   type MaterialEntry,
 } from './artFormat';
 import { findObjectSprite, floorBlockFor, loadArtCatalog, type ArtCatalog } from './artCatalog';
-import { PEOPLE_PICK_ROLES, peoplePickFrames, type PeopleArt, type PeopleRole } from './peopleArt';
+import {
+  PEOPLE_PICK_ROLES,
+  peoplePickFrames,
+  peoplePickSource,
+  type PeopleArt,
+  type PeopleRole,
+} from './peopleArt';
 
 /**
  * Shared art state for the game: the loaded catalog, the owner's material
@@ -529,9 +535,9 @@ function buildItemArt(catalog: ArtCatalog): ItemArt {
  * than a warning per person or frame.
  */
 function buildPeopleArt(catalog: ArtCatalog): PeopleArt | null {
-  const sheet = catalog.peopleSheet;
+  const sheets = catalog.peopleSheets;
   const picks = catalog.peoplePicks;
-  if (sheet === null || picks === null) {
+  if (picks === null || Object.values(sheets).every((image) => image === null)) {
     warnOnce('people sheet or picks not available; people draw as flat circles');
     return null;
   }
@@ -543,7 +549,12 @@ function buildPeopleArt(catalog: ArtCatalog): PeopleArt | null {
     'customer-smart': [],
   };
   for (const role of PEOPLE_PICK_ROLES) {
-    roles[role] = picks.roles[role].map((pick) => peoplePickFrames(sheet, picks, pick));
+    // A pick whose own sheet failed to load is dropped rather than drawn as a
+    // blank texture: an invisible person is worse than no sprite at all, and
+    // with every pick of a role gone the established fallbacks apply.
+    roles[role] = picks.roles[role]
+      .filter((pick) => sheets[peoplePickSource(picks, pick).sheet] != null)
+      .map((pick) => peoplePickFrames(sheets, picks, pick));
   }
   if (PEOPLE_PICK_ROLES.every((role) => roles[role].length === 0)) {
     warnOnce('no valid people picks available; people draw as flat circles');
