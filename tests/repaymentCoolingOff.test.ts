@@ -5,6 +5,7 @@ import {
   clampRepaymentCoolingOffDays,
   createWorld,
   deserialise,
+  hasDefaultedWith,
   noteLoanDefaulted,
   noteLoanRepaid,
   hashWorld,
@@ -121,7 +122,7 @@ describe('repaymentCoolingOffDays', () => {
     expect(world.prng).toEqual(before);
   });
 
-  it('defaulters are unchanged: 730 days and the strictness memory flag', () => {
+  it('defaulters keep 730 days of cooling-off and lender-tagged strictness memory', () => {
     const world = createWorld({ seed: 5 });
     const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
@@ -129,8 +130,9 @@ describe('repaymentCoolingOffDays', () => {
     noteLoanDefaulted(world, borrower.id);
     const day = worldTimeAtTick(world.tick).day;
     expect(borrower.coolingUntilDay).toBe(day + BORROWER_DEFAULTER_COOLING_OFF_DAYS);
-    expect(borrower.defaulted).toBe(true);
-    expect(borrower.creditOutcomes.some((entry) => entry.outcome === 'defaulted')).toBe(true);
+    expect(hasDefaultedWith(borrower, 'you')).toBe(true);
+    expect(hasDefaultedWith(borrower, 'castlegate')).toBe(false);
+    expect(borrower.creditOutcomes).toContainEqual({ day, outcome: 'defaulted', lender: 'you' });
   });
 
   it('serialises the cooling-off bit-identically', () => {

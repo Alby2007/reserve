@@ -479,8 +479,10 @@ describe('M6 part 3 save and replay', () => {
     const restored = deserialise(serialise(world));
     expect(restored.savingsAccounts[0]?.person).toEqual(world.savingsAccounts[0]?.person);
     // Pin returned to 43 when this deposit fixture stopped enabling loans; it had drifted 43 -> 48 in the borrower-population milestone: creation-time pool
-    // generation consumes PRNG draws, shifting every downstream stream deterministically.
-    expect(restored.savingsAccounts[0]?.mood).toBe(43);
+    // generation consumes PRNG draws, shifting every downstream stream deterministically. The lender-choice milestone moves it back to 48: activation now
+    // reads the cheaper of the two banks' advertised rates, so more residents roll in-market each tick even with the service off, and the shifted stream has
+    // the fixture holder pay a quick day-1 visit (+5 served within five minutes at tick 280, +1 midnight recovery) — traced, not guessed.
+    expect(restored.savingsAccounts[0]?.mood).toBe(48);
     expect(restored.weather).toEqual(world.weather);
     expect(hashWorld(restored)).toBe(hashWorld(world));
   });

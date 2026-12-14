@@ -65,14 +65,21 @@ export interface Resident {
    *  seven townsfolk — the calibration the retired 300-strong pool embodied. */
   wouldEverBorrow: boolean;
   bank: ResidentBank;
-  /** Credit memory: every interview assessment, dated. Banks don't forget. */
+  /** Credit memory: every interview assessment, dated and tagged with the
+   *  bank whose file it sits in. Banks don't forget — and never share: your
+   *  underwriting reads only your entries, Castlegate's only its own. */
   assessments: CreditAssessment[];
-  /** Credit memory: every completed loan outcome, dated. */
+  /** Credit memory: every completed loan outcome, dated and lender-tagged.
+   *  A default recorded against one bank binds that bank forever (the
+   *  strictness override derives from these entries); the other bank never
+   *  learns of it. The resident's own cooling-off counts both banks'
+   *  outcomes, because the borrower knows their whole history. */
   creditOutcomes: CreditOutcome[];
   coolingUntilDay: number | null;
-  /** Memory flag: this resident has defaulted at least once. Drives the
-   *  strictness override; re-entry is governed purely by the long cooling-off. */
-  defaulted: boolean;
+  /** The most recent loan setback — which bank turned this resident down on
+   *  risk or quoted a rate they refused — or null. Consumed by the next
+   *  application, when the resident may try the other bank instead. */
+  lastLoanSetback: { day: number; lender: ResidentBank } | null;
 }
 
 /**
@@ -165,7 +172,7 @@ function drawResident(
     assessments: [],
     creditOutcomes: [],
     coolingUntilDay: null,
-    defaulted: false,
+    lastLoanSetback: null,
   };
 }
 
@@ -219,6 +226,8 @@ export interface ResidentWorldView {
   town: {
     id: 'ashcombe';
     residents: Resident[];
+    rivalLoanRatesBps: { low: number; medium: number };
+    rival: { loans: readonly { borrowerId: string }[] };
   };
 }
 
@@ -231,16 +240,22 @@ function activeLoanBorrowerIds(world: ResidentWorldView): Set<string> {
   for (const loan of world.loans) {
     if (loan.borrowerId !== null) ids.add(loan.borrowerId);
   }
+  for (const loan of world.town.rival.loans) {
+    ids.add(loan.borrowerId);
+  }
   return ids;
 }
 
 /**
  * A resident is in the loan market when they would ever borrow at all, hold
- * no active loan, have finished any cooling-off, and the advertised lowest
- * band rate is at or below their effective hidden threshold. Which bank they
- * use for their savings is irrelevant: Castlegate's customers can apply to
- * you exactly as your own can. Defaulters re-enter on the same terms once
- * their long cooling-off elapses.
+ * no active loan at either bank, have finished any cooling-off, and the
+ * cheapest advertised lowest-band rate in town is at or below their
+ * effective hidden threshold. With two lenders the activation price is the
+ * cheaper of the two advertised figures: borrowing is worth considering when
+ * either bank prices within reach. Which bank they use for their savings is
+ * irrelevant to being in the market at all — the home bank only tilts which
+ * lender they choose. Defaulters re-enter on the same terms once their long
+ * cooling-off elapses.
  */
 export function isResidentInMarket(
   world: ResidentWorldView,
@@ -251,8 +266,9 @@ export function isResidentInMarket(
   if (loanedIds.has(resident.id)) return false;
   const day = worldTimeAtTick(world.tick).day;
   if (resident.coolingUntilDay !== null && resident.coolingUntilDay > day) return false;
+  const cheapestAdvertisedBps = Math.min(world.loanRatesBps.low, world.town.rivalLoanRatesBps.low);
   return (
-    world.loanRatesBps.low <=
+    cheapestAdvertisedBps <=
     effectiveRateThresholdBps(resident.creditworthiness, resident.rateThresholdBps)
   );
 }
@@ -268,16 +284,19 @@ export function countInMarketResidents(world: ResidentWorldView): number {
   return getInMarketResidents(world).length;
 }
 
-/** Record the interview assessment in the resident's credit memory, dated. */
+/** Record the interview assessment in the resident's credit memory, dated
+ *  and filed under the assessing bank. The lender tag is what keeps the two
+ *  banks' records separate: each bank's memory reads filter to its own. */
 export function noteAssessed(
   world: { tick: number; town: { residents: Resident[] } },
   borrowerId: string | null,
   risk: LoanRisk,
+  lender: ResidentBank = 'you',
 ): void {
   if (borrowerId === null) return;
   const resident = findResident(world.town.residents, borrowerId);
   if (resident === undefined) return;
-  resident.assessments.push({ day: worldTimeAtTick(world.tick).day, risk });
+  resident.assessments.push({ day: worldTimeAtTick(world.tick).day, risk, lender });
 }
 
 /** Release bookkeeping when a loan repays: the outcome enters credit memory
@@ -291,31 +310,34 @@ export function noteLoanRepaid(
     localEconomy: { condition: LocalEconomyCondition };
   },
   borrowerId: string | null,
+  lender: ResidentBank = 'you',
 ): void {
   if (borrowerId === null) return;
   const resident = findResident(world.town.residents, borrowerId);
   if (resident === undefined) return;
   const day = worldTimeAtTick(world.tick).day;
-  resident.creditOutcomes.push({ day, outcome: 'repaid' });
+  resident.creditOutcomes.push({ day, outcome: 'repaid', lender });
   const repaidCount = resident.creditOutcomes.filter((entry) => entry.outcome === 'repaid').length;
   resident.coolingUntilDay =
     day +
     repaymentCoolingOffDays(resident.person.personality, repaidCount, world.localEconomy.condition);
 }
 
-/** Default is a long absence, not an exit: the outcome enters credit memory,
- *  the defaulter flag is set (the strictness override reads it), and the
- *  resident re-enters the market after the defaulter cooling-off. */
+/** Default is a long absence, not an exit: the outcome enters credit memory
+ *  under the lending bank — the strictness override derives from these
+ *  entries, so the default binds the bank it happened at and stays invisible
+ *  to the other — and the resident re-enters the market after the defaulter
+ *  cooling-off. */
 export function noteLoanDefaulted(
   world: { tick: number; town: { residents: Resident[] } },
   borrowerId: string | null,
+  lender: ResidentBank = 'you',
 ): void {
   if (borrowerId === null) return;
   const resident = findResident(world.town.residents, borrowerId);
   if (resident === undefined) return;
   const day = worldTimeAtTick(world.tick).day;
-  resident.creditOutcomes.push({ day, outcome: 'defaulted' });
-  resident.defaulted = true;
+  resident.creditOutcomes.push({ day, outcome: 'defaulted', lender });
   resident.coolingUntilDay = day + BORROWER_DEFAULTER_COOLING_OFF_DAYS;
 }
 
@@ -445,7 +467,7 @@ function drawArrivingResident(
     assessments: [],
     creditOutcomes: [],
     coolingUntilDay: null,
-    defaulted: false,
+    lastLoanSetback: null,
   };
 }
 

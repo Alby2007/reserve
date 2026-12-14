@@ -37,7 +37,9 @@ import { customerTileWalkable } from './movement.js';
 import { validateStaffProfile } from './staffProfile.js';
 import { isPlotId } from './plots.js';
 import { worldTimeAtTick } from './time.js';
-import type { RivalOffer, RivalState } from './rival.js';
+import { TOWN_RIVALS, type RivalOffer, type RivalState } from './rival.js';
+import type { CreditAssessment, CreditOutcome } from './borrowers.js';
+import type { RivalLoan, RivalLoanApplication } from './rival.js';
 import type { LogDriver, TownLogEntry, TownLogKind } from './townLog.js';
 import { itemTiles, vaultCashAccountId } from './world.js';
 import { LIVELIHOODS, type Livelihood, type LivelihoodShockState } from './livelihoods.js';
@@ -266,12 +268,9 @@ function requireResident(value: unknown, index: number): Resident {
   ) {
     fail(`resident ${index} cooling-off day must be null or a positive integer`);
   }
-  if (typeof value['defaulted'] !== 'boolean') {
-    fail(`resident ${index} defaulted flag must be boolean`);
-  }
   const rawAssessments = value['assessments'];
   if (!Array.isArray(rawAssessments)) fail(`resident ${index} assessments must be an array`);
-  const assessments: { day: number; risk: 'low' | 'medium' | 'high' }[] = [];
+  const assessments: CreditAssessment[] = [];
   for (const entry of rawAssessments) {
     if (!isRecord(entry) || !Number.isSafeInteger(entry['day'])) {
       fail(`resident ${index} assessment entries must be dated`);
@@ -280,11 +279,15 @@ function requireResident(value: unknown, index: number): Resident {
     if (risk !== 'low' && risk !== 'medium' && risk !== 'high') {
       fail(`resident ${index} assessment risk must be low, medium or high`);
     }
-    assessments.push({ day: entry['day'] as number, risk });
+    const assessmentLender = entry['lender'];
+    if (assessmentLender !== 'you' && assessmentLender !== 'castlegate') {
+      fail(`resident ${index} assessment lender must be you or castlegate`);
+    }
+    assessments.push({ day: entry['day'] as number, risk, lender: assessmentLender });
   }
   const rawOutcomes = value['creditOutcomes'];
   if (!Array.isArray(rawOutcomes)) fail(`resident ${index} outcomes must be an array`);
-  const creditOutcomes: { day: number; outcome: 'repaid' | 'defaulted' }[] = [];
+  const creditOutcomes: CreditOutcome[] = [];
   for (const entry of rawOutcomes) {
     if (!isRecord(entry) || !Number.isSafeInteger(entry['day'])) {
       fail(`resident ${index} outcome entries must be dated`);
@@ -293,7 +296,21 @@ function requireResident(value: unknown, index: number): Resident {
     if (outcome !== 'repaid' && outcome !== 'defaulted') {
       fail(`resident ${index} outcome must be repaid or defaulted`);
     }
-    creditOutcomes.push({ day: entry['day'] as number, outcome });
+    const outcomeLender = entry['lender'];
+    if (outcomeLender !== 'you' && outcomeLender !== 'castlegate') {
+      fail(`resident ${index} outcome lender must be you or castlegate`);
+    }
+    creditOutcomes.push({ day: entry['day'] as number, outcome, lender: outcomeLender });
+  }
+  const rawSetback = value['lastLoanSetback'];
+  if (rawSetback !== null) {
+    if (!isRecord(rawSetback) || !Number.isSafeInteger(rawSetback['day'])) {
+      fail(`resident ${index} loan setback must be null or a dated record`);
+    }
+    const setbackLender = rawSetback['lender'];
+    if (setbackLender !== 'you' && setbackLender !== 'castlegate') {
+      fail(`resident ${index} loan setback lender must be you or castlegate`);
+    }
   }
   return {
     id: value['id'],
@@ -306,7 +323,7 @@ function requireResident(value: unknown, index: number): Resident {
     assessments,
     creditOutcomes,
     coolingUntilDay: coolingUntilDay as number | null,
-    defaulted: value['defaulted'],
+    lastLoanSetback: rawSetback as Resident['lastLoanSetback'],
   };
 }
 
@@ -1139,6 +1156,17 @@ function normalizeWorld(value: unknown): World {
   if (creditPrngState > 0xffffffff) {
     fail('world credit prng state must fit in an unsigned 32-bit integer');
   }
+  if (!isRecord(value['lenderChoicePrng'])) {
+    fail('world lender choice prng must be an object');
+  }
+  const lenderChoicePrngState = requireSafeInteger(
+    value['lenderChoicePrng']['state'],
+    'world lender choice prng state',
+    1,
+  );
+  if (lenderChoicePrngState > 0xffffffff) {
+    fail('world lender choice prng state must fit in an unsigned 32-bit integer');
+  }
   if (!isRecord(value['livelihoodPrng'])) {
     fail('world livelihood prng must be an object');
   }
@@ -1784,6 +1812,24 @@ function normalizeWorld(value: unknown): World {
   ) {
     invalid();
   }
+  const rivalLoanRatesValue = townRecord['rivalLoanRatesBps'];
+  if (!isRecord(rivalLoanRatesValue)) invalid();
+  const rivalLoanRatesRecord = rivalLoanRatesValue as Record<string, unknown>;
+  const rivalLoanTerms = TOWN_RIVALS.ashcombe;
+  if (
+    !Number.isSafeInteger(rivalLoanRatesRecord['low']) ||
+    (rivalLoanRatesRecord['low'] as number) < rivalLoanTerms.loanLowMinBps ||
+    (rivalLoanRatesRecord['low'] as number) > rivalLoanTerms.loanLowMaxBps
+  ) {
+    invalid();
+  }
+  if (
+    !Number.isSafeInteger(rivalLoanRatesRecord['medium']) ||
+    (rivalLoanRatesRecord['medium'] as number) < rivalLoanTerms.loanMediumMinBps ||
+    (rivalLoanRatesRecord['medium'] as number) > rivalLoanTerms.loanMediumMaxBps
+  ) {
+    invalid();
+  }
   const trust = townRecord['trust'];
   if (!Number.isSafeInteger(trust) || (trust as number) < 0 || (trust as number) > 100) invalid();
   if (!Array.isArray(townRecord['serviceHistory']) || townRecord['serviceHistory'].length > 3) {
@@ -2023,11 +2069,127 @@ function normalizeWorld(value: unknown): World {
     }
     return { savings: tally['savings'] as number, current: tally['current'] as number };
   };
+  if (!isRecord(rivalRecord['loanPrng'])) invalid();
+  const rivalLoanPrngState = requireSafeInteger(
+    (rivalRecord['loanPrng'] as Record<string, unknown>)['state'],
+    'rival loan prng state',
+    1,
+  );
+  if (rivalLoanPrngState > 0xffffffff) invalid();
+  const rawRivalLoans = rivalRecord['loans'];
+  if (!Array.isArray(rawRivalLoans)) invalid();
+  const rivalLoans: RivalLoan[] = [];
+  for (const loanValue of rawRivalLoans as unknown[]) {
+    if (!isRecord(loanValue)) invalid();
+    const loanRecord = loanValue as Record<string, unknown>;
+    for (const field of [
+      'amount',
+      'outstanding',
+      'principalRepaid',
+    ] as const) {
+      if (!isMoneyValue(loanRecord[field])) invalid();
+    }
+    for (const field of [
+      'rateBps',
+      'termDays',
+      'approvedDay',
+      'troubleDayOfTerm',
+      'daysElapsed',
+    ] as const) {
+      if (!Number.isSafeInteger(loanRecord[field])) invalid();
+    }
+    if (typeof loanRecord['stressValue'] !== 'number') invalid();
+    if (typeof loanRecord['baseDefaultChance'] !== 'number') invalid();
+    if (loanRecord['band'] !== 'low' && loanRecord['band'] !== 'medium') invalid();
+    if (typeof loanRecord['borrowerId'] !== 'string') invalid();
+    if (typeof loanRecord['id'] !== 'string') invalid();
+    rivalLoans.push({
+      id: loanRecord['id'] as string,
+      borrowerId: loanRecord['borrowerId'] as string,
+      amount: loanRecord['amount'] as Money,
+      outstanding: loanRecord['outstanding'] as Money,
+      rateBps: loanRecord['rateBps'] as number,
+      termDays: loanRecord['termDays'] as number,
+      band: loanRecord['band'] as 'low' | 'medium',
+      approvedDay: loanRecord['approvedDay'] as number,
+      stressValue: loanRecord['stressValue'] as number,
+      troubleDayOfTerm: loanRecord['troubleDayOfTerm'] as number,
+      baseDefaultChance: loanRecord['baseDefaultChance'] as number,
+      daysElapsed: loanRecord['daysElapsed'] as number,
+      principalRepaid: loanRecord['principalRepaid'] as Money,
+    });
+  }
+  const rawRivalApplications = rivalRecord['loanApplications'];
+  if (!Array.isArray(rawRivalApplications)) invalid();
+  const rivalLoanApplications: RivalLoanApplication[] = [];
+  for (const applicationValue of rawRivalApplications as unknown[]) {
+    if (!isRecord(applicationValue)) invalid();
+    const applicationRecord = applicationValue as Record<string, unknown>;
+    for (const field of ['amount', 'requestedAmount'] as const) {
+      if (!isMoneyValue(applicationRecord[field])) invalid();
+    }
+    for (const field of ['day', 'termDays'] as const) {
+      if (!Number.isSafeInteger(applicationRecord[field])) invalid();
+    }
+    const applicationAssessment = applicationRecord['assessment'];
+    if (
+      applicationAssessment !== 'low' &&
+      applicationAssessment !== 'medium' &&
+      applicationAssessment !== 'high'
+    ) {
+      invalid();
+    }
+    const applicationRate = applicationRecord['rateBps'];
+    if (applicationRate !== null && !Number.isSafeInteger(applicationRate)) invalid();
+    const applicationResult = applicationRecord['result'];
+    if (
+      applicationResult !== 'approved' &&
+      applicationResult !== 'declined' &&
+      applicationResult !== 'declined-terms'
+    ) {
+      invalid();
+    }
+    const applicationReason = applicationRecord['reason'];
+    if (applicationReason !== null && applicationReason !== 'risk' && applicationReason !== 'rate') {
+      invalid();
+    }
+    if (typeof applicationRecord['borrowerId'] !== 'string') invalid();
+    if (typeof applicationRecord['id'] !== 'string') invalid();
+    rivalLoanApplications.push({
+      id: applicationRecord['id'] as string,
+      day: applicationRecord['day'] as number,
+      amount: applicationRecord['amount'] as Money,
+      requestedAmount: applicationRecord['requestedAmount'] as Money,
+      termDays: applicationRecord['termDays'] as number,
+      assessment: applicationAssessment as 'low' | 'medium' | 'high',
+      rateBps: applicationRate as number | null,
+      result: applicationResult as 'approved' | 'declined' | 'declined-terms',
+      reason: applicationReason as 'risk' | 'rate' | null,
+      borrowerId: applicationRecord['borrowerId'] as string,
+    });
+  }
+  const seasonLendingValue = rivalRecord['seasonLending'];
+  if (!isRecord(seasonLendingValue)) invalid();
+  const seasonLendingRecord = seasonLendingValue as Record<string, unknown>;
+  for (const field of ['castlegateCustomersBorrowedFromYou', 'yourCustomersBorrowedFromCastlegate'] as const) {
+    if (!Number.isSafeInteger(seasonLendingRecord[field]) || (seasonLendingRecord[field] as number) < 0) {
+      invalid();
+    }
+  }
+  const rivalNextLoanNumber = requireSafeInteger(rivalRecord['nextLoanNumber'], 'rival next loan number', 1);
   const rival: RivalState = {
     prng: { state: rivalPrngState },
+    loanPrng: { state: rivalLoanPrngState },
     offer: rivalOffer,
     seasonJoiners: seasonTally('seasonJoiners'),
     seasonLeavers: seasonTally('seasonLeavers'),
+    loans: rivalLoans,
+    nextLoanNumber: rivalNextLoanNumber,
+    loanApplications: rivalLoanApplications,
+    seasonLending: {
+      castlegateCustomersBorrowedFromYou: seasonLendingRecord['castlegateCustomersBorrowedFromYou'] as number,
+      yourCustomersBorrowedFromCastlegate: seasonLendingRecord['yourCustomersBorrowedFromCastlegate'] as number,
+    },
   };
 
   // The town log: newest first, capped, each line carrying the structured
@@ -2095,6 +2257,10 @@ function normalizeWorld(value: unknown): World {
     rivalName: 'Castlegate Building Society',
     rivalSavingsRateBps: townRecord['rivalSavingsRateBps'] as number,
     rivalCurrentAccountFeePence: townRecord['rivalCurrentAccountFeePence'] as number,
+    rivalLoanRatesBps: {
+      low: rivalLoanRatesRecord['low'] as number,
+      medium: rivalLoanRatesRecord['medium'] as number,
+    },
     rival,
     log,
     trust: trust as number,
@@ -2824,6 +2990,22 @@ function normalizeWorld(value: unknown): World {
     if (resident.bank === 'you' && !accountOwnerIds.has(resident.id)) invalid();
   }
 
+  // The lending cross-checks. Every loan at either bank names a resident who
+  // exists — the register is the whole of the borrowing population — and a
+  // loan at one bank takes the resident out of the market entirely, so no
+  // resident may hold active loans at both banks at once: a save showing
+  // either contradiction did not come from the sim.
+  const yourLoanBorrowerIds = new Set<string>();
+  for (const loan of loans) {
+    if (loan.borrowerId === null) continue;
+    if (!residents.some((candidate) => candidate.id === loan.borrowerId)) invalid();
+    yourLoanBorrowerIds.add(loan.borrowerId);
+  }
+  for (const loan of town.rival.loans) {
+    if (!residents.some((candidate) => candidate.id === loan.borrowerId)) invalid();
+    if (yourLoanBorrowerIds.has(loan.borrowerId)) invalid();
+  }
+
   const prng = { state: prngState };
   const creditPrng = { state: creditPrngState };
   const arrivalPrngValue = value['arrivalPrng'];
@@ -2858,6 +3040,7 @@ function normalizeWorld(value: unknown): World {
     tick,
     prng,
     creditPrng,
+    lenderChoicePrng: { state: lenderChoicePrngState },
     livelihoodPrng: { state: livelihoodPrngState },
     town,
     branches: normalizedBranches.map(

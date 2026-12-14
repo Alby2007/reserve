@@ -16,6 +16,7 @@ import {
   processLoansMidnight,
   replay,
   serialise,
+  worldTimeAtTick,
   type Command,
   type LoanRisk,
   type World,
@@ -108,8 +109,15 @@ describe('risk-based borrower thresholds and quotes', () => {
     const defaulter = world.town.residents.find((borrower) => borrower.creditworthiness === 'low');
     expect(defaulter).toBeDefined();
     if (defaulter === undefined) return;
-    defaulter.defaulted = true;
+    defaulter.creditOutcomes.push({
+      day: worldTimeAtTick(world.tick).day,
+      outcome: 'defaulted',
+      lender: 'you',
+    });
     const application = decideLoanApplication(world, defaulter.id);
+    // The interview itself reads low: the high-band quote must come from the
+    // defaulter override, not from noisy interview evidence.
+    expect(application.assessment).toBe('low');
     expect(application.result).toBe('approved');
     expect(application.rateBps).toBe(900);
   });

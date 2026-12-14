@@ -179,6 +179,7 @@ interface LivelihoodShockWorldView {
   town: {
     id: 'ashcombe';
     residents: readonly { id: string; person: { livelihood: Livelihood } }[];
+    rival: { loans: readonly { id: string; borrowerId: string }[] };
   };
 }
 
@@ -203,11 +204,21 @@ function scheduleExtraChecks(world: LivelihoodShockWorldView, shock: LivelihoodS
       .map((resident) => resident.id),
   );
   const window = LIVELIHOOD_SHOCK_RULES.extraCheckWindowDays;
+  // Both books: the shock hits people, not lenders, so a Castlegate borrower
+  // in the hit group is exactly as troubled as yours. The player's loans
+  // first, then Castlegate's — a fixed order the shock stream draws against.
   for (const loan of world.loans) {
     if (loan.borrowerId === null || !groupBorrowerIds.has(loan.borrowerId)) continue;
     // One extra chance to go bad on a random day within the window, on top of
     // the loan's normal trouble day, so the shock is not diluted. Both inputs
     // are drawn now from the shock stream: the check itself is stored state.
+    const day =
+      shock.startDay + 1 + Math.floor(nextPrng(world.livelihoodShocks.shockPrng) * window);
+    const stressValue = nextPrng(world.livelihoodShocks.shockPrng);
+    world.livelihoodShocks.extraChecks.push({ loanId: loan.id, day, stressValue });
+  }
+  for (const loan of world.town.rival.loans) {
+    if (!groupBorrowerIds.has(loan.borrowerId)) continue;
     const day =
       shock.startDay + 1 + Math.floor(nextPrng(world.livelihoodShocks.shockPrng) * window);
     const stressValue = nextPrng(world.livelihoodShocks.shockPrng);

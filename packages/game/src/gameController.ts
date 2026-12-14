@@ -365,6 +365,8 @@ export interface HudSnapshot {
    *  the in-market count is measured against, for the Lending panel. */
   wouldEverBorrowResidents: number;
   castlegateLending: { count: number; outstandingPence: Money };
+  rivalLendingToYou: { count: number; outstandingPence: Money };
+  rivalLoanRatesBps: { low: number; medium: number };
   localEconomy: LocalEconomyCondition;
   loanStrictness: LoanStrictness;
   loanMinimumReservePence: Money;
@@ -400,13 +402,20 @@ function creditMemoryText(
   );
   if (borrower === undefined) return null;
   const parts: string[] = [];
-  const repaid = borrower.creditOutcomes.filter((outcome) => outcome.outcome === 'repaid').length;
+  // The panel shows what your bank knows: your file only. Castlegate's
+  // assessments and outcomes sit in the same register memory but are the
+  // society's records — the display never leaks them.
+  const repaid = borrower.creditOutcomes.filter(
+    (outcome) => outcome.outcome === 'repaid' && outcome.lender === 'you',
+  ).length;
   const defaulted = borrower.creditOutcomes.filter(
-    (outcome) => outcome.outcome === 'defaulted',
+    (outcome) => outcome.outcome === 'defaulted' && outcome.lender === 'you',
   ).length;
   if (repaid > 0) parts.push(`${repaid} repaid`);
   if (defaulted > 0) parts.push(`${defaulted} defaulted`);
-  const priorAssessments = borrower.assessments.filter((entry) => entry.day < application.day);
+  const priorAssessments = borrower.assessments.filter(
+    (entry) => entry.day < application.day && entry.lender === 'you',
+  );
   const latest = priorAssessments[priorAssessments.length - 1];
   if (latest !== undefined) parts.push(`assessed ${latest.risk} risk Day ${latest.day}`);
   return parts.length === 0 ? null : parts.join(', ');
@@ -1540,6 +1549,12 @@ export class GameController {
           this.world.town.residents.find((resident) => resident.id === borrowerId)?.bank ===
           'castlegate',
       ),
+      rivalLendingToYou: countCastlegateLending(
+        this.world.town.rival.loans,
+        (borrowerId) =>
+          this.world.town.residents.find((resident) => resident.id === borrowerId)?.bank === 'you',
+      ),
+      rivalLoanRatesBps: { ...this.world.town.rivalLoanRatesBps },
       localEconomy: this.world.localEconomy.condition,
       loanStrictness: this.world.loanStrictness,
       loanMinimumReservePence: this.world.loanMinimumReservePence,

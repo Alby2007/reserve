@@ -42,19 +42,26 @@ import { buildPaceBank } from '../scripts/paceBank.ts';
 // downstream sequence. The values below are fresh register-era captures of
 // exactly this scenario and stripping pipeline: within-version regression pins,
 // not cross-version evidence.
+// Castlegate-lends milestone: the society now lends off-screen and in-market
+// residents choose a lender, so loan demand splits from the first day. The
+// resident credit record is lender-tagged and carries the new setback state in
+// this projection even after the rival book itself is stripped. Behaviour and
+// hashed state therefore both diverge pervasively — every capture point in the
+// ladder moved. Re-captured with exactly this scenario and stripping pipeline;
+// within-version regression pins, not cross-version evidence.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  'edge-of-town:day1': 'ed0a780a393107a9',
-  'edge-of-town:day2': 'fb9a1d9835467235',
-  'edge-of-town:day3': '336dacfe92d2d538',
-  'edge-of-town:day4': '44adc65187c758d8',
-  'edge-of-town:day5': '42e9a36ae08f502d',
-  'edge-of-town:day6': 'ae977128c03b87e9',
-  'high-street:day1': '55dfb24d3b64c06b',
-  'high-street:day2': '2a66bb6f042e8605',
-  'high-street:day3': '6da3cd54ab782b7e',
-  'high-street:day4': '9870c051a6e14208',
-  'high-street:day5': 'cf3f9256ccc023b7',
-  'high-street:day6': 'ba076722c27eb79d',
+  'edge-of-town:day1': 'ee0af82879a8729e',
+  'edge-of-town:day2': '9eeb4d52d7bec411',
+  'edge-of-town:day3': 'ff29419238edc754',
+  'edge-of-town:day4': 'e1a8e5b07572ea05',
+  'edge-of-town:day5': '8c01e52a48f4c550',
+  'edge-of-town:day6': 'f2ed76cdefe07f4a',
+  'high-street:day1': 'ac71f6d592665c6b',
+  'high-street:day2': '3c8d104aa7355f29',
+  'high-street:day3': '14b7432980203fb3',
+  'high-street:day4': 'bdb04f81b39ee2c1',
+  'high-street:day5': 'f005b422aa97c3e0',
+  'high-street:day6': 'e3538aa6391498ae',
 };
 
 function send(world: World, command: Command): SimEvent[] {

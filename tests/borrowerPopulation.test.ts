@@ -51,7 +51,10 @@ describe('borrower population in the register', () => {
     expect(first.nextResidentNumber).toBe(TOWN_DEMOGRAPHY.ashcombe.startResidents + 1);
     for (const resident of first.town.residents) {
       expect(resident.coolingUntilDay).toBeNull();
-      expect(resident.defaulted).toBe(false);
+      // A fresh register entry carries no lending history at all: no outcomes
+      // in credit memory and no setback steering the next application.
+      expect(resident.creditOutcomes).toEqual([]);
+      expect(resident.lastLoanSetback).toBeNull();
       expect(resident.person.name.length).toBeGreaterThan(0);
       expect(resident.bank).toBe('castlegate');
     }
@@ -103,10 +106,20 @@ describe('borrower population in the register', () => {
     if (resident === undefined) return;
     const ids = loanedIds(world);
 
+    // Activation reads the cheapest advertised lowest-band rate in town, so
+    // price both banks level: either could be the binding one, exactly as the
+    // single rate decided it when there was one lender.
     world.loanRatesBps.low = resident.rateThresholdBps;
+    world.town.rivalLoanRatesBps.low = resident.rateThresholdBps;
     expect(isResidentInMarket(world, resident, ids)).toBe(true);
     world.loanRatesBps.low = resident.rateThresholdBps + 25;
+    world.town.rivalLoanRatesBps.low = resident.rateThresholdBps + 25;
     expect(isResidentInMarket(world, resident, ids)).toBe(false);
+    // With two lenders the player's price alone does not decide: a cheaper
+    // Castlegate keeps the resident in the market even when the player's own
+    // rate is beyond their threshold.
+    world.town.rivalLoanRatesBps.low = resident.rateThresholdBps;
+    expect(isResidentInMarket(world, resident, ids)).toBe(true);
     world.loanRatesBps.low = resident.rateThresholdBps;
 
     // The would-ever-borrow flag is the market's front gate: without it the
@@ -115,11 +128,11 @@ describe('borrower population in the register', () => {
     expect(isResidentInMarket(world, resident, ids)).toBe(false);
     resident.wouldEverBorrow = true;
 
-    // The defaulted flag itself does not exclude — market re-entry is governed
-    // purely by the (long) cooling-off.
-    resident.defaulted = true;
+    // A past default in credit memory does not itself exclude — market
+    // re-entry is governed purely by the (long) cooling-off, not the record.
+    resident.creditOutcomes.push({ day: 1, outcome: 'defaulted', lender: 'you' });
     expect(isResidentInMarket(world, resident, ids)).toBe(true);
-    resident.defaulted = false;
+    resident.creditOutcomes.pop();
 
     resident.coolingUntilDay = 10;
     expect(isResidentInMarket(world, resident, ids)).toBe(false);
@@ -154,11 +167,15 @@ describe('borrower population in the register', () => {
     while (world.tick <= 960) step(world);
     noteLoanDefaulted(world, resident.id);
     world.loanRatesBps.low = 100;
-    // Inside the long cooling-off: out of the market, memory flag set.
+    // Inside the long cooling-off: out of the market, the default recorded in
+    // credit memory under the bank it happened at.
     expect(isResidentInMarket(world, resident, loanedIds(world))).toBe(false);
-    expect(resident.defaulted).toBe(true);
-    expect(resident.creditOutcomes.some((entry) => entry.outcome === 'defaulted')).toBe(true);
-    // Once the cooling-off elapses the defaulter returns — the flag is memory, not exile.
+    expect(
+      resident.creditOutcomes.some(
+        (entry) => entry.outcome === 'defaulted' && entry.lender === 'you',
+      ),
+    ).toBe(true);
+    // Once the cooling-off elapses the defaulter returns — the record is memory, not exile.
     resident.coolingUntilDay = null;
     expect(isResidentInMarket(world, resident, loanedIds(world))).toBe(true);
   });
@@ -241,11 +258,18 @@ describe('borrower population in the register', () => {
   it('raising the rate above thresholds shrinks the in-market count monotonically', () => {
     const world = createWorld({ seed: 5 });
     const flagCount = flagged(world).length;
-    world.loanRatesBps = { low: 550, medium: 550, high: 550 };
+    // Activation reads the cheapest advertised lowest-band rate in town, so
+    // price both banks level at each step: the count then responds to the
+    // rate itself, exactly as it did when one lender set the only price.
+    const priceBothLowBanks = (rateBps: number): void => {
+      world.loanRatesBps = { low: rateBps, medium: rateBps, high: rateBps };
+      world.town.rivalLoanRatesBps.low = rateBps;
+    };
+    priceBothLowBanks(550);
     const low = countInMarketResidents(world);
-    world.loanRatesBps = { low: 700, medium: 700, high: 700 };
+    priceBothLowBanks(700);
     const mid = countInMarketResidents(world);
-    world.loanRatesBps = { low: 850, medium: 850, high: 850 };
+    priceBothLowBanks(850);
     const high = countInMarketResidents(world);
     expect(mid).toBeLessThan(low);
     expect(high).toBeLessThan(mid);

@@ -51,22 +51,28 @@ import { buildPaceBank, paceBankCommands } from '../scripts/paceBank.ts';
 // points inside the arrival-to-opening window (three of fifteen: 1:day4,
 // 4:day1 and 4:day4 in every ladder) moved; the other twelve pins are
 // bit-identical to the migration's captures.
+// Castlegate-lends milestone: the society now lends off-screen and in-market
+// residents choose a lender, so loan demand splits from the first day and
+// credit memory entries carry lender tags. Behaviour diverges genuinely and
+// pervasively — every capture point in the ladder moves, with no selective
+// subset to point at. Re-captured with exactly this scenario and stripping
+// pipeline; within-version regression pins, not cross-version evidence.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  '1:day1': '541d45d8332727ad',
-  '1:day2': '61ef80791b99e06b',
-  '1:day3': 'e4354f8f12ba3d3f',
-  '1:day4': 'a608faf2990ddb96',
-  '1:day5': '584ff25de0f08db0',
-  '4:day1': '76191b47c8e078f2',
-  '4:day2': 'aa0f988bc2845da1',
-  '4:day3': 'b36e5f20d130336a',
-  '4:day4': 'f987c6de0a0381bb',
-  '4:day5': 'ed5bcf29f3a8d06d',
-  '3:day1': 'ecf094e8220871e2',
-  '3:day2': '9961bbf1745e34ac',
-  '3:day3': 'caf2af1f38764a9b',
-  '3:day4': '2ff85d3bf94c0424',
-  '3:day5': 'cb7d37c25b57f5bf',
+  '1:day1': '468804e2ed8e84b6',
+  '1:day2': 'f44ed2ff81f76faf',
+  '1:day3': '614719cc33be4af3',
+  '1:day4': 'e67425cf3b1fe6eb',
+  '1:day5': '5f74cdba935187b1',
+  '4:day1': '80e6da0557e4c1f2',
+  '4:day2': 'ca69915eea3e543e',
+  '4:day3': '05241f7f0c3ca3f2',
+  '4:day4': 'c537d6e8d8a0d43b',
+  '4:day5': '04819e3dd72448ca',
+  '3:day1': 'f7e8b29b9c103701',
+  '3:day2': '22f9daf735cfd77f',
+  '3:day3': 'ec398a24d9129bc8',
+  '3:day4': 'eb5e6e9166f0d380',
+  '3:day5': '7ffc72c8319629cf',
 };
 
 function send(world: World, command: Command): SimEvent[] {
@@ -83,8 +89,8 @@ function stepToTick(world: World, tick: number): void {
 }
 
 /** A working pace bank with vault cash, so customers withdraw real money. */
-function buildOperatingBank(world: World, enableLoans = true): void {
-  buildPaceBank(world, false, { tellerCount: 2, completeLoanDesk: true });
+function buildOperatingBank(world: World, enableLoans = true, tellerCount = 2): void {
+  buildPaceBank(world, false, { tellerCount, completeLoanDesk: true });
   send(world, { type: 'staff.hire', role: 'loan-officer', branchId: 'branch-1' });
   send(world, { type: 'service.set', service: 'current', enabled: true });
   if (!enableLoans) return;
@@ -296,7 +302,15 @@ describe('withdrawal history replay', () => {
 describe('withdrawal history records cash actually paid', () => {
   it('matches counter payouts under the daily limit, and the 08:00 sweep follows payments not requests', () => {
     const world = createWorld({ seed: 2, plotId: 'edge-of-town' });
-    buildOperatingBank(world);
+    // Four counters, not the pace-bank two. The scenario injects six closures
+    // at opening, and the walk in from the pavement eats most of a customer's
+    // patience before they even queue: with two counters the queue cannot
+    // drain faster than patience expires, so whether any closure is served at
+    // all is luck within the draw sequence — it passed on main and stopped
+    // passing when the lending reshuffle moved the sequence, with no change
+    // in the mechanism under test. Parallel service is the honest lever: the
+    // limit math being tested is per-account and identical either way.
+    buildOperatingBank(world, true, 4);
 
     // Shadow record of cash actually paid each day, taken from the world-level
     // withdrawn figure, which accumulates servedAmount. The branch history must

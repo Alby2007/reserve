@@ -6,6 +6,7 @@ import {
   drawRateThresholdBps,
   effectiveRateThresholdBps,
   recentHighRiskAssessmentDay,
+  hasDefaultedWith,
 } from './borrowers.js';
 import { findResident, noteAssessed, noteLoanDefaulted, noteLoanRepaid } from './residents.js';
 import {
@@ -58,7 +59,7 @@ import {
   type World,
 } from './world.js';
 
-function defaultChance(risk: LoanRisk): number {
+export function defaultChance(risk: LoanRisk): number {
   if (risk === 'low') return LOAN_DEFAULT_CHANCE_LOW;
   if (risk === 'medium') return LOAN_DEFAULT_CHANCE_MEDIUM;
   return LOAN_DEFAULT_CHANCE_HIGH;
@@ -76,7 +77,7 @@ function riskApprovedByStrictness(world: World, risk: LoanRisk): boolean {
  * borrower's hidden means — wealthier borrowers ask for more — and with the
  * local economy. One generator draw, exactly like the legacy flat formula.
  */
-function populationAskPence(
+export function populationAskPence(
   borrower: { means: number },
   condition: LocalEconomyCondition,
   unit: number,
@@ -171,7 +172,9 @@ export function decideLoanApplication(
       ? recentHighRiskAssessmentDay(borrower, day)
       : null;
   const decisionRisk =
-    borrower?.defaulted === true || rememberedHighDay !== null ? 'high' : assessment;
+    (borrower !== undefined && hasDefaultedWith(borrower, 'you')) || rememberedHighDay !== null
+      ? 'high'
+      : assessment;
   const rateBps = world.loanRatesBps[decisionRisk];
   // The offer never exceeds the decision band's cap. The borrower always
   // accepts the smaller amount, so this consumes no draws and everything
@@ -192,6 +195,8 @@ export function decideLoanApplication(
   } else if (!riskApprovedByStrictness(world, decisionRisk)) {
     result = 'declined';
     reason = 'risk';
+    // Turned down on risk here: the resident may try Castlegate next time.
+    if (borrower !== undefined) borrower.lastLoanSetback = { day, lender: 'you' };
   } else if (
     getReservesBalance(world) -
       getTotalPendingCashOrders(world) -
@@ -215,6 +220,7 @@ export function decideLoanApplication(
       reason = 'rate';
       if (borrower !== undefined) {
         borrower.coolingUntilDay = day + BORROWER_RATE_REFUSAL_COOLING_OFF_DAYS;
+        borrower.lastLoanSetback = { day, lender: 'you' };
       }
     }
   }
@@ -294,6 +300,12 @@ export function decideLoanApplication(
     borrowerId,
   };
   world.loans.push(loan);
+  // The season's lending evidence for Castlegate's loan-rate review: only
+  // the poaching margin counts, so a Castlegate customer borrowing here is
+  // tallied against the society and a home borrower is unremarkable.
+  if (borrower !== undefined && borrower.bank === 'castlegate') {
+    world.town.rival.seasonLending.castlegateCustomersBorrowedFromYou += 1;
+  }
   postTransaction(world.ledger, world.tick, `Loan approved ${application.id}`, [
     { accountId: ACCOUNT_IDS.loans, amount },
     { accountId: ACCOUNT_IDS.reserves, amount: toMoney(0 - amount) },
@@ -328,7 +340,11 @@ function interestAccrual(
  * record so the arithmetic matches the approval-time baking exactly when no
  * shock applies. Pure and draw-free.
  */
-export function loanNightDefaultChance(loan: ActiveLoan, world: World, day: number): number {
+export function loanNightDefaultChance(
+  loan: { borrowerId: string | null; baseDefaultChance: number },
+  world: World,
+  day: number,
+): number {
   if (loan.borrowerId === null) return loan.baseDefaultChance;
   const shock = world.livelihoodShocks.shock;
   if (shock === null) return loan.baseDefaultChance;
@@ -436,7 +452,10 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
   }
   // Extra checks are one-shot: once their day has passed — or their loan has
   // left the book for any reason — they are moot and drop out of the state.
+  // The union of both books: Castlegate's loans face the same shocks, and
+  // their checks fire in the rival processing earlier this same midnight.
   const activeLoanIds = new Set(world.loans.map((loan) => loan.id));
+  for (const loan of world.town.rival.loans) activeLoanIds.add(loan.id);
   world.livelihoodShocks.extraChecks = world.livelihoodShocks.extraChecks.filter(
     (check) => check.day > day && activeLoanIds.has(check.loanId),
   );

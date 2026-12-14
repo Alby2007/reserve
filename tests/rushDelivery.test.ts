@@ -48,22 +48,28 @@ import { paceBankCommands } from '../scripts/paceBank.ts';
 // points inside the arrival-to-opening window (three of fifteen: 1:day4,
 // 4:day1 and 4:day4 in every ladder) moved; the other twelve pins are
 // bit-identical to the migration's captures.
+// Castlegate-lends milestone: the society now lends off-screen and in-market
+// residents choose a lender, so loan demand splits from the first day and
+// credit memory entries carry lender tags. Behaviour diverges genuinely and
+// pervasively — every capture point in the ladder moves, with no selective
+// subset to point at. Re-captured with exactly this scenario and stripping
+// pipeline; within-version regression pins, not cross-version evidence.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  '1:day1': 'cb1f13f215c36d29',
-  '1:day2': '682afc397776d5d9',
-  '1:day3': '8ce183b4c797e810',
-  '1:day4': '07995f4bd74c069b',
-  '1:day5': 'd34ae2fe5f92f4cc',
-  '4:day1': '38e638ac4c82e450',
-  '4:day2': '822585528331cc53',
-  '4:day3': 'de97bdde1bd7a529',
-  '4:day4': 'c1fbd94d564a1fc5',
-  '4:day5': '81dc6ec0286d5287',
-  '3:day1': '5aee493bb835cc72',
-  '3:day2': 'ba210ff28c81e0a5',
-  '3:day3': '9f87934794d76dac',
-  '3:day4': '86912110cb60662c',
-  '3:day5': '8361b20d63e24286',
+  '1:day1': 'aed63337e930a7ce',
+  '1:day2': '987fab59c0915a56',
+  '1:day3': '20295f2e5cc990f1',
+  '1:day4': '09033c9875c775a5',
+  '1:day5': '5fa796bfac23a31b',
+  '4:day1': 'bfafe211e30b808e',
+  '4:day2': 'fb8a1e0d82a6b1e0',
+  '4:day3': 'a1899560b8a5efe6',
+  '4:day4': '7d3de5b429b3a6a4',
+  '4:day5': '4d3d3d9f02de5936',
+  '3:day1': '5b6ed024ed8f9015',
+  '3:day2': '8ac448d65d638bac',
+  '3:day3': '6281f7c5c6510585',
+  '3:day4': '2713837140692943',
+  '3:day5': 'be898366319af1f3',
 };
 
 function send(world: World, command: Command): SimEvent[] {

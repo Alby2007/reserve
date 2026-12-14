@@ -17,9 +17,13 @@ export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
  * Save format history of note: 47 → 48 removes the latent borrower pool and
  * fixed population in favour of the town register (residents on the town
  * state, accounts and visits tied to residents by id, the arrival stream).
- * There is no conversion: pre-register saves fail the version check.
+ * 48 → 49 makes Castlegate a lender: credit memory entries gain lender tags,
+ * the resident loan-setback memory arrives, and the world stores the
+ * society's rates, loan book, applications, season lending tallies and the
+ * two dedicated streams. There is no conversion either time: older saves
+ * fail the version check.
  */
-export const SAVE_VERSION = 48;
+export const SAVE_VERSION = 49;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -126,7 +130,6 @@ export const LOAN_MIN_PATIENCE_TICKS = 30;
 export const LOAN_PATIENCE_SPAN_TICKS = 31;
 
 export const DEFAULT_LOAN_RATE_BPS = 700;
-export const RIVAL_LOAN_RATE_BPS = 700;
 export const MIN_LOAN_RATE_BPS = 100;
 export const MAX_LOAN_RATE_BPS = 2000;
 export const LOAN_RATE_STEP_BPS = 25;
@@ -305,6 +308,9 @@ export const RIVAL_RULES = {
   savingsStepBps: 25,
   savingsMinBps: 100,
   savingsMaxBps: 350,
+  /** Loan rate review step — a quarter point, the same granularity as the
+   *  savings moves. Bounds live in town data, keyed by town id. */
+  loanStepBps: 25,
   feeStepPence: 25,
   feeMinPence: 50,
   feeMaxPence: 200,

@@ -111,20 +111,31 @@ describe('M4b part 2: loan settings commands', () => {
     expect(rejections(world, { type: 'loans.set-minimum-reserve', amount: 0 })).toBeNull();
   });
 
-  it('rate moves the in-market borrower count monotonically — the population replacement for the retired multiplier', () => {
-    // The noiseless clamped-linear multiplier is gone. Rate now gates which
-    // hidden thresholds clear, so demand response is monotonic but lumpy with
-    // the seeded population rather than a deterministic linear curve.
+  it('the cheapest advertised rate moves the in-market borrower count monotonically — the population replacement for the retired multiplier', () => {
+    // The noiseless clamped-linear multiplier is gone. While your low rate
+    // undercuts Castlegate's normal 650 it is the advertised rate that gates
+    // which hidden thresholds clear, so demand response is monotonic but lumpy
+    // with the seeded population rather than a deterministic linear curve.
     const world = createWorld({ seed: 7 });
     send(world, { type: 'loans.set-rate', rateBps: 550 });
     const floor = countInMarketResidents(world);
+    send(world, { type: 'loans.set-rate', rateBps: 600 });
+    const mid = countInMarketResidents(world);
+    send(world, { type: 'loans.set-rate', rateBps: 625 });
+    const edge = countInMarketResidents(world);
+    expect(mid).toBeLessThan(floor);
+    expect(edge).toBeLessThan(mid);
+
     send(world, { type: 'loans.set-rate', rateBps: 700 });
-    const parity = countInMarketResidents(world);
+    const rivalPlateau = countInMarketResidents(world);
     send(world, { type: 'loans.set-rate', rateBps: 2000 });
     const ceiling = countInMarketResidents(world);
-    expect(parity).toBeLessThan(floor);
-    expect(ceiling).toBeLessThan(parity);
-    expect(ceiling).toBe(0);
+    expect(rivalPlateau).toBeLessThan(edge);
+    // From 700 upwards your advertised rate is no longer the cheapest in town:
+    // Castlegate's 650 still puts those residents in the market, so the count
+    // plateaus rather than falling to zero.
+    expect(ceiling).toBe(rivalPlateau);
+    expect(ceiling).toBeGreaterThan(0);
   });
 });
 

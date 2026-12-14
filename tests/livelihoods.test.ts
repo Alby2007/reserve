@@ -115,7 +115,11 @@ interface SchedulerView {
   livelihoodShocks: World['livelihoodShocks'];
   localEconomy: { condition: 'strong' | 'steady' | 'soft' | 'slump' };
   loans: { id: string; borrowerId: string | null }[];
-  town: { id: 'ashcombe'; residents: { id: string; person: { livelihood: Livelihood } }[] };
+  town: {
+    id: 'ashcombe';
+    residents: { id: string; person: { livelihood: Livelihood } }[];
+    rival: { loans: { id: string; borrowerId: string }[] };
+  };
 }
 
 function schedulerView(seed: number): SchedulerView {
@@ -124,7 +128,7 @@ function schedulerView(seed: number): SchedulerView {
     livelihoodShocks: world.livelihoodShocks,
     localEconomy: world.localEconomy,
     loans: [],
-    town: { id: 'ashcombe', residents: [] },
+    town: { id: 'ashcombe', residents: [], rival: { loans: [] } },
   };
 }
 
@@ -204,6 +208,13 @@ describe('rumour and shock scheduling', () => {
       { id: 'loan-out', borrowerId: 'borrower-out' },
       { id: 'loan-walkin', borrowerId: null },
     ];
+    // The shock hits people, not lenders: a Castlegate borrower in the hit
+    // group is exactly as troubled as the bank's own, so the society's book
+    // is scheduled by the same per-loan rule.
+    view.town.rival.loans = [
+      { id: 'rival-loan-in', borrowerId: 'borrower-in' },
+      { id: 'rival-loan-out', borrowerId: 'borrower-out' },
+    ];
     view.livelihoodShocks.rumour = {
       group: 'farming',
       startDay: 10,
@@ -213,13 +224,15 @@ describe('rumour and shock scheduling', () => {
     };
     processLivelihoodShocksMidnight(view, 15);
     const checks = view.livelihoodShocks.extraChecks;
-    expect(checks).toHaveLength(1);
-    const check = checks[0];
-    expect(check?.loanId).toBe('loan-in');
-    expect(check?.day).toBeGreaterThan(15);
-    expect(check?.day).toBeLessThanOrEqual(15 + LIVELIHOOD_SHOCK_RULES.extraCheckWindowDays);
-    expect(check?.stressValue).toBeGreaterThanOrEqual(0);
-    expect(check?.stressValue).toBeLessThan(1);
+    expect(checks).toHaveLength(2);
+    for (const loanId of ['loan-in', 'rival-loan-in']) {
+      const check = checks.find((candidate) => candidate.loanId === loanId);
+      expect(check).toBeDefined();
+      expect(check?.day).toBeGreaterThan(15);
+      expect(check?.day).toBeLessThanOrEqual(15 + LIVELIHOOD_SHOCK_RULES.extraCheckWindowDays);
+      expect(check?.stressValue).toBeGreaterThanOrEqual(0);
+      expect(check?.stressValue).toBeLessThan(1);
+    }
   });
 
   it('produces shocks and rumours at the designed rates over many games', () => {

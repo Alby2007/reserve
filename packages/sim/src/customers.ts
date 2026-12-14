@@ -37,6 +37,9 @@ import {
   type MovementOptions,
 } from './movement.js';
 import { isResidentInMarket } from './residents.js';
+import { chooseLenderForDemand, LENDER_RETRY_CHANCE } from './lenderChoice.js';
+import { decideRivalLoanApplication } from './rivalLending.js';
+import { townServiceSummary } from './townAppeal.js';
 import { toMoney } from './money.js';
 import { decideLoanApplication } from './loans.js';
 import { visitDayMultiplier } from './town.js';
@@ -937,7 +940,14 @@ export function spawnBankArrivals(world: World): void {
   // flag composition is hidden, and finite because flag-holders deplete.
   // Register order is the canonical iteration order, and non-borrowers skip
   // before any draw, so filtering first would leave the sequence unchanged.
-  if (world.services['personal-loans']) {
+  // Population-driven loan demand: each in-market resident independently
+  // decides whether today is the day they apply, then chooses a lender. The
+  // roll itself is unconditional on the player's service — the town wants
+  // loans whether or not you sell them — but choosing you only spawns a
+  // visit when you actually offer personal loans; when your service is off
+  // you are not in the choice set at all and the whole market goes to
+  // Castlegate.
+  {
     const perTickChance =
       (BORROWER_DAILY_VISIT_PROBABILITY / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
       timeMultiplier *
@@ -946,12 +956,16 @@ export function spawnBankArrivals(world: World): void {
     for (const loan of world.loans) {
       if (loan.borrowerId !== null) loanedIds.add(loan.borrowerId);
     }
+    for (const loan of world.town.rival.loans) {
+      loanedIds.add(loan.borrowerId);
+    }
     const inBankIds = new Set<string>();
     for (const branch of world.branches) {
       for (const customer of branch.customers) {
         if (customer.borrowerId !== null) inBankIds.add(customer.borrowerId);
       }
     }
+    const serviceSummary = townServiceSummary(world.town.serviceHistory);
     // The flag mirror lists exactly the flagged positions in register order,
     // so iterating it draws in precisely the order the whole-register scan
     // would — the scan's content without the scan's cost.
@@ -961,6 +975,36 @@ export function spawnBankArrivals(world: World): void {
       if (inBankIds.has(resident.id)) continue;
       if (!isResidentInMarket(world, resident, loanedIds)) continue;
       if (nextPrng(world.prng) >= perTickChance) continue;
+      // The lender choice. When the player does not lend at all, everything
+      // goes to the society without a draw — there is no choice to make.
+      // Otherwise a fresh setback may send the resident straight to the
+      // other bank; failing that the logit scores both banks. The setback is
+      // consumed either way — it moves one application, not every one
+      // forever.
+      let lender: 'you' | 'castlegate';
+      if (!world.services['personal-loans']) {
+        lender = 'castlegate';
+      } else {
+        const setback = resident.lastLoanSetback;
+        if (setback !== null) resident.lastLoanSetback = null;
+        lender = chooseLenderForDemand(
+          world.lenderChoicePrng,
+          {
+            yourAdvertisedBps: world.loanRatesBps.low,
+            rivalAdvertisedBps: world.town.rivalLoanRatesBps.low,
+            homeBank: resident.bank,
+            personality: resident.person.personality,
+            trust: world.town.trust,
+            yourService: serviceSummary.service,
+          },
+          setback?.lender ?? null,
+          LENDER_RETRY_CHANCE[resident.person.personality],
+        );
+      }
+      if (lender === 'castlegate') {
+        decideRivalLoanApplication(world, resident);
+        continue;
+      }
       const branch = randomBranch(world, openedBranches);
       if (branch === null) continue;
       spawnVisit(world, branch, {

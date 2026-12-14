@@ -15,6 +15,7 @@ import {
   toleranceDefaultFactorBps,
   worldTimeAtTick,
   type Command,
+  type CreditAssessment,
   type LoanRisk,
   type World,
 } from '@reserve/sim';
@@ -26,6 +27,23 @@ function send(world: World, command: Command) {
     throw new Error(`unexpected rejection for ${command.type}: ${rejection.reason}`);
   }
   return events;
+}
+
+/**
+ * One isolated interview: the borrower keeps exactly the assessments the test
+ * seeded. The application still records its own assessment during the decision
+ * — the memory the decision sees is the seeded records plus today's honest
+ * read — but the loop's own noise is rolled back afterwards, so repetition
+ * cannot seed memory the test did not mean to create.
+ */
+function isolatedApplication(
+  world: World,
+  borrower: { id: string; assessments: CreditAssessment[] },
+) {
+  const seeded = borrower.assessments.map((entry) => ({ ...entry }));
+  const application = decideLoanApplication(world, borrower.id);
+  borrower.assessments.splice(0, borrower.assessments.length, ...seeded);
+  return application;
 }
 
 describe('credit memory', () => {
@@ -99,13 +117,20 @@ describe('credit memory', () => {
     const world = createWorld({ seed: 7, startingCash: 500_000_000 });
     const borrower = world.town.residents[0];
     if (borrower === undefined) throw new Error('pool empty');
-    borrower.defaulted = true;
-    // Even a lucky low assessment cannot save a prior defaulter at strict or normal.
+    borrower.creditOutcomes.push({
+      day: worldTimeAtTick(world.tick).day,
+      outcome: 'defaulted',
+      lender: 'you',
+    });
+    // Even a lucky low assessment cannot save a prior defaulter at strict or
+    // normal. Keep each interview isolated: otherwise the first high read seeds
+    // the separate 90-day memory rule and this test can pass even when the
+    // defaulter override is broken.
     let sawLowAssessment = false;
     for (const strictness of ['strict', 'normal'] as const) {
       send(world, { type: 'loans.set-strictness', strictness });
       for (let index = 0; index < 60; index += 1) {
-        const application = decideLoanApplication(world, borrower.id);
+        const application = isolatedApplication(world, borrower);
         if (application.assessment === 'low') sawLowAssessment = true;
         expect(application.result).toBe('declined');
         expect(application.reason).toBe('risk');
@@ -161,7 +186,7 @@ describe('credit memory', () => {
     noteLoanDefaulted(world, borrower.id);
     borrower.coolingUntilDay = null;
     const day = worldTimeAtTick(world.tick).day;
-    borrower.creditOutcomes.push({ day: day - 100, outcome: 'repaid' });
+    borrower.creditOutcomes.push({ day: day - 100, outcome: 'repaid', lender: 'you' });
     const repaid = borrower.creditOutcomes.filter((entry) => entry.outcome === 'repaid').length;
     const defaulted = borrower.creditOutcomes.filter(
       (entry) => entry.outcome === 'defaulted',
@@ -233,29 +258,12 @@ describe('underwriting memory', () => {
     world.loans.splice(0, world.loans.length);
   }
 
-  /**
-   * One isolated interview: the borrower keeps exactly the assessments the
-   * test seeded. The application still records its own assessment during the
-   * decision — the memory the decision sees is the seeded records plus
-   * today's honest read — but the loop's own noise is rolled back afterwards,
-   * so repetition cannot seed memory the test did not mean to create.
-   */
-  function isolatedApplication(
-    world: World,
-    borrower: { id: string; assessments: { day: number; risk: LoanRisk }[] },
-  ) {
-    const seeded = borrower.assessments.map((entry) => ({ ...entry }));
-    const application = decideLoanApplication(world, borrower.id);
-    borrower.assessments.splice(0, borrower.assessments.length, ...seeded);
-    return application;
-  }
-
   it('a borrower rated high within 90 days, read as medium today, is declined under normal and strict but approved under loose', () => {
     for (const strictness of ['normal', 'strict'] as const) {
       const world = lendableWorld(7, strictness);
       const borrower = firstBorrower(world);
       const day = worldTimeAtTick(world.tick).day;
-      borrower.assessments.push({ day: day - 10, risk: 'high' });
+      borrower.assessments.push({ day: day - 10, risk: 'high', lender: 'you' });
       let sawMediumToday = false;
       for (let index = 0; index < 80; index += 1) {
         const application = decideLoanApplication(world, borrower.id);
@@ -272,7 +280,7 @@ describe('underwriting memory', () => {
     const looseWorld = lendableWorld(7, 'loose');
     const looseBorrower = firstBorrower(looseWorld);
     const looseDay = worldTimeAtTick(looseWorld.tick).day;
-    looseBorrower.assessments.push({ day: looseDay - 10, risk: 'high' });
+    looseBorrower.assessments.push({ day: looseDay - 10, risk: 'high', lender: 'you' });
     let looseSawMediumApproval = false;
     for (let index = 0; index < 40; index += 1) {
       const application = decideLoanApplication(looseWorld, looseBorrower.id);
@@ -288,7 +296,7 @@ describe('underwriting memory', () => {
   it("91 days after the high rating the borrower is judged on today's interview again", () => {
     const world = lendableWorld(9, 'normal');
     const borrower = firstBorrower(world);
-    borrower.assessments.push({ day: 1, risk: 'high' });
+    borrower.assessments.push({ day: 1, risk: 'high', lender: 'you' });
     // Day 1 + 91 = day 92: the rating is 91 days old, one beyond the window.
     world.tick = (92 - 1) * 1440;
     expect(worldTimeAtTick(world.tick).day).toBe(92);
@@ -317,8 +325,8 @@ describe('underwriting memory', () => {
   it('a high rating older than 90 days with a medium since does not hold the borrower back', () => {
     const world = lendableWorld(10, 'normal');
     const borrower = firstBorrower(world);
-    borrower.assessments.push({ day: 1, risk: 'high' });
-    borrower.assessments.push({ day: 95, risk: 'medium' });
+    borrower.assessments.push({ day: 1, risk: 'high', lender: 'you' });
+    borrower.assessments.push({ day: 95, risk: 'medium', lender: 'you' });
     world.tick = (101 - 1) * 1440;
     expect(worldTimeAtTick(world.tick).day).toBe(101);
     // The high is 100 days old — outside the window. Memory is not "ever
@@ -347,8 +355,8 @@ describe('underwriting memory', () => {
     controlNoMemory.creditworthiness = 'high';
     const day = worldTimeAtTick(world.tick).day;
     for (const borrower of [lowTruth, highTruth]) {
-      borrower.assessments.push({ day: day - 30, risk: 'high' });
-      borrower.assessments.push({ day: day - 5, risk: 'medium' });
+      borrower.assessments.push({ day: day - 30, risk: 'high', lender: 'you' });
+      borrower.assessments.push({ day: day - 5, risk: 'medium', lender: 'you' });
     }
     const decisionsOf = (borrower: typeof lowTruth): string[] => {
       const results: string[] = [];
@@ -407,10 +415,10 @@ describe('underwriting memory', () => {
   });
 });
 
-// Re-captured on the post-town-register code with exactly the scenario above.
-// The pre-register pin is meaningless here — the register redraws the whole
-// world — so this is a within-version regression pin: the loose path's
-// interviews, decisions and hash move if any future change adds a draw to it.
+// Re-captured on the Castlegate-lends code with exactly the scenario above.
+// The record is unchanged because this direct path makes no rival draws; the
+// hash moved because rival lending and lender-tagged memory are now part of
+// the world state. The pin still moves if a future change adds a draw here.
 const LOOSE_PATH_REFERENCE = {
   record: [
     'low:approved:1300000:100',
@@ -454,5 +462,5 @@ const LOOSE_PATH_REFERENCE = {
     'low:approved:2290000:100',
     'medium:approved:1910000:100',
   ],
-  hash: '4e15f90bf071530b',
+  hash: 'd0afcd45d280308d',
 };

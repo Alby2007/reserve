@@ -149,8 +149,9 @@ export interface ChainResult {
 
 /**
  * The reckless-bank scenario. A thinly capitalised bank with a history (trust
- * 35 — panic terms are still dormant, but there is no slack) lends recklessly:
- * four high-band loans, two doomed to default on day 3, and a maximum draw
+ * 36 — panic terms are still dormant, with only a couple of points of slack
+ * against a 10-point lender-call hit) lends recklessly: four high-band loans,
+ * two doomed to default on day 3, and a maximum draw
  * against them. The player never repays the call. The vault is stocked so the
  * bank serves normally until the real trouble starts; most spare cash is
  * parked in equipment so net worth survives the loan losses but the cash
@@ -171,7 +172,7 @@ function runChainScenario(options: {
   });
   buildOperatingBank(world, options.tellers - 1);
   world.regulator.hasTakenDeposit = true;
-  world.town.trust = 34;
+  world.town.trust = 36;
   for (let index = 0; index < accounts; index += 1) {
     addAccount(world, `acct-${index}`, balance, index);
   }

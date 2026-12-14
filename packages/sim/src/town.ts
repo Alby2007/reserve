@@ -16,6 +16,8 @@ import {
   rollReviewActs,
   startOffer,
   TOWN_RIVALS,
+  applyLoanReviewMove,
+  loanReviewDecision,
 } from './rival.js';
 import { pushLogLine } from './townLog.js';
 import {
@@ -422,6 +424,80 @@ export function processTownMidnight(world: World): void {
         });
       }
     }
+    // The loan-rate review mirrors the savings one, at the same meeting.
+    // The trigger is the poaching margin among the season's borrowers, the
+    // comparison is the advertised low-band figures residents see, and the
+    // competitive cut lands on the low band — the frontline. The medium band
+    // never faces that comparison, so it moves only through the easing and
+    // weak-economy rules; each band is its own price, moving at most one
+    // step, exactly as the savings rate and the fee each move at most one.
+    const loanLosing = reviewIsLosing(
+      world.town.rival.seasonLending.castlegateCustomersBorrowedFromYou -
+        world.town.rival.seasonLending.yourCustomersBorrowedFromCastlegate,
+      world.loans.length,
+    );
+    const lowMove = loanReviewDecision(
+      loanLosing,
+      economyWeak,
+      world.loanRatesBps.low,
+      world.town.rivalLoanRatesBps.low,
+      normalTerms.loanLowRateBps,
+    );
+    if (lowMove !== 'hold' && rollReviewActs(world.town.rival)) {
+      const before = world.town.rivalLoanRatesBps.low;
+      const after = applyLoanReviewMove(
+        before,
+        lowMove,
+        normalTerms.loanLowMinBps,
+        normalTerms.loanLowMaxBps,
+      );
+      if (after !== before) {
+        world.town.rivalLoanRatesBps.low = after;
+        const pct = (after / 100).toFixed(2).replace(/\.?0+$/, '');
+        world.town.log = pushLogLine(world.town.log, {
+          day: today,
+          kind: 'castlegate',
+          product: null,
+          personName: null,
+          driver: null,
+          amountPence: null,
+          text: `Day ${today}: Castlegate ${lowMove === 'raise' ? 'raised' : 'cut'} its loan rate to ${pct}%.`,
+        });
+      }
+    }
+    const mediumMove = loanReviewDecision(
+      false,
+      economyWeak,
+      world.loanRatesBps.medium,
+      world.town.rivalLoanRatesBps.medium,
+      normalTerms.loanMediumRateBps,
+    );
+    if (mediumMove !== 'hold' && rollReviewActs(world.town.rival)) {
+      const before = world.town.rivalLoanRatesBps.medium;
+      const after = applyLoanReviewMove(
+        before,
+        mediumMove,
+        normalTerms.loanMediumMinBps,
+        normalTerms.loanMediumMaxBps,
+      );
+      if (after !== before) {
+        world.town.rivalLoanRatesBps.medium = after;
+        const pct = (after / 100).toFixed(2).replace(/\.?0+$/, '');
+        world.town.log = pushLogLine(world.town.log, {
+          day: today,
+          kind: 'castlegate',
+          product: null,
+          personName: null,
+          driver: null,
+          amountPence: null,
+          text: `Day ${today}: Castlegate ${mediumMove === 'raise' ? 'raised' : 'cut'} its medium loan rate to ${pct}%.`,
+        });
+      }
+    }
+    world.town.rival.seasonLending = {
+      castlegateCustomersBorrowedFromYou: 0,
+      yourCustomersBorrowedFromCastlegate: 0,
+    };
     world.town.rival.seasonJoiners = { savings: 0, current: 0 };
     world.town.rival.seasonLeavers = { savings: 0, current: 0 };
   }

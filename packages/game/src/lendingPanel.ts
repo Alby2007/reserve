@@ -78,7 +78,9 @@ export function strictnessAcceptsLine(strictness: 'strict' | 'normal' | 'loose')
  */
 export function applicationMemoryDeclineDay(
   application: Pick<LoanApplication, 'result' | 'reason' | 'assessment' | 'day' | 'borrowerId'>,
-  borrower: { assessments: readonly { day: number; risk: LoanRisk }[] } | undefined,
+  borrower:
+    | { assessments: readonly { day: number; risk: LoanRisk; lender: 'you' | 'castlegate' }[] }
+    | undefined,
 ): number | null {
   if (application.result !== 'declined' || application.reason !== 'risk') return null;
   if (application.assessment === 'high') return null;
@@ -125,6 +127,14 @@ export function countCastlegateLending(
 export function castlegateLendingText(count: number, outstandingPence: Money): string {
   const noun = count === 1 ? 'loan' : 'loans';
   return `To Castlegate customers: ${count} ${noun}, ${formatMoney(outstandingPence)}`;
+}
+
+/** The reverse-direction panel line, e.g. "Castlegate lends to your
+ *  customers: 5 loans, £28,400.00" — the same aggregation over the society's
+ *  loan book, filtered to borrowers who bank with you. */
+export function rivalLendingToYouText(count: number, outstandingPence: Money): string {
+  const noun = count === 1 ? 'loan' : 'loans';
+  return `Castlegate lends to your customers: ${count} ${noun}, ${formatMoney(outstandingPence)}`;
 }
 
 /** Borrowers currently in the market at the player rate against everyone
