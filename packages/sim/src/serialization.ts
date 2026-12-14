@@ -2815,6 +2815,14 @@ function normalizeWorld(value: unknown): World {
       invalid();
     }
   }
+  // The affiliation invariant runs both ways. The flip to your bank happens
+  // when the first account opens and the flip back when the last one closes,
+  // so nobody may be marked as banking with you while holding nothing — a
+  // save naming such a resident did not come from the sim.
+  const accountOwnerIds = new Set(savingsAccounts.map((account) => account.residentId));
+  for (const resident of residents) {
+    if (resident.bank === 'you' && !accountOwnerIds.has(resident.id)) invalid();
+  }
 
   const prng = { state: prngState };
   const creditPrng = { state: creditPrngState };

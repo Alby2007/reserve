@@ -42,16 +42,23 @@ import { paceBankCommands } from '../scripts/paceBank.ts';
 // sequence. The values below were re-captured after that migration with
 // exactly this scenario and stripping pipeline; they are within-version
 // regression pins, not cross-version evidence.
+// Town-register follow-up: newcomers now arrive banking with Castlegate and
+// flip only when the first account opens, instead of carrying the affiliation
+// from the arrival moment. Behaviour is unchanged — the seeds 1-10 harness
+// parity is exact — but the affiliation field is hashed state, so capture
+// points inside the arrival-to-opening window (three of fifteen: 1:day4,
+// 4:day1 and 4:day4 in every ladder) moved; the other twelve pins are
+// bit-identical to the migration's captures.
 const SNAPSHOT_HASHES: Record<string, string> = {
   '1:day1': 'cb1f13f215c36d29',
   '1:day2': '682afc397776d5d9',
   '1:day3': '8ce183b4c797e810',
-  '1:day4': '282c0403da4292e7',
+  '1:day4': '07995f4bd74c069b',
   '1:day5': 'd34ae2fe5f92f4cc',
-  '4:day1': 'f94e2da8d0885578',
+  '4:day1': '38e638ac4c82e450',
   '4:day2': '822585528331cc53',
   '4:day3': 'de97bdde1bd7a529',
-  '4:day4': 'b1e792388cfd22b5',
+  '4:day4': 'c1fbd94d564a1fc5',
   '4:day5': '81dc6ec0286d5287',
   '3:day1': '5aee493bb835cc72',
   '3:day2': 'ba210ff28c81e0a5',

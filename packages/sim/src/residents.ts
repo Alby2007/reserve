@@ -451,9 +451,10 @@ function drawArrivingResident(
 
 export interface ArrivalOutcome {
   resident: Resident;
-  /** True when the newcomer picked your bank at the arrival moment: they
-   *  count as banking with you at once, and the caller schedules their first
-   *  account-opening visit. */
+  /** True when the newcomer picked your bank at the arrival moment: the
+   *  caller schedules their first account-opening visit. They still arrive
+   *  banking with Castlegate — nobody banks with you before their first
+   *  account opens, and if the visit never happens the choice lapses. */
   pickedYou: boolean;
 }
 
@@ -464,7 +465,9 @@ export interface ArrivalOutcome {
  * from the dedicated arrival stream in a fixed order, so nothing else's
  * randomness changes because of them. Returns the newcomer and their choice
  * so the midnight orchestrator can schedule the account-opening visit;
- * nobody moves away, so there is no departure side.
+ * nobody moves away, so there is no departure side. Every arrival banks
+ * with Castlegate at first: the switch to your bank happens when the first
+ * account opens, the same as every other joiner.
  */
 export function processResidentArrivalsMidnight(
   world: {
@@ -491,8 +494,11 @@ export function processResidentArrivalsMidnight(
     world.nextResidentNumber,
   );
   world.nextResidentNumber += 1;
+  // The bank-choice draw happens whether or not the newcomer ever reaches
+  // the counter: it decides whether their opening visit is scheduled, and
+  // the draw order of the arrival stream must not depend on it. Everyone
+  // arrives banking with Castlegate either way.
   const pickedYou = nextPrng(world.arrivalPrng) < newcomerPicksYouChance(appeal);
-  resident.bank = pickedYou ? 'you' : 'castlegate';
   world.town.residents.push(resident);
   if (resident.wouldEverBorrow) refreshBorrowerFlaggedPositions(world.town);
   world.town.population = world.town.residents.length;

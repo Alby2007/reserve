@@ -333,4 +333,69 @@ describe('the town register', () => {
     resident.bank = 'nowhere';
     expect(() => deserialise(JSON.stringify(broken))).toThrow();
   });
+
+  it('a newcomer whose opening visit can never happen still banks with Castlegate', () => {
+    // The bank is never even built, so it never trades: no account can open
+    // for anyone, ever. Its notional appeal is still positive — the rate, the
+    // service record and the trust figure do not depend on a trading branch —
+    // so newcomers still pick it at the arrival moment, and their opening
+    // visits are never scheduled. Sixty nights is about twenty arrivals, each
+    // a coin-flip-or-better pick, so a run with nobody ever picking you is a
+    // one-in-millions outcome — and the red-verification of this test against
+    // the unfixed code proved the pick really happens for this seed.
+    const world = createWorld({ seed: 29 });
+    stepDays(world, 60);
+    // Arrivals really happened — the town grew.
+    expect(world.town.residents.length).toBeGreaterThan(2_000);
+    // Nobody banks with you: nothing ever opened, and a choice that never
+    // reaches the counter is not an affiliation.
+    expect(countByBank(world.town.residents).you).toBe(0);
+    expect(countByBank(world.town.residents).castlegate).toBe(world.town.residents.length);
+  });
+
+  it('the banking-with-you count always equals the distinct account holders in a long organic run', () => {
+    const world = operatingWorld(31);
+    send(world, { type: 'service.set', service: 'current', enabled: true });
+    for (let day = 0; day < 60; day += 1) {
+      stepDays(world, 1);
+      // THE INVARIANT — after every single day: the panel's banking-with-you
+      // figure is exactly the people holding at least one account. One person
+      // with both products counts once on each side.
+      const holders = new Set(world.savingsAccounts.map((account) => account.residentId));
+      expect(countByBank(world.town.residents).you).toBe(holders.size);
+    }
+    // The run really exercised the machinery: organic joins happened in both
+    // products, closures happened, and the town grew by arrival.
+    expect(world.savingsAccounts.some((account) => account.product === 'savings')).toBe(true);
+    expect(world.savingsAccounts.some((account) => account.product === 'current')).toBe(true);
+    expect(world.town.log.some((entry) => entry.kind === 'left')).toBe(true);
+    expect(world.town.residents.length).toBeGreaterThan(2_000);
+    // Sixty operating-branch days with a per-day register scan: inside 30s
+    // even with the parallel suite loading the machine.
+  }, 30_000);
+
+  it('a save naming a banking-with-you resident who holds no account is rejected', () => {
+    const world = operatingWorld(33);
+    stepDays(world, 3);
+    expect(world.savingsAccounts.length).toBeGreaterThan(0);
+    // The save round-trips clean before the sabotage — the rejection below is
+    // caused by the contradiction, not by the fixture.
+    expect(() => deserialise(serialise(world))).not.toThrow();
+    const broken = JSON.parse(serialise(world)) as {
+      world: {
+        savingsAccounts: { residentId: string }[];
+        town: { residents: { id: string; bank: string }[] };
+      };
+    };
+    const holderIds = new Set(broken.world.savingsAccounts.map((account) => account.residentId));
+    // A Castlegate resident who holds nothing is marked as banking with you:
+    // nobody may carry the affiliation without an account.
+    const impostor = broken.world.town.residents.find(
+      (resident) => !holderIds.has(resident.id) && resident.bank === 'castlegate',
+    );
+    expect(impostor).toBeDefined();
+    if (impostor === undefined) return;
+    impostor.bank = 'you';
+    expect(() => deserialise(JSON.stringify(broken))).toThrow();
+  });
 });

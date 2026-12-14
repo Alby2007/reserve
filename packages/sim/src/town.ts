@@ -455,10 +455,12 @@ export function processTownMidnight(world: World): void {
   world.town.lastNightJoinersByProduct = joinersByProduct;
   world.town.lastNightLeaversByProduct = leaversByProduct;
   // New residents move in before tonight's joiners are picked. One who chose
-  // you at the arrival moment is coming to open their account tomorrow —
-  // that is what choosing a bank means — so their visit is scheduled on top
-  // of the organic flow, never inside it. Savings is the account a newcomer
-  // opens: it is the product every bank runs from its first day.
+  // you at the arrival moment is coming to open their account tomorrow — the
+  // choice is an intention, not an affiliation: they bank with Castlegate
+  // until the account actually opens, and it is the opening that switches
+  // them. Their visit is scheduled on top of the organic flow, never inside
+  // it. Savings is the account a newcomer opens: it is the product every
+  // bank runs from its first day.
   const appealTonight = getTownAppeal(world, 'savings').appeal;
   const arrival = processResidentArrivalsMidnight(world, appealTonight);
   const arrivalJoinerResident = arrival !== null && arrival.pickedYou ? arrival.resident : null;

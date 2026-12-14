@@ -622,8 +622,10 @@ comes from the dedicated `arrivalPrng` stream in a fixed order, so an arrival ne
 any other randomness in the game. The newcomer picks a bank with chance
 `appeal / (appeal + 1)` over the savings appeal in force at that midnight — Castlegate's appeal
 is exactly one unit by construction, so this is a coin flip when the player's appeal is level
-with theirs — and one who picks the player counts with the player's bank at once; when savings is
-offered and the bank is trading, their savings account-opening visit is scheduled for the next
+with theirs. Every newcomer arrives banking with Castlegate — affiliation only ever changes at
+the counter, when the first account opens — and when savings is
+offered and the bank is trading, the savings account-opening visit of one who picked the player
+is scheduled for the next
 day on top of the organic joiner flow, and the organic picks leave them alone. Newcomers start
 with empty credit memory and no cooling-off. `TOWN_DEMOGRAPHY` keys the start count, cap,
 spacing and would-borrow share by town id, the same approach as the livelihood mix; Ashcombe
@@ -1239,7 +1241,8 @@ vault cash capacity. The register invariants are checked exactly: unique residen
 full names, the population figure matching the register length, the borrower-flag mirror equal
 to the ascending positions of the flagged residents, every account's owner resolving to a
 resident whose bank is `'you'` and who matches the account's person copy in name, personality
-and livelihood, every pending visit's resident resolving with a matching person copy, and the
+and livelihood — and the affiliation invariant in reverse: every resident whose bank is `'you'`
+owns at least one account — every pending visit's resident resolving with a matching person copy, and the
 next resident number sitting above every existing id.
 Loan applicants walking in or leaving may transiently stand on any chair (for example the applicant
 chair of a desk that was just removed or whose officer was fired), but a queuing or interviewed

@@ -367,8 +367,10 @@ full name. The town also grows slowly: at most one newcomer a night, at a one-in
 chance so the spacing is irregular, up to a cap of 2,500. A newcomer picks a bank by the
 savings appeal in force at the arrival moment — the player's appeal against one unit of
 Castlegate's, so a coin flip when the two appeals are level — and one who picks the player
-counts with the player's bank at once and comes in to open
-a savings account the next day, as long as the bank offers savings and is trading. Trust is a
+comes in to open
+a savings account the next day, as long as the bank offers savings and is trading. The choice
+is an intention, not an affiliation: the newcomer banks with Castlegate until the account
+actually opens, and if the visit never happens the choice lapses. Trust is a
 whole number from 0 to 100 and starts at 40. A branch does not trade until the player completes
 its opening checklist and presses Open for business: banking hall with a working teller counter,
 usable vault, records office with a filing cabinet, and a hired teller. Opening is permanent.
