@@ -501,13 +501,16 @@ export interface Branch {
    * world data so a future GUI slider is a UI-only change. */
   counterCashSettings?: Record<string, { capacityPence: number; floatPence: number }> | undefined;
   cashPolicy: CashPolicy;
-  /** Cash withdrawn at this branch's counters so far today, in integer pence.
-   * Display-only bookkeeping for the withdrawal-history warning lines: nothing
-   * in the simulation reads it back into behaviour. Rolled into
-   * withdrawnHistoryPence at the midnight figures rollover. */
+  /** Cash actually paid out at this branch's counters so far today, in integer
+   * pence — the served amount after any daily-limit or balance cap, not what
+   * customers asked for. Rolled into withdrawnHistoryPence at the midnight
+   * figures rollover. Not display-only: the standing cash rule reads the
+   * history through busyDayWithdrawalsPence, so this figure decides how much
+   * vault cash the rule keeps or orders. */
   withdrawnTodayPence: Money;
   /** Completed-day counter withdrawals, most recent last, capped at 7 entries.
-   * Display-only like withdrawnTodayPence; selectors read it for the bank panel. */
+   * Read by the bank panel's typical and busy-day lines and by the standing
+   * cash rule, whose floor is the busy-day figure. */
   withdrawnHistoryPence: Money[];
 }
 

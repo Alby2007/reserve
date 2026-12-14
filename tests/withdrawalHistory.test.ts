@@ -277,3 +277,280 @@ describe('withdrawal history replay', () => {
     expect(result.hash).toBe(hashWorld(world));
   }, 240_000);
 });
+
+describe('withdrawal history records cash actually paid', () => {
+  it('matches counter payouts under the daily limit, and the 08:00 sweep follows payments not requests', () => {
+    const world = createWorld({ seed: 2, plotId: 'edge-of-town' });
+    buildOperatingBank(world);
+
+    // Shadow record of cash actually paid each day, taken from the world-level
+    // withdrawn figure, which accumulates servedAmount. The branch history must
+    // record the same money; the sweep expectations below are computed from the
+    // shadow, never from the branch's own recording, so they cannot be circular.
+    const shadowPaidByDay: number[] = [];
+    let trackedDay = worldTimeAtTick(world.tick).day;
+    const stepTracked = (): SimEvent[] => {
+      const events = step(world);
+      const day = worldTimeAtTick(world.tick).day;
+      if (day !== trackedDay) {
+        shadowPaidByDay.push(world.customerFiguresYesterday.withdrawn);
+        trackedDay = day;
+      }
+      return events;
+    };
+    while (world.tick < 1440 * 3) stepTracked();
+
+    const branch = getActiveBranch(world);
+    expect(world.savingsAccounts.length).toBeGreaterThan(0);
+
+    // Small drawer bands, set through the real command, so the morning refill
+    // demand stays below the withdrawal floor — with the default £10,000-drawer
+    // capacity the refill term dwarfs any floor and the sweep never reads the
+    // history at all.
+    for (const item of branch.items.filter((candidate) => candidate.type === 'teller-counter')) {
+      send(world, {
+        type: 'counter.set-cash-band',
+        counterId: item.id,
+        capacityPence: 200_000,
+        floatPence: 0,
+        branchId: branch.id,
+      });
+    }
+    send(world, { type: 'cash.set-daily-limit', enabled: true, limitPence: 10_000 });
+
+    // Day 4: leaver closures for fat accounts, injected through the
+    // pendingVisits mechanism midnight scheduling uses. Each closure asks for
+    // the whole balance — hundreds of pounds — and the £100 daily limit caps
+    // the payout, so the requested and paid amounts differ widely.
+    let injected = 0;
+    const targetDay = worldTimeAtTick(world.tick).day + 1;
+    while (worldTimeAtTick(world.tick).day < targetDay) stepTracked();
+    let limitedSeen = 0;
+    while (worldTimeAtTick(world.tick).day === targetDay) {
+      const time = worldTimeAtTick(world.tick);
+      if (time.minuteOfDay >= 9 * 60 && time.minuteOfDay < 9 * 60 + 30) {
+        for (const account of world.savingsAccounts) {
+          if (injected >= 6) break;
+          if (account.leaving || account.balance < 100_000) continue;
+          account.leaving = true;
+          world.town.pendingVisits.push({
+            kind: 'leaver',
+            product: account.product,
+            accountId: account.id,
+            person: account.person,
+            minute: time.minuteOfDay + 2,
+          });
+          injected += 1;
+        }
+      }
+      stepTracked();
+      if (world.customerFiguresToday.withdrawalsLimited > limitedSeen) {
+        limitedSeen = world.customerFiguresToday.withdrawalsLimited;
+      }
+    }
+
+    // The cap really engaged, or the assertions below prove nothing.
+    expect(injected).toBeGreaterThan(0);
+    expect(limitedSeen).toBeGreaterThan(0);
+    expect(shadowPaidByDay.length).toBeGreaterThan(0);
+
+    // Every recorded day matches the cash the counter actually paid that day.
+    // On the unfixed code the closure day records the full requested balances
+    // instead — hundreds of pounds per closure against £100 paid.
+    expect(branch.withdrawnHistoryPence).toEqual(shadowPaidByDay);
+    const shadowFloor = Math.max(...shadowPaidByDay);
+    expect(busyDayWithdrawalsPence(branch)).toBe(shadowFloor);
+
+    // The standing cash rule reads this history. Enable a policy band and step
+    // into the next morning's 08:00 sweep with the vault far above the band —
+    // the target is the larger of the refill-adjusted midpoint and the
+    // busy-day floor, so an inflated floor keeps money the counter never pays.
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: 20_000,
+      maxVaultPence: 40_000,
+      branchId: branch.id,
+    });
+    let sweep: SimEvent | undefined;
+    const guardEnd = world.tick + 2 * 1440;
+    while (world.tick < guardEnd && sweep === undefined) {
+      const events = stepTracked();
+      sweep = events.find((event) => event.type === 'cash.policy-collect');
+    }
+    expect(sweep).toBeDefined();
+    if (sweep === undefined || sweep.type !== 'cash.policy-collect') return;
+    // The event carries the refill demand the rule itself used, so this
+    // expectation is exact. The shadow floor comes only from observed payouts.
+    const midpoint = Math.floor((20_000 + 40_000) / 2);
+    const expectedTarget = Math.max(midpoint + sweep.drawerRefillPence, shadowFloor);
+    expect(sweep.targetPence).toBe(expectedTarget);
+  });
+});
+
+describe('withdrawal history edge cases', () => {
+  it('a payout capped by the account balance records only what was paid', () => {
+    const world = createWorld({ seed: 11, plotId: 'edge-of-town' });
+    buildOperatingBank(world);
+    stepToTick(world, 1440 * 3);
+    const account = world.savingsAccounts.find((candidate) => candidate.balance >= 50_000);
+    expect(account).toBeDefined();
+    if (account === undefined) return;
+    const branch = getActiveBranch(world);
+
+    // A part move for part of the balance, then a leaver for the same account
+    // twenty minutes later — both through the pendingVisits mechanism midnight
+    // scheduling uses. The part move is served first, so when the closure
+    // reaches the counter the balance no longer covers the amount fixed at
+    // spawn: the closure payment is capped at what is actually there.
+    const partMovePence = Math.floor(account.balance / 2);
+    const balanceAtInjection = account.balance;
+    let phase: 'inject-part-move' | 'inject-leaver' | 'watch' = 'inject-part-move';
+    let closurePaidPence = 0;
+    let accountClosed = false;
+    let balanceDroppedBeforeClose = false;
+    const closedBefore = world.town.depositMovementToday[account.product].closedPence;
+    const product = account.product;
+    const accountId = account.id;
+    const person = account.person;
+    const endTick = world.tick + 2 * 1440;
+    while (world.tick < endTick && !accountClosed) {
+      const time = worldTimeAtTick(world.tick);
+      // The part move goes first and only spawns while the account is not yet
+      // leaving — the same ordering constraint midnight scheduling lives with.
+      // The leaver follows twenty minutes later, behind it in the queue.
+      if (
+        phase === 'inject-part-move' &&
+        time.minuteOfDay >= 9 * 60 &&
+        time.minuteOfDay < 12 * 60
+      ) {
+        world.town.pendingVisits.push({
+          kind: 'part-move',
+          product,
+          accountId,
+          person,
+          minute: time.minuteOfDay + 2,
+          amountPence: partMovePence,
+        });
+        phase = 'inject-leaver';
+      } else if (phase === 'inject-leaver' && time.minuteOfDay >= 9 * 60 + 20) {
+        account.leaving = true;
+        world.town.pendingVisits.push({
+          kind: 'leaver',
+          product,
+          accountId,
+          person,
+          minute: time.minuteOfDay + 2,
+        });
+        phase = 'watch';
+      }
+      step(world);
+      const current = world.savingsAccounts.find((candidate) => candidate.id === accountId);
+      if (current === undefined) {
+        accountClosed = true;
+        closurePaidPence = world.town.depositMovementToday[product].closedPence - closedBefore;
+      } else {
+        if (current.balance <= balanceAtInjection - partMovePence) {
+          balanceDroppedBeforeClose = true;
+        }
+      }
+    }
+
+    // The cap really engaged: the part move landed first, and the closure paid
+    // exactly what remained — half the balance — not the spawn-time amount.
+    expect(phase).toBe('watch');
+    expect(accountClosed).toBe(true);
+    expect(balanceDroppedBeforeClose).toBe(true);
+    expect(closurePaidPence).toBe(balanceAtInjection - partMovePence);
+    // The branch history records the same money the counter actually paid.
+    expect(branch.withdrawnTodayPence).toBe(world.customerFiguresToday.withdrawn);
+  });
+
+  it('an uncapped withdrawal records the same figure as before the fix', () => {
+    const world = createWorld({ seed: 2, plotId: 'edge-of-town' });
+    buildOperatingBank(world);
+    // No daily limit, no notice threshold: every withdrawal pays in full, so
+    // requested and paid amounts are identical and the recording must match
+    // the cash paid — exactly what the unfixed code already recorded.
+    const shadowPaidByDay: number[] = [];
+    let trackedDay = worldTimeAtTick(world.tick).day;
+    let withdrawalsSeen = 0;
+    while (world.tick < 1440 * 6) {
+      step(world);
+      withdrawalsSeen = Math.max(withdrawalsSeen, world.customerFiguresToday.withdrawalsServed);
+      const day = worldTimeAtTick(world.tick).day;
+      if (day !== trackedDay) {
+        shadowPaidByDay.push(world.customerFiguresYesterday.withdrawn);
+        trackedDay = day;
+      }
+    }
+    const branch = getActiveBranch(world);
+    expect(withdrawalsSeen).toBeGreaterThan(0);
+    expect(branch.withdrawnHistoryPence.length).toBeGreaterThan(0);
+    expect(branch.withdrawnHistoryPence).toEqual(shadowPaidByDay);
+  });
+
+  it('a booking under withdrawal notice records nothing until the cash is paid', () => {
+    const world = createWorld({ seed: 2, plotId: 'edge-of-town' });
+    buildOperatingBank(world);
+    const branch = getActiveBranch(world);
+    send(world, {
+      type: 'cash.set-notice-threshold',
+      enabled: true,
+      thresholdPence: 200_000,
+      branchId: branch.id,
+    });
+
+    const shadowPaidByDay: number[] = [];
+    let trackedDay = worldTimeAtTick(world.tick).day;
+    const stepTracked = (): void => {
+      step(world);
+      const day = worldTimeAtTick(world.tick).day;
+      if (day !== trackedDay) {
+        shadowPaidByDay.push(world.customerFiguresYesterday.withdrawn);
+        trackedDay = day;
+      }
+    };
+    while (world.tick < 1440 * 3) stepTracked();
+
+    // A leaver closure for a fat account, far above the £200 notice threshold:
+    // the visit books for tomorrow instead of paying today.
+    let injected = false;
+    let bookedSeen = false;
+    let collectedSeen = false;
+    let bookingSawOpen = false;
+    const endTick = world.tick + 4 * 1440;
+    while (world.tick < endTick && !collectedSeen) {
+      const time = worldTimeAtTick(world.tick);
+      if (!injected && time.minuteOfDay >= 9 * 60 && time.minuteOfDay < 12 * 60) {
+        const account = world.savingsAccounts.find(
+          (candidate) => !candidate.leaving && candidate.balance >= 200_000,
+        );
+        if (account !== undefined) {
+          account.leaving = true;
+          world.town.pendingVisits.push({
+            kind: 'leaver',
+            product: account.product,
+            accountId: account.id,
+            person: account.person,
+            minute: time.minuteOfDay + 2,
+          });
+          injected = true;
+        }
+      }
+      stepTracked();
+      if (world.customerFiguresToday.withdrawalsBooked > 0) bookedSeen = true;
+      if (branch.withdrawalBookings.length > 0) bookingSawOpen = true;
+      if (bookingSawOpen && branch.withdrawalBookings.length === 0) collectedSeen = true;
+    }
+
+    // The booking really happened and was later collected.
+    expect(injected).toBe(true);
+    expect(bookedSeen).toBe(true);
+    expect(collectedSeen).toBe(true);
+    // Every day — the booking day included — records only cash actually paid.
+    // The booking day records nothing for the booked withdrawal, because no
+    // cash moved; the collection day records the payment when it happens.
+    expect(branch.withdrawnHistoryPence).toEqual(shadowPaidByDay);
+  });
+});

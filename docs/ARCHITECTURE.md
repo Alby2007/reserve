@@ -807,8 +807,10 @@ accrual carry, and the `declinedEmergencyBorrowing` count in the lending figures
 before the facility existed would re-simulate differently once a draw or repayment appears in its
 command log, so old saves are rejected with no migration. `SAVE_VERSION` 29 adds each branch's withdrawal-history bookkeeping — `withdrawnTodayPence`
 and the capped seven-entry `withdrawnHistoryPence` — validated as non-negative integer pence
-with at most seven entries. Both are display-only: nothing in the simulation reads them back
-into behaviour, and world state stripped of them hashes identically to version 28. There is no
+with at most seven entries. When introduced they were display-only; the standing cash rule has
+since come to read the busy-day figure as its floor, so they now feed behaviour — the figures record
+cash actually paid at the counter, not what customers asked for, because the daily cash limit and
+the balance cap can reduce a payout below the requested amount. There is no
 migration: version 28 and older saves and replay exports are rejected rather than inventing
 histories for branches already in flight. `SAVE_VERSION` 28 changed no state at all: the repayment
 cooling-off is now derived from borrower personality, repayment count and the local economy

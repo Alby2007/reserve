@@ -192,7 +192,8 @@ export function getVaultCashCapacity(world: World): Money {
  * Median of the branch's recorded completed-day counter withdrawals, in pence.
  * Uses the days available when fewer than seven are recorded; zero with none.
  * Even counts take the lower midpoint, a + floor((b - a) / 2), which is exact
- * integer arithmetic for sorted safe-integer pence. Display-only.
+ * integer arithmetic for sorted safe-integer pence. This selector is read only
+ * for display, but the history behind it is not: see busyDayWithdrawalsPence.
  */
 export function typicalDailyWithdrawalsPence(branch: Branch): Money {
   const recorded = branch.withdrawnHistoryPence;
@@ -222,7 +223,12 @@ export function suggestedNoticeThresholdPence(world: World): Money {
   return toMoney(Math.min(100_000_000, Math.max(200_000, rounded)));
 }
 
-/** Largest recorded completed-day counter withdrawals, in pence. Display-only. */
+/** Largest recorded completed-day counter withdrawals, in pence. Read by the
+ * bank panel's busy-day line and by the standing cash rule in cashShipments,
+ * where it sets the floor for how much vault cash the rule keeps or orders —
+ * the rule's margin against a heavy day is only honest if this figure is cash
+ * actually paid, which the daily limit or balance caps can reduce below what
+ * customers asked for. */
 export function busyDayWithdrawalsPence(branch: Branch): Money {
   const recorded = branch.withdrawnHistoryPence;
   if (recorded.length === 0) return toMoney(0);
@@ -625,11 +631,14 @@ export function completeCustomerTransaction(
         });
       }
     }
-    // Same money flow as the world-level figure above, attributed to the branch
-    // whose counter served the withdrawal. Display-only history bookkeeping -
-    // no simulation behaviour reads it. Rolled into the branch's 7-day history
-    // at the midnight figures rollover.
-    branch.withdrawnTodayPence = toMoney(branch.withdrawnTodayPence + amount);
+    // Same money flow as the world-level figure above — the cash actually
+    // paid, not the amount the customer set off to take, which the daily
+    // limit or the balance cap may have reduced — attributed to the branch
+    // whose counter served the withdrawal. Rolled into the branch's 7-day
+    // history at the midnight figures rollover, where the busy-day floor of
+    // the standing cash rule reads it: recording the request here would have
+    // the rule keep or order cash the counter cannot pay out.
+    branch.withdrawnTodayPence = toMoney(branch.withdrawnTodayPence + servedAmount);
   }
   if (limitBit) {
     // Capped, paid, and served — never a refusal. The rest of the request is

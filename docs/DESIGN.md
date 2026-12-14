@@ -47,7 +47,10 @@ fee so the post-refill vault settles at the band midpoint; idle vault cash is sh
 per day in forgone reserve interest. The panel
 also shows what a typical day and a busy day withdraw — the median and maximum of the branch's
 last seven completed days — and warns when the rule's minimum (or, with the rule off, the vault
-cash itself) sits below a busy day, so a cash shortfall is visible before the first refusal.
+cash itself) sits below a busy day, so a cash shortfall is visible before the first refusal. Both
+figures count cash actually paid at the counter, which the daily cash limit and an account's own
+balance can reduce below what customers set off to take — the rule's floor is a margin against
+cash that can really be demanded, not against demand the counter never honours.
 The first refused withdrawal of a day raises a strong alert in the header.
 When reserves still cannot cover the book, the bank can borrow from the central bank against its
 loan book, credited straight into reserves at a penalty rate six points above the reserve rate,
