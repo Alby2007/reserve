@@ -765,7 +765,16 @@ Joiner and leaver visits are saved as product-tagged pending visits. Spawning is
 than per branch: loan applicants appear only while personal loans are enabled, routine visits are
 generated once per tick, routine visits are skipped for leaving accounts, and a visit chooses an
 opened branch with the world PRNG. Unopened branches receive no joiners, leavers, routine visits
-or loan applicants. Joiners are restricted to opened branches with usable vaults. Counter spawn
+or loan applicants. Joiners are restricted to opened branches with usable vaults. Routine visits
+and part moves also skip accounts that already have a customer in a branch — one visit per
+account at a time — but leaver and collection visits do not, so overlaps remain possible and the
+counter is where correctness lives: `completeCustomerTransaction` never pays more than the
+account holds at the moment of service. Withdrawal amounts are fixed when the customer sets
+off, so without the cap two overlapping visits can both be paid in full against the pre-overlap
+balance — the read-from-code cause of the 14 December playtest's negative savings account,
+reproduced deterministically in `tests/overlappingVisits.test.ts`. A closure pays exactly the
+current balance; a capped visit that finds nothing left ends unpaid and is not counted as
+refused, since the bank was never short of cash. Counter spawn
 failure counts as turned away; withdrawal and closure visits turned away for lack of a usable
 counter, working teller or route also count one refused withdrawal. Save version 16 validates the
 services, current fee, town product totals, pending visit products, account product/opening day,
@@ -1231,7 +1240,13 @@ a plot constructs `GameController(seed, plotId)`. The map also has an always-ena
 button; the shell then moves between explicit map, saves and game screens. A save loaded from
 the saves screen starts paused. The game HUD can save manually, autosaves every five real
 minutes while mounted, and Main menu first ensures the autosave is up to date before stopping
-the controller and returning to the map.
+the controller and returning to the map. Save writes — building the file included — run inside
+the failure boundary in `saveWrites.ts`, because a world that fails validation cannot be
+serialised at all and a build-time throw escaping the click handler was the playtest's invisible
+Save button: any failure, construction or write, surfaces as a "Save failed" message and the
+busy state always clears. Autosave failures report the same way but deduplicate: an identical
+failure repeating while the broken state persists is shown once, and a successful save re-arms
+the reporting.
 
 The React HUD uses an external-store-style snapshot exposed by `GameController`. The controller
 owns the mutable world privately, runs the fixed-timestep loop, forwards events from `step` and

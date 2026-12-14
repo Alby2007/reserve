@@ -485,6 +485,18 @@ export function completeCustomerTransaction(
   }
 
   const isCollection = customer.visitType === 'collection';
+  // Never pay out more than the account holds. The amount is fixed when the
+  // customer sets off, but the balance can only shrink while they travel — a
+  // leaver closure and a routine withdrawal for one account can be in the
+  // bank at once, since only routine visits check for that — so what was
+  // affordable at the door may no longer be at the counter. A closure pays
+  // exactly what is there, even if that is nothing: the visit ends unpaid
+  // rather than refused, because the bank is not short of cash — the account
+  // is simply empty.
+  const owed =
+    customer.transactionType === 'close'
+      ? account.balance
+      : toMoney(Math.min(amount, account.balance));
   // The daily cash limit applies first, before the notice threshold: the
   // capped amount is what the counter can hand over today, so it is the
   // amount the notice decision is made on. Cash already paid to this account
@@ -493,11 +505,11 @@ export function completeCustomerTransaction(
   const limitApplies =
     dailyLimit.enabled &&
     (customer.transactionType === 'withdraw' || customer.transactionType === 'close');
-  let servedAmount = amount;
+  let servedAmount = owed;
   let limitBit = false;
-  if (limitApplies && amount > 0) {
+  if (limitApplies && owed > 0) {
     const remaining = Math.max(0, dailyLimit.limitPence - account.cashPaidTodayPence);
-    if (amount > remaining) {
+    if (owed > remaining) {
       servedAmount = toMoney(Math.max(0, remaining));
       limitBit = true;
     }

@@ -95,7 +95,12 @@ Savings and current accounts share filing capacity: 100 accounts per filing cabi
 office, up to the town limit of 2,000 and any player-set limit. Savings applicants are attracted
 by the savings rate and make first deposits of £100 to £2,000; current applicants compare the
 weekly fee with Castlegate's and deposit £50 to £800. Existing holders visit occasionally, pay in
-or withdraw product-sized amounts fixed on arrival. Account closures come from Castlegate
+or withdraw product-sized amounts fixed on arrival, with at most one visit per account in the
+bank at a time — a rule the midnight-scheduled part moves now follow as well. The amount is
+fixed when the customer sets off, but the counter never pays out more than the account holds at
+the moment of service: a withdrawal is capped at the current balance, a closure pays exactly the
+current balance, and if nothing is left the visit ends unpaid without counting as a refusal,
+because the bank is not short of cash — the account is simply empty. Account closures come from Castlegate
 switching rather than random holder decisions. Withdrawals and closures are refused in full when
 the serving desk lacks cash and no fetch can cover them. These are placeholder systems, not final economic balance: confidence and
 bank runs are still out of scope. Winning is also still out of scope.
