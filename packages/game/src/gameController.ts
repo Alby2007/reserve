@@ -492,6 +492,11 @@ function commandLabel(command: Command, world: World): string {
   }
 }
 
+/** How long an ordinary status message stays up in the header, in real
+ * milliseconds: long enough to read, short enough that stale news stops
+ * taking the warning slot. Alerts stay until replaced and are unaffected. */
+export const STATUS_MESSAGE_DURATION_MS = 10_000;
+
 export class GameController {
   private world: World;
   private config: WorldConfig;
@@ -509,6 +514,37 @@ export class GameController {
   private openPanel: HudPanelId | null = null;
   private openBuildCategory: string | null = null;
   private lastMessage: { text: string; tone: 'info' | 'alert' } | null = null;
+  /** The performance.now() clock reading when the current message was set;
+   * the frame loop expires ordinary messages against it. Null means no
+   * message or one written before clocks mattered (a loaded save). */
+  private lastMessageSetAtMs: number | null = null;
+
+  /** Every status-message write goes through here so the expiry clock is
+   * always stamped — a message without a timestamp could never clear. */
+  private writeStatusMessage(text: string, tone: 'info' | 'alert'): void {
+    this.lastMessage = { text, tone };
+    this.lastMessageSetAtMs = performance.now();
+  }
+
+  /**
+   * Frame-derived message expiry: ordinary messages clear after
+   * STATUS_MESSAGE_DURATION_MS of real time whether the game is paused or
+   * running at any speed — the point is that stale news stops occupying the
+   * warning slot. Alerts stay until replaced, so they are never expired.
+   */
+  private noteMessageExpiry(nowMs: number): void {
+    if (
+      this.lastMessage === null ||
+      this.lastMessage.tone !== 'info' ||
+      this.lastMessageSetAtMs === null
+    ) {
+      return;
+    }
+    if (nowMs - this.lastMessageSetAtMs < STATUS_MESSAGE_DURATION_MS) return;
+    this.lastMessage = null;
+    this.lastMessageSetAtMs = null;
+    this.notify();
+  }
   private refusalWatch: RefusalWatch = initialRefusalWatch;
   private roomEvaluations: readonly RoomEvaluation[] | null = null;
   private snapshot: HudSnapshot;
@@ -802,15 +838,14 @@ export class GameController {
       (event): event is CommandRejectedEvent => event.type === 'command.rejected',
     );
 
-    this.lastMessage = {
-      text:
-        rejection === undefined
-          ? command.type === 'branch.open'
-            ? 'Open. Customers can join from tomorrow.'
-            : `${label} accepted`
-          : `Rejected: ${rejection.reason}`,
-      tone: 'info',
-    };
+    this.writeStatusMessage(
+      rejection === undefined
+        ? command.type === 'branch.open'
+          ? 'Open. Customers can join from tomorrow.'
+          : `${label} accepted`
+        : `Rejected: ${rejection.reason}`,
+      'info',
+    );
     this.noteStaffPoolEvent(events);
     this.noteCashPolicyEvent(events);
     this.noteLenderEvent(events);
@@ -859,7 +894,7 @@ export class GameController {
 
   /** Save/autosave outcomes use the same HUD line as command outcomes. */
   public showMessage(text: string, tone: 'info' | 'alert'): void {
-    this.lastMessage = { text, tone };
+    this.writeStatusMessage(text, tone);
     this.notify();
   }
 
@@ -920,19 +955,20 @@ export class GameController {
       if (refusalAlertFired) {
         // Written last so the alert is not overwritten by a routine message
         // from the same batch.
-        this.lastMessage = {
-          text: withdrawalRefusedAlertText(
+        this.writeStatusMessage(
+          withdrawalRefusedAlertText(
             getActiveBranch(this.world).rushDelivery !== null,
             getActiveBranch(this.world).noticeThreshold.enabled,
           ),
-          tone: 'alert',
-        };
+          'alert',
+        );
       }
       this.emitEvents(events);
       this.notify();
     }
 
     this.noteFilingTransition();
+    this.noteMessageExpiry(timestampMs);
     this.animationFrameHandle = requestAnimationFrame(this.onFrame);
   };
 
@@ -977,7 +1013,7 @@ export class GameController {
       if (!regulatorCardOpens) this.loanWriteOffOpen = true;
     }
     if (events.some((event) => event.type === 'regulator.warned')) {
-      this.lastMessage = { text: REGULATOR_THIN_WARNING_MESSAGE, tone: 'info' };
+      this.writeStatusMessage(REGULATOR_THIN_WARNING_MESSAGE, 'info');
     }
     const noticeServed = events.find((event) => event.type === 'regulator.notice-served');
     if (noticeServed?.type === 'regulator.notice-served') {
@@ -1000,7 +1036,7 @@ export class GameController {
   private noteInsolvencyEvent(events: readonly SimEvent[]): void {
     const quit = events.find((event) => event.type === 'staff.quit');
     if (quit?.type === 'staff.quit') {
-      this.lastMessage = { text: staffQuitMessage(quit), tone: 'alert' };
+      this.writeStatusMessage(staffQuitMessage(quit), 'alert');
     }
     if (events.some((event) => event.type === 'insolvency.warned')) {
       this.speed = 0;
@@ -1022,10 +1058,10 @@ export class GameController {
   private noteLenderEvent(events: readonly SimEvent[]): void {
     for (const event of events) {
       if (event.type === 'lender.rolled-over') {
-        this.lastMessage = { text: lenderRolledOverMessage(), tone: 'info' };
+        this.writeStatusMessage(lenderRolledOverMessage(), 'info');
       } else if (event.type === 'lender.call-met') {
         this.lenderCall = null;
-        this.lastMessage = { text: lenderCallMetMessage(), tone: 'info' };
+        this.writeStatusMessage(lenderCallMetMessage(), 'info');
       } else if (event.type === 'lender.called') {
         this.speed = 0;
         this.lenderCall = event;
@@ -1056,7 +1092,7 @@ export class GameController {
         this.livelihoodShockOpen = true;
       } else if (event.type === 'livelihood.rumour-faded') {
         this.livelihoodRumourOpen = false;
-        this.lastMessage = { text: livelihoodFalseAlarmText(event.group), tone: 'info' };
+        this.writeStatusMessage(livelihoodFalseAlarmText(event.group), 'info');
       }
     }
   }
@@ -1185,15 +1221,14 @@ export class GameController {
       }
     }
     if (event === undefined) return;
-    this.lastMessage = {
-      text:
-        event.type === 'staff.candidate-arrived'
-          ? `${event.name} is available for interview`
-          : event.type === 'staff.candidate-passed'
-            ? `${event.name} passed over`
-            : `${event.name} left for a rival`,
-      tone: 'info',
-    };
+    this.writeStatusMessage(
+      event.type === 'staff.candidate-arrived'
+        ? `${event.name} is available for interview`
+        : event.type === 'staff.candidate-passed'
+          ? `${event.name} passed over`
+          : `${event.name} left for a rival`,
+      'info',
+    );
   }
 
   private cashRuleGuardActive = false;
@@ -1228,10 +1263,7 @@ export class GameController {
     if (event === undefined) return;
     this.cashRuleGuardActive =
       event.type === 'cash.policy-collect' ? event.guardKeptPence > 0 : event.guardAddedPence > 0;
-    this.lastMessage = {
-      text: cashPolicyEventMessage(event),
-      tone: 'info',
-    };
+    this.writeStatusMessage(cashPolicyEventMessage(event), 'info');
   }
 
   /**

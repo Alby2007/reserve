@@ -230,10 +230,21 @@ and write-offs and the week is the honest answer to whether the bank is making m
 panel opens with the same idea compressed to one line — the total daily wage bill of everyone
 hired, including staff waiting to start but never candidates.
 
+The header never changes shape: two fixed rows — figures above, then the panel buttons, the
+speed controls and one warning slot — so no message, warning or lengthening figure can move a
+button under the pointer or shift the panels anchored below it. The first row never wraps; when
+width runs out the least important figures hide entirely rather than squeeze — the queuing count
+first, then the gave-up and served counts (all duplicated by the scene and the Today panel), then
+tomorrow's forecast — while the day, the clock and the money figures are always shown whole.
+Everything that comes and goes — the crisis warnings, the filing warning, alerts and routine
+messages — competes for the single slot after the speed controls: the most serious shows with a
+count of the rest ("Run on the bank (+2 more)"), hovering lists them all in full, and clicking a
+countdown warning still reopens its card or panel as before. An ordinary message clears after ten
+seconds of real time whatever the game speed; alerts stay until replaced.
+
 Filing space is the one capacity the bank runs out of in ordinary growth, so the header watches
-it: from 90% of cabinet capacity a short amber count ("Filing 362/400") sits at the very end
-of the header, after the speed buttons — placed there so appearing, changing or hiding it can
-never push another header item sideways under the pointer — turning red ("Filing full: turning
+it: from 90% of cabinet capacity a short amber count ("Filing 362/400") appears in the header's
+warning slot, turning red ("Filing full: turning
 new customers away") the moment the cabinets are
 full and joiners really are refused. The first time the cabinets fill, and again each time they
 fill after more space is added, a card says so in plain words with the fix — a filing cabinet
@@ -540,7 +551,7 @@ and the matching central-bank liability are counted. The regulator does not free
 the bank is open: stopping lending is one of the player's ways out, alongside cutting staff,
 selling unneeded assets and changing rates and fees. When the stored rating is thin, the Bank panel
 explains whether the figures shown are for clearing the midnight minimum or for returning to a
-healthy rating; the header uses the shorter `Below minimum` warning so speed controls stay put.
+healthy rating; the header uses the shorter `Below minimum` warning in the slot.
 
 ### Proposed, may change
 

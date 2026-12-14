@@ -2,12 +2,43 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 describe('HUD narrow-width layout', () => {
-  it('lets the header wrap at all widths instead of cutting off controls', () => {
+  it('keeps the header a fixed two-row shape that never wraps or resizes', () => {
     const css = readFileSync('packages/game/src/styles.css', 'utf8');
     const statusRule = /\.status-bar\s*\{(?<body>[^}]*)\}/u.exec(css)?.groups?.['body'] ?? '';
-    expect(statusRule).toContain('flex-wrap: wrap');
-    expect(statusRule).toContain('min-height: 2.65rem');
-    expect(statusRule.match(/(?<!min-)height: 2\.65rem/u)).toBeNull();
+    // The fixed height is the whole point: no message, warning or lengthening
+    // figure may move a button under the pointer, and the panels anchored to
+    // the header's bottom edge never shift either.
+    expect(statusRule).toContain('height: 4.5rem');
+    expect(statusRule).toContain('flex-wrap: nowrap');
+    expect(statusRule).toContain('flex-direction: column');
+    expect(statusRule.match(/min-height/u)).toBeNull();
+  });
+
+  it('clips the figures row rather than wrapping it, and never clips the buttons row', () => {
+    const css = readFileSync('packages/game/src/styles.css', 'utf8');
+    const rowRule = /\.status-row\s*\{(?<body>[^}]*)\}/u.exec(css)?.groups?.['body'] ?? '';
+    const buttonsRule =
+      /\.status-row-buttons\s*\{(?<body>[^}]*)\}/u.exec(css)?.groups?.['body'] ?? '';
+    // Row 1 hides whole figures by priority instead of wrapping or squeezing;
+    // the clipping is what keeps an overflow invisible while the HUD measures it.
+    expect(rowRule).toContain('white-space: nowrap');
+    expect(rowRule).toContain('overflow: hidden');
+    // Row 2 must not clip: the warning slot's hover list opens downward out of
+    // it, and clipping here cuts the list off invisibly.
+    expect(buttonsRule).toContain('overflow: visible');
+  });
+
+  it('never lets the warning slot clip its own hover list', () => {
+    const css = readFileSync('packages/game/src/styles.css', 'utf8');
+    const slotRule = /\.header-slot\s*\{(?<body>[^}]*)\}/u.exec(css)?.groups?.['body'] ?? '';
+    const primaryRule =
+      /\.header-slot-primary\s*\{(?<body>[^}]*)\}/u.exec(css)?.groups?.['body'] ?? '';
+    // The ellipsis belongs to the primary line; the slot container itself must
+    // not clip, or the absolutely positioned hover list is cut off invisibly.
+    expect(slotRule).not.toContain('overflow: hidden');
+    expect(slotRule).not.toContain('overflow: clip');
+    expect(primaryRule).toContain('overflow: hidden');
+    expect(primaryRule).toContain('text-overflow: ellipsis');
   });
 
   it('docks the single HUD panel on the right and constrains it inside the row', () => {

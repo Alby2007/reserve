@@ -1250,12 +1250,36 @@ the branch plot name and its joiner effect. React reads formatted
 snapshot values and changes banking state only through simulation commands; it does not inspect
 or mutate ledger internals.
 
+The header is a fixed two-row shape (`4.5rem`, or `4.1rem` below 900px) that never changes
+whatever it shows: row one is the figures, row two the panel buttons, the speed controls and the
+single warning slot, dead last. Because the panels anchor to the header's bottom edge, the fixed
+height holds them still too. Row one never wraps; every figure in it is rigid, and when the row
+overflows the HUD hides the least important figures one at a time — the ephemeral counters before
+tomorrow's forecast, the day, clock and money never — measuring the overflow in a layout effect
+so the iterations never paint, and resetting the hiding when the window resizes. The slot is
+driven by `headerSlotDisplay.ts`, a pure presentation model: everything transient — the terminal
+and crisis warnings, the filing warning, alert and info messages — is one typed input, sorted by
+a fixed severity order (proximity to losing the bank first), the primary shown with a count of
+the rest, the full list in the hover dropdown, and click actions keyed by kind so the countdown
+warnings keep the behaviour they had as scattered buttons. Two clipping rules are load-bearing
+and easy to regress: neither the slot nor its row may clip overflow, or the absolutely positioned
+hover list is cut off invisibly. Ordinary messages expire after `STATUS_MESSAGE_DURATION_MS` of
+real time — ten seconds — stamped on every write and checked by the frame loop on every frame
+rather than per tick, so expiry runs while paused too; alerts are never expired.
+
+Panels share one layout rule with the header: a panel never scrolls sideways, because a
+sideways-scrolled panel hides its own controls with no way back. Panel tables are small-type and
+inside their own horizontal scroll boxes, so genuinely wide figures can only ever scroll the
+table, never the panel. The Lending panel's assessed-risk table is transposed — the measures as
+rows, the three bands as columns — because eight columns of mixed counts and money cannot fit
+240px readably while three bands can; the data is unchanged. Its band-rates help text opens on
+hover or focus of its heading like every other help text, rather than rendering permanently.
+
 The filing-cabinet warning is display-only derivation over figures the snapshot already carried,
 owned by `filingDisplay.ts`: the amber count from 90% of cabinet capacity, the red full notice,
 and the player-limit exclusion are pure functions, and the 90% figure is a game-package constant
-because it is presentation tuning, not simulation. In the header it renders dead last in the
-flex order — wrapping only ever moves items after the one that changed, so a warning with
-nothing after it cannot shift a button under the pointer however its width changes. The card is unlike the other cards in two
+because it is presentation tuning, not simulation. In the header it competes in the single
+warning slot like everything else that comes and goes. The card is unlike the other cards in two
 ways. It is derived from the world each frame rather than from events — account growth is
 gradual, so no single tick "fills" the cabinets, and an event would either be noise or a lie —
 and it never touches the game speed, the first card that does not pause; the edge detector in

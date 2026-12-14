@@ -115,6 +115,7 @@ import {
   strictnessAcceptsLine,
 } from './lendingPanel';
 import { filingFullCardModel, filingHeaderWarning } from './filingDisplay';
+import { headerSlotView, type HeaderSlotItemKind } from './headerSlotDisplay';
 import { measuredPanelBottom, measuredPanelTop, panelAfterToggle } from './panelLayout';
 import { escapeLayerAction } from './escapeLayer';
 import { isEditableKeyTarget } from './keyboardTargets';
@@ -319,6 +320,10 @@ function MenuIcon({ id }: { id: string }) {
   );
 }
 
+/** The order in which figures hide when the header's first row runs out of
+ * width — least important first. */
+const FIGURE_HIDE_PRIORITY = ['queuing', 'gaveup', 'served', 'tomorrow'] as const;
+
 const LOAN_BAND_RATES_TOOLTIP =
   'Riskier borrowers pay more and default more. Every band can make money at the right rate, but defaults rise when the local economy weakens, and riskier bands are hit hardest. A more accurate loan officer makes every band safer.';
 
@@ -385,6 +390,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
   const [emergencyError, setEmergencyError] = useState<string | null>(null);
   const [emergencyTooltipOpen, setEmergencyTooltipOpen] = useState(false);
   const [cashRuleTooltipOpen, setCashRuleTooltipOpen] = useState(false);
+  const [bandRatesTooltipOpen, setBandRatesTooltipOpen] = useState(false);
   const [accountLimitInput, setAccountLimitInput] = useState('');
   const [minimumReserveInput, setMinimumReserveInput] = useState('');
   const [minimumReserveError, setMinimumReserveError] = useState<string | null>(null);
@@ -409,6 +415,31 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
   const manualSaveInFlightRef = useRef<Promise<boolean> | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
   const footerRef = useRef<HTMLElement | null>(null);
+  const figuresRowRef = useRef<HTMLDivElement | null>(null);
+  const [figuresHidden, setFiguresHidden] = useState<readonly string[]>([]);
+
+  /* When the figures row overflows, the least important figures hide one at
+     a time — queuing first, then gave-up, then served, then tomorrow's
+     forecast — rather than wrapping or squeezing into unreadability. The
+     order is deliberate: the counters duplicate what the scene and the
+     Today panel already show, and the forecast is advisory. Everything else
+     in the row — the day, the clock, the money — never hides. Layout effects
+     run synchronously before paint, so the iterations are never visible.
+     Hiding is conservative within a window size: widening the window resets
+     it and the row recomputes. */
+  useLayoutEffect(() => {
+    const row = figuresRowRef.current;
+    if (row === null) return;
+    if (row.scrollWidth - row.clientWidth <= 1) return;
+    const next = FIGURE_HIDE_PRIORITY.find((key) => !figuresHidden.includes(key));
+    if (next === undefined) return;
+    setFiguresHidden((current) => (current.includes(next) ? current : [...current, next]));
+  }, [figuresHidden, snapshot]);
+  useEffect(() => {
+    const reset = (): void => setFiguresHidden([]);
+    window.addEventListener('resize', reset);
+    return () => window.removeEventListener('resize', reset);
+  }, []);
   const [detailTool, setDetailTool] = useState<BuildTool | null>(null);
   const openCategory = snapshot.openBuildCategory;
 
@@ -874,6 +905,37 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
     cabinetCapacity: snapshot.savingsAccountCapacity,
     playerLimit: snapshot.savingsAccountLimit,
   });
+  const slotView = headerSlotView({
+    bankEndedText: snapshot.bankEnded
+      ? snapshot.insolvency.state === 'administration'
+        ? 'In administration'
+        : 'Bank closed'
+      : null,
+    bankRunText: snapshot.bankRunActive ? BANK_RUN_STATUS_TEXT : null,
+    failingNowText: failingNowLine !== null ? REGULATOR_FAILING_NOW_HEADER : null,
+    insolvencyText: insolvencyBarText,
+    regulatorNoticeText:
+      snapshot.regulator.state === 'under-notice'
+        ? `Regulator notice: ${snapshot.regulator.daysLeft ?? 0} days left`
+        : null,
+    lenderText: lenderBarText,
+    alertMessageText: snapshot.lastMessage?.tone === 'alert' ? snapshot.lastMessage.text : null,
+    thinCushionText:
+      snapshot.regulatorEnabled && snapshot.regulator.state === 'thin' && failingNowLine === null
+        ? 'Thin cushion'
+        : null,
+    filingWarning,
+    infoMessageText: snapshot.lastMessage?.tone === 'info' ? snapshot.lastMessage.text : null,
+  });
+  /** What clicking a slot item does — what the scattered warnings each did
+   * before they shared one slot. Kinds without an action never render as
+   * buttons, so this is only called for clickable ones. */
+  const activateSlotItem = (kind: HeaderSlotItemKind): void => {
+    if (kind === 'bank-run') controller.reopenBankRun();
+    if (kind === 'failing-now' || kind === 'regulator-notice') controller.setOpenPanel('bank');
+    if (kind === 'insolvency') controller.reopenInsolvencyWarning();
+    if (kind === 'lender-call') controller.reopenLenderCall();
+  };
   const filingCard = filingFullCardModel({
     accountsOpen: snapshot.savingsAccountsOpen,
     cabinetCapacity: snapshot.savingsAccountCapacity,
@@ -1108,183 +1170,173 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
   return (
     <>
       <header ref={headerRef} className="status-bar" aria-label="Bank status">
-        <h1>Reserve</h1>
-        {modeLabel !== null && (
-          <span className="mode-badge" title="No regulator: this bank cannot be closed.">
-            {modeLabel}
+        <div className="status-row status-row-figures" ref={figuresRowRef}>
+          <h1>Reserve</h1>
+          {modeLabel !== null && (
+            <span className="mode-badge" title="No regulator: this bank cannot be closed.">
+              {modeLabel}
+            </span>
+          )}
+          <span>
+            Day {snapshot.day} — {dayKindLabel(snapshot.dayKind)} · {snapshot.weatherToday}
           </span>
-        )}
-        <span>
-          Day {snapshot.day} — {dayKindLabel(snapshot.dayKind)} · {snapshot.weatherToday}
-        </span>
-        <span>{snapshot.timeText}</span>
-        <span title="Tomorrow">
-          Tomorrow: {dayKindLabel(snapshot.tomorrowDayKind)} · {snapshot.weatherTomorrow}
-        </span>
-        <span className="cash-status">Reserves {formatMoney(snapshot.reservesPence)}</span>
-        <span>
-          Vault {formatMoney(snapshot.vaultCashPence)} / {formatMoney(snapshot.vaultCapacityPence)}{' '}
-          · In drawers{' '}
-          <span
-            className="drawer-cash-amount"
-            title={drawerCashTooltip(snapshot.drawerCashByCounter)}
-          >
-            {formatMoney(snapshot.drawerCashPence)}
-          </span>
-        </span>
-        <span>
-          Counters {snapshot.staffedCounters}/{snapshot.usableCounters}
-          {snapshot.countersNotWorking > 0 && `, ${snapshot.countersNotWorking} not working`}
-        </span>
-        <span>Served {snapshot.servedToday}</span>
-        <span>Gave up {snapshot.gaveUpToday}</span>
-        <span>Queuing {snapshot.queuingCustomers}</span>
-        {snapshot.regulatorEnabled &&
-          snapshot.regulator.state === 'thin' &&
-          failingNowLine === null && <span className="regulator-warning">Thin cushion</span>}
-        {snapshot.regulator.state === 'under-notice' && (
-          <button
-            className="regulator-warning"
-            type="button"
-            onClick={() => controller.setOpenPanel('bank')}
-          >
-            Regulator notice: {snapshot.regulator.daysLeft ?? 0} days left
-          </button>
-        )}
-        {insolvencyBarText !== null && (
-          <button
-            className="regulator-warning"
-            type="button"
-            onClick={() => controller.reopenInsolvencyWarning()}
-          >
-            {insolvencyBarText}
-          </button>
-        )}
-        {lenderBarText !== null && (
-          <button
-            className="regulator-warning"
-            type="button"
-            onClick={() => controller.reopenLenderCall()}
-          >
-            {lenderBarText}
-          </button>
-        )}
-        {snapshot.bankRunActive && (
-          <button
-            className="regulator-warning"
-            type="button"
-            onClick={() => controller.reopenBankRun()}
-          >
-            {BANK_RUN_STATUS_TEXT}
-          </button>
-        )}
-        {snapshot.bankEnded && (
-          <span className="regulator-warning">
-            {snapshot.insolvency.state === 'administration' ? 'In administration' : 'Bank closed'}
-          </span>
-        )}
-        <button
-          aria-pressed={openPanel === 'staff'}
-          className={openPanel === 'staff' ? 'active' : ''}
-          type="button"
-          onClick={() => togglePanel('staff')}
-        >
-          Staff
-        </button>
-        <button
-          aria-pressed={openPanel === 'today'}
-          className={openPanel === 'today' ? 'active' : ''}
-          type="button"
-          onClick={() => togglePanel('today')}
-        >
-          Today
-        </button>
-        <button
-          aria-pressed={openPanel === 'bank'}
-          className={openPanel === 'bank' ? 'active' : ''}
-          type="button"
-          onClick={() => togglePanel('bank')}
-        >
-          Bank
-        </button>
-        <button
-          aria-pressed={openPanel === 'services'}
-          className={openPanel === 'services' ? 'active' : ''}
-          type="button"
-          onClick={() => togglePanel('services')}
-        >
-          Services
-        </button>
-        <button
-          aria-pressed={openPanel === 'town'}
-          className={openPanel === 'town' ? 'active' : ''}
-          type="button"
-          onClick={() => togglePanel('town')}
-        >
-          Town
-        </button>
-        <button
-          aria-pressed={openPanel === 'lending'}
-          className={openPanel === 'lending' ? 'active' : ''}
-          type="button"
-          onClick={() => togglePanel('lending')}
-        >
-          Lending
-        </button>
-        {artVisible && (
-          <button
-            aria-pressed={artOn}
-            className={artOn ? 'active' : ''}
-            type="button"
-            onClick={() => {
-              writeArtEnabled(!artOn);
-              window.dispatchEvent(new Event(ART_CHANGED_EVENT));
-            }}
-          >
-            Art: {artOn ? 'on' : 'off'}
-          </button>
-        )}
-        <span>Seed {snapshot.seed}</span>
-        <div className="speed-controls" aria-label="Simulation speed">
-          {GAME_SPEEDS.map((speed) => (
-            <button
-              aria-pressed={snapshot.speed === speed}
-              className={snapshot.speed === speed ? 'active' : ''}
-              key={speed}
-              onClick={() => controller.setSpeed(speed)}
-              type="button"
+          <span>{snapshot.timeText}</span>
+          {figuresHidden.includes('tomorrow') ? null : (
+            <span className="shrinkable" data-figure="tomorrow" title="Tomorrow">
+              Tomorrow: {dayKindLabel(snapshot.tomorrowDayKind)} · {snapshot.weatherTomorrow}
+            </span>
+          )}
+          <span className="cash-status">Reserves {formatMoney(snapshot.reservesPence)}</span>
+          <span>
+            Vault {formatMoney(snapshot.vaultCashPence)} /{' '}
+            {formatMoney(snapshot.vaultCapacityPence)} · In drawers{' '}
+            <span
+              className="drawer-cash-amount"
+              title={drawerCashTooltip(snapshot.drawerCashByCounter)}
             >
-              {speedLabel(speed)}
-            </button>
-          ))}
+              {formatMoney(snapshot.drawerCashPence)}
+            </span>
+          </span>
+          <span>
+            Counters {snapshot.staffedCounters}/{snapshot.usableCounters}
+            {snapshot.countersNotWorking > 0 && `, ${snapshot.countersNotWorking} not working`}
+          </span>
+          {figuresHidden.includes('served') ? null : (
+            <span className="shrinkable" data-figure="served">
+              Served {snapshot.servedToday}
+            </span>
+          )}
+          {figuresHidden.includes('gaveup') ? null : (
+            <span className="shrinkable" data-figure="gaveup">
+              Gave up {snapshot.gaveUpToday}
+            </span>
+          )}
+          {figuresHidden.includes('queuing') ? null : (
+            <span className="shrinkable" data-figure="queuing">
+              Queuing {snapshot.queuingCustomers}
+            </span>
+          )}
         </div>
-        {failingNowLine !== null && (
+        <div className="status-row status-row-buttons">
           <button
-            className="regulator-warning"
+            aria-pressed={openPanel === 'staff'}
+            className={openPanel === 'staff' ? 'active' : ''}
             type="button"
-            onClick={() => controller.setOpenPanel('bank')}
+            onClick={() => togglePanel('staff')}
           >
-            {REGULATOR_FAILING_NOW_HEADER}
+            Staff
           </button>
-        )}
-        {snapshot.lastMessage !== null && (
-          <span
-            className={
-              snapshot.lastMessage.tone === 'alert' ? 'status-message alert' : 'status-message'
-            }
-            role={snapshot.lastMessage.tone === 'alert' ? 'alert' : 'status'}
+          <button
+            aria-pressed={openPanel === 'today'}
+            className={openPanel === 'today' ? 'active' : ''}
+            type="button"
+            onClick={() => togglePanel('today')}
           >
-            {snapshot.lastMessage.text}
-          </span>
-        )}
-        {filingWarning !== null && (
-          // Dead last in the header on purpose: flex-wrap only ever moves
-          // items that come after the one that changed, so a warning with
-          // nothing after it can never shift a button under the pointer.
-          <span className={`filing-warning filing-${filingWarning.tone}`}>
-            {filingWarning.text}
-          </span>
-        )}
+            Today
+          </button>
+          <button
+            aria-pressed={openPanel === 'bank'}
+            className={openPanel === 'bank' ? 'active' : ''}
+            type="button"
+            onClick={() => togglePanel('bank')}
+          >
+            Bank
+          </button>
+          <button
+            aria-pressed={openPanel === 'services'}
+            className={openPanel === 'services' ? 'active' : ''}
+            type="button"
+            onClick={() => togglePanel('services')}
+          >
+            Services
+          </button>
+          <button
+            aria-pressed={openPanel === 'town'}
+            className={openPanel === 'town' ? 'active' : ''}
+            type="button"
+            onClick={() => togglePanel('town')}
+          >
+            Town
+          </button>
+          <button
+            aria-pressed={openPanel === 'lending'}
+            className={openPanel === 'lending' ? 'active' : ''}
+            type="button"
+            onClick={() => togglePanel('lending')}
+          >
+            Lending
+          </button>
+          {artVisible && (
+            <button
+              aria-pressed={artOn}
+              className={artOn ? 'active' : ''}
+              type="button"
+              onClick={() => {
+                writeArtEnabled(!artOn);
+                window.dispatchEvent(new Event(ART_CHANGED_EVENT));
+              }}
+            >
+              Art: {artOn ? 'on' : 'off'}
+            </button>
+          )}
+          <span>Seed {snapshot.seed}</span>
+          <div className="speed-controls" aria-label="Simulation speed">
+            {GAME_SPEEDS.map((speed) => (
+              <button
+                aria-pressed={snapshot.speed === speed}
+                className={snapshot.speed === speed ? 'active' : ''}
+                key={speed}
+                onClick={() => controller.setSpeed(speed)}
+                type="button"
+              >
+                {speedLabel(speed)}
+              </button>
+            ))}
+          </div>
+          {slotView.primary !== null && (
+            // The single warning slot, dead last in the header: everything
+            // that comes and goes competes for this one fixed position, so
+            // nothing arriving or leaving can move a button. The hover list
+            // shows every active item in full; clickable rows do what the
+            // old scattered warnings did.
+            <div className="header-slot">
+              {slotView.primary.clickable ? (
+                <button
+                  className={`header-slot-primary header-slot-${slotView.primary.tone}`}
+                  type="button"
+                  onClick={() => activateSlotItem(slotView.primary!.kind)}
+                >
+                  {slotView.slotText}
+                </button>
+              ) : (
+                <span className={`header-slot-primary header-slot-${slotView.primary.tone}`}>
+                  {slotView.slotText}
+                </span>
+              )}
+              <div className="header-slot-hover">
+                {slotView.items.map((slotItem) =>
+                  slotItem.clickable ? (
+                    <button
+                      className={`header-slot-row header-slot-${slotItem.tone}`}
+                      key={slotItem.kind}
+                      type="button"
+                      onClick={() => activateSlotItem(slotItem.kind)}
+                    >
+                      {slotItem.text}
+                    </button>
+                  ) : (
+                    <span
+                      className={`header-slot-row header-slot-${slotItem.tone}`}
+                      key={slotItem.kind}
+                    >
+                      {slotItem.text}
+                    </span>
+                  ),
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       </header>
 
       {!snapshot.town.opened && (
@@ -2293,40 +2345,57 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
 
               <div className="loan-book-groups" aria-label="Loan book by livelihood">
                 <strong>Loan book by livelihood</strong>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Group</th>
-                      <th>Loans</th>
-                      <th>Out</th>
-                      <th>Share</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {snapshot.loanBookByGroup.map((row) => (
-                      <tr
-                        key={row.group}
-                        className={row.mark !== null ? `marked-${row.mark}` : undefined}
-                      >
-                        <td>
-                          {row.displayName}
-                          {row.mark === 'shock' && <span className="livelihood-mark"> — hit</span>}
-                          {row.mark === 'rumour' && (
-                            <span className="livelihood-mark"> — talk</span>
-                          )}
-                        </td>
-                        <td>{row.count}</td>
-                        <td>{formatMoney(toMoney(row.outstandingPence))}</td>
-                        <td>{Math.round(row.share * 100)}%</td>
+                <div className="panel-table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Group</th>
+                        <th>Loans</th>
+                        <th>Out</th>
+                        <th>Share</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {snapshot.loanBookByGroup.map((row) => (
+                        <tr
+                          key={row.group}
+                          className={row.mark !== null ? `marked-${row.mark}` : undefined}
+                        >
+                          <td>
+                            {row.displayName}
+                            {row.mark === 'shock' && (
+                              <span className="livelihood-mark"> — hit</span>
+                            )}
+                            {row.mark === 'rumour' && (
+                              <span className="livelihood-mark"> — talk</span>
+                            )}
+                          </td>
+                          <td>{row.count}</td>
+                          <td>{formatMoney(toMoney(row.outstandingPence))}</td>
+                          <td>{Math.round(row.share * 100)}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
-              <div>
-                Band rates{' '}
-                <InfoTooltip id="loan-band-rates-tooltip" text={LOAN_BAND_RATES_TOOLTIP} />
+              <div
+                className="cash-rule-heading-row"
+                onMouseEnter={() => setBandRatesTooltipOpen(true)}
+                onMouseLeave={() => setBandRatesTooltipOpen(false)}
+                onFocus={() => setBandRatesTooltipOpen(true)}
+                onBlur={() => setBandRatesTooltipOpen(false)}
+              >
+                <p className="figures-heading cash-rule-heading">
+                  Band rates
+                  <span aria-hidden="true" className="info-icon">
+                    ?
+                  </span>
+                </p>
+                {bandRatesTooltipOpen ? (
+                  <InfoTooltip id="loan-band-rates-tooltip" text={LOAN_BAND_RATES_TOOLTIP} />
+                ) : null}
               </div>
               {(['low', 'medium', 'high'] as const).map((band) => {
                 const rate = snapshot.loanRatesBps[band];
@@ -2401,37 +2470,40 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                 Caps limit the most the bank will lend in one loan per risk band, in £100 steps.
               </small>
 
-              <table className="panel-table" aria-label="Lending by assessed risk">
-                <thead>
-                  <tr>
-                    <th>Band</th>
-                    <th>Made</th>
-                    <th>Repaid</th>
-                    <th>Defaulted</th>
-                    <th>Declined terms</th>
-                    <th>Interest</th>
-                    <th>Written off</th>
-                    <th>Recovered</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(['low', 'medium', 'high'] as const).map((band) => {
-                    const stats = snapshot.loanBandStats[band];
-                    return (
-                      <tr key={band}>
-                        <th>{band}</th>
-                        <td>{stats.loansMade}</td>
-                        <td>{stats.repaid}</td>
-                        <td>{stats.defaulted}</td>
-                        <td>{stats.declinedTerms}</td>
-                        <td>{formatMoney(stats.interestReceived)}</td>
-                        <td>{formatMoney(stats.amountWrittenOff)}</td>
-                        <td>{formatMoney(stats.recovered)}</td>
+              <div className="panel-table-scroll">
+                <table className="panel-table" aria-label="Lending by assessed risk">
+                  <thead>
+                    <tr>
+                      <th aria-label="measure" />
+                      <th>low</th>
+                      <th>med</th>
+                      <th>high</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(
+                      [
+                        ['Made', (stats) => String(stats.loansMade)],
+                        ['Repaid', (stats) => String(stats.repaid)],
+                        ['Defaulted', (stats) => String(stats.defaulted)],
+                        ['Declined terms', (stats) => String(stats.declinedTerms)],
+                        ['Interest', (stats) => formatMoney(stats.interestReceived)],
+                        ['Written off', (stats) => formatMoney(stats.amountWrittenOff)],
+                        ['Recovered', (stats) => formatMoney(stats.recovered)],
+                      ] as ReadonlyArray<
+                        readonly [string, (stats: (typeof snapshot.loanBandStats)['low']) => string]
+                      >
+                    ).map(([label, cell]) => (
+                      <tr key={label}>
+                        <th>{label}</th>
+                        {(['low', 'medium', 'high'] as const).map((band) => (
+                          <td key={band}>{cell(snapshot.loanBandStats[band])}</td>
+                        ))}
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
               <div className="strictness-controls" aria-label="Lending strictness">
                 {(['strict', 'normal', 'loose'] as const).map((strictness) => (
