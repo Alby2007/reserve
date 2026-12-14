@@ -713,8 +713,13 @@ interview draws a noisy assessment using the interviewing officer's accuracy: co
 is piecewise linear at 40%/60%/90% for ratings 0/50/100. Edge-truth misses split 75% neighbouring
 band and 25% far band; medium-truth misses split evenly. At rating 50 this is exactly the legacy
 correct 60%, one band off 30%, two bands off 10% distribution and draw ordering, never improving
-with repetition. Legacy/test seams with no officer use rating 50. Strictness decides on the assessment with exactly one
-override: a borrower with `defaulted` set is treated as high risk whatever was drawn. That same
+with repetition. Legacy/test seams with no officer use rating 50. Strictness decides on the assessment with exactly two
+overrides, both draw-free reads of the bank's own records: a borrower with `defaulted` set is
+treated as high risk whatever was drawn, and — except under loose, which never consults the
+memory — so is a borrower the bank rated high within `BORROWER_HIGH_RISK_MEMORY_DAYS` (90),
+because one lucky re-interview should not wash a bad record clean. The Lending panel
+reconstructs the memory decline from the dated assessments anchored at the application day,
+so no decision-time state is saved beyond what credit memory already held. That same
 decision band selects the quote from `world.loanRatesBps`. The quote happens after strictness and
 minimum-reserve checks; if it exceeds the effective hidden threshold the result is
 `declined-terms` with reason `rate`, a 14-day cooling-off and no loan/default path.

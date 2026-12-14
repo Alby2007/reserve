@@ -6,7 +6,9 @@ import {
   decideLoanApplication,
   deserialise,
   drawAssessment,
+  hashWorld,
   BORROWER_DEFAULTER_COOLING_OFF_DAYS,
+  BORROWER_HIGH_RISK_MEMORY_DAYS,
   noteLoanDefaulted,
   serialise,
   step,
@@ -222,3 +224,249 @@ describe('credit memory', () => {
     }
   });
 });
+
+describe('underwriting memory', () => {
+  function lendableWorld(seed: number, strictness: 'strict' | 'normal' | 'loose') {
+    const world = createWorld({ seed, startingCash: 500_000_000 });
+    send(world, { type: 'loans.set-strictness', strictness });
+    // Take every other gate off the table: reserves never bind and the floor
+    // rate is below every possible rate threshold, so nothing is declined on
+    // reserves or terms — only strictness decides.
+    send(world, { type: 'loans.set-minimum-reserve', amount: 0 });
+    send(world, { type: 'loans.set-rate', rateBps: 100 });
+    return world;
+  }
+
+  function firstBorrower(world: World) {
+    const borrower = world.borrowers[0];
+    if (borrower === undefined) throw new Error('pool empty');
+    return borrower;
+  }
+
+  function retireLoans(world: World) {
+    // Retire each loan so the same borrower can borrow again immediately;
+    // repayment memory is irrelevant to what is being measured here.
+    world.loans.splice(0, world.loans.length);
+  }
+
+  /**
+   * One isolated interview: the borrower keeps exactly the assessments the
+   * test seeded. The application still records its own assessment during the
+   * decision — the memory the decision sees is the seeded records plus
+   * today's honest read — but the loop's own noise is rolled back afterwards,
+   * so repetition cannot seed memory the test did not mean to create.
+   */
+  function isolatedApplication(
+    world: World,
+    borrower: { id: string; assessments: { day: number; risk: LoanRisk }[] },
+  ) {
+    const seeded = borrower.assessments.map((entry) => ({ ...entry }));
+    const application = decideLoanApplication(world, borrower.id);
+    borrower.assessments.splice(0, borrower.assessments.length, ...seeded);
+    return application;
+  }
+
+  it('a borrower rated high within 90 days, read as medium today, is declined under normal and strict but approved under loose', () => {
+    for (const strictness of ['normal', 'strict'] as const) {
+      const world = lendableWorld(7, strictness);
+      const borrower = firstBorrower(world);
+      const day = worldTimeAtTick(world.tick).day;
+      borrower.assessments.push({ day: day - 10, risk: 'high' });
+      let sawMediumToday = false;
+      for (let index = 0; index < 80; index += 1) {
+        const application = decideLoanApplication(world, borrower.id);
+        // The memory binds whatever the interview says — even a low read.
+        expect(application.result).toBe('declined');
+        expect(application.reason).toBe('risk');
+        if (application.assessment === 'medium') sawMediumToday = true;
+      }
+      // The discriminating case actually happened: a medium read is one the
+      // interview alone would not decline under normal.
+      expect(sawMediumToday).toBe(true);
+    }
+
+    const looseWorld = lendableWorld(7, 'loose');
+    const looseBorrower = firstBorrower(looseWorld);
+    const looseDay = worldTimeAtTick(looseWorld.tick).day;
+    looseBorrower.assessments.push({ day: looseDay - 10, risk: 'high' });
+    let looseSawMediumApproval = false;
+    for (let index = 0; index < 40; index += 1) {
+      const application = decideLoanApplication(looseWorld, looseBorrower.id);
+      // Loose never consults the memory: nothing is declined on risk, and
+      // with the other gates lifted everything is approved.
+      expect(application.result).toBe('approved');
+      if (application.assessment === 'medium') looseSawMediumApproval = true;
+      retireLoans(looseWorld);
+    }
+    expect(looseSawMediumApproval).toBe(true);
+  });
+
+  it("91 days after the high rating the borrower is judged on today's interview again", () => {
+    const world = lendableWorld(9, 'normal');
+    const borrower = firstBorrower(world);
+    borrower.assessments.push({ day: 1, risk: 'high' });
+    // Day 1 + 91 = day 92: the rating is 91 days old, one beyond the window.
+    world.tick = (92 - 1) * 1440;
+    expect(worldTimeAtTick(world.tick).day).toBe(92);
+    expect(92 - 1).toBe(BORROWER_HIGH_RISK_MEMORY_DAYS + 1);
+    let sawMediumApproval = false;
+    let sawHighDecline = false;
+    for (let index = 0; index < 120 && !(sawMediumApproval && sawHighDecline); index += 1) {
+      const application = isolatedApplication(world, borrower);
+      if (application.assessment === 'medium') {
+        sawMediumApproval = true;
+        expect(application.result).toBe('approved');
+      }
+      if (application.assessment === 'high') {
+        sawHighDecline = true;
+        expect(application.result).toBe('declined');
+        expect(application.reason).toBe('risk');
+      }
+      // Retire approvals so one borrower can apply again.
+      if (application.result === 'approved') retireLoans(world);
+    }
+    // Both directions of "judged on today's interview" really happened.
+    expect(sawMediumApproval).toBe(true);
+    expect(sawHighDecline).toBe(true);
+  });
+
+  it('a high rating older than 90 days with a medium since does not hold the borrower back', () => {
+    const world = lendableWorld(10, 'normal');
+    const borrower = firstBorrower(world);
+    borrower.assessments.push({ day: 1, risk: 'high' });
+    borrower.assessments.push({ day: 95, risk: 'medium' });
+    world.tick = (101 - 1) * 1440;
+    expect(worldTimeAtTick(world.tick).day).toBe(101);
+    // The high is 100 days old — outside the window. Memory is not "ever
+    // rated high": a medium read today is approved.
+    let sawMediumApproval = false;
+    for (let index = 0; index < 80 && !sawMediumApproval; index += 1) {
+      const application = isolatedApplication(world, borrower);
+      if (application.assessment === 'medium') {
+        sawMediumApproval = true;
+        expect(application.result).toBe('approved');
+      }
+    }
+    expect(sawMediumApproval).toBe(true);
+  });
+
+  it('the memory rule never reads the hidden truth: same records, different truth, same decisions', () => {
+    const world = lendableWorld(12, 'normal');
+    const lowTruth = world.borrowers[0];
+    const highTruth = world.borrowers[1];
+    const controlNoMemory = world.borrowers[2];
+    if (lowTruth === undefined || highTruth === undefined || controlNoMemory === undefined) {
+      throw new Error('pool empty');
+    }
+    lowTruth.creditworthiness = 'low';
+    highTruth.creditworthiness = 'high';
+    controlNoMemory.creditworthiness = 'high';
+    const day = worldTimeAtTick(world.tick).day;
+    for (const borrower of [lowTruth, highTruth]) {
+      borrower.assessments.push({ day: day - 30, risk: 'high' });
+      borrower.assessments.push({ day: day - 5, risk: 'medium' });
+    }
+    const decisionsOf = (borrower: typeof lowTruth): string[] => {
+      const results: string[] = [];
+      for (let index = 0; index < 30; index += 1) {
+        const application = decideLoanApplication(world, borrower.id);
+        results.push(`${application.result}:${application.reason ?? 'none'}`);
+        if (application.result === 'approved') retireLoans(world);
+      }
+      return results;
+    };
+    const lowDecisions = decisionsOf(lowTruth);
+    const highDecisions = decisionsOf(highTruth);
+    // Memory binds identically: every application declined on risk, whatever
+    // the hidden truth underneath.
+    expect(lowDecisions).toEqual(highDecisions);
+    expect(lowDecisions.every((decision) => decision === 'declined:risk')).toBe(true);
+    // Positive control: the setup really can approve — the same truly
+    // high-risk borrower with no memory gets through sometimes, the leakage
+    // the rule exists to close.
+    let controlApproved = false;
+    for (let index = 0; index < 60 && !controlApproved; index += 1) {
+      // Isolated: without this the control's own first high read would seed
+      // memory and lock it out of approval for the rest of the loop — the
+      // rule working as intended, but not what the control measures.
+      const application = isolatedApplication(world, controlNoMemory);
+      if (application.result === 'approved') {
+        controlApproved = true;
+        retireLoans(world);
+      }
+    }
+    expect(controlApproved).toBe(true);
+  });
+
+  it('loose play is bit-identical to the ruleless game: no new draws anywhere on the loose path', () => {
+    // Reference captured on main before the rule existed — Loose never
+    // consults the memory, so the whole loose path must match the pre-rule
+    // game exactly: same interviews, same decisions, same world hash.
+    const world = createWorld({ seed: 17, startingCash: 500_000_000 });
+    send(world, { type: 'loans.set-strictness', strictness: 'loose' });
+    send(world, { type: 'loans.set-minimum-reserve', amount: 0 });
+    send(world, { type: 'loans.set-rate', rateBps: 100 });
+    const borrower = firstBorrower(world);
+    const record: string[] = [];
+    for (let index = 0; index < 40; index += 1) {
+      const application = decideLoanApplication(world, borrower.id);
+      record.push(
+        `${application.assessment}:${application.result}:${application.amount}:${application.rateBps}`,
+      );
+      retireLoans(world);
+    }
+    // Unconditional occurrence check: high interviews really happened, so a
+    // broken gate that applied memory to Loose would genuinely diverge.
+    expect(record.some((entry) => entry.startsWith('high:'))).toBe(true);
+    expect(record).toEqual(LOOSE_PATH_REFERENCE.record);
+    expect(hashWorld(world)).toBe(LOOSE_PATH_REFERENCE.hash);
+  });
+});
+
+// Captured on main at 126368f (pre-rule) with exactly the scenario above:
+// the loose-path sequence and world hash the memory rule must not disturb.
+const LOOSE_PATH_REFERENCE = {
+  record: [
+    'low:approved:860000:100',
+    'medium:approved:250000:100',
+    'low:approved:1710000:100',
+    'medium:approved:350000:100',
+    'medium:approved:1710000:100',
+    'low:approved:500000:100',
+    'high:approved:1620000:100',
+    'medium:approved:2270000:100',
+    'high:approved:1600000:100',
+    'medium:approved:2300000:100',
+    'medium:approved:1320000:100',
+    'low:approved:440000:100',
+    'low:approved:2220000:100',
+    'low:approved:2170000:100',
+    'high:approved:1400000:100',
+    'low:approved:1500000:100',
+    'medium:approved:2460000:100',
+    'low:approved:310000:100',
+    'medium:approved:2240000:100',
+    'low:approved:1910000:100',
+    'low:approved:2300000:100',
+    'low:approved:2170000:100',
+    'low:approved:1480000:100',
+    'low:approved:560000:100',
+    'low:approved:610000:100',
+    'low:approved:1650000:100',
+    'low:approved:2190000:100',
+    'medium:approved:380000:100',
+    'low:approved:1020000:100',
+    'low:approved:2120000:100',
+    'low:approved:1130000:100',
+    'medium:approved:1660000:100',
+    'medium:approved:1470000:100',
+    'low:approved:1610000:100',
+    'medium:approved:290000:100',
+    'low:approved:350000:100',
+    'low:approved:1420000:100',
+    'medium:approved:1790000:100',
+    'medium:approved:270000:100',
+    'low:approved:1630000:100',
+  ],
+  hash: '3db3b7ff3f7e3479',
+};

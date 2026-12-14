@@ -108,6 +108,7 @@ import type { DeepReadonly } from './deepReadonly';
 import { staffQuitMessage } from './insolvencyDisplay';
 import { filingCabinetsFull } from './filingDisplay';
 import { lenderCallMetMessage, lenderRolledOverMessage } from './lenderDisplay';
+import { applicationMemoryDeclineDay } from './lendingPanel';
 import {
   livelihoodFalseAlarmText,
   loanBookByGroup,
@@ -369,7 +370,10 @@ export interface HudSnapshot {
   inRecoveryCount: number;
   inRecoveryOutstandingAtDefaultPence: Money;
   recoveredToDatePence: Money;
-  loanApplications: readonly (LoanApplication & { memoryText: string | null })[];
+  loanApplications: readonly (LoanApplication & {
+    memoryText: string | null;
+    memoryDeclineDay: number | null;
+  })[];
   lendingFiguresToday: LendingDailyFigures;
   lendingFiguresYesterday: LendingDailyFigures;
   hasLoanOfficer: boolean;
@@ -1554,6 +1558,12 @@ export class GameController {
       loanApplications: getRecentLoanApplications(this.world).map((application) => ({
         ...application,
         memoryText: creditMemoryText(this.world, application),
+        memoryDeclineDay: applicationMemoryDeclineDay(
+          application,
+          application.borrowerId === null
+            ? undefined
+            : this.world.borrowers.find((candidate) => candidate.id === application.borrowerId),
+        ),
       })),
       lendingFiguresToday: { ...this.world.lendingFiguresToday },
       lendingFiguresYesterday: { ...this.world.lendingFiguresYesterday },

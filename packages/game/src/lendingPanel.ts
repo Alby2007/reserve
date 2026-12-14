@@ -1,5 +1,6 @@
 import {
   LOAN_MIN_AMOUNT_PENCE,
+  recentHighRiskAssessmentDay,
   type LoanApplication,
   type LoanRisk,
   type Money,
@@ -62,14 +63,42 @@ export function strictnessAcceptsLine(strictness: 'strict' | 'normal' | 'loose')
   return 'accepts all risks';
 }
 
+/**
+ * The day of the high-risk rating the bank remembered when it declined this
+ * application, or null when memory played no part. Pure derivation from the
+ * bank's own records: memory is only ever the reason when the interview
+ * itself was not high, and the read is anchored at the application day, so
+ * the answer is what the decision saw. One edge is unresolvable from the
+ * records alone: when a borrower manages a repeat application the same day
+ * (rare, but possible), a high recorded by the later visit is indistinguishable
+ * from one the earlier decision genuinely consulted — the label can then
+ * credit memory for what the prior-defaulter override did. Either way it names
+ * a real high rating in the bank's own records, never the hidden truth.
+ */
+export function applicationMemoryDeclineDay(
+  application: Pick<LoanApplication, 'result' | 'reason' | 'assessment' | 'day' | 'borrowerId'>,
+  borrower: { assessments: readonly { day: number; risk: LoanRisk }[] } | undefined,
+): number | null {
+  if (application.result !== 'declined' || application.reason !== 'risk') return null;
+  if (application.assessment === 'high') return null;
+  if (application.borrowerId === null || borrower === undefined) return null;
+  return recentHighRiskAssessmentDay(borrower, application.day);
+}
+
 /** Result label for a recorded application in the history list. */
 export function applicationResultLabel(
   result: LoanApplication['result'],
   reason: LoanApplication['reason'],
+  memoryDeclineDay: number | null = null,
 ): string {
   if (result === 'approved') return 'Approved';
   if (result === 'declined-terms') return 'Applicant declined the rate';
-  return reason === 'risk' ? 'Declined: too risky' : 'Declined: not enough reserves';
+  if (reason === 'risk') {
+    return memoryDeclineDay !== null
+      ? `Declined: rated high risk on day ${memoryDeclineDay}`
+      : 'Declined: too risky';
+  }
+  return 'Declined: not enough reserves';
 }
 
 /** Borrowers currently in the market at the player rate against the whole

@@ -1,6 +1,7 @@
 import {
   BORROWER_DAILY_REFRESH_CHANCE,
   BORROWER_DEFAULTER_COOLING_OFF_DAYS,
+  BORROWER_HIGH_RISK_MEMORY_DAYS,
   BORROWER_POOL_MAX,
   BORROWER_POOL_SIZE,
   BORROWER_REFRESH_CHANCE_CAP,
@@ -272,6 +273,28 @@ export function getInMarketBorrowers(world: BorrowerWorldView): Borrower[] {
  *  replacement for the old noiseless demand multiplier in the UI snapshot. */
 export function countInMarketBorrowers(world: BorrowerWorldView): number {
   return getInMarketBorrowers(world).length;
+}
+
+/**
+ * The day of the borrower's most recent high-risk assessment inside the
+ * underwriting memory window, or null when nothing binds. Pure and draw-free:
+ * reads only the bank's own recorded assessments — never the hidden truth —
+ * counting a rating exactly BORROWER_HIGH_RISK_MEMORY_DAYS old as still in
+ * memory and anything older as forgotten. Assessments newer than `day` are
+ * ignored, so a past decision can be reconstructed exactly as it was made.
+ */
+export function recentHighRiskAssessmentDay(
+  borrower: { assessments: readonly { day: number; risk: LoanRisk }[] },
+  day: number,
+): number | null {
+  let latest: number | null = null;
+  for (const assessment of borrower.assessments) {
+    if (assessment.risk !== 'high') continue;
+    if (assessment.day > day) continue;
+    if (day - assessment.day > BORROWER_HIGH_RISK_MEMORY_DAYS) continue;
+    if (latest === null || assessment.day > latest) latest = assessment.day;
+  }
+  return latest;
 }
 
 /** Record the interview assessment in credit memory, dated. */
