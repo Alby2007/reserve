@@ -93,8 +93,23 @@ interface RunResult {
   /** Every write-off attributed by livelihood group at the midnight it
    * happened; walk-in loans land in "other". */
   writeOffs: Array<{ day: number; group: string; amountPence: number }>;
-  /** Every loan application with its borrower's group (walk-ins "other"). */
-  applications: Array<{ day: number; group: string; result: string; assessment: string }>;
+  /**
+   * Every loan application with its borrower's group (walk-ins "other"),
+   * plus the measurement-only attribution fields: the hidden truth (never
+   * shown in game), the decline reason, and the window-independent raw memory
+   * fact — the latest high rating at or before the application day — from
+   * which any memory-window length can be reconstructed offline.
+   */
+  applications: Array<{
+    day: number;
+    group: string;
+    result: string;
+    assessment: string;
+    reason: string | null;
+    borrowerId: string | null;
+    truth: string | null;
+    rememberedHighDay: number | null;
+  }>;
   /** Castlegate's savings-rate moves, observed at the midnight they happen. */
   rivalRateMoves: Array<{ day: number; direction: 'raise' | 'cut'; rateBps: number }>;
   /** How often an offer started, observed at its first midnight. */
@@ -527,9 +542,30 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   let rivalOffersStarted = 0;
   let lastRivalRateBps = world.town.rivalSavingsRateBps;
   let offerWasActive = world.town.rival.offer !== null;
-  const applications: Array<{ day: number; group: string; result: string; assessment: string }> =
-    [];
+  const applications: Array<{
+    day: number;
+    group: string;
+    result: string;
+    assessment: string;
+    reason: string | null;
+    borrowerId: string | null;
+    truth: string | null;
+    rememberedHighDay: number | null;
+  }> = [];
   const seenApplicationIds = new Set<string>();
+  const latestHighAssessmentDayBefore = (
+    borrower: { assessments: readonly { day: number; risk: string }[] } | undefined,
+    day: number,
+  ): number | null => {
+    if (borrower === undefined) return null;
+    let latest: number | null = null;
+    for (const assessment of borrower.assessments) {
+      if (assessment.risk !== 'high') continue;
+      if (assessment.day > day) continue;
+      if (latest === null || assessment.day > latest) latest = assessment.day;
+    }
+    return latest;
+  };
   const groupOfBorrower = (borrowerId: string | null): string => {
     if (borrowerId === null) return 'other';
     return (
@@ -640,6 +676,26 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
             group: groupOfBorrower(application.borrowerId),
             result: application.result,
             assessment: application.assessment,
+            reason: application.reason,
+            borrowerId: application.borrowerId,
+            // Measurement-only reads: the hidden truth is never shown in the
+            // game, but attributing outcomes by it is what this harness is
+            // for. rememberedHighDay is window-independent raw memory: the
+            // latest high rating at or before the application day. Whether it
+            // was inside the memory window is the analysis's call, so one run
+            // serves every window length.
+            truth:
+              application.borrowerId === null
+                ? null
+                : (world.borrowers.find((candidate) => candidate.id === application.borrowerId)
+                    ?.creditworthiness ?? null),
+            rememberedHighDay:
+              application.borrowerId === null
+                ? null
+                : latestHighAssessmentDayBefore(
+                    world.borrowers.find((candidate) => candidate.id === application.borrowerId),
+                    application.day,
+                  ),
           });
         }
       }

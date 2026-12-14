@@ -769,3 +769,98 @@ nightly scheduler uses (`forceRivalOffer`), standing in for a game that happens 
 one: a forced offer materially lifts part-move counts within its window (seed 1: 9 moves
 for £3,726 versus 2 for £915 unforced), confirming both that the lever works and that the
 part-move channel responds to the offer premium as designed.
+
+## Underwriting memory: the bank uses its own records
+
+The change: under Normal and Strict, a borrower the bank rated high risk within the last
+`BORROWER_HIGH_RISK_MEMORY_DAYS` is treated as high risk whatever today's interview says.
+Loose never consults the memory. The interview noise is unchanged — each interview stays
+limited evidence — but the bank no longer ignores what it already knows.
+
+### Method
+
+`scripts/leanBank.ts` extended so every application carries measurement-only attribution:
+the borrower's hidden truth (never shown in game), the decline reason, and the
+window-independent raw memory fact (latest high rating at or before the application day),
+from which any window length reconstructs offline. Runs at the standard £36,700 target,
+Normal strictness, baseline configuration otherwise, driven in parallel shards by
+`scripts/underwritingMemoryMeasure.ts` and tabulated by
+`scripts/underwritingMemoryAnalyze.ts`:
+
+    node scripts/underwritingMemoryMeasure.ts --repo <checkout> --seeds 1-50 --parallel 10 \
+      --out out.json -- --target-pence 3670000 --strictness normal --officer-accuracy 50 --label x
+    node scripts/underwritingMemoryAnalyze.ts --window 90 before=out-before.json after=out-after.json
+
+"Before" is main at 126368f in a worktree; "after" is the branch. One attribution note:
+memory-caused declines are declines for risk with a non-high interview and a remembered
+high inside the window — under Normal both lower bands pass on the interview alone, and no
+defaulter can re-enter the market inside the 120-day horizon (730-day cooling-off), so the
+memory is the only possible cause. "Cost" counts those whose truth is low or medium: the
+innocent lockouts. The rest of the memory declines are truly high-risk borrowers, where the
+memory is doing its job.
+
+### Seeds 1-50, 90-day memory
+
+| row                | high-truth loans approved | share of approved | memory declines (cost / total) | write-offs (count, all seeds) | mean written off per run | median loan interest | median day-120 money | closures+admin |
+| ------------------ | ------------------------- | ----------------- | ------------------------------ | ----------------------------- | ------------------------ | -------------------- | -------------------- | -------------- |
+| before, officer 50 | 1885 of 7759              | 24.3%             | 0 / 0                          | 590                           | £37,180                  | £67,723              | £28,313              | 13/50          |
+| after, officer 50  | 1308 of 6957              | 18.8%             | 1149 / 2038                    | 509                           | £33,264                  | £61,871              | £29,145              | 5/50           |
+| before, officer 90 | 953 of 7257               | 13.1%             | 0 / 0                          | 453                           | £32,154                  | £65,409              | £32,984              | 11/50          |
+| after, officer 90  | 479 of 6554               | 7.3%              | 606 / 1078                     | 362                           | £27,123                  | £60,310              | £34,107              | 8/50           |
+
+### Confirmation, seeds 51-100, 90-day memory
+
+| row                | high-truth loans approved | share of approved | memory declines (cost / total) | write-offs (count, all seeds) | mean written off per run | median loan interest | median day-120 money | closures+admin |
+| ------------------ | ------------------------- | ----------------- | ------------------------------ | ----------------------------- | ------------------------ | -------------------- | -------------------- | -------------- |
+| before, officer 50 | 1825 of 7610              | 24.0%             | 0 / 0                          | 597                           | £38,001                  | £65,913              | £23,694              | 16/50          |
+| after, officer 50  | 1231 of 6623              | 18.6%             | 1095 / 1966                    | 530                           | £34,759                  | £59,363              | £24,974              | 12/50          |
+| before, officer 90 | 891 of 7172               | 12.4%             | 0 / 0                          | 451                           | £31,490                  | £66,413              | £32,697              | 10/50          |
+| after, officer 90  | 500 of 6546               | 7.6%              | 619 / 1097                     | 406                           | £29,901                  | £60,247              | £30,065              | 10/50          |
+
+### What the mechanism decomposition shows
+
+The repeat-leak the brief describes is real and large. On main, of the 1,885 high-truth
+approvals at officer 50 (seeds 1-50), 645 — a third — went to borrowers the bank had
+already rated high within the last 90 days: people who got through purely by reapplying
+until the interview noise went their way. Under the rule that category is **zero** in
+every configuration measured, seeds 1-50 and 51-100 alike — no borrower with a high rating
+inside the window was ever approved. What remains is first-time luck: 1,282 of the 1,308
+residual high-truth approvals at officer 50 are borrowers with no high rating in memory at
+all, approved on their first lucky read. That is the interview noise the design
+deliberately keeps, and no amount of memory can address it.
+
+### The cost
+
+The cost is real too: at officer 50, 1,149 applications by truly low- or medium-risk
+borrowers were declined because an old misreading still bound (726 distinct borrowers
+across 50 seeds — about 5% of the 300-strong pool per town). At officer 90 the cost drops
+to 606, because the strong officer rarely creates false memory in the first place. Loan
+interest falls by about £6,000 median at both officer levels. Against that: mean written
+off per run falls £3,900 at officer 50 and £5,000 at officer 90, closures-plus-
+administrations fall at both levels on seeds 1-50 (13→5 and 11→8), and median day-120
+money rises — except for the already-accurate officer 90 confirmation range, where it
+dips £2,600 and closures are flat: once the officer rarely misreads, the memory mostly
+costs interest. The honest summary: memory is worth the most exactly where PR #110 found
+the bank weakest — an average officer.
+
+### Window comparison, seeds 1-50 (after rows only; the before row is window-independent)
+
+| window     | officer | high-truth share | memory declines (cost / total) | write-offs | mean written off per run | median day-120 money | closures+admin |
+| ---------- | ------- | ---------------- | ------------------------------ | ---------- | ------------------------ | -------------------- | -------------- |
+| — (before) | 50      | 24.3%            | 0 / 0                          | 590        | £37,180                  | £28,313              | 13/50          |
+| 60         | 50      | 20.1%            | 910 / 1662                     | 527        | £34,961                  | £27,488              | 8/50           |
+| 90         | 50      | 18.8%            | 1149 / 2038                    | 509        | £33,264                  | £29,145              | 5/50           |
+| 120        | 50      | 18.7%            | 1193 / 2121                    | 505        | £32,716                  | £28,179              | 6/50           |
+| — (before) | 90      | 13.1%            | 0 / 0                          | 453        | £32,154                  | £32,984              | 11/50          |
+| 60         | 90      | 7.8%             | 467 / 910                      | 361        | £26,222                  | £34,628              | 10/50          |
+| 90         | 90      | 7.3%             | 606 / 1078                     | 362        | £27,123                  | £34,107              | 8/50           |
+| 120        | 90      | 7.3%             | 643 / 1121                     | 367        | £27,476                  | £33,720              | 8/50           |
+
+Airtightness held at every window: zero approvals to borrowers with a remembered high
+inside the window, at 60, 90 and 120 alike.
+
+**Recommendation: keep 90.** The leakage reduction is essentially complete at 90 — 120
+trims the officer-50 share by another 0.1 point (inside seed noise) while locking out
+another 44 innocent applicants, and 60 gives up real protection (20.1% vs 18.8%, two
+more closures). 90 is the knee of the trade, and it matches the repayment cooling-off
+already in the design, so the bank's two memory horizons read consistently.

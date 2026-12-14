@@ -145,6 +145,14 @@ export const BORROWER_REPAYMENT_COOLING_OFF_DAYS = 90;
 export const BORROWER_DEFAULTER_COOLING_OFF_DAYS = 730;
 /** Short absence after the applicant themselves declines the quoted rate. */
 export const BORROWER_RATE_REFUSAL_COOLING_OFF_DAYS = 14;
+/**
+ * How long the bank's own credit memory binds underwriting: under Normal and
+ * Strict, a borrower this bank rated high risk within this many days is
+ * treated as high risk whatever today's interview says. A rating exactly this
+ * many days old still counts; one day older and the borrower is judged on
+ * today's interview again. Loose never consults the memory.
+ */
+export const BORROWER_HIGH_RISK_MEMORY_DAYS = 90;
 /** Risk tolerance shifts applied deterministically to the drawn raw threshold. */
 export const BORROWER_RATE_TOLERANCE_MEDIUM_BPS = 150;
 export const BORROWER_RATE_TOLERANCE_HIGH_BPS = 600;

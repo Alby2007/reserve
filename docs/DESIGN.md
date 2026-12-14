@@ -215,7 +215,11 @@ appears in the UI, player-facing exports or logs. The interview never reveals cr
 officer's assessment is noisy evidence, right only about six times in ten and wrong in both
 directions, no matter how often the same person applies. What the bank shows everywhere is the
 assessment, never the truth. And the bank never forgets: every past assessment and every loan
-outcome is remembered per borrower and shown inline in the application log. Defaulters return
+outcome is remembered per borrower and shown inline in the application log. The memory binds,
+too: under normal and strict lending, anyone this bank has rated high risk within the last
+ninety days is treated as high risk whatever today's interview says — one lucky re-interview
+no longer washes a bad record clean, and the application log says so ("Declined: rated high
+risk on day 40"). Loose lending never consults the memory. Defaulters return
 to the market after two years — but the bank remembers, and a prior defaulter is treated as
 high risk whatever the latest assessment says, so only loose lending will touch them.
 

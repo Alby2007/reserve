@@ -3,6 +3,7 @@ import { LOAN_MIN_AMOUNT_PENCE, toMoney } from '@reserve/sim';
 import {
   inMarketBorrowersText,
   loanCapWipeOutWarning,
+  applicationMemoryDeclineDay,
   applicationResultLabel,
   countLoansByRisk,
   freeToLendPence,
@@ -117,6 +118,69 @@ describe('applicationResultLabel', () => {
 
   it('labels reserve declines', () => {
     expect(applicationResultLabel('declined', 'reserves')).toBe('Declined: not enough reserves');
+  });
+
+  it('labels memory declines with the day of the rating the bank remembered', () => {
+    expect(applicationResultLabel('declined', 'risk', 40)).toBe(
+      'Declined: rated high risk on day 40',
+    );
+  });
+});
+
+describe('applicationMemoryDeclineDay', () => {
+  const borrowerWithMemory = {
+    assessments: [
+      { day: 40, risk: 'high' as const },
+      { day: 52, risk: 'medium' as const },
+    ],
+  };
+
+  function application(overrides: Record<string, unknown>) {
+    return {
+      result: 'declined' as const,
+      reason: 'risk' as const,
+      assessment: 'medium' as const,
+      day: 55,
+      borrowerId: 'borrower-1',
+      ...overrides,
+    };
+  }
+
+  it('gives the memory day when a medium-read borrower was declined on a remembered high', () => {
+    expect(applicationMemoryDeclineDay(application({}), borrowerWithMemory)).toBe(40);
+  });
+
+  it('is null when the interview itself read high — the decline needs no memory to explain it', () => {
+    expect(
+      applicationMemoryDeclineDay(application({ assessment: 'high' }), borrowerWithMemory),
+    ).toBeNull();
+  });
+
+  it('is null for approvals, reserve declines and walk-ins with no borrower record', () => {
+    expect(
+      applicationMemoryDeclineDay(application({ result: 'approved' }), borrowerWithMemory),
+    ).toBeNull();
+    expect(
+      applicationMemoryDeclineDay(application({ reason: 'reserves' }), borrowerWithMemory),
+    ).toBeNull();
+    expect(
+      applicationMemoryDeclineDay(application({ borrowerId: null }), borrowerWithMemory),
+    ).toBeNull();
+  });
+
+  it('is null when the only high rating is outside the memory window', () => {
+    // Day 55 application, high on day 40 is inside; the same application on
+    // day 131+ puts it 91+ days back — memory expired, so the reconstruction
+    // says memory played no part. (A decline then would need another cause.)
+    expect(applicationMemoryDeclineDay(application({ day: 130 }), borrowerWithMemory)).toBe(40);
+    expect(applicationMemoryDeclineDay(application({ day: 131 }), borrowerWithMemory)).toBeNull();
+  });
+
+  it('ignores assessments recorded after the application day', () => {
+    const lateMemory = {
+      assessments: [{ day: 60, risk: 'high' as const }],
+    };
+    expect(applicationMemoryDeclineDay(application({ day: 55 }), lateMemory)).toBeNull();
   });
 });
 

@@ -8,6 +8,7 @@ import {
   noteAssessed,
   noteLoanDefaulted,
   noteLoanRepaid,
+  recentHighRiskAssessmentDay,
   type Borrower,
 } from './borrowers.js';
 import {
@@ -127,8 +128,9 @@ export function decideLoanApplication(
     LOAN_TERM_CHOICES_DAYS[Math.floor(nextPrng(world.prng) * LOAN_TERM_CHOICES_DAYS.length)] ?? 28;
   // Creditworthiness is the borrower's hidden persistent truth; the interview
   // produces only a noisy assessment of it. Strictness decides on the
-  // assessment — with exactly one exception: a prior defaulter is treated as
-  // high risk regardless of the drawn assessment (fixed rule). The assessment
+  // assessment — with exactly two exceptions, both memory the bank already
+  // holds: a prior defaulter is always treated as high risk (fixed rule), and
+  // a recent high rating binds under normal and strict (below). The assessment
   // is still drawn, displayed and remembered honestly alongside the memory.
   const truth = borrower?.creditworthiness ?? drawCreditworthiness(world.prng);
   const day = worldTimeAtTick(world.tick).day;
@@ -163,7 +165,19 @@ export function decideLoanApplication(
     assessment = worsenBand(assessment);
   }
   noteAssessed(world, borrowerId, assessment);
-  const decisionRisk = borrower?.defaulted === true ? 'high' : assessment;
+  // Underwriting memory: under Normal and Strict, a borrower this bank rated
+  // high within the memory window is treated as high whatever today's
+  // interview says — the interview is limited evidence, but the bank stops
+  // ignoring what it already knows. Loose never consults the memory: there
+  // high passes anyway, and applying it would move the borrower onto the
+  // high band's rate and cap, changing Loose behavior the design leaves
+  // alone. The read is draw-free, so draw order is exactly as before.
+  const rememberedHighDay =
+    borrower !== undefined && world.loanStrictness !== 'loose'
+      ? recentHighRiskAssessmentDay(borrower, day)
+      : null;
+  const decisionRisk =
+    borrower?.defaulted === true || rememberedHighDay !== null ? 'high' : assessment;
   const rateBps = world.loanRatesBps[decisionRisk];
   // The offer never exceeds the decision band's cap. The borrower always
   // accepts the smaller amount, so this consumes no draws and everything

@@ -2544,7 +2544,12 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                         Day {application.day}: asked {formatMoney(application.requestedAmount)},
                         offered {formatMoney(application.amount)} over {application.termDays} days,
                         assessed {application.assessment} risk, {formatRateBps(application.rateBps)}{' '}
-                        — {applicationResultLabel(application.result, application.reason)}
+                        —{' '}
+                        {applicationResultLabel(
+                          application.result,
+                          application.reason,
+                          application.memoryDeclineDay,
+                        )}
                         {application.memoryText !== null ? ` — ${application.memoryText}` : ''}
                       </li>
                     ))}

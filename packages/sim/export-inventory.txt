@@ -10,6 +10,7 @@ BANK_RUN_RULES
 BORROWER_DAILY_REFRESH_CHANCE
 BORROWER_DAILY_VISIT_PROBABILITY
 BORROWER_DEFAULTER_COOLING_OFF_DAYS
+BORROWER_HIGH_RISK_MEMORY_DAYS
 BORROWER_PERSON_WEIGHTS
 BORROWER_POOL_MAX
 BORROWER_POOL_SIZE
@@ -295,6 +296,7 @@ processCashTrip
 processEmergencyLenderMidnight
 processLivelihoodShocksMidnight
 pushLogLine
+recentHighRiskAssessmentDay
 reviewDecision
 reviewIsLosing
 rivalSavingsRateForLeavers
