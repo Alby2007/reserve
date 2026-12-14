@@ -70,10 +70,17 @@ describe('source encoding', () => {
 });
 
 describe('responsive status header', () => {
-  it('allows the status bar to wrap at narrow widths', () => {
+  it('keeps the status bar fixed-height at narrow widths too, never wrapping', () => {
     const css = readFileSync('packages/game/src/styles.css', 'utf8');
     expect(css).toContain('@media (max-width: 900px)');
-    expect(css).toMatch(/\.status-bar \{[^}]*flex-wrap: wrap/s);
+    // Below 900px the header may use a different fixed height, but fixed it
+    // stays: no status-bar rule anywhere may reintroduce wrapping.
+    expect(css).toMatch(/\.status-bar \{[^}]*height: 4\.1rem/s);
+    const allStatusRules = css.match(/\.status-bar \{[^}]*\}/gs) ?? [];
+    expect(allStatusRules.length).toBeGreaterThan(0);
+    for (const rule of allStatusRules) {
+      expect(rule).not.toContain('flex-wrap: wrap');
+    }
   });
 });
 

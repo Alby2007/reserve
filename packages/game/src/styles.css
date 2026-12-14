@@ -84,14 +84,56 @@ button[aria-pressed='true'] {
 }
 
 .status-bar {
-  height: auto;
-  min-height: 2.65rem;
-  flex-wrap: wrap;
-  row-gap: 0.2rem;
-  padding-block: 0.2rem;
+  /* A fixed two-row shape: row 1 the figures, row 2 the buttons and the one
+     warning slot. The height never changes whatever messages, warnings or
+     figures are showing, so no button ever moves under the pointer and the
+     panels anchored below it never shift either. Calibrated by measurement
+     at 1280x800: two rows plus their gap and padding. */
+  height: 4.5rem;
+  flex-wrap: nowrap;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.15rem;
+  row-gap: 0.15rem;
+  padding-block: 0.25rem;
   order: -1;
   border-bottom: 1px solid rgb(255 255 255 / 16%);
   font-size: 0.9rem;
+}
+
+.status-row {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-height: 0;
+  gap: 0.7rem;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* Every figure is rigid: when the row runs out of width the least
+   important figures hide entirely (the HUD measures the overflow and hides
+   them one at a time) rather than squeezing into unreadability — a
+   compressed counter shows nothing useful anyway. Whatever is shown is
+   always whole and always in the same place. */
+.status-row-figures > span,
+.status-row-figures > h1 {
+  flex-shrink: 0;
+}
+
+.status-row-buttons {
+  flex-shrink: 0;
+  /* Must not clip: the warning slot's hover list opens downward out of the
+     row, and overflow hidden here would cut it off entirely. The slot
+     shrinks rather than overflowing horizontally, so the row never needs
+     the clipping the figures row does. */
+  overflow: visible;
+}
+
+.status-row-buttons > button,
+.status-row-buttons > span,
+.status-row-buttons > .speed-controls {
+  flex-shrink: 0;
 }
 
 .status-bar h1 {
@@ -115,19 +157,92 @@ button[aria-pressed='true'] {
   margin-left: 0.4rem;
 }
 
-.status-message {
-  overflow: hidden;
-  color: #f0d78c;
-  text-overflow: ellipsis;
+/* The single warning slot, dead last in the header: one line only, cut off
+   with an ellipsis when too long, everything it carries visible in the hover
+   list. It may shrink but can never push anything, being last. It must not
+   clip its own contents: the ellipsis belongs to the primary line, and
+   overflow hidden here would cut the hover list off entirely. */
+.header-slot {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
 }
 
-.status-message.alert {
+.header-slot-primary {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+button.header-slot-primary {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+}
+
+.header-slot-critical {
   padding: 0 0.4rem;
   border: 1px solid rgb(248 113 113 / 70%);
   border-radius: 0.35rem;
   background: rgb(127 29 29 / 42%);
   color: #fecaca;
   font-weight: 600;
+}
+
+.header-slot-warning {
+  color: #ffd166;
+  font-weight: 700;
+}
+
+.header-slot-message {
+  color: #f0d78c;
+}
+
+/* The hover list: every active item in full, most serious first, opening
+   downward from the slot. */
+.header-slot-hover {
+  display: none;
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 16rem;
+  max-width: 26rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 0.4rem;
+  background: rgb(15 23 18 / 97%);
+  box-shadow: 0 0.4rem 1rem rgb(0 0 0 / 40%);
+  white-space: normal;
+}
+
+.header-slot:hover .header-slot-hover,
+.header-slot:focus-within .header-slot-hover {
+  display: flex;
+}
+
+.header-slot-row {
+  display: block;
+  text-align: left;
+  white-space: normal;
+}
+
+button.header-slot-row {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15rem;
 }
 
 .menu-bar {
@@ -713,12 +828,17 @@ button[aria-pressed='true'] {
 
 @media (max-width: 900px) {
   .status-bar {
-    height: auto;
-    min-height: 2.65rem;
-    flex-wrap: wrap;
-    gap: 0.3rem 0.55rem;
-    padding: 0.25rem 0.55rem;
+    /* Narrower but still fixed: the same two-row shape with smaller type,
+       so this height never changes either. */
+    height: 4.1rem;
+    flex-wrap: nowrap;
+    gap: 0.1rem 0.55rem;
+    padding: 0.2rem 0.55rem;
     font-size: 0.82rem;
+  }
+
+  .status-row {
+    gap: 0.45rem;
   }
 
   .status-bar h1 {
@@ -733,11 +853,6 @@ button[aria-pressed='true'] {
   .speed-controls {
     gap: 0.2rem;
     margin-left: 0;
-  }
-
-  .status-message {
-    flex-basis: 100%;
-    order: 10;
   }
 }
 
@@ -1617,6 +1732,46 @@ button:disabled {
   border-color: #7ea8be;
 }
 
+/* Every panel table must fit inside the panel's 240px: nothing in a panel
+   may ever make it scroll sideways, because a sideways-scrolled panel hides
+   its controls with no way back. Small type and tight padding keep the
+   columns readable; the scroll container is the safety net — if genuinely
+   large figures ever exceed the width, the table scrolls inside its own box
+   and the panel itself never moves. */
+
+.panel-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.panel-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.panel-table thead th:first-child,
+.panel-table tbody th {
+  white-space: normal;
+}
+
+.panel-table th,
+.panel-table td {
+  padding: 0.12rem 0.2rem;
+  text-align: right;
+}
+
+.panel-table th {
+  font-weight: normal;
+  opacity: 0.7;
+}
+
+.panel-table thead th:first-child,
+.panel-table tbody th {
+  text-align: left;
+}
+
 .loan-book-groups {
   margin: 0.6rem 0;
 }
@@ -1624,12 +1779,18 @@ button:disabled {
 .loan-book-groups table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.85rem;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.loan-book-groups td:first-child,
+.loan-book-groups th:first-child {
+  white-space: normal;
 }
 
 .loan-book-groups th,
 .loan-book-groups td {
-  padding: 0.15rem 0.3rem;
+  padding: 0.12rem 0.2rem;
   text-align: left;
 }
 
