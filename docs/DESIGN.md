@@ -310,7 +310,7 @@ service alone it holds. When the pressure is off it eases back toward its normal
 step at a time in any economy, and a comfortable society in a weak economy shaves a little
 more cost, within 1% to 3.5% and 50p to £2. Occasionally it runs a saver offer —
 the normal rate plus a point for a fortnight — which tempts the player's own savers toward
-leaving or moving part of their money but means nothing to people joining. Bargain-hunting
+leaving or moving part of their money but means nothing to people joining. While an offer runs the Bank panel counts it: the rate line names the offer and compares the player's rate with it rather than the normal rate, and the line about what is pushing savers away can name the offer itself, because both lines are about people leaving and leavers are what the offer tempts. Bargain-hunting
 savers facing a gap of at least half a point move a quarter to a half of their balance to
 Castlegate in an ordinary withdrawal visit, the account staying open, at most once a fortnight
 each. The Town panel shows Castlegate's current prices and any offer, a season summary line and

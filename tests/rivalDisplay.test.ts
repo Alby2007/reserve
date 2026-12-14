@@ -157,7 +157,7 @@ describe('rival state in the game controller', () => {
     expect(Array.isArray(snapshot.townLog)).toBe(true);
   });
 
-  it('an offer changes only the rival-offer fields of the snapshot, nothing else', () => {
+  it('an offer changes only the rival-offer fields and the leaver price figure, nothing else', () => {
     const controller = new GameController(11, 'edge-of-town', true);
     const internals = internalsOf(controller);
     internals.snapshot = internals.createSnapshot();
@@ -171,10 +171,21 @@ describe('rival state in the game controller', () => {
     const differing = Object.keys(offered).filter(
       (key) => JSON.stringify(offered[key]) !== JSON.stringify(baseline[key]),
     );
-    expect(differing.sort()).toEqual(['rivalOffer']);
-    // Anti-vacuity: the offer really did land in the snapshot, so the
-    // comparison above had something to prove.
+    // depositMovement differs only because it carries the leaver price figure,
+    // which is offer-aware by design; the sub-field comparison below pins that.
+    expect(differing.sort()).toEqual(['depositMovement', 'rivalOffer']);
+    const movementBefore = baseline['depositMovement'] as Record<string, unknown>;
+    const movementAfter = offered['depositMovement'] as Record<string, unknown>;
+    const movementDiffering = Object.keys(movementAfter).filter(
+      (key) => JSON.stringify(movementAfter[key]) !== JSON.stringify(movementBefore[key]),
+    );
+    expect(movementDiffering).toEqual(['leaverPriceFactor']);
+    // Anti-vacuity: the offer really did land in the snapshot and really did
+    // move the leaver figure down, so the comparisons above had something to prove.
     expect(offered['rivalOffer']).not.toBeNull();
     expect(baseline['rivalOffer']).toBeNull();
+    expect(movementAfter['leaverPriceFactor'] as number).toBeLessThan(
+      movementBefore['leaverPriceFactor'] as number,
+    );
   });
 });

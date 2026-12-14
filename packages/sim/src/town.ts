@@ -44,6 +44,7 @@ export {
   leaverCapShare,
   leaverChances,
   leaverDriver,
+  leaverPricePart,
   personPricePart,
   productPricePart,
   savingsRateAppeal,

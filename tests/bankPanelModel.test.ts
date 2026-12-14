@@ -556,9 +556,10 @@ describe('deposit movement view', () => {
     closedPence: 0,
     playerRateBps: 200,
     rivalRateBps: 200,
+    rivalOffer: null,
     unhappyShare: 0.02,
     trust: 80,
-    priceFactor: 1,
+    leaverPriceFactor: 1,
     serviceFactor: 1.1,
     trustFactor: 1.1,
   };
@@ -578,14 +579,22 @@ describe('deposit movement view', () => {
   });
   it('picks service when service is furthest below neutral', () => {
     expect(
-      depositMovementView({ ...base, priceFactor: 0.95, serviceFactor: 0.6, trustFactor: 0.9 })
-        .pushLine,
+      depositMovementView({
+        ...base,
+        leaverPriceFactor: 0.95,
+        serviceFactor: 0.6,
+        trustFactor: 0.9,
+      }).pushLine,
     ).toBe('Most leavers are reacting to service.');
   });
   it('picks rate when the rate factor is furthest below neutral', () => {
     expect(
-      depositMovementView({ ...base, priceFactor: 0.5, serviceFactor: 0.9, trustFactor: 0.95 })
-        .pushLine,
+      depositMovementView({
+        ...base,
+        leaverPriceFactor: 0.5,
+        serviceFactor: 0.9,
+        trustFactor: 0.95,
+      }).pushLine,
     ).toBe('Most leavers are reacting to your rate.');
   });
   it('names the closure outflow when closedPence is positive', () => {
@@ -604,7 +613,7 @@ describe('deposit movement view', () => {
       ...base,
       savingsClosed: 0,
       currentClosed: 0,
-      priceFactor: 0.5,
+      leaverPriceFactor: 0.5,
       serviceFactor: 0.6,
       trustFactor: 0.7,
     });
@@ -612,8 +621,12 @@ describe('deposit movement view', () => {
   });
   it('picks trust when the trust factor is furthest below neutral', () => {
     expect(
-      depositMovementView({ ...base, priceFactor: 0.95, serviceFactor: 0.95, trustFactor: 0.4 })
-        .pushLine,
+      depositMovementView({
+        ...base,
+        leaverPriceFactor: 0.95,
+        serviceFactor: 0.95,
+        trustFactor: 0.4,
+      }).pushLine,
     ).toBe('Most leavers are reacting to trust.');
   });
 });

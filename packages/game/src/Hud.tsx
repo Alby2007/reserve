@@ -62,6 +62,7 @@ import {
   dailyLimitStatusLine,
   parseDailyLimitInput,
   depositCostView,
+  depositMovementInput,
   depositMovementView,
 } from './bankPanelModel';
 import { clampedHoverCardLeft } from './staffMenuModel';
@@ -857,26 +858,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
     snapshot.lenderTaken === null ? null : lenderLoansTakenCardModel(snapshot.lenderTaken);
   const loanWriteOffCard =
     snapshot.loanWriteOff === null ? null : loanWriteOffCardModel(snapshot.loanWriteOff);
-  const depositMovement = depositMovementView({
-    savingsOpened: snapshot.depositMovement.savings.opened,
-    savingsClosed: snapshot.depositMovement.savings.closed,
-    currentOpened: snapshot.depositMovement.current.opened,
-    currentClosed: snapshot.depositMovement.current.closed,
-    paidInPence:
-      snapshot.depositMovement.savings.paidInPence + snapshot.depositMovement.current.paidInPence,
-    withdrawnPence:
-      snapshot.depositMovement.savings.withdrawnPence +
-      snapshot.depositMovement.current.withdrawnPence,
-    closedPence:
-      snapshot.depositMovement.savings.closedPence + snapshot.depositMovement.current.closedPence,
-    playerRateBps: snapshot.savingsRateBps,
-    rivalRateBps: snapshot.rivalSavingsRateBps,
-    unhappyShare: snapshot.depositMovement.unhappyShare,
-    trust: snapshot.town.trust,
-    priceFactor: snapshot.depositMovement.priceFactor,
-    serviceFactor: snapshot.depositMovement.serviceFactor,
-    trustFactor: snapshot.depositMovement.trustFactor,
-  });
+  const depositMovement = depositMovementView(depositMovementInput(snapshot));
   const moneyToday = moneyPeriodFigures(snapshot.moneyMovementsToday, snapshot.ledgerAccountTypes);
   const moneyYesterday = moneyPeriodFigures(
     snapshot.moneyMovementsYesterday,
