@@ -1355,6 +1355,21 @@ strong red label, tint and border. Item placement ghosts include the current fac
 stroke width is adjusted in world units as zoom changes so the grid remains visible at small and
 large zooms. No map redraw is needed for ordinary time ticks because ticks do not alter tiles.
 
+Nothing in the render loop may create PixiJS objects every frame: reuse them, and destroy them
+fully when they go. The rule exists because of text. In PixiJS 8 a `TextStyle` carries a
+per-instance id that forms part of the engine's text-texture cache key, and keys the cache
+releases are nulled rather than deleted — so a `new Text` with a fresh inline style object is a
+brand-new cache key every time, and recreating text each frame grows that key-set without bound
+(measured: about 69 bytes per dead key, roughly 30 MB an hour with two stacked tiles at 60 fps)
+until the browser engine itself throws — the day-125 playtest blank, `RangeError: Too many
+properties to enumerate` inside `getManagedTexture` after three and a half hours of queues. The
+shape that avoids it: shared `TextStyle` instances, so identical text reuses one cache entry
+everywhere, and object reuse — the customer-count labels reconcile one `Text` per stacked tile
+in `stackLabels.ts`, created when the stack appears, retextured in place when the count changes,
+destroyed only when the stack disperses; the room and dimension labels are pooled the same way.
+Sprites that share module-cached textures are cheap to recreate and fully released, but text
+never is.
+
 The browser displays only `branch-1` in this milestone; there are no branch-selection controls.
 The controller keeps derived room evaluations for that branch outside the world in a small cache and
 invalidates it only when a forwarded event reports changed tiles or items. Vault and account

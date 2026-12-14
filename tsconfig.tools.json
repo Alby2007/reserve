@@ -5,7 +5,8 @@
     "types": ["node"],
     "noEmit": true,
     "paths": {
-      "@reserve/sim": ["./packages/sim/src/index.ts"]
+      "@reserve/sim": ["./packages/sim/src/index.ts"],
+      "pixi.js": ["./packages/game/node_modules/pixi.js"]
     },
     "allowImportingTsExtensions": true
   },
