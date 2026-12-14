@@ -9,6 +9,7 @@ import {
 } from 'react';
 
 import type { ArtCatalog } from './artCatalog';
+import { peoplePickSource } from './peopleArt';
 import { cosmeticPeopleLookIndex } from './peopleVisuals';
 import {
   clampedHoverCardLeft,
@@ -52,12 +53,13 @@ const portraitCellCache = new Map<string, string>();
 
 /** Copy one runtime-selected cell, exactly as the renderer does for pixi textures. */
 function portraitCellDataUrl(
+  sheetKey: string,
   sheet: HTMLImageElement,
   cellPx: number,
-  cellX: number,
-  cellY: number,
+  xPx: number,
+  yPx: number,
 ): string | null {
-  const key = `${cellPx}:${cellX},${cellY}`;
+  const key = `${sheetKey}:${cellPx}:${xPx},${yPx}`;
   const cached = portraitCellCache.get(key);
   if (cached !== undefined) return cached;
   const canvas = document.createElement('canvas');
@@ -65,7 +67,7 @@ function portraitCellDataUrl(
   canvas.height = cellPx;
   const context = canvas.getContext('2d');
   if (context === null) return null;
-  context.drawImage(sheet, cellX * cellPx, cellY * cellPx, cellPx, cellPx, 0, 0, cellPx, cellPx);
+  context.drawImage(sheet, xPx, yPx, cellPx, cellPx, 0, 0, cellPx, cellPx);
   const url = canvas.toDataURL('image/png');
   portraitCellCache.set(key, url);
   return url;
@@ -77,16 +79,21 @@ function spriteStyle(
   look: number,
   sizePx: number,
 ): CSSProperties | null {
-  const sheet = catalog?.peopleSheet ?? null;
+  const sheets = catalog?.peopleSheets ?? null;
   const picks = catalog?.peoplePicks ?? null;
-  if (sheet === null || picks === null) return null;
+  if (sheets === null || picks === null) return null;
   const options = picks.roles[role];
   const index = cosmeticPeopleLookIndex(look, options.length);
   if (index === null) return null;
   const pick = options[index];
-  if (pick === undefined || picks.sheet !== 'people.png') return null;
+  if (pick === undefined) return null;
+  // Staff picks are people.png cells in practice, but a pixel pick resolves
+  // the same way — nothing breaks if a role ever carries one.
+  const source = peoplePickSource(picks, pick);
+  const sheet = sheets[source.sheet] ?? null;
+  if (sheet === null) return null;
   const area = staffPortraitSpriteArea(sizePx);
-  const cellUrl = portraitCellDataUrl(sheet, picks.cellPx, pick[0], pick[1]);
+  const cellUrl = portraitCellDataUrl(source.sheet, sheet, picks.cellPx, source.xPx, source.yPx);
   if (cellUrl === null) return null;
   return {
     backgroundImage: `url(${cellUrl})`,

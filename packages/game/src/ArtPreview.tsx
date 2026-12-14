@@ -11,7 +11,7 @@ import {
   SHEET_LABELS,
   type ArtCatalog,
 } from './artCatalog';
-import { PEOPLE_PICK_ROLES } from './peopleArt';
+import { PEOPLE_PICK_ROLES, peoplePickSource, type PeoplePick } from './peopleArt';
 
 const CHECKER = 'repeating-conic-gradient(#b8b8b8 0% 25%, #e8e8e8 0% 50%) 0 0 / 16px 16px';
 
@@ -402,14 +402,15 @@ function PeoplePickFrames(props: {
   catalog: ArtCatalog;
   role: string;
   pickIndex: number;
-  pick: readonly [number, number];
+  pick: PeoplePick;
 }): React.JSX.Element {
   const ref = useRef<HTMLCanvasElement>(null);
-  const image = props.catalog.peopleSheet;
   const picks = props.catalog.peoplePicks;
+  const source = picks !== null ? peoplePickSource(picks, props.pick) : null;
+  const image = source !== null ? (props.catalog.peopleSheets[source.sheet] ?? null) : null;
   useEffect(() => {
     const canvas = ref.current;
-    if (canvas === null || image === null || picks === null) return;
+    if (canvas === null || image === null || picks === null || source === null) return;
     const scale = 2;
     const frame = picks.cellPx;
     canvas.width = frame * scale * picks.frames;
@@ -420,8 +421,8 @@ function PeoplePickFrames(props: {
     for (let index = 0; index < picks.frames; index += 1) {
       context.drawImage(
         image,
-        (props.pick[0] + index) * frame,
-        props.pick[1] * frame,
+        source.xPx + index * frame,
+        source.yPx,
         frame,
         frame,
         index * frame * scale,
@@ -433,7 +434,7 @@ function PeoplePickFrames(props: {
       context.font = '11px monospace';
       context.fillText(FRAME_LABELS[index] ?? `frame ${index}`, index * frame * scale + 2, 12);
     }
-  }, [image, picks, props.pick]);
+  }, [image, picks, source, props.pick]);
   return (
     <figure className="art-figure">
       <canvas ref={ref} style={{ background: CHECKER }} />
@@ -550,7 +551,7 @@ export function ArtPreview(): React.JSX.Element {
       </div>
 
       <h2>5. People picks (facing check)</h2>
-      {catalog.peopleSheet === null || peoplePicks === null ? (
+      {peoplePicks === null ? (
         <p className="art-warning">
           people.png or the picks file is not available; the game uses flat circles for people.
         </p>
