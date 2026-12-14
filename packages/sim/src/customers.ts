@@ -857,6 +857,18 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
     // once it is empty; otherwise it is an ordinary withdrawal visit carrying
     // the amount decided at midnight, capped at what is still there.
     if (account.leaving || account.balance <= 0) return;
+    // The same overlap rule routine visits follow: while a customer for this
+    // account is already in a branch, the part move does not set off. The
+    // service-time cap is what actually prevents overdrawing; this keeps the
+    // holder out of two queues at once. It consumes no randomness — the skip
+    // happens before the branch draw — so games without the overlap are
+    // bit-identical either way.
+    if (
+      world.branches.some((branch) =>
+        branch.customers.some((customer) => customer.accountId === account.id),
+      )
+    )
+      return;
     const branch = randomBranch(
       world,
       world.branches.filter((candidate) => candidate.opened),

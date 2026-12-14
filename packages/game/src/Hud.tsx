@@ -138,6 +138,7 @@ import {
 } from './artState';
 import { StaffMenu } from './StaffMenu';
 import { AutosaveScheduler } from './autosaveScheduler';
+import { attemptManualSave, createAutosaveWriter } from './saveWrites';
 import { postSave } from './saveClient';
 
 interface HudProps {
@@ -447,19 +448,17 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
     const scheduler = new AutosaveScheduler({
       getTick: () => controller.getWorld().tick,
       isExternalSaveInFlight: () => manualSaveInFlightRef.current !== null,
-      save: async () => {
-        if (snapshot.bankEnded) return;
-        try {
-          await postSave(controller.createSaveFile('', 'autosave'));
-          controller.showMessage('Autosaved', 'info');
-        } catch (error) {
-          controller.showMessage(
-            `Autosave failed: ${error instanceof Error ? error.message : String(error)}`,
-            'alert',
-          );
-          throw error;
-        }
-      },
+      save: (() => {
+        const write = createAutosaveWriter(
+          () => controller.createSaveFile('', 'autosave'),
+          postSave,
+          (text, tone) => controller.showMessage(text, tone),
+        );
+        return async () => {
+          if (snapshot.bankEnded) return;
+          await write();
+        };
+      })(),
     });
     autosaveSchedulerRef.current = scheduler;
     scheduler.start();
@@ -1118,28 +1117,20 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
     event.preventDefault();
     if (saveBusy || manualSaveInFlightRef.current !== null || snapshot.bankEnded) return;
     const tick = controller.getWorld().tick;
-    // Construct before the await: the saved world is the moment Save was pressed,
-    // not whatever the running simulation reaches while the network write waits.
-    const file = controller.createSaveFile(saveName, 'manual');
     setSaveBusy(true);
-    const write = (async (): Promise<boolean> => {
+    const write = attemptManualSave(
+      () => controller.createSaveFile(saveName, 'manual'),
       // A manual save never overlaps an autosave already writing. Marking the
       // manual write before this await also makes the interval skip instead.
-      await autosaveSchedulerRef.current?.waitForInFlight();
-      try {
-        await postSave(file);
+      async () => autosaveSchedulerRef.current?.waitForInFlight(),
+      postSave,
+      () => {
         autosaveSchedulerRef.current?.markSuccessfulSave(tick);
         controller.showMessage('Saved', 'info');
         setSaveFormOpen(false);
-        return true;
-      } catch (error) {
-        controller.showMessage(
-          `Save failed: ${error instanceof Error ? error.message : String(error)}`,
-          'alert',
-        );
-        return false;
-      }
-    })();
+      },
+      (message) => controller.showMessage(`Save failed: ${message}`, 'alert'),
+    );
     manualSaveInFlightRef.current = write;
     void write.finally(() => {
       if (manualSaveInFlightRef.current === write) manualSaveInFlightRef.current = null;
