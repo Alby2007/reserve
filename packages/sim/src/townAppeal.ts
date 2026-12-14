@@ -86,7 +86,11 @@ function leaverPriceDifference(world: World, product: DepositProduct): number {
   return (world.savingsRateBps - effectiveRival) / 100;
 }
 
-function leaverPricePart(world: World, product: DepositProduct, personality: Personality): number {
+export function leaverPricePart(
+  world: World,
+  product: DepositProduct,
+  personality: Personality,
+): number {
   const multiplier = personality === 'bargain' ? 0.8 : 0.4;
   return clamp(1 + multiplier * leaverPriceDifference(world, product), 0.2, 2.5);
 }

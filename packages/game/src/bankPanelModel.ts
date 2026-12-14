@@ -1,3 +1,4 @@
+import { formatRateBps } from './bankingPanel';
 import {
   DAYS_PER_YEAR,
   RESERVE_ANNUAL_RATE_BPS,
@@ -552,8 +553,12 @@ export interface DepositMovementView {
 }
 
 /** The "why deposits are moving" block. The push line names the factor
- * furthest below neutral in its effect on the leaving chance. */
-export function depositMovementView(input: {
+ * furthest below neutral in its effect on the leaving chance. Price is the
+ * leavers' figure, worked out the way the game works out a leaver's price —
+ * including any running Castlegate offer — never the joiners' figure, which
+ * ignores the offer because Castlegate's own customers are not offered the
+ * deal. */
+export interface DepositMovementInput {
   savingsOpened: number;
   savingsClosed: number;
   currentOpened: number;
@@ -563,12 +568,69 @@ export function depositMovementView(input: {
   closedPence: number;
   playerRateBps: number;
   rivalRateBps: number;
+  rivalOffer: { rateBps: number; endDay: number } | null;
   unhappyShare: number;
   trust: number;
-  priceFactor: number;
+  leaverPriceFactor: number;
   serviceFactor: number;
   trustFactor: number;
-}): DepositMovementView {
+}
+
+/** The snapshot-to-input assembly for the movement block, pulled out of the
+ * HUD so the wiring itself is testable: the same function the panel renders
+ * is the one tests drive from a real controller snapshot. Structurally typed
+ * — the controller's snapshot satisfies it without this module importing the
+ * controller. */
+export function depositMovementInput(snapshot: {
+  depositMovement: {
+    savings: {
+      opened: number;
+      closed: number;
+      paidInPence: number;
+      withdrawnPence: number;
+      closedPence: number;
+    };
+    current: {
+      opened: number;
+      closed: number;
+      paidInPence: number;
+      withdrawnPence: number;
+      closedPence: number;
+    };
+    unhappyShare: number;
+    leaverPriceFactor: number;
+    serviceFactor: number;
+    trustFactor: number;
+  };
+  savingsRateBps: number;
+  rivalSavingsRateBps: number;
+  rivalOffer: { rateBps: number; endDay: number } | null;
+  town: { trust: number };
+}): DepositMovementInput {
+  return {
+    savingsOpened: snapshot.depositMovement.savings.opened,
+    savingsClosed: snapshot.depositMovement.savings.closed,
+    currentOpened: snapshot.depositMovement.current.opened,
+    currentClosed: snapshot.depositMovement.current.closed,
+    paidInPence:
+      snapshot.depositMovement.savings.paidInPence + snapshot.depositMovement.current.paidInPence,
+    withdrawnPence:
+      snapshot.depositMovement.savings.withdrawnPence +
+      snapshot.depositMovement.current.withdrawnPence,
+    closedPence:
+      snapshot.depositMovement.savings.closedPence + snapshot.depositMovement.current.closedPence,
+    playerRateBps: snapshot.savingsRateBps,
+    rivalRateBps: snapshot.rivalSavingsRateBps,
+    rivalOffer: snapshot.rivalOffer,
+    unhappyShare: snapshot.depositMovement.unhappyShare,
+    trust: snapshot.town.trust,
+    leaverPriceFactor: snapshot.depositMovement.leaverPriceFactor,
+    serviceFactor: snapshot.depositMovement.serviceFactor,
+    trustFactor: snapshot.depositMovement.trustFactor,
+  };
+}
+
+export function depositMovementView(input: DepositMovementInput): DepositMovementView {
   const rateWord = rateComparisonWord(input.playerRateBps, input.rivalRateBps);
   const svcWord = serviceWord(input.unhappyShare);
   const trstWord = trustWord(input.trust);
@@ -578,13 +640,22 @@ export function depositMovementView(input: {
       ? `, including ${formatWholePounds(input.closedPence)} from closed accounts`
       : '';
   const summaryLine = `Savings: +${input.savingsOpened} opened, −${input.savingsClosed} closed. Current: +${input.currentOpened} opened, −${input.currentClosed} closed. Customers paid in ${formatWholePounds(input.paidInPence)} and took out ${formatWholePounds(input.withdrawnPence)}${closureClause}.`;
-  const rateLine = `Your savings rate is ${rateWord === 'level' ? 'level with' : rateWord} Castlegate's.`;
+  const rateWordOffer =
+    input.rivalOffer === null
+      ? null
+      : rateComparisonWord(input.playerRateBps, input.rivalOffer.rateBps);
+  const rateLine =
+    input.rivalOffer === null || rateWordOffer === null
+      ? `Your savings rate is ${rateWord === 'level' ? 'level with' : rateWord} Castlegate's.`
+      : `Castlegate is offering ${formatRateBps(input.rivalOffer.rateBps)} to new savers until day ${input.rivalOffer.endDay}. Your ${formatRateBps(input.playerRateBps)} is ${
+          rateWordOffer === 'level' ? 'level with' : rateWordOffer
+        } it${rateWordOffer === 'below' ? ', so your savers may leave for it' : ''}.`;
   const serviceLine = `Service is ${svcWord}: ${unhappyPct}% of customers gave up or were turned away in the last 3 days.`;
   const trustLine = `Trust is ${trstWord}.`;
   // Neutral for each multiplicative factor is 1; the leaving chance grows as
   // the factor falls below 1. The furthest below is doing the most pushing.
   const gaps: Array<[PushFactor, number]> = [
-    ['rate', 1 - input.priceFactor],
+    ['rate', 1 - input.leaverPriceFactor],
     ['service', 1 - input.serviceFactor],
     ['trust', 1 - input.trustFactor],
   ];
@@ -599,7 +670,9 @@ export function depositMovementView(input: {
         : worst === 'service'
           ? 'Most leavers are reacting to service.'
           : worst === 'rate'
-            ? 'Most leavers are reacting to your rate.'
+            ? input.rivalOffer !== null && input.playerRateBps < input.rivalOffer.rateBps
+              ? "Most leavers are reacting to Castlegate's offer."
+              : 'Most leavers are reacting to your rate.'
             : 'Most leavers are reacting to trust.';
   return { summaryLine, rateLine, serviceLine, trustLine, pushLine };
 }

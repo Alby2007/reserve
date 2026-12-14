@@ -626,7 +626,13 @@ Offers start at a nightly 1/46 chance while none is running: the normal rate plu
 for a fortnight, priced as an advertised rate fixed at the start. The player's own savers —
 the people Castlegate is trying to tempt — measure leaving and part moves against the offer
 rate; joining is always judged against the normal rate, because Castlegate's existing
-customers are not offered the deal.
+customers are not offered the deal. The Bank panel's deposit-movement
+block follows the same split: its push comparison uses `leaverPricePart(world, product, 'ordinary')`
+— the ordinary saver's figure, exported from `townAppeal.ts` for exactly this — so a running
+offer is priced into what pushes savers away, while the rate line names the offer and compares
+against its rate. The snapshot-to-view
+assembly is `depositMovementInput` in `bankPanelModel.ts`, a pure structural function, so the
+tests drive the same wiring the HUD renders from a real controller snapshot.
 
 Part moves are the rate-chasers' middle course. At the end of midnight processing, once the
 society's own decisions are done, every bargain-personality savings holder facing an effective

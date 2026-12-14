@@ -42,6 +42,7 @@ import {
   getTotalPendingCashOrders,
   getTownAppeal,
   hasUsableVault,
+  leaverPricePart,
   hashWorld,
   quoteCommand,
   SAVE_VERSION,
@@ -317,7 +318,7 @@ export interface HudSnapshot {
       withdrawnPence: number;
       closedPence: number;
     };
-    priceFactor: number;
+    leaverPriceFactor: number;
     serviceFactor: number;
     trustFactor: number;
     unhappyShare: number;
@@ -1456,7 +1457,7 @@ export class GameController {
       depositMovement: {
         savings: depositMovementTotals(this.world, 'savings'),
         current: depositMovementTotals(this.world, 'current'),
-        priceFactor: depositAppealBreakdown(this.world, 'savings').priceFactor,
+        leaverPriceFactor: leaverPricePart(this.world, 'savings', 'ordinary'),
         serviceFactor: depositAppealBreakdown(this.world, 'savings').serviceFactor,
         trustFactor: depositAppealBreakdown(this.world, 'savings').trustFactor,
         unhappyShare: depositAppealBreakdown(this.world, 'savings').unhappyShare,

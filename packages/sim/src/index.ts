@@ -518,6 +518,7 @@ export {
   expectedLeavers,
   getTownAppeal,
   leaverChances,
+  leaverPricePart,
   personPricePart,
   productPricePart,
   savingsRateAppeal,

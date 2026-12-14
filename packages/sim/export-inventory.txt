@@ -266,6 +266,7 @@ leaverCapShare
 leaverDriver
 leaverLogText
 leaverChances
+leaverPricePart
 loanDeskPlaceCount
 loanDeskStatus
 loanSecurityValuePence
