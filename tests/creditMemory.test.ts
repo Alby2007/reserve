@@ -415,10 +415,12 @@ describe('underwriting memory', () => {
   });
 });
 
-// Re-captured on the Castlegate-lends code with exactly the scenario above.
-// The record is unchanged because this direct path makes no rival draws; the
-// hash moved because rival lending and lender-tagged memory are now part of
-// the world state. The pin still moves if a future change adds a draw here.
+// Re-captured on the Castlegate-lends code with exactly the scenario above,
+// then once more at the feature's final tuning. The record is unchanged both
+// times — verified entry-by-entry — because this direct path makes no rival
+// draws; the hash moves only because rival state, including the society's
+// normal rates in town data, is part of the hashed world. The pin still
+// moves if a future change adds a draw here.
 const LOOSE_PATH_REFERENCE = {
   record: [
     'low:approved:1300000:100',
@@ -462,5 +464,5 @@ const LOOSE_PATH_REFERENCE = {
     'low:approved:2290000:100',
     'medium:approved:1910000:100',
   ],
-  hash: 'd0afcd45d280308d',
+  hash: '132bfb2c0ed4379b',
 };

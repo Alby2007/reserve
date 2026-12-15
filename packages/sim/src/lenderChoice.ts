@@ -29,24 +29,27 @@ import type { ResidentBank } from './residents.js';
 /** The logit weights per personality. Units: the rate term is per point of
  *  advertised-rate difference (100bps), so a one-point cheaper rate moves
  *  the score by the rate weight; home, trust and service are unitless
- *  bonuses at their natural scales. Calibration anchor: with equal rates a
- *  home weight of 0.5 chooses the home bank about 62% of the time, 0.9
- *  about 71% — "most stick with their own bank" without making shopping
- *  pointless. */
+ *  bonuses at their natural scales. Calibration: the home pull is modest —
+ *  at equal rates even the loyal choose their home bank only about 56% of
+ *  the time — because measurement (docs/lean-bank-findings.md) showed
+ *  stronger home pull drains the player's application volume past the
+ *  point the brief allows, and even these weights do not fully hold it.
+ *  The ordering is the behavioural spec: loyal stickiest, ordinary next,
+ *  bargain-hunters barely care. */
 export const LENDER_CHOICE_WEIGHTS: Record<
   Personality,
   { rate: number; home: number; trust: number; service: number }
 > = {
   // Bargain-hunters shop around: rate heavily, home lightly.
-  bargain: { rate: 1.4, home: 0.2, trust: 0.3, service: 0 },
+  bargain: { rate: 1.4, home: 0.05, trust: 0.3, service: 0 },
   // Worriers follow trust above everything.
-  worrier: { rate: 0.4, home: 0.7, trust: 1.2, service: 0 },
+  worrier: { rate: 0.4, home: 0.2, trust: 1.2, service: 0 },
   // The loyal rarely leave their bank: home heavily, the rest middling.
-  loyal: { rate: 0.6, home: 0.9, trust: 0.6, service: 0 },
+  loyal: { rate: 0.6, home: 0.25, trust: 0.6, service: 0 },
   // Ordinary is the in-between weighting the brief describes.
-  ordinary: { rate: 0.6, home: 0.5, trust: 0.5, service: 0 },
+  ordinary: { rate: 0.6, home: 0.15, trust: 0.5, service: 0 },
   // The impatient favour whoever serves them faster.
-  impatient: { rate: 0.6, home: 0.4, trust: 0.3, service: 1.0 },
+  impatient: { rate: 0.6, home: 0.1, trust: 0.3, service: 1.0 },
 };
 
 /** The trust level at which the trust term is neutral — the town's starting

@@ -2433,7 +2433,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                   </div>
                 );
               })}
-              <small>
+              <small className="panel-hint">
                 The low rate is what the town sees advertised:{' '}
                 {inMarketBorrowersText(
                   snapshot.inMarketBorrowers,
@@ -2441,14 +2441,14 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                 )}
                 . Rates must stay low &lt;= medium &lt;= high in 0.25% steps.
               </small>
-              <small>
+              <small className="panel-hint">
                 {castlegateLendingText(
                   snapshot.castlegateLending.count,
                   snapshot.castlegateLending.outstandingPence,
                 )}
                 .
               </small>
-              <small>
+              <small className="panel-hint">
                 {rivalLendingToYouText(
                   snapshot.rivalLendingToYou.count,
                   snapshot.rivalLendingToYou.outstandingPence,

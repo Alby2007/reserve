@@ -117,27 +117,32 @@ import {
 // choose a lender, so the fifty-tick windows diverge from their first ticks
 // and even fresh worlds carry the new state shape — per-band rival rates,
 // the society's empty loan book, the lender-choice stream and lender-tagged
-// memory. Every pin was re-captured at this milestone.
+// memory. Every pin was re-captured at this milestone, then re-captured once
+// more at the milestone's final tuning (the society's normal rates moved
+// with measurement — the rates live in town data, so a fresh world's hash
+// moves with them). The rival-stripped pins did not move at the re-tuning:
+// the strip removes the rate state along with the book, evidence the strip
+// cascade is complete.
 //
 // The stripped-world tests therefore pin the exact output of each current
 // strip cascade for this version only. They catch drift in either the world or
 // the strip helper; they do not claim reproduction of any pre-register hash.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('937e07874f1bf46c');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('6947c6be4b0dc506');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('ec56c58ebc377d8b');
+    expect(hashWorld(world)).toBe('37015bb020c2b731');
   });
 
   it('pins the hash with the money figures stripped', () => {
-    expect(hashWorld(stripMoneyFiguresState(createWorld({ seed: 1 })))).toBe('c28b2113d0a41c98');
+    expect(hashWorld(stripMoneyFiguresState(createWorld({ seed: 1 })))).toBe('f01d8cbc4cba9362');
     const stepped = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(stepped);
-    expect(hashWorld(stripMoneyFiguresState(stepped))).toBe('7187e9e07c6fd877');
+    expect(hashWorld(stripMoneyFiguresState(stepped))).toBe('7b021a4b98069a2d');
   });
 
   it('pins the hash with the rival state stripped', () => {

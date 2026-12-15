@@ -197,6 +197,18 @@ function runChainScenario(options: {
   // never meant to test, so the officer's service stays off here. The deposit
   // side of the branch runs exactly as before.
   send(world, { type: 'service.set', service: 'personal-loans', enabled: false });
+  // The loan-market inputs are pinned for the same reason the rival's
+  // reactions are frozen below: the chain is calibrated choreography, and
+  // loan demand is pure noise in it — yet market activation reads the
+  // cheaper of the two banks' advertised low rates every tick, and the
+  // per-tick application rolls consume the shared town stream. When the
+  // society's normal rates moved with the Castlegate-lends tuning, the
+  // demand noise reshuffled every downstream draw and the calibrated
+  // deadline race flipped. Pinning both sides keeps the noise constant —
+  // the values are the ones the scenario was calibrated against, and the
+  // pin is what the freeze comment already promises.
+  world.loanRatesBps.low = 700;
+  world.town.rivalLoanRatesBps = { low: 650, medium: 850 };
   const move = getCashBalance(world) - options.cashLeftPence;
   if (move > 0) {
     post(world, [

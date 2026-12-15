@@ -779,7 +779,8 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
           rivalLoanRateMoves.push({
             day: time.day,
             band,
-            direction: world.town.rivalLoanRatesBps[band] > lastRivalLoanRatesBps[band] ? 'raise' : 'cut',
+            direction:
+              world.town.rivalLoanRatesBps[band] > lastRivalLoanRatesBps[band] ? 'raise' : 'cut',
             rateBps: world.town.rivalLoanRatesBps[band],
           });
           lastRivalLoanRatesBps[band] = world.town.rivalLoanRatesBps[band];

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  applyCommand,
   applyLoanReviewMove,
   chooseLender,
   chooseLenderForDemand,
@@ -13,10 +12,7 @@ import {
   lenderChoiceProbability,
   lenderScoreDifference,
   loanReviewDecision,
-  nextPrng,
   createPrngState,
-  processLoansMidnight,
-  processRivalLoansMidnight,
   recentHighRiskAssessmentDay,
   serialise,
   step,
@@ -28,6 +24,8 @@ import {
   type Resident,
   type World,
 } from '@reserve/sim';
+
+import { buildPaceBank, send } from '../scripts/paceBank.ts';
 
 /** A resident freshly drawn high-risk at creation is convenient but not
  *  controlled; these helpers shape the register resident the test needs
@@ -126,6 +124,9 @@ describe('castlegate lending — per-bank credit memory', () => {
     // fresh read can never be high — with a high read in the society's own
     // memory. Every application must be a risk decline: the memory decides.
     resident.creditworthiness = 'low';
+    // Terms never decide here — the test is about memory, not price — so the
+    // borrower tolerates any quote.
+    resident.rateThresholdBps = 2_000;
     resident.assessments.push({ day, risk: 'high', lender: 'castlegate' });
     let declines = 0;
     for (let index = 0; index < 20; index += 1) {
@@ -153,13 +154,19 @@ describe('castlegate lending — per-bank credit memory', () => {
 });
 
 describe('castlegate lending — lender choice', () => {
-  it('home-bank residents stick with their own bank far beyond rate differences', () => {
-    const draws = 2000;
-    // Identical rates, so price is neutral. Home-at-yours residents choose
-    // you far more often than home-at-Castlegate residents do.
-    const homeYou = choiceShare(choiceView({ homeBank: 'you', yourAdvertisedBps: 650 }), draws);
-    const homeCastlegate = choiceShare(choiceView({ homeBank: 'castlegate' }), draws);
-    expect(homeYou).toBeGreaterThan(homeCastlegate + 0.25);
+  it('home-bank residents lean toward their own bank at equal rates', () => {
+    const draws = 5000;
+    // Identical advertised rates in both arms, so price is neutral and the
+    // only difference is which bank the resident calls home. The home pull
+    // is deliberately modest — measurement put it where application
+    // retention is least bad — so this pins the direction and presence of
+    // the lean, not a dominating preference. Theoretical gap at ordinary
+    // weights: about 0.07, so 5000 draws keep the sampling noise well below
+    // the asserted margin.
+    const rates = { yourAdvertisedBps: 700, rivalAdvertisedBps: 700 };
+    const homeYou = choiceShare(choiceView({ homeBank: 'you', ...rates }), draws);
+    const homeCastlegate = choiceShare(choiceView({ homeBank: 'castlegate', ...rates }), draws);
+    expect(homeYou).toBeGreaterThan(homeCastlegate + 0.04);
     expect(homeYou).toBeGreaterThan(0.5);
     expect(homeCastlegate).toBeLessThan(0.5);
   });
@@ -204,8 +211,10 @@ describe('castlegate lending — lender choice', () => {
       draws,
     );
     expect(dearerShare).toBeLessThan(0.5);
-    // Without the home pull the margin widens further: a home-Castlegate
-    // resident at the same prices almost never pays over the odds.
+    // Without the home pull toward you the margin widens further: a
+    // home-Castlegate resident at the same prices is already pulled away,
+    // so the dearer choice is only the noise term. Theory at the final
+    // weights: rate −0.6 and home −0.15 give σ(−0.75) ≈ 0.32.
     const noHomeShare = choiceShare(
       choiceView({
         yourAdvertisedBps: 750,
@@ -216,7 +225,7 @@ describe('castlegate lending — lender choice', () => {
       draws,
     );
     expect(noHomeShare).toBeLessThan(dearerShare);
-    expect(noHomeShare).toBeLessThan(0.3);
+    expect(noHomeShare).toBeLessThan(0.4);
   });
 
   it('the logit probability responds monotonically to the score difference', () => {
@@ -391,35 +400,26 @@ describe('castlegate lending — save format', () => {
   }, 120_000);
 
   it('rejects a save where a resident holds loans at both banks', () => {
-    const world = createWorld({ seed: 5 });
-    for (let index = 0; index < 1440 * 4; index += 1) step(world);
+    // The ledger reconciles the player loan book, so a valid contradiction
+    // cannot be injected by adding a loan; instead an existing player loan
+    // is re-pointed at a society borrower — amounts untouched, so only the
+    // both-banks cross-check can reject the save.
+    const world = createWorld({ seed: 2, plotId: 'edge-of-town' });
+    buildPaceBank(world, false, { tellerCount: 2, completeLoanDesk: true });
+    send(world, { type: 'staff.hire', role: 'loan-officer', branchId: 'branch-1' });
+    send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
+    for (let index = 0; index < 1440 * 8; index += 1) step(world);
+    expect(world.loans.length).toBeGreaterThan(0);
     expect(world.town.rival.loans.length).toBeGreaterThan(0);
     const data = JSON.parse(serialise(world)) as {
       world: {
-        town: { rival: { loans: { borrowerId: string }[]; nextLoanNumber: number } };
+        town: { rival: { loans: { borrowerId: string }[] } };
         loans: Record<string, unknown>[];
       };
     };
-    // Take a real society borrower and hand them a loan at your bank too.
     const societyBorrower = data.world.town.rival.loans[0]?.borrowerId;
     expect(societyBorrower).toBeDefined();
-    data.world.loans.push({
-      id: 'loan-fake-1',
-      borrowerId: societyBorrower,
-      amount: 100_000,
-      outstanding: 100_000,
-      principalRepaid: 0,
-      rateBps: 700,
-      termDays: 28,
-      band: 'low',
-      startTick: 0,
-      approvedDay: 1,
-      stressValue: 0.5,
-      troubleDayOfTerm: 5,
-      baseDefaultChance: 0.01,
-      adverseSelectionBps: 0,
-      recovery: null,
-    });
+    (data.world.loans[0] as { borrowerId: unknown }).borrowerId = societyBorrower;
     expect(() => deserialise(JSON.stringify(data))).toThrow();
   }, 120_000);
 
@@ -491,9 +491,8 @@ describe('castlegate lending — lending panel figures', () => {
       handCount += 1;
       handOutstanding += loan.outstanding;
     }
-    const figure = countCastlegateLending(
-      world.town.rival.loans,
-      (borrowerId) => yourCustomerIds.has(borrowerId),
+    const figure = countCastlegateLending(world.town.rival.loans, (borrowerId) =>
+      yourCustomerIds.has(borrowerId),
     );
     expect(figure.count).toBe(handCount);
     expect(figure.outstandingPence).toBe(handOutstanding);

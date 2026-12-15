@@ -14,9 +14,9 @@ export interface RivalTerms {
   currentAccountFeePence: number;
   /** Normal loan rates by band — Castlegate lends only to people it reads as
    *  low or medium risk, so there is no high band. Ashcombe's values: low at
-   *  6.5%, half a point below the high-street default — a building society
-   *  usually prices low risk at or slightly below a high-street bank, and
-   *  Castlegate is cautious rather than aggressive — and medium at 8.5%.
+   *  7.5%, half a point above the high-street default — measurement for the
+   *  brief put it there, and the level suits a cautious society that would
+   *  rather not take much loan business — and medium at 9.5%.
    *  The two-point spread mirrors the underlying risk arithmetic (a 2%
    *  default chance against 6%) the way a cautious society prices risk it
    *  would rather not take much of. */
@@ -35,12 +35,12 @@ export const TOWN_RIVALS: Record<'ashcombe', RivalTerms> = {
     name: 'Castlegate Building Society',
     savingsRateBps: 200,
     currentAccountFeePence: 100,
-    loanLowRateBps: 650,
-    loanMediumRateBps: 850,
-    loanLowMinBps: 450,
-    loanLowMaxBps: 850,
-    loanMediumMinBps: 650,
-    loanMediumMaxBps: 1050,
+    loanLowRateBps: 750,
+    loanMediumRateBps: 950,
+    loanLowMinBps: 550,
+    loanLowMaxBps: 950,
+    loanMediumMinBps: 750,
+    loanMediumMaxBps: 1150,
   },
 };
 
@@ -124,7 +124,10 @@ export interface RivalState {
    *  the player's own customers who borrowed from Castlegate. Home-bank
    *  borrowing counts neither way — only the poaching margin matters.
    *  Tallied at origination and reset each review. */
-  seasonLending: { castlegateCustomersBorrowedFromYou: number; yourCustomersBorrowedFromCastlegate: number };
+  seasonLending: {
+    castlegateCustomersBorrowedFromYou: number;
+    yourCustomersBorrowedFromCastlegate: number;
+  };
 }
 
 export function createRivalState(seed: number): RivalState {
@@ -137,7 +140,10 @@ export function createRivalState(seed: number): RivalState {
     loans: [],
     nextLoanNumber: 1,
     loanApplications: [],
-    seasonLending: { castlegateCustomersBorrowedFromYou: 0, yourCustomersBorrowedFromCastlegate: 0 },
+    seasonLending: {
+      castlegateCustomersBorrowedFromYou: 0,
+      yourCustomersBorrowedFromCastlegate: 0,
+    },
   };
 }
 
@@ -219,7 +225,11 @@ export function loanReviewDecision(
 ): ReviewMove {
   if (losing) return playerRateBps < rivalRateBps ? 'cut' : 'hold';
   if (rivalRateBps < normalRateBps) return 'raise';
-  if (economyWeak) return 'raise';
+  // The weak-economy response is a priced risk premium, not a ratchet: the
+  // society lends more carefully by pricing one step over its normal rate,
+  // and a band already carrying that premium needs no further move — without
+  // the gate a soft half-year would walk every band to its ceiling.
+  if (economyWeak && rivalRateBps < normalRateBps + RIVAL_RULES.loanStepBps) return 'raise';
   return 'hold';
 }
 

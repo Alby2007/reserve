@@ -2082,11 +2082,7 @@ function normalizeWorld(value: unknown): World {
   for (const loanValue of rawRivalLoans as unknown[]) {
     if (!isRecord(loanValue)) invalid();
     const loanRecord = loanValue as Record<string, unknown>;
-    for (const field of [
-      'amount',
-      'outstanding',
-      'principalRepaid',
-    ] as const) {
+    for (const field of ['amount', 'outstanding', 'principalRepaid'] as const) {
       if (!isMoneyValue(loanRecord[field])) invalid();
     }
     for (const field of [
@@ -2150,7 +2146,11 @@ function normalizeWorld(value: unknown): World {
       invalid();
     }
     const applicationReason = applicationRecord['reason'];
-    if (applicationReason !== null && applicationReason !== 'risk' && applicationReason !== 'rate') {
+    if (
+      applicationReason !== null &&
+      applicationReason !== 'risk' &&
+      applicationReason !== 'rate'
+    ) {
       invalid();
     }
     if (typeof applicationRecord['borrowerId'] !== 'string') invalid();
@@ -2171,12 +2171,22 @@ function normalizeWorld(value: unknown): World {
   const seasonLendingValue = rivalRecord['seasonLending'];
   if (!isRecord(seasonLendingValue)) invalid();
   const seasonLendingRecord = seasonLendingValue as Record<string, unknown>;
-  for (const field of ['castlegateCustomersBorrowedFromYou', 'yourCustomersBorrowedFromCastlegate'] as const) {
-    if (!Number.isSafeInteger(seasonLendingRecord[field]) || (seasonLendingRecord[field] as number) < 0) {
+  for (const field of [
+    'castlegateCustomersBorrowedFromYou',
+    'yourCustomersBorrowedFromCastlegate',
+  ] as const) {
+    if (
+      !Number.isSafeInteger(seasonLendingRecord[field]) ||
+      (seasonLendingRecord[field] as number) < 0
+    ) {
       invalid();
     }
   }
-  const rivalNextLoanNumber = requireSafeInteger(rivalRecord['nextLoanNumber'], 'rival next loan number', 1);
+  const rivalNextLoanNumber = requireSafeInteger(
+    rivalRecord['nextLoanNumber'],
+    'rival next loan number',
+    1,
+  );
   const rival: RivalState = {
     prng: { state: rivalPrngState },
     loanPrng: { state: rivalLoanPrngState },
@@ -2187,8 +2197,12 @@ function normalizeWorld(value: unknown): World {
     nextLoanNumber: rivalNextLoanNumber,
     loanApplications: rivalLoanApplications,
     seasonLending: {
-      castlegateCustomersBorrowedFromYou: seasonLendingRecord['castlegateCustomersBorrowedFromYou'] as number,
-      yourCustomersBorrowedFromCastlegate: seasonLendingRecord['yourCustomersBorrowedFromCastlegate'] as number,
+      castlegateCustomersBorrowedFromYou: seasonLendingRecord[
+        'castlegateCustomersBorrowedFromYou'
+      ] as number,
+      yourCustomersBorrowedFromCastlegate: seasonLendingRecord[
+        'yourCustomersBorrowedFromCastlegate'
+      ] as number,
     },
   };
 

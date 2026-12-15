@@ -43,6 +43,29 @@ the cycle.
 **Exit**: tile types live in exactly one module (or a shared types module); the
 baseline ratchets to removal.
 
+## D5. Insolvency misses shut-door withdrawal failures
+
+**Verified**: a withdrawal or closure that cannot even reach a staffed counter —
+the doors are shut, or nobody is left to serve — increments `withdrawalsRefused`
+for trust purposes in `customers.ts` but never calls `noteMissedWithdrawal`,
+whereas the same demand presented at a staffed counter with insufficient total
+cash does (`banking.ts`). A bank can therefore sit almost cashless with continuing
+closure demand and still count "clear" midnights once its unpaid staff have quit,
+because no wage can go unpaid and no counter refusal can occur. Surfaced in the
+Castlegate-lends cycle: the bank-run chain scenario's deadline race slipped one
+night and the hollowed-out bank escaped administration entirely — the chain only
+completes when the refusal burn-out loses to the warning deadline, a race with
+zero slack. The scenario now pins its loan-market inputs so the calibrated
+sequence is constant, but the underlying semantic is untested either way:
+`insolvency.test.ts` pins shut doors only with adequate cash.
+
+**Trigger**: any bank-run or insolvency work that relies on administration as the
+end state of a cash collapse; any tuning that shifts wave timing by even a day.
+
+**Exit**: shut-door withdrawal failures with insufficient total cash are treated
+as missed withdrawals (or the design consciously documents the counter-only rule),
+with a regression test for the shut-door-plus-empty-vault case either way.
+
 ## Closed entries
 
 - **D1 (cash-module value cycle banking ↔ staff ↔ tellerCash)** — closed in the

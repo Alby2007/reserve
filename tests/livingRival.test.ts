@@ -472,9 +472,14 @@ describe('part moves', () => {
     // bargain-hunters keep part-moving, narrow enough that most stay rather
     // than turning into leavers — at a wider gap they leave long before a
     // second move can land, and the repeat-move assertion below would have
-    // nothing to judge. This seed moves dozens of accounts over the month,
-    // several of them twice or more.
+    // nothing to judge. Trust is pinned high because it plays no part in the
+    // part-move rule — it only keeps the unrelated leave-for-good attrition
+    // from quietly removing movers before they can repeat, which is what made
+    // this scenario marginal enough to flip on demand-stream noise: at plain
+    // trust it passed historically on a single lucky repeat account. Pinned,
+    // the month produces repeats on every probed tuning.
     const world = bargainWorld(65, 100, 150);
+    world.town.trust = 100;
     const moveDays = new Map<string, number[]>();
     for (let day = 1; day <= 30; day += 1) {
       stepDays(world, 1);

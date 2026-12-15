@@ -57,22 +57,27 @@ import { buildPaceBank, paceBankCommands } from '../scripts/paceBank.ts';
 // pervasively — every capture point in the ladder moves, with no selective
 // subset to point at. Re-captured with exactly this scenario and stripping
 // pipeline; within-version regression pins, not cross-version evidence.
+// Castlegate-lends final tuning: the society's normal rates settled at
+// 7.5%/9.5% after the measurement programme, which changes its acceptance
+// behaviour and therefore the resident-level memory state the strip leaves
+// in place — every capture point moves again. Re-captured with exactly this
+// scenario and stripping pipeline; still within-version regression pins.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  '1:day1': '468804e2ed8e84b6',
-  '1:day2': 'f44ed2ff81f76faf',
-  '1:day3': '614719cc33be4af3',
-  '1:day4': 'e67425cf3b1fe6eb',
-  '1:day5': '5f74cdba935187b1',
-  '4:day1': '80e6da0557e4c1f2',
-  '4:day2': 'ca69915eea3e543e',
-  '4:day3': '05241f7f0c3ca3f2',
-  '4:day4': 'c537d6e8d8a0d43b',
-  '4:day5': '04819e3dd72448ca',
-  '3:day1': 'f7e8b29b9c103701',
-  '3:day2': '22f9daf735cfd77f',
-  '3:day3': 'ec398a24d9129bc8',
-  '3:day4': 'eb5e6e9166f0d380',
-  '3:day5': '7ffc72c8319629cf',
+  '1:day1': '0a1269b413fe6127',
+  '1:day2': '57e556c1e61993a1',
+  '1:day3': '38a63e25dfb26462',
+  '1:day4': '0156294ac338d02a',
+  '1:day5': 'e4a660800c6045c4',
+  '4:day1': '2f8ef746d0826fc7',
+  '4:day2': '7b7c0a6ba6f1a0cd',
+  '4:day3': '95adb5e872c7f87d',
+  '4:day4': '45b2350ad1eea459',
+  '4:day5': 'f2c3ea45e6317181',
+  '3:day1': 'ec23764cc70df9d6',
+  '3:day2': '409a03a3b0bfc86c',
+  '3:day3': '01bea505e01f3c3e',
+  '3:day4': '16dfd3768663f11b',
+  '3:day5': '20f0e8284ded3e7d',
 };
 
 function send(world: World, command: Command): SimEvent[] {

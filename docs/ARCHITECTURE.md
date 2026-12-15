@@ -635,12 +635,18 @@ changes, and it is what the account maximum reads as the town limit.
 ## The living rival
 
 Castlegate is a competitor, not a fixed price. `packages/sim/src/rival.ts` is a leaf module
-holding the society's data and pure decision rules; `packages/sim/src/townAppeal.ts` is the
+holding the society's data and pure decision rules; `packages/sim/src/rivalLending.ts` is the
+off-screen lending machinery — its application decisions and its loan book's midnight
+processing — and `packages/sim/src/lenderChoice.ts` the pure logit the town uses to pick
+which bank a borrower walks into; `packages/sim/src/townAppeal.ts` is the
 leaf extraction of the switching arithmetic (price, service and trust factors, leaver chances
 and the driver attribution) so `banking.ts` and the midnight orchestration in `town.ts` stay
 acyclic. Ashcombe's rival terms live in `TOWN_RIVALS` keyed by town id, the same approach as
 the livelihood mix. `world.town.rival` is the saved machinery: the society's own xorshift
-stream, any running offer, and the season's joiner and leaver tallies. Every Castlegate roll
+stream, any running offer, the season's joiner and leaver tallies, plus the lending side —
+a second dedicated stream for loan decisions, the live loan book and application history,
+the next loan number, and the season's cross-borrowing margin — with the advertised loan
+rates themselves in `world.town.rivalLoanRatesBps` beside the savings rate and fee. Every Castlegate roll
 draws from that stream alone, so a frozen society is bit-identical to the pre-feature game —
 the stripped-hash pins and the parity suites prove it.
 
@@ -661,6 +667,19 @@ bottom of the brief's two-to-five band, and a third or more of hands-off games s
 at all — measurement moved the act chance back up from a quarter because anything lower sits
 under one move a quarter. Moves and offers are written to the town log;
 they produce no card, notice or pause.
+
+The same meeting reviews lending. The trigger is the season's cross-borrowing margin —
+the society's own customers it lost to the player's loan book minus the reverse flow — judged
+against the same threshold shape as deposits, and the comparison rate is each bank's
+advertised low band, the frontline price the choice reads. A society losing borrowers while
+undercut on price may cut the low band a quarter point; the medium band never faces that
+comparison and moves only through the easing and weak-economy rules: easing raises a band
+sitting below its normal rate one step toward it, while a soft or slump economy lets a
+comfortable society price in one step of risk premium — the careful response is priced, not
+ratcheted, so the weak-economy rule never fires once a band already sits a step or more
+above its normal. Each band is its own price with its own bounds in the town data and moves
+at most one step a review, exactly as the savings rate and the fee each move at most one.
+Loan moves write the same kind of town-log line as the savings moves.
 
 Offers start at a nightly 1/46 chance while none is running: the normal rate plus one point
 for a fortnight, priced as an advertised rate fixed at the start. The player's own savers —
@@ -723,11 +742,28 @@ threshold also determines the borrower's adverse-selection multiplier through th
 `baseDefaultChance` is the hidden-truth class base multiplied by that factor; the legacy walk-in seam
 keeps factor 1.0. Neither the factor nor the underlying p is stored as separate state or exposed in a
 snapshot. The resident is in
-the market while they would ever borrow at all, the advertised low band rate is at or below that
-effective threshold, they hold no active loan, any post-repayment
-cooling-off has elapsed (90 days scaled by personality, repayment count and the repayment-day economy, clamped to 21-120), and they are not inside a rate-refusal, repayment or defaulter cooling-off. Bank
-affiliation never enters the rule: Castlegate's customers apply at the player's bank exactly as
-its own do. Each in-market
+the market while they would ever borrow at all, the cheaper of the two banks' advertised low
+band rates is at or below that effective threshold — a borrower compares the cheapest money in
+town against what they will personally pay — they hold no active loan at either bank, any post-repayment
+cooling-off has elapsed (90 days scaled by personality, repayment count and the repayment-day economy, clamped to 21-120), and they are not inside a rate-refusal, repayment or defaulter cooling-off.
+
+Which bank an in-market applicant walks into is the logit choice in `lenderChoice.ts`: a
+personality-weighted score difference — advertised low-rate gap first, then the home-bank pull,
+the trust term and the service term — through the logistic squashing function, drawn from the
+dedicated `lenderChoicePrng` stream so the choice never perturbs the demand rolls. Borrowers
+who pick the society never enter the customer system: `decideRivalLoanApplication` in
+`rivalLending.ts` interviews them off-screen at the society's fixed journeyman accuracy, lends
+only to applicants it reads as low or medium risk under the same memory rules (its own file,
+never the player's), quotes its own band rates and books the loan without touching the ledger —
+the society is never reserve-constrained and never fails. The borrower's hidden traits, ask,
+term draws, adverse-selection scaling, default arithmetic and livelihood-shock exposure are
+exactly the player's machinery reused, so a loan is a loan whichever bank writes it; the
+society's book amortises through `processRivalLoansMidnight` in the same midnight sequence and
+repayment or default there starts the same cooling-off as the player's. A loan at either bank
+takes the borrower out of the market at both. A declined or disappointed applicant remembers
+which bank turned them away in `lastLoanSetback` and, personality permitting, sometimes crosses
+the street for their next attempt instead of re-walking the same door — the rest of the market
+never learns anything, because the banks' files stay apart. Each in-market
 resident rolls a small per-visit probability every tick of the arrival window, so demand is uncertain
 at fixed rates and finite under sustained lending; a resident already inside the bank does not
 roll again. The per-tick loop never scans the whole town: `town.borrowerFlaggedPositions` mirrors
@@ -763,7 +799,9 @@ low/medium/high at creation, fixed for life) and never reaches any UI-visible fo
 base default chance, which adverse selection then scales within the class as described above. `means` is a second hidden persistent trait in [0,1], centred at
 0.68/0.45/0.22 for low/medium/high creditworthiness with triangular ±0.45 noise clamped to the
 unit interval. It is recoverable wealth, not credit truth: it affects recovery amounts and the
-size of the borrower's loan ask, and is never visible to players. `assessments` and `creditOutcomes` are the permanent dated memory, and because they sit on the
+size of the borrower's loan ask, and is never visible to players. `assessments` and `creditOutcomes` are the permanent dated memory — every entry tagged with the
+bank that made it, and each bank ever reading only its own: the society's file on a borrower is
+exactly as invisible to the player as the player's file is to the society. Because the records sit on the
 person rather than the product, a saver who later applies — or a borrower who later opens an
 account — is underwritten with everything the bank already knows. The
 interview draws a noisy assessment using the interviewing officer's accuracy: correct probability
@@ -771,8 +809,8 @@ is piecewise linear at 40%/60%/90% for ratings 0/50/100. Edge-truth misses split
 band and 25% far band; medium-truth misses split evenly. At rating 50 this is exactly the legacy
 correct 60%, one band off 30%, two bands off 10% distribution and draw ordering, never improving
 with repetition. Legacy/test seams with no officer use rating 50. Strictness decides on the assessment with exactly two
-overrides, both draw-free reads of the bank's own records: a borrower with `defaulted` set is
-treated as high risk whatever was drawn, and — except under loose, which never consults the
+overrides, both draw-free reads of the bank's own records: a borrower with a default in
+that bank's own outcomes is treated as high risk whatever was drawn, and — except under loose, which never consults the
 memory — so is a borrower the bank rated high within `BORROWER_HIGH_RISK_MEMORY_DAYS` (90),
 because one lucky re-interview should not wash a bad record clean. The Lending panel
 reconstructs the memory decline from the dated assessments anchored at the application day,
@@ -1243,13 +1281,17 @@ to the ascending positions of the flagged residents, every account's owner resol
 resident whose bank is `'you'` and who matches the account's person copy in name, personality
 and livelihood — and the affiliation invariant in reverse: every resident whose bank is `'you'`
 owns at least one account — every pending visit's resident resolving with a matching person copy, and the
-next resident number sitting above every existing id.
+next resident number sitting above every existing id. The lending invariants span both banks:
+no resident holds loans at the player and the society at once, every society loan names a
+resident who exists, the society's loan applications, book entries and rates validate in shape
+and range, and the lender-choice and rival-loan streams validate in range like every other
+PRNG.
 Loan applicants walking in or leaving may transiently stand on any chair (for example the applicant
 chair of a desk that was just removed or whose officer was fired), but a queuing or interviewed
 applicant may only ever be on the rear chair of the desk their `counterId` references; any other
 chair position is rejected as outside the allowed customer floor. Unsupported versions and
 malformed saves throw errors. No migration path exists: each version increase — most recently
-version 48's town register — leaves older saves unsupported.
+version 49's per-bank credit memory and Castlegate lending — leaves older saves unsupported.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object
 keys, then hashes it with 64-bit FNV-1a. The hash is stable across object key insertion order

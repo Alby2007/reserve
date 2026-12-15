@@ -48,20 +48,25 @@ import { buildPaceBank } from '../scripts/paceBank.ts';
 // this projection even after the rival book itself is stripped. Behaviour and
 // hashed state therefore both diverge pervasively — every capture point in the
 // ladder moved. Re-captured with exactly this scenario and stripping pipeline;
+// Castlegate-lends final tuning: the society's normal rates settled at
+// 7.5%/9.5% after the measurement programme, which changes its acceptance
+// behaviour and therefore the resident-level memory state the strip leaves
+// in place — every capture point moves again. Re-captured with exactly this
+// scenario and stripping pipeline; still within-version regression pins.
 // within-version regression pins, not cross-version evidence.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  'edge-of-town:day1': 'ee0af82879a8729e',
-  'edge-of-town:day2': '9eeb4d52d7bec411',
-  'edge-of-town:day3': 'ff29419238edc754',
-  'edge-of-town:day4': 'e1a8e5b07572ea05',
-  'edge-of-town:day5': '8c01e52a48f4c550',
-  'edge-of-town:day6': 'f2ed76cdefe07f4a',
-  'high-street:day1': 'ac71f6d592665c6b',
-  'high-street:day2': '3c8d104aa7355f29',
-  'high-street:day3': '14b7432980203fb3',
-  'high-street:day4': 'bdb04f81b39ee2c1',
-  'high-street:day5': 'f005b422aa97c3e0',
-  'high-street:day6': 'e3538aa6391498ae',
+  'edge-of-town:day1': 'ac120659b426c33e',
+  'edge-of-town:day2': 'a26d454b3fea37b6',
+  'edge-of-town:day3': '4b3608dc2464336b',
+  'edge-of-town:day4': '8215b09b44ee2b0b',
+  'edge-of-town:day5': '196f340ae4d1e2c7',
+  'edge-of-town:day6': '354066fc098799ef',
+  'high-street:day1': 'c3a273ea257f5b25',
+  'high-street:day2': 'dcb662866705ed45',
+  'high-street:day3': '6c62e99923a8a829',
+  'high-street:day4': '94a3aa518318e4fd',
+  'high-street:day5': 'fe16296361678290',
+  'high-street:day6': '36f611ec93d005ec',
 };
 
 function send(world: World, command: Command): SimEvent[] {
