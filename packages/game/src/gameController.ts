@@ -1,4 +1,5 @@
 import {
+  formatCalendarDate,
   brokenWorkstations,
   ACCOUNT_IDS,
   applyCommand,
@@ -392,7 +393,7 @@ export interface HudSnapshot {
  * for this borrower, plus the most recent prior assessment when one exists.
  * Only memory and assessments are ever shown — never the hidden truth.
  */
-function creditMemoryText(
+export function creditMemoryText(
   world: { town: { residents: readonly Resident[] } },
   application: { borrowerId: string | null; day: number },
 ): string | null {
@@ -417,7 +418,8 @@ function creditMemoryText(
     (entry) => entry.day < application.day && entry.lender === 'you',
   );
   const latest = priorAssessments[priorAssessments.length - 1];
-  if (latest !== undefined) parts.push(`assessed ${latest.risk} risk Day ${latest.day}`);
+  if (latest !== undefined)
+    parts.push(`assessed ${latest.risk} risk on ${formatCalendarDate(latest.day)}`);
   return parts.length === 0 ? null : parts.join(', ');
 }
 

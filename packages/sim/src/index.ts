@@ -139,7 +139,7 @@ export type { PlotDefinition, PlotId } from './plots.js';
 export { createPrngState, nextPrng } from './prng.js';
 export type { PrngState } from './prng.js';
 
-export { formatWorldTime, worldTimeAtTick } from './time.js';
+export { formatCalendarDate, formatWorldTime, worldTimeAtTick } from './time.js';
 export type { WorldTime } from './time.js';
 
 export { ACCOUNT_IDS, createInitialLedger, postTransaction } from './ledger.js';

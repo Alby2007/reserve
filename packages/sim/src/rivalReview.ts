@@ -3,6 +3,7 @@
  * helpers stay pure; the scheduler is the only piece that touches world state. */
 import { RIVAL_RULES } from './constants.js';
 import { rollReviewActs, TOWN_RIVALS } from './rival.js';
+import { formatCalendarDate } from './time.js';
 import { pushLogLine } from './townLog.js';
 import type { World } from './world.js';
 
@@ -159,7 +160,7 @@ export function processRivalReviewsMidnight(world: World, today: number): void {
         personName: null,
         driver: null,
         amountPence: null,
-        text: `Day ${today}: Castlegate ${savingsMove === 'raise' ? 'raised' : 'cut'} its savings rate to ${pct}%.`,
+        text: `${formatCalendarDate(today)}: Castlegate ${savingsMove === 'raise' ? 'raised' : 'cut'} its savings rate to ${pct}%.`,
       });
     }
   }
@@ -188,7 +189,7 @@ export function processRivalReviewsMidnight(world: World, today: number): void {
         personName: null,
         driver: null,
         amountPence: null,
-        text: `Day ${today}: Castlegate ${feeMove === 'raise' ? 'raised' : 'cut'} its current account fee to £${pounds}.`,
+        text: `${formatCalendarDate(today)}: Castlegate ${feeMove === 'raise' ? 'raised' : 'cut'} its current account fee to £${pounds}.`,
       });
     }
   }
@@ -229,7 +230,7 @@ export function processRivalReviewsMidnight(world: World, today: number): void {
         personName: null,
         driver: null,
         amountPence: null,
-        text: `Day ${today}: Castlegate ${lowMove === 'raise' ? 'raised' : 'cut'} its loan rate to ${pct}%.`,
+        text: `${formatCalendarDate(today)}: Castlegate ${lowMove === 'raise' ? 'raised' : 'cut'} its loan rate to ${pct}%.`,
       });
     }
   }
@@ -258,7 +259,7 @@ export function processRivalReviewsMidnight(world: World, today: number): void {
         personName: null,
         driver: null,
         amountPence: null,
-        text: `Day ${today}: Castlegate ${mediumMove === 'raise' ? 'raised' : 'cut'} its medium loan rate to ${pct}%.`,
+        text: `${formatCalendarDate(today)}: Castlegate ${mediumMove === 'raise' ? 'raised' : 'cut'} its medium loan rate to ${pct}%.`,
       });
     }
   }

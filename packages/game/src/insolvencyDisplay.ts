@@ -1,4 +1,10 @@
-import { formatMoney, toMoney, type InsolvencyStatus, type StaffQuitEvent } from '@reserve/sim';
+import {
+  formatCalendarDate,
+  formatMoney,
+  toMoney,
+  type InsolvencyStatus,
+  type StaffQuitEvent,
+} from '@reserve/sim';
 
 import { BANK_RUN_NEWS_LINE } from './bankRunDisplay';
 
@@ -64,7 +70,7 @@ export function insolvencyEndCardModel(
     title: 'Your bank has gone into administration.',
     paragraphs: [
       "Administrators have taken over. Customers' deposits will be paid out by the deposit protection scheme.",
-      `Day ${day}. Net worth ${formatMoney(toMoney(netWorthPence))}; owed to depositors ${formatMoney(toMoney(owedToDepositorsPence))}.`,
+      `Administration began on ${formatCalendarDate(day)}. Net worth ${formatMoney(toMoney(netWorthPence))}; owed to depositors ${formatMoney(toMoney(owedToDepositorsPence))}.`,
     ],
     buttonText: '',
   };

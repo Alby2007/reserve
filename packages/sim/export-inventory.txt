@@ -220,6 +220,7 @@ findResident
 findVaultAccess
 forceLivelihoodShock
 forceRivalOffer
+formatCalendarDate
 formatMoney
 formatWorldTime
 generateInitialResidents

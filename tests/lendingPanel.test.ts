@@ -123,7 +123,7 @@ describe('applicationResultLabel', () => {
 
   it('labels memory declines with the day of the rating the bank remembered', () => {
     expect(applicationResultLabel('declined', 'risk', 40)).toBe(
-      'Declined: rated high risk on day 40',
+      'Declined: rated high risk on 09/02/26',
     );
   });
 });

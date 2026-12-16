@@ -52,7 +52,7 @@ describe('the rate line during an offer', () => {
   it('names the offer and warns when your rate is below it — the playtest case', () => {
     const view = depositMovementView(playtestInput());
     expect(view.rateLine).toBe(
-      'Castlegate is offering 3.25% to new savers until day 73. Your 2.25% is below it, so your savers may leave for it.',
+      'Castlegate is offering 3.25% to new savers until 14/03/26. Your 2.25% is below it, so your savers may leave for it.',
     );
   });
 
@@ -60,7 +60,7 @@ describe('the rate line during an offer', () => {
     // Inside the same tenth-of-a-point band the ordinary comparison uses.
     const view = depositMovementView(playtestInput({ playerRateBps: 320 }));
     expect(view.rateLine).toBe(
-      'Castlegate is offering 3.25% to new savers until day 73. Your 3.20% is level with it.',
+      'Castlegate is offering 3.25% to new savers until 14/03/26. Your 3.20% is level with it.',
     );
     expect(view.rateLine).not.toContain('may leave');
   });
@@ -68,7 +68,7 @@ describe('the rate line during an offer', () => {
   it('names the offer without the warning when your rate is above it', () => {
     const view = depositMovementView(playtestInput({ playerRateBps: 350 }));
     expect(view.rateLine).toBe(
-      'Castlegate is offering 3.25% to new savers until day 73. Your 3.50% is above it.',
+      'Castlegate is offering 3.25% to new savers until 14/03/26. Your 3.50% is above it.',
     );
     expect(view.rateLine).not.toContain('may leave');
   });
@@ -183,7 +183,7 @@ describe('in a real game with a forced offer', () => {
     // The panel the player sees: the offer named, your rate below it.
     const view = depositMovementView(depositMovementInput(snapshot));
     expect(view.rateLine).toBe(
-      `Castlegate is offering 3.00% to new savers until day ${offer!.endDay}. Your 2.00% is below it, so your savers may leave for it.`,
+      `Castlegate is offering 3.00% to new savers until 15/01/26. Your 2.00% is below it, so your savers may leave for it.`,
     );
 
     // Real savers close over the window — the push is genuine, not staged.

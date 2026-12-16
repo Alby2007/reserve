@@ -1400,6 +1400,11 @@ busy state always clears. Autosave failures report the same way but deduplicate:
 failure repeating while the broken state persists is shown once, and a successful save re-arms
 the reporting.
 
+Player-facing dates come from one pure sim function, `formatCalendarDate(day)` in `time.ts` (day 1 is
+01/01/26, real month lengths and leap years, integer arithmetic, no `Date`). The sim uses it for the
+town-log lines it writes — those texts are stored in the world, so they are in the hash — and the game uses it
+for the header, panels, cards and save names. No rule reads it; every rule keeps counting day numbers.
+
 The React HUD uses an external-store-style snapshot exposed by `GameController`. The controller
 owns the mutable world privately, runs the fixed-timestep loop, forwards events from `step` and
 `applyCommand`, records the replay log, exposes read-only world access to the renderer, and
