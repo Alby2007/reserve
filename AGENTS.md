@@ -36,7 +36,8 @@ Use the pnpm version pinned in `package.json`; pnpm can provision it automatical
   `pnpm dev`.
 - Never write to, rename or delete anything in `.saves/`. Copying a save out of `.saves/` into
   the sandbox to test loading it is fine.
-- Never edit or reformat untracked files in the repo. They are the player's.
+- Never edit, reformat or delete an untracked file you didn't create in this piece of work. It
+  is the player's.
 
 ## Folder layout
 
