@@ -144,8 +144,10 @@ import { postSave } from './saveClient';
 
 interface HudProps {
   controller: GameController;
+  inputEnabled: boolean;
   onMainMenu: () => void;
   onChooseSave: () => void;
+  onVisitMap: () => void;
 }
 
 type PanelId = 'staff' | 'today' | 'bank' | 'services' | 'town' | 'lending';
@@ -354,7 +356,7 @@ function InfoTooltip({ id, text }: { id: string; text: string }): ReactElement {
   );
 }
 
-export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
+export function Hud({ controller, inputEnabled, onMainMenu, onChooseSave, onVisitMap }: HudProps) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [artVisible, setArtVisible] = useState(isArtLoaded());
   const [artOn, setArtOn] = useState(readArtEnabled());
@@ -470,6 +472,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
   }, [controller]);
 
   useEffect(() => {
+    if (!inputEnabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || isEditableKeyTarget(event.target)) {
         return;
@@ -495,7 +498,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [openCategory, controller, saveFormOpen, leaveConfirmOpen]);
+  }, [inputEnabled, openCategory, controller, saveFormOpen, leaveConfirmOpen]);
   const [panelTop, setPanelTop] = useState('3rem');
   const [panelBottom, setPanelBottom] = useState('6rem');
   const openPanel = snapshot.openPanel;
@@ -1210,6 +1213,9 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
           )}
         </div>
         <div className="status-row status-row-buttons">
+          <button type="button" onClick={onVisitMap}>
+            Map
+          </button>
           <button
             aria-pressed={openPanel === 'staff'}
             className={openPanel === 'staff' ? 'active' : ''}

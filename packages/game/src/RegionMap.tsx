@@ -18,15 +18,26 @@ import {
   type RegionTown,
   type RegionTownId,
 } from './region';
+import {
+  isPlayerBranch,
+  regionMapViewModel,
+  townPopulationText,
+  type VisitingAshcombeFacts,
+} from './regionMapModel';
 
-interface RegionMapProps {
+interface NewGameRegionMapProps {
+  mode?: 'new-game';
   onStart: (plotId: PlotId, regulatorEnabled: boolean) => void;
   onChooseSave: () => void;
 }
 
-function populationText(population: number): string {
-  return `About ${population.toLocaleString('en-GB')}`;
+interface VisitRegionMapProps {
+  mode: 'visit';
+  visitFacts: VisitingAshcombeFacts;
+  onReturn: () => void;
 }
+
+type RegionMapProps = NewGameRegionMapProps | VisitRegionMapProps;
 
 function TownMarkerShape({ town }: { town: RegionTown }) {
   if (town.shape === 'circle') return <circle r="13" />;
@@ -36,13 +47,15 @@ function TownMarkerShape({ town }: { town: RegionTown }) {
   return <polygon points="-7,-12 7,-12 14,0 7,12 -7,12 -14,0" />;
 }
 
-export function RegionMap({ onStart, onChooseSave }: RegionMapProps) {
+export function RegionMap(props: RegionMapProps) {
   const [selectedTownId, setSelectedTownId] = useState<RegionTownId>('ashcombe');
   const [selectedPlotId, setSelectedPlotId] = useState<PlotId | null>(null);
   const [regulatorEnabled, setRegulatorEnabled] = useState<boolean>(DEFAULT_REGULATOR_ENABLED);
   const selectedTown = REGION_TOWNS.find((town) => town.id === selectedTownId) ?? REGION_TOWNS[0]!;
   const selectedPlot = PLOT_DEFINITIONS.find((plot) => plot.id === selectedPlotId) ?? null;
-  const startable = canStartInTown(selectedTown);
+  const mode = props.mode ?? 'new-game';
+  const visitFacts = props.mode === 'visit' ? props.visitFacts : null;
+  const view = regionMapViewModel(selectedTown, mode, visitFacts);
 
   const chooseTown = (town: RegionTown): void => {
     setSelectedTownId(town.id);
@@ -50,8 +63,18 @@ export function RegionMap({ onStart, onChooseSave }: RegionMapProps) {
   };
 
   const start = (): void => {
-    if (!startable || selectedPlotId === null) return;
-    onStart(selectedPlotId, regulatorEnabled);
+    if (!view.showStartButton || selectedPlotId === null || props.mode === 'visit') return;
+    props.onStart(selectedPlotId, regulatorEnabled);
+  };
+
+  const chooseSave = (): void => {
+    if (props.mode === 'visit') return;
+    props.onChooseSave();
+  };
+
+  const returnToBranch = (): void => {
+    if (props.mode !== 'visit') return;
+    props.onReturn();
   };
 
   return (
@@ -59,7 +82,7 @@ export function RegionMap({ onStart, onChooseSave }: RegionMapProps) {
       <div className="map-canvas-panel">
         <div className="map-title-block">
           <h1>Reserve</h1>
-          <p>Choose where to open your first branch.</p>
+          <p>{view.subtitle}</p>
         </div>
         <svg className="county-map" role="img" aria-label="County map" viewBox="0 0 700 560">
           <rect className="sea" x="0" y="0" width="700" height="560" />
@@ -73,11 +96,12 @@ export function RegionMap({ onStart, onChooseSave }: RegionMapProps) {
           {REGION_TOWNS.map((town) => {
             const selected = town.id === selectedTown.id;
             const locked = !canStartInTown(town);
+            const branch = isPlayerBranch(town, mode);
             return (
               <g
                 aria-label={`Select ${town.name}`}
                 aria-pressed={selected}
-                className={`town-marker ${selected ? 'selected' : ''} ${locked ? 'locked' : ''}`}
+                className={`town-marker ${selected ? 'selected' : ''} ${locked ? 'locked' : ''} ${branch ? 'branch' : ''}`}
                 key={town.id}
                 role="button"
                 tabIndex={0}
@@ -90,13 +114,19 @@ export function RegionMap({ onStart, onChooseSave }: RegionMapProps) {
                   }
                 }}
               >
+                {branch && <circle className="branch-ring" r="18" />}
                 <TownMarkerShape town={town} />
                 <text className="town-name" y="31">
                   {town.name}
                 </text>
                 <text className="town-population" y="45">
-                  {populationText(town.population)}
+                  {townPopulationText(town, mode, visitFacts)}
                 </text>
+                {branch && (
+                  <text className="town-branch" y="59">
+                    Your branch
+                  </text>
+                )}
               </g>
             );
           })}
@@ -109,7 +139,7 @@ export function RegionMap({ onStart, onChooseSave }: RegionMapProps) {
         <dl className="region-facts">
           <div>
             <dt>Population</dt>
-            <dd>{populationText(selectedTown.population)}</dd>
+            <dd>{view.detailsPopulationText}</dd>
           </div>
           <div>
             <dt>Licence</dt>
@@ -118,18 +148,24 @@ export function RegionMap({ onStart, onChooseSave }: RegionMapProps) {
         </dl>
         <p className="town-line">{selectedTown.line}</p>
 
-        {!startable && (
+        {view.lockedTownLine !== null && (
           <div className="locked-town-note">
-            <p>
-              {selectedTown.name} cannot be started yet. It needs a {selectedTown.licenceNeeded}.
-            </p>
-            <button disabled type="button">
-              Locked
-            </button>
+            <p>{view.lockedTownLine}</p>
+            {view.showLockedControl && (
+              <button disabled type="button">
+                Locked
+              </button>
+            )}
           </div>
         )}
 
-        {startable && (
+        {mode === 'visit' && view.ashcombeCustomerLine !== null && (
+          <div className="ashcombe-brief">
+            <p>{view.ashcombeCustomerLine}</p>
+          </div>
+        )}
+
+        {view.showPlotChoices && (
           <>
             <div className="ashcombe-brief">
               <p>Castlegate Building Society has all 2,000 as customers at 2.00%.</p>
@@ -166,6 +202,10 @@ export function RegionMap({ onStart, onChooseSave }: RegionMapProps) {
               })}
             </div>
             <p className="plot-note">The plot cannot be changed after the start.</p>
+          </>
+        )}
+        {view.showRegulatorChoices && (
+          <>
             <div aria-label="Regulator" className="plot-choice-list" role="radiogroup">
               {REGULATOR_CHOICES.map((choice) => {
                 const selected = choice.enabled === regulatorEnabled;
@@ -187,23 +227,37 @@ export function RegionMap({ onStart, onChooseSave }: RegionMapProps) {
               })}
             </div>
             <p className="plot-note">This cannot be changed after the start.</p>
-            <button
-              className="start-game-button"
-              disabled={selectedPlot === null}
-              type="button"
-              onClick={start}
-            >
-              {selectedPlot === null ? 'Choose a plot' : `Buy ${selectedPlot.name} and start`}
-            </button>
           </>
         )}
-        <button
-          className="start-game-button choose-save-button"
-          type="button"
-          onClick={onChooseSave}
-        >
-          Choose save
-        </button>
+        {view.showStartButton && (
+          <button
+            className="start-game-button"
+            disabled={selectedPlot === null}
+            type="button"
+            onClick={start}
+          >
+            {selectedPlot === null ? 'Choose a plot' : `Buy ${selectedPlot.name} and start`}
+          </button>
+        )}
+        {view.showReturnToBranch && (
+          <button
+            autoFocus
+            className="start-game-button return-branch-button"
+            type="button"
+            onClick={returnToBranch}
+          >
+            Return to branch
+          </button>
+        )}
+        {view.showChooseSave && (
+          <button
+            className="start-game-button choose-save-button"
+            type="button"
+            onClick={chooseSave}
+          >
+            Choose save
+          </button>
+        )}
       </aside>
     </section>
   );
