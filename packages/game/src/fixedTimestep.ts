@@ -32,6 +32,13 @@ export function effectiveGameSpeed(
   return overnight ? selectedSpeed * 8 : selectedSpeed;
 }
 
+/** Elapsed time for one animation frame. A restarted loop has no previous
+ * timestamp, so its first frame contributes nothing however long the loop was
+ * stopped; only frames after that carry real time again. */
+export function frameElapsedMs(lastTimestampMs: number | null, timestampMs: number): number {
+  return lastTimestampMs === null ? 0 : timestampMs - lastTimestampMs;
+}
+
 /**
  * Converts real elapsed time into fixed simulation ticks.
  * When a stall would create more than MAX_CATCH_UP_TICKS ticks, the excess is discarded

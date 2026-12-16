@@ -7,7 +7,7 @@ import {
   type TilePosition,
   getActiveBranch,
 } from '@reserve/sim';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import {
   commandForCommit,
@@ -87,6 +87,7 @@ import { WorldRenderer } from './worldRenderer';
 
 interface PixiStageProps {
   controller: GameController;
+  inputEnabled?: boolean;
 }
 
 interface PointerSnapshot {
@@ -94,8 +95,15 @@ interface PointerSnapshot {
   tile: TilePosition;
 }
 
-export function PixiStage({ controller }: PixiStageProps) {
+export function PixiStage({ controller, inputEnabled = true }: PixiStageProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const inputEnabledRef = useRef(inputEnabled);
+  const clearInputRef = useRef<(() => void) | null>(null);
+
+  useLayoutEffect(() => {
+    inputEnabledRef.current = inputEnabled;
+    if (!inputEnabled) clearInputRef.current?.();
+  }, [inputEnabled]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -619,6 +627,7 @@ ${breakageWarningText(breakages)}`;
         }
 
         function onPointerDown(event: PointerEvent): void {
+          if (!inputEnabledRef.current) return;
           const snapshot = pointerSnapshot(event);
           lastPointer = snapshot;
           if (event.button === 2) {
@@ -647,6 +656,7 @@ ${breakageWarningText(breakages)}`;
         }
 
         function onPointerMove(event: PointerEvent): void {
+          if (!inputEnabledRef.current) return;
           const snapshot = pointerSnapshot(event);
           lastPointer = snapshot;
 
@@ -670,6 +680,7 @@ ${breakageWarningText(breakages)}`;
         }
 
         function onPointerUp(event: PointerEvent): void {
+          if (!inputEnabledRef.current) return;
           const snapshot = pointerSnapshot(event);
           lastPointer = snapshot;
 
@@ -732,17 +743,20 @@ ${breakageWarningText(breakages)}`;
         }
 
         function onPointerCancel(): void {
+          if (!inputEnabledRef.current) return;
           rightClickTracker = null;
           cancelActiveBuild();
         }
 
         function onLostPointerCapture(): void {
+          if (!inputEnabledRef.current) return;
           if (buildInputState.phase === 'dragging') {
             cancelActiveBuild();
           }
         }
 
         function onPointerLeave(): void {
+          if (!inputEnabledRef.current) return;
           lastPointer = null;
           if (activeDrag === null) {
             clearPreview();
@@ -750,6 +764,7 @@ ${breakageWarningText(breakages)}`;
         }
 
         function onWheel(event: WheelEvent): void {
+          if (!inputEnabledRef.current) return;
           event.preventDefault();
           const factor = event.deltaY < 0 ? 1.16 : 1 / 1.16;
           camera = zoomAtCursor(camera, canvasPoint(event), factor);
@@ -778,6 +793,7 @@ ${breakageWarningText(breakages)}`;
         }
 
         function onKeyDown(event: KeyboardEvent): void {
+          if (!inputEnabledRef.current) return;
           if (isEditableKeyTarget(event.target)) {
             return;
           }
@@ -810,12 +826,14 @@ ${breakageWarningText(breakages)}`;
         }
 
         function onKeyUp(event: KeyboardEvent): void {
+          if (!inputEnabledRef.current) return;
           cameraKeys.keyUp(event.key);
         }
 
         function clearHeldKeys(): void {
           cameraKeys.blur();
         }
+        clearInputRef.current = clearHeldKeys;
 
         function onVisibilityChange(): void {
           if (document.hidden) {
@@ -824,6 +842,7 @@ ${breakageWarningText(breakages)}`;
         }
 
         function onContextMenu(event: MouseEvent): void {
+          if (!inputEnabledRef.current) return;
           event.preventDefault();
         }
 
@@ -920,6 +939,7 @@ ${breakageWarningText(breakages)}`;
           document.removeEventListener('visibilitychange', onVisibilityChange);
           stopWatchingResize();
           window.removeEventListener('resize', onResize);
+          clearInputRef.current = null;
           cursorPreview.remove();
           roomPanel.remove();
           renderer.destroy();

@@ -122,7 +122,7 @@ import { regulatorSpareCashPence } from './regulatorSpareCash';
 import { normaliseSaveName, type ReserveSaveFile, type SaveKind } from './saveFormat';
 import { defaultSaveName } from './saveViewModel';
 import { plotJoinerEffectText } from './plotText';
-import { calculateTimestepAdvance, effectiveGameSpeed } from './fixedTimestep';
+import { calculateTimestepAdvance, effectiveGameSpeed, frameElapsedMs } from './fixedTimestep';
 import {
   initialRefusalWatch,
   noteWithdrawalRefusals,
@@ -943,7 +943,7 @@ export class GameController {
       return;
     }
 
-    const elapsedMs = this.lastTimestampMs === null ? 0 : timestampMs - this.lastTimestampMs;
+    const elapsedMs = frameElapsedMs(this.lastTimestampMs, timestampMs);
     this.lastTimestampMs = timestampMs;
 
     const time = worldTimeAtTick(this.world.tick);

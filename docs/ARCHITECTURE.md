@@ -1377,7 +1377,22 @@ a plot constructs `GameController(seed, plotId)`. The map also has an always-ena
 button; the shell then moves between explicit map, saves and game screens. A save loaded from
 the saves screen starts paused. The game HUD can save manually, autosaves every five real
 minutes while mounted, and Main menu first ensures the autosave is up to date before stopping
-the controller and returning to the map. Save writes — building the file included — run inside
+the controller and returning to the map.
+
+The in-game Map button is a visit, not a screen replacement: the shell keeps the game screen and
+`GameController` mounted, sets `countyMapOpen`, and renders the same `RegionMap` in visit mode
+over an inert, aria-hidden branch. `mapShell.ts` owns the pure shell transitions and the
+clock/input boundary; `regionMapModel.ts` owns which controls each map mode can show. The visit
+subscribes to the controller snapshot, so Ashcombe's population and bank split are current,
+while every plot, regulator, start and save control is absent. Opening the map stops the
+controller synchronously; the restarted frame loop's first frame contributes zero elapsed time
+through `frameElapsedMs`, so the length of the visit is never caught up as simulation time.
+Keyboard, pointer, wheel and camera-key handlers are disabled by the same boundary, and held
+camera keys are cleared. Because the HUD stays mounted, its panel/tool/speed state and
+five-minute autosave interval survive the visit. Return to branch or Escape clears only the
+overlay.
+
+Save writes — building the file included — run inside
 the failure boundary in `saveWrites.ts`, because a world that fails validation cannot be
 serialised at all and a build-time throw escaping the click handler was the playtest's invisible
 Save button: any failure, construction or write, surfaces as a "Save failed" message and the
@@ -1404,8 +1419,8 @@ snapshot values and changes banking state only through simulation commands; it d
 or mutate ledger internals.
 
 The header is a fixed two-row shape (`4.5rem`, or `4.1rem` below 900px) that never changes
-whatever it shows: row one is the figures, row two the panel buttons, the speed controls and the
-single warning slot, dead last. Because the panels anchor to the header's bottom edge, the fixed
+whatever it shows: row one is the figures, row two the Map button, panel buttons, the speed
+controls and the single warning slot, dead last. Because the panels anchor to the header's bottom edge, the fixed
 height holds them still too. Row one never wraps; every figure in it is rigid, and when the row
 overflows the HUD hides the least important figures one at a time — the ephemeral counters before
 tomorrow's forecast, the day, clock and money never — measuring the overflow in a layout effect

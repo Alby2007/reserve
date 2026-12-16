@@ -316,6 +316,15 @@ people who want loans and are riskier) and Hartwell Park (3,000 wealthy resident
 and fussy customers) require a Town licence; Kingsford (40,000 people, big money and big
 rivals) requires a Regional licence. Locked towns can be selected and read, but cannot start.
 
+Once a branch is running, the header's Map button reopens the same county map as a visit rather
+than replacing the branch. Ashcombe is ringed as the player's branch and reports its live
+population plus how many people bank with the player or Castlegate; other towns are selectable
+only for their licence and character information. The visit has no plot, regulator, start or
+save controls. Return to branch or Escape closes it. While it is open the simulation clock is
+stopped outright and branch input is disabled; because the branch screen stays mounted
+underneath, camera, panel, tool, speed and the autosave timer are all exactly as they were on
+return.
+
 Only Ashcombe can start. Its details show that Castlegate Building Society initially has all
 2,000 people as customers at 2.00%, and that starting cash is £150,000. Ashcombe offers two
 permanent plots:
