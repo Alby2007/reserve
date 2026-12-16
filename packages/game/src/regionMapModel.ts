@@ -16,7 +16,8 @@ export interface RegionMapViewModel {
   showChooseSave: boolean;
   showReturnToBranch: boolean;
   showLockedControl: boolean;
-  detailsPopulation: number;
+  detailsPopulationText: string;
+  lockedTownLine: string | null;
   ashcombeCustomerLine: string | null;
 }
 
@@ -33,6 +34,30 @@ export function displayedTownPopulation(
 
 export function isPlayerBranch(town: RegionTown, mode: RegionMapMode): boolean {
   return mode === 'visit' && town.id === 'ashcombe';
+}
+
+/** Visiting population is exact for the town the player banks in — it comes
+ * from the live world. Every other figure is the static county estimate. */
+export function townPopulationText(
+  town: RegionTown,
+  mode: RegionMapMode,
+  visitFacts: VisitingAshcombeFacts | null,
+): string {
+  const population = displayedTownPopulation(town, mode, visitFacts).toLocaleString('en-GB');
+  if (mode === 'visit' && town.id === 'ashcombe' && visitFacts !== null) {
+    return population;
+  }
+  return `About ${population}`;
+}
+
+/** Null for a town that can be started. The visit wording is about opening a
+ * branch, not starting a game: the player already has one. */
+export function lockedTownLine(town: RegionTown, mode: RegionMapMode): string | null {
+  if (canStartInTown(town)) return null;
+  if (mode === 'visit') {
+    return `You can't open a branch in ${town.name} yet. It needs a ${town.licenceNeeded}.`;
+  }
+  return `${town.name} cannot be started yet. It needs a ${town.licenceNeeded}.`;
 }
 
 export function ashcombeCustomerLine(facts: VisitingAshcombeFacts): string {
@@ -56,7 +81,8 @@ export function regionMapViewModel(
     showChooseSave: mode === 'new-game',
     showReturnToBranch: mode === 'visit',
     showLockedControl: mode === 'new-game' && !canStartInTown(selectedTown),
-    detailsPopulation: displayedTownPopulation(selectedTown, mode, visitFacts),
+    detailsPopulationText: townPopulationText(selectedTown, mode, visitFacts),
+    lockedTownLine: lockedTownLine(selectedTown, mode),
     ashcombeCustomerLine:
       mode === 'visit' && selectedTown.id === 'ashcombe' && visitFacts !== null
         ? ashcombeCustomerLine(visitFacts)

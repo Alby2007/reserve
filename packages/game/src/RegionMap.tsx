@@ -19,9 +19,9 @@ import {
   type RegionTownId,
 } from './region';
 import {
-  displayedTownPopulation,
   isPlayerBranch,
   regionMapViewModel,
+  townPopulationText,
   type VisitingAshcombeFacts,
 } from './regionMapModel';
 
@@ -39,10 +39,6 @@ interface VisitRegionMapProps {
 
 type RegionMapProps = NewGameRegionMapProps | VisitRegionMapProps;
 
-function populationText(population: number): string {
-  return `About ${population.toLocaleString('en-GB')}`;
-}
-
 function TownMarkerShape({ town }: { town: RegionTown }) {
   if (town.shape === 'circle') return <circle r="13" />;
   if (town.shape === 'square') return <rect height="23" width="23" x="-11.5" y="-11.5" />;
@@ -57,7 +53,6 @@ export function RegionMap(props: RegionMapProps) {
   const [regulatorEnabled, setRegulatorEnabled] = useState<boolean>(DEFAULT_REGULATOR_ENABLED);
   const selectedTown = REGION_TOWNS.find((town) => town.id === selectedTownId) ?? REGION_TOWNS[0]!;
   const selectedPlot = PLOT_DEFINITIONS.find((plot) => plot.id === selectedPlotId) ?? null;
-  const startable = canStartInTown(selectedTown);
   const mode = props.mode ?? 'new-game';
   const visitFacts = props.mode === 'visit' ? props.visitFacts : null;
   const view = regionMapViewModel(selectedTown, mode, visitFacts);
@@ -125,7 +120,7 @@ export function RegionMap(props: RegionMapProps) {
                   {town.name}
                 </text>
                 <text className="town-population" y="45">
-                  {populationText(displayedTownPopulation(town, mode, visitFacts))}
+                  {townPopulationText(town, mode, visitFacts)}
                 </text>
                 {branch && (
                   <text className="town-branch" y="59">
@@ -144,7 +139,7 @@ export function RegionMap(props: RegionMapProps) {
         <dl className="region-facts">
           <div>
             <dt>Population</dt>
-            <dd>{populationText(view.detailsPopulation)}</dd>
+            <dd>{view.detailsPopulationText}</dd>
           </div>
           <div>
             <dt>Licence</dt>
@@ -153,11 +148,9 @@ export function RegionMap(props: RegionMapProps) {
         </dl>
         <p className="town-line">{selectedTown.line}</p>
 
-        {!startable && (
+        {view.lockedTownLine !== null && (
           <div className="locked-town-note">
-            <p>
-              {selectedTown.name} cannot be started yet. It needs a {selectedTown.licenceNeeded}.
-            </p>
+            <p>{view.lockedTownLine}</p>
             {view.showLockedControl && (
               <button disabled type="button">
                 Locked
