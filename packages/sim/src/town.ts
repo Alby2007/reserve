@@ -8,17 +8,19 @@ import {
   RIVAL_RULES,
 } from './constants.js';
 import {
-  applyReviewMove,
-  reviewDecision,
-  reviewIsLosing,
   rivalSavingsRateForLeavers,
   rollOfferStarts,
   rollReviewActs,
   startOffer,
   TOWN_RIVALS,
-  applyLoanReviewMove,
-  loanReviewDecision,
 } from './rival.js';
+import {
+  applyLoanReviewMove,
+  applyReviewMove,
+  loanReviewDecision,
+  reviewDecision,
+  reviewIsLosing,
+} from './rivalReview.js';
 import { pushLogLine } from './townLog.js';
 import {
   blendedPricePart,

@@ -218,8 +218,11 @@ export const LOAN_RECOVERY_COLLECTION_COST_SHARE = 0.2;
 
 export const DAYS_PER_YEAR = 28;
 export const INTEREST_DENOMINATOR = 10_000 * DAYS_PER_YEAR;
-// Must not exceed the saver rate a bank has to pay to compete: otherwise parking
-// deposits at the central bank becomes risk-free profit and removes the reason to lend.
+// Not a hard ceiling on competitive saver rates: Castlegate can price below
+// this in downturns, and deliberate underpricing can create a small positive
+// parking spread. Measurement shows that spread small beside net lending yield
+// after write-offs, so loans remain the profitable use of money when borrowers
+// exist. Current-account float earning this rate is intentional.
 export const RESERVE_ANNUAL_RATE_BPS = 200;
 // Emergency borrowing from the central bank: the facility is secured against
 // the loan book, each active loan counting for a share of its outstanding
@@ -305,6 +308,11 @@ export const RIVAL_RULES = {
    * is larger of this many people or the share of the player's accounts. */
   losingMinPeople: 3,
   losingAccountShare: 0.02,
+  /** How many one-step moves the weak-economy shave may make beyond the
+   * society's normal savings rate or current-account fee. The gate is a rule
+   * boundary, not a state clamp: prices already beyond it are left alone until
+   * the economy improves, then recover toward normal. */
+  weakEconomyMaxSteps: 2,
   savingsStepBps: 25,
   savingsMinBps: 100,
   savingsMaxBps: 350,

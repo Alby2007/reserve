@@ -378,11 +378,7 @@ export {
   type LivelihoodShockState,
 } from './livelihoods.js';
 export {
-  applyLoanReviewMove,
   forceRivalOffer,
-  loanReviewDecision,
-  reviewDecision,
-  reviewIsLosing,
   rivalSavingsRateForLeavers,
   TOWN_RIVALS,
   type RivalLoan,
@@ -391,6 +387,12 @@ export {
   type RivalState,
   type RivalTerms,
 } from './rival.js';
+export {
+  applyLoanReviewMove,
+  loanReviewDecision,
+  reviewDecision,
+  reviewIsLosing,
+} from './rivalReview.js';
 export {
   decideRivalLoanApplication,
   processRivalLoansMidnight,

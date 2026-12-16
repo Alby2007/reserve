@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_IDS,
   createWorld,
+  createPrngState,
   deserialise,
   forceRivalOffer,
   hashWorld,
@@ -9,6 +10,7 @@ import {
   joinerLogText,
   leaverDriver,
   leaverLogText,
+  nextPrng,
   postTransaction,
   pushLogLine,
   RESERVE_ANNUAL_RATE_BPS,
@@ -31,6 +33,22 @@ function stepToTick(world: World, tick: number): void {
 
 function stepDays(world: World, days: number): void {
   stepToTick(world, world.tick + days * 1440);
+}
+
+/** Test-side state transition for pure review-decision sequences. The clamped
+ * application itself is exercised through the integrated world tests; this
+ * helper keeps long rule sequences readable without widening sim's public
+ * interface just to export the applicator. */
+function applyTestReviewMove(
+  value: number,
+  move: 'raise' | 'cut' | 'hold',
+  direction: 'rate' | 'fee',
+): number {
+  const stepSize = direction === 'rate' ? RIVAL_RULES.savingsStepBps : RIVAL_RULES.feeStepPence;
+  const next = move === 'raise' ? value + stepSize : move === 'cut' ? value - stepSize : value;
+  const min = direction === 'rate' ? RIVAL_RULES.savingsMinBps : RIVAL_RULES.feeMinPence;
+  const max = direction === 'rate' ? RIVAL_RULES.savingsMaxBps : RIVAL_RULES.feeMaxPence;
+  return Math.min(max, Math.max(min, next));
 }
 
 /** Accounts belong to real register residents now, and save validation
@@ -93,23 +111,32 @@ describe('review rules', () => {
     expect(reviewDecision('rate', true, false, 200, 300, 200)).toBe('hold');
   });
 
-  it('eases the savings rate back toward normal when not losing, in any economy', () => {
+  it('moves the savings rate back toward normal when not losing, in either direction', () => {
     // Above normal and not losing: cut one step, weak economy or not.
     expect(reviewDecision('rate', false, false, 200, 250, 200)).toBe('cut');
     expect(reviewDecision('rate', false, true, 200, 250, 200)).toBe('cut');
     // At normal in a normal economy there is nothing to do.
     expect(reviewDecision('rate', false, false, 200, 200, 200)).toBe('hold');
-    // Below normal stays put in a normal economy: there is no reversion upward.
-    expect(reviewDecision('rate', false, false, 200, 150, 200)).toBe('hold');
+    // Below normal in a decent economy: recover one step upward, never past
+    // normal. This is the behaviour the old no-upward-reversion rule lacked.
+    expect(reviewDecision('rate', false, false, 200, 150, 200)).toBe('raise');
+    expect(reviewDecision('rate', false, false, 200, 175, 200)).toBe('raise');
+    // Even a rate beyond the weak-economy gate recovers once the economy is steady.
+    expect(reviewDecision('rate', false, false, 200, 125, 200)).toBe('raise');
   });
 
-  it('cuts the savings rate in a weak economy when comfortable at or below normal', () => {
+  it('gates weak-economy savings cuts at two steps below normal', () => {
+    // A weak economy still shaves at normal and one step below it.
     expect(reviewDecision('rate', false, true, 200, 200, 200)).toBe('cut');
-    expect(reviewDecision('rate', false, true, 200, 150, 200)).toBe('cut');
+    expect(reviewDecision('rate', false, true, 200, 175, 200)).toBe('cut');
+    // At the gate the shave stops; below it — an old save or another path —
+    // it does not cut further, but does not recover until the economy improves.
+    expect(reviewDecision('rate', false, true, 200, 150, 200)).toBe('hold');
+    expect(reviewDecision('rate', false, true, 200, 125, 200)).toBe('hold');
     expect(reviewDecision('rate', false, false, 200, 200, 200)).toBe('hold');
   });
 
-  it('cuts the fee only when losing on price, and mirrors the easing', () => {
+  it('cuts the fee only when losing on price, and mirrors recovery and the gate', () => {
     // Losing while the player charges less: competition — cut.
     expect(reviewDecision('fee', true, false, 75, 100, 100)).toBe('cut');
     // Losing at parity or above: service alone — hold.
@@ -118,12 +145,108 @@ describe('review rules', () => {
     // Below normal and not losing: ease back up, in any economy.
     expect(reviewDecision('fee', false, false, 100, 75, 100)).toBe('raise');
     expect(reviewDecision('fee', false, true, 100, 75, 100)).toBe('raise');
-    // At normal in a normal economy: hold. Above normal stays put there too.
+    // At normal in a normal economy: hold. Above normal there recovers downward.
     expect(reviewDecision('fee', false, false, 100, 100, 100)).toBe('hold');
-    expect(reviewDecision('fee', false, false, 100, 125, 100)).toBe('hold');
-    // Weak economy at or above normal: shave costs — raise.
+    expect(reviewDecision('fee', false, false, 100, 125, 100)).toBe('cut');
+    // Even a fee beyond the weak-economy gate recovers once the economy is steady.
+    expect(reviewDecision('fee', false, false, 100, 175, 100)).toBe('cut');
+    // Weak economy at normal and one step above it: shave costs — raise. At
+    // the two-step gate, or above it from an old save, hold until the economy improves.
     expect(reviewDecision('fee', false, true, 100, 100, 100)).toBe('raise');
-    expect(reviewDecision('fee', false, true, 100, 150, 100)).toBe('raise');
+    expect(reviewDecision('fee', false, true, 100, 125, 100)).toBe('raise');
+    expect(reviewDecision('fee', false, true, 100, 150, 100)).toBe('hold');
+    expect(reviewDecision('fee', false, true, 100, 175, 100)).toBe('hold');
+  });
+
+  it('lets neither price recover while the society is losing on service alone', () => {
+    // Parity means the player is not winning on price, so the loss is service
+    // alone. Recovery is for a comfortable society; it must not fire here even
+    // though both prices sit on the recovery side of normal.
+    expect(reviewDecision('rate', true, false, 150, 150, 200)).toBe('hold');
+    expect(reviewDecision('fee', true, false, 150, 150, 100)).toBe('hold');
+  });
+
+  it('bottoms out at the weak-economy gate in a long slump and recovers when it ends', () => {
+    let rate = 200;
+    let fee = 100;
+    const rateFloor = 200 - RIVAL_RULES.weakEconomyMaxSteps * RIVAL_RULES.savingsStepBps;
+    const feeCeiling = 100 + RIVAL_RULES.weakEconomyMaxSteps * RIVAL_RULES.feeStepPence;
+    // Twelve reviews of slump is far longer than the two-step journey to the
+    // gate. Driving the pure review decision keeps every review intentional:
+    // no sleepy-roll luck can make the slump or the recovery vacuous.
+    for (let review = 0; review < 12; review += 1) {
+      rate = applyTestReviewMove(rate, reviewDecision('rate', false, true, 200, rate, 200), 'rate');
+      fee = applyTestReviewMove(fee, reviewDecision('fee', false, true, 100, fee, 100), 'fee');
+      expect(rate).toBeGreaterThanOrEqual(rateFloor);
+      expect(fee).toBeLessThanOrEqual(feeCeiling);
+    }
+    expect(rate).toBe(rateFloor);
+    expect(fee).toBe(feeCeiling);
+    // The slump really is still active at the gate: neither price recovers
+    // while the economy remains weak.
+    expect(reviewDecision('rate', false, true, 200, rate, 200)).toBe('hold');
+    expect(reviewDecision('fee', false, true, 100, fee, 100)).toBe('hold');
+
+    let sawRateRecovery = false;
+    let sawFeeRecovery = false;
+    for (let review = 0; review < 4; review += 1) {
+      const rateMove = reviewDecision('rate', false, false, 200, rate, 200);
+      const feeMove = reviewDecision('fee', false, false, 100, fee, 100);
+      if (rateMove === 'raise') sawRateRecovery = true;
+      if (feeMove === 'cut') sawFeeRecovery = true;
+      rate = applyTestReviewMove(rate, rateMove, 'rate');
+      fee = applyTestReviewMove(fee, feeMove, 'fee');
+      expect(rate).toBeLessThanOrEqual(200);
+      expect(fee).toBeGreaterThanOrEqual(100);
+    }
+    // Both sides of the recovery really happened, and both stop exactly at normal.
+    expect(sawRateRecovery).toBe(true);
+    expect(sawFeeRecovery).toBe(true);
+    expect(rate).toBe(200);
+    expect(fee).toBe(100);
+    expect(reviewDecision('rate', false, false, 200, rate, 200)).toBe('hold');
+    expect(reviewDecision('fee', false, false, 100, fee, 100)).toBe('hold');
+  });
+
+  it('keeps both prices inside the weak gate and hard bounds over a long random review sequence', () => {
+    const prng = createPrngState(20270214);
+    let rate = 200;
+    let fee = 100;
+    let lowestRate = rate;
+    let highestFee = fee;
+    let sawWeak = false;
+    let sawLosing = false;
+    let sawRecovery = false;
+    const rateFloor = 200 - RIVAL_RULES.weakEconomyMaxSteps * RIVAL_RULES.savingsStepBps;
+    const feeCeiling = 100 + RIVAL_RULES.weakEconomyMaxSteps * RIVAL_RULES.feeStepPence;
+    for (let review = 0; review < 1000; review += 1) {
+      const losing = nextPrng(prng) < 0.25;
+      const economyWeak = nextPrng(prng) < 0.45;
+      if (losing) sawLosing = true;
+      if (economyWeak) sawWeak = true;
+      // Parity prices make every losing season a service-only loss, so the
+      // sequence also exercises the rule that service losses block recovery.
+      const rateMove = reviewDecision('rate', losing, economyWeak, rate, rate, 200);
+      const feeMove = reviewDecision('fee', losing, economyWeak, fee, fee, 100);
+      if (!economyWeak && rateMove === 'raise') sawRecovery = true;
+      rate = applyTestReviewMove(rate, rateMove, 'rate');
+      fee = applyTestReviewMove(fee, feeMove, 'fee');
+      lowestRate = Math.min(lowestRate, rate);
+      highestFee = Math.max(highestFee, fee);
+      expect(rate).toBeGreaterThanOrEqual(RIVAL_RULES.savingsMinBps);
+      expect(rate).toBeLessThanOrEqual(RIVAL_RULES.savingsMaxBps);
+      expect(rate).toBeGreaterThanOrEqual(rateFloor);
+      expect(fee).toBeGreaterThanOrEqual(RIVAL_RULES.feeMinPence);
+      expect(fee).toBeLessThanOrEqual(RIVAL_RULES.feeMaxPence);
+      expect(fee).toBeLessThanOrEqual(feeCeiling);
+    }
+    // The random sequence really exercised the situations it claims: weak
+    // reviews, service-only losses, both gates, and recovery afterwards.
+    expect(sawWeak).toBe(true);
+    expect(sawLosing).toBe(true);
+    expect(lowestRate).toBe(rateFloor);
+    expect(highestFee).toBe(feeCeiling);
+    expect(sawRecovery).toBe(true);
   });
 
   it('counts as losing only when net joiners reach the threshold', () => {
@@ -329,6 +452,31 @@ describe('offers', () => {
     const offerLines = world.town.log.filter((entry) => entry.text.includes('offering'));
     expect(offerLines.length).toBe(1);
     expect(offerLines[0]!.kind).toBe('castlegate');
+  });
+
+  it('prices an offer started on review night from the post-review base rate', () => {
+    const world = createWorld({ seed: 127 });
+    // Reach the evening before the day-7 review. Early natural offers are
+    // irrelevant setup noise here and are cleared; the society stream is then
+    // pinned deliberately, so the review-night inception roll is certain.
+    for (let day = 1; day <= 5; day += 1) {
+      stepDays(world, 1);
+      world.town.rival.offer = null;
+      world.localEconomy.condition = 'slump';
+    }
+    // Xorshift state 40 makes the fifth draw fall under the 1/46 offer
+    // chance. The four review moves — savings, fee and both loan bands —
+    // consume the first four draws on this exact night.
+    world.town.rival.prng.state = 40;
+    stepDays(world, 1);
+    expect(worldTimeAtTick(world.tick).day).toBe(7);
+    // The weak-economy review really moved before the offer was priced.
+    expect(world.town.rivalSavingsRateBps).toBe(175);
+    expect(world.town.rivalCurrentAccountFeePence).toBe(125);
+    const offer = world.town.rival.offer;
+    expect(offer).not.toBeNull();
+    expect(offer!.startDay).toBe(7);
+    expect(offer!.rateBps).toBe(175 + RIVAL_RULES.offerPremiumBps);
   });
 
   it('makes existing savers more likely to leave while one runs', () => {
@@ -729,6 +877,39 @@ describe('living-rival saves', () => {
     // The old exact-2% rule is gone: in-bounds non-default rates load fine.
     save.world.town['rivalSavingsRateBps'] = 250;
     expect(() => deserialise(JSON.stringify(save))).not.toThrow();
+  });
+
+  it('loads an old save beyond the downturn gate and recovers to normal', () => {
+    const world = createWorld({ seed: 109 });
+    const save = JSON.parse(serialise(world)) as {
+      world: { town: Record<string, unknown> };
+    };
+    // Both values are inside the hard save-validation bounds but beyond the
+    // two-step downturn gate: exactly what a save written before the gate
+    // existed can legitimately contain after a long slump.
+    save.world.town['rivalSavingsRateBps'] = 125;
+    save.world.town['rivalCurrentAccountFeePence'] = 175;
+    const loaded = deserialise(JSON.stringify(save));
+    expect(loaded.town.rivalSavingsRateBps).toBe(125);
+    expect(loaded.town.rivalCurrentAccountFeePence).toBe(175);
+
+    // Strong never transitions directly into a weak condition. Resetting it
+    // after each day keeps every review non-weak without reaching inside the
+    // economy draw, so the recovery is the rule under test rather than luck.
+    loaded.localEconomy.condition = 'strong';
+    for (let day = 1; day <= 21; day += 1) {
+      stepDays(loaded, 1);
+      loaded.localEconomy.condition = 'strong';
+      expect(loaded.town.rivalSavingsRateBps).toBeGreaterThanOrEqual(125);
+      expect(loaded.town.rivalSavingsRateBps).toBeLessThanOrEqual(200);
+      expect(loaded.town.rivalCurrentAccountFeePence).toBeGreaterThanOrEqual(100);
+      expect(loaded.town.rivalCurrentAccountFeePence).toBeLessThanOrEqual(175);
+    }
+    // Three season boundaries are exactly the three missing steps in each
+    // direction. The save shape needed no migration: the old values load and
+    // the ordinary recovery rule brings them back.
+    expect(loaded.town.rivalSavingsRateBps).toBe(200);
+    expect(loaded.town.rivalCurrentAccountFeePence).toBe(100);
   });
 
   it('rejects a contradictory offer whose end is not after its start', () => {
