@@ -635,7 +635,9 @@ changes, and it is what the account maximum reads as the town limit.
 ## The living rival
 
 Castlegate is a competitor, not a fixed price. `packages/sim/src/rival.ts` is a leaf module
-holding the society's data and pure decision rules; `packages/sim/src/rivalLending.ts` is the
+holding the society's data, terms and offer machinery; `packages/sim/src/rivalReview.ts`
+holds the pure seasonal review decisions and the small midnight orchestration that applies
+them; `packages/sim/src/rivalLending.ts` is the
 off-screen lending machinery — its application decisions and its loan book's midnight
 processing — and `packages/sim/src/lenderChoice.ts` the pure logit the town uses to pick
 which bank a borrower walks into; `packages/sim/src/townAppeal.ts` is the
@@ -657,10 +659,15 @@ rules ratcheted one way, because a service-led bank keeps winning customers at a
 Castlegate now competes only when it is losing on price. A losing society raises its savings
 rate a quarter point only if the player pays more than it does, and cuts its fee 25p only if
 the player charges less; losing on service alone it holds. When it is not losing, competitive
-positions relax toward the normal terms (2% and £1) one step a review in any economy, and a
-comfortable society at or beyond its normal terms in a soft or slump economy shaves costs a
-further step — rate down toward the floor, fee up toward the cap. Otherwise it holds. Under the revised rules a trigger is scarce — a parity player
-almost never gives the society a price loss to answer — so every triggered review acts;
+positions relax toward the normal terms (2% and £1) one step a review in any economy.
+Downturn positions recover once the economy is no longer weak: a savings rate below normal
+rises one step and a fee above normal falls one step, never past normal. In a soft or slump
+economy a comfortable society shaves costs a further step only inside a two-step gate —
+the shave never takes savings below normal minus 50bps or the fee above normal plus 50p.
+At the gate it holds; a price already beyond it is not shaved further, but does not recover
+until the economy improves. Otherwise it holds. Under the revised rules a trigger is scarce —
+a parity player almost never gives the society a price loss to answer — so every triggered
+review acts;
 the sleepiness lives in the trigger conditions and in each price moving at most one step a
 review within its bounds (1% to 3.5%, 50p to £2). Even so the frequency only reaches the
 bottom of the brief's two-to-five band, and a third or more of hands-off games see no moves
@@ -681,10 +688,10 @@ above its normal. Each band is its own price with its own bounds in the town dat
 at most one step a review, exactly as the savings rate and the fee each move at most one.
 Loan moves write the same kind of town-log line as the savings moves.
 
-Offers start at a nightly 1/46 chance while none is running: the normal rate plus one point
-for a fortnight, priced as an advertised rate fixed at the start. The player's own savers —
-the people Castlegate is trying to tempt — measure leaving and part moves against the offer
-rate; joining is always judged against the normal rate, because Castlegate's existing
+Offers start at a nightly 1/46 chance while none is running: the then-current base rate plus
+one point for a fortnight, priced as an advertised rate fixed at the start. The player's own
+savers — the people Castlegate is trying to tempt — measure leaving and part moves against
+the offer rate; joining is always judged against the base rate, because Castlegate's existing
 customers are not offered the deal. The Bank panel's deposit-movement
 block follows the same split: its push comparison uses `leaverPricePart(world, product, 'ordinary')`
 — the ordinary saver's figure, exported from `townAppeal.ts` for exactly this — so a running

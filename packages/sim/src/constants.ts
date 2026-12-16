@@ -309,9 +309,11 @@ export const RIVAL_RULES = {
   losingMinPeople: 3,
   losingAccountShare: 0.02,
   /** How many one-step moves the weak-economy shave may make beyond the
-   * society's normal savings rate or current-account fee. The gate is a rule
-   * boundary, not a state clamp: prices already beyond it are left alone until
-   * the economy improves, then recover toward normal. */
+   * society's normal savings rate or current-account fee. Without the gate a
+   * months-long soft or slump spell walks both prices to their hard bounds,
+   * long after the extra caution has any meaning. The gate is a rule boundary,
+   * not a state clamp: prices already beyond it are left alone until the
+   * economy improves, then recover toward normal. */
   weakEconomyMaxSteps: 2,
   savingsStepBps: 25,
   savingsMinBps: 100,
