@@ -141,6 +141,8 @@ interface RunResult {
   }>;
   /** Castlegate's savings-rate moves, observed at the midnight they happen. */
   rivalRateMoves: Array<{ day: number; direction: 'raise' | 'cut'; rateBps: number }>;
+  /** Castlegate's current-account fee moves, observed the same way. */
+  rivalFeeMoves: Array<{ day: number; direction: 'raise' | 'cut'; feePence: number }>;
   /** Castlegate's loan-rate moves per band, observed the same way. */
   rivalLoanRateMoves: Array<{
     day: number;
@@ -161,13 +163,14 @@ interface RunResult {
    *  lender choice actually compared, so offline analysis can measure the
    *  dearer-bank share without reconstructing it. */
   dailyAdvertisedLowBps: Array<{ day: number; yours: number; castlegate: number }>;
-  /** The society's savings price each midnight: the base rate, the offer
-   *  rate when one is running (null otherwise), and the economy condition —
-   *  everything the sub-reserve-rate cause attribution needs offline. */
+  /** The society's savings price and fee each midnight: the base rate, the
+   *  offer rate when one is running (null otherwise), the fee, and the economy
+   *  condition — everything the review-mechanism reconstruction needs offline. */
   dailyRivalSavings: Array<{
     day: number;
     baseBps: number;
     offerBps: number | null;
+    feePence: number;
     economy: string;
     joinersSavings: number;
     leaversSavings: number;
@@ -668,12 +671,14 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   const writeOffs: Array<{ day: number; group: string; amountPence: number }> = [];
   const seenRecoveryLoanIds = new Set<string>();
   const rivalRateMoves: Array<{ day: number; direction: 'raise' | 'cut'; rateBps: number }> = [];
+  const rivalFeeMoves: Array<{ day: number; direction: 'raise' | 'cut'; feePence: number }> = [];
   const partMoves = { count: 0, amountPence: 0 };
   const closures = { count: 0, amountPence: 0 };
   const leaverDrivers: Record<string, number> = {};
   const seenLogEntries = new Set<object>();
   let rivalOffersStarted = 0;
   let lastRivalRateBps = world.town.rivalSavingsRateBps;
+  let lastRivalFeePence = world.town.rivalCurrentAccountFeePence;
   const lastRivalLoanRatesBps = { ...world.town.rivalLoanRatesBps };
   const rivalLoanRateMoves: Array<{
     day: number;
@@ -695,6 +700,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     day: number;
     baseBps: number;
     offerBps: number | null;
+    feePence: number;
     economy: string;
     joinersSavings: number;
     leaversSavings: number;
@@ -889,6 +895,14 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
         });
         lastRivalRateBps = world.town.rivalSavingsRateBps;
       }
+      if (world.town.rivalCurrentAccountFeePence !== lastRivalFeePence) {
+        rivalFeeMoves.push({
+          day: time.day,
+          direction: world.town.rivalCurrentAccountFeePence > lastRivalFeePence ? 'raise' : 'cut',
+          feePence: world.town.rivalCurrentAccountFeePence,
+        });
+        lastRivalFeePence = world.town.rivalCurrentAccountFeePence;
+      }
       for (const band of ['low', 'medium'] as const) {
         if (world.town.rivalLoanRatesBps[band] !== lastRivalLoanRatesBps[band]) {
           rivalLoanRateMoves.push({
@@ -929,6 +943,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
         day: time.day,
         baseBps: world.town.rivalSavingsRateBps,
         offerBps: world.town.rival.offer?.rateBps ?? null,
+        feePence: world.town.rivalCurrentAccountFeePence,
         economy: world.localEconomy.condition,
         // Tonight's saver-flow decisions, the same tallies Castlegate's own
         // review judges: a joiner is a resident who picked the player, a
@@ -1039,6 +1054,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     writeOffs,
     applications,
     rivalRateMoves,
+    rivalFeeMoves,
     rivalLoanRateMoves,
     rivalApplications,
     dailyAdvertisedLowBps,

@@ -1258,3 +1258,129 @@ node scripts/leanBank.ts --seeds 451269891-451269891 --label playtest-probe --js
 - "Savings money parked at 2% against a 2% reserve rate should earn nothing" is correct for the reserve-backed portion, but too clean for the whole pile: vault, drawer, carried and transit portions earn nothing while still costing savings interest, so the savings contribution is slightly negative.
 - Castlegate going below the reserve rate is not an occasional edge case under the actual sensible player. It is 29.2% of days, with weak-economy episodes running as long as 73 days when the player's own price prevents competitive recovery.
 - The implied danger — parking removing the reason to lend — is not borne out. The spread is real but small; net lending yield is several times larger, and the large idle pile is caused by loan demand running out rather than by reserves being the better asset.
+
+## Castlegate rate recovery
+
+This measurement is for the behavioural recovery rule, not a reopening of the parking decision in the previous section. The pre-change checkout is `703e917`, the head of the idle-deposit measurement branch. PR #129 contains no simulation diff, so that checkout is behaviourally identical to main for this comparison; only the measurement harness's fee telemetry was copied into the baseline checkout, which does not mutate the world. As a check, the rerun baseline reproduced the PR #129 seed data exactly on the overlapping telemetry fields for the sensible-player and minus-0.25% rows.
+
+The matrix uses the same documented sensible player and savings-strategy rows as the idle-deposit study, with current accounts off, on seeds 1-50 and repeated on seeds 51-100. The sensible player pays 2.00% until deposits pass £250k and then pays 1.50%. Terminal means regulator closure plus insolvency administration. The money and account medians keep the frozen closing-day snapshots for closed banks, as before. Savings parking earnings and spreads use surviving midnights 30-120; the earnings figure is the median across seeds of each run's mean daily earnings, while positive-day percentages are pooled across run-days. The recovery clock starts at the first midnight whose economy is no longer soft or slump after a weak-economy midnight carrying a below-normal savings rate; it stops at the first midnight at or above 2.00%. A clock that is still blocked when weakness returns, or when the run ends, is censored. Zero days is possible because the economy transition is processed before that same midnight's review.
+
+### Behaviour measured with the documented sensible player
+
+| measure                                  |                        main 1-50 |                      change 1-50 |                     main 51-100 |                   change 51-100 |
+| ---------------------------------------- | -------------------------------: | -------------------------------: | ------------------------------: | ------------------------------: |
+| share of days below 2.00%                |                            29.2% |                            26.9% |                           25.0% |                           19.5% |
+| depth below 2.00%, mean/median/worst     |                     34/25/100bps |                      33/25/50bps |                     35/25/75bps |                     34/25/50bps |
+| longest sub-2.00% run, mean/median/worst |                    29.7/27.5/73d |                    28.0/26.0/73d |                   25.1/10.0/80d |                    18.9/9.5/66d |
+| episodes / mean length                   |                       40 / 37.1d |                       45 / 31.9d |                      43 / 30.3d |                      44 / 22.7d |
+| raises vs cuts                           |                          3 vs 70 |                         14 vs 65 |                        17 vs 66 |                        22 vs 61 |
+| fee raises vs cuts                       |                         166 vs 0 |                       160 vs 109 |                        161 vs 0 |                      141 vs 101 |
+| lowest savings / highest fee             |                    100bps / 200p |                    150bps / 150p |                   125bps / 200p |                   150bps / 150p |
+| recovery median/worst after weak ends    | never (0 recovered, 36 censored) | 21/45 (9 recovered, 27 censored) | 4/13 (3 recovered, 33 censored) | 2/6 (12 recovered, 21 censored) |
+| offers per game, mean/median             |                         1.58/1.0 |                         1.64/2.0 |                        1.84/2.0 |                        1.74/2.0 |
+| offer-day share                          |                            20.0% |                            20.2% |                           23.7% |                           23.4% |
+
+The gate itself is exact. Across every measured row and both seed batches on the changed sim — not just the sensible-player rows — the lowest savings rate observed is 1.50% and the highest fee £1.50. Main reaches 1.00% and £2.00 in the sensible-player rows.
+
+The savings-rate improvement is real but smaller than the naive hope, and the table should be read rather than rounded into a victory. In seeds 1-50 the below-2.00% share falls only from 29.2% to 26.9%; in the confirmation batch it falls from 25.0% to 19.5%. Across the hundred seeds the absolute count falls from 2,788 of 10,298 run-days (27.1%) to 2,433 of 10,466 (23.2%). Depth is now capped at 50bps rather than reaching 100bps. Raises are no longer a rounding error — 14 against 65 cuts, then 22 against 61 — but they remain less common than cuts. The fee shows the rule much more clearly: the fee column changes from 166 raises and no cuts to 160 raises and 109 cuts in the first batch, and from 161/no-cuts to 141/101 in the confirmation batch.
+
+The long episodes are mostly not recovery-rule failures. The documented sensible player eventually pays exactly 1.50%, the same as the new two-step gate. Once Castlegate reaches that gate, the player is not winning on price; if the society is still losing savers, the loss is service-led, and the explicit unchanged rule says a service-led loss holds even below normal. In the first batch 27 recovery clocks are censored against 9 completions. Continuous soft or slump weather can also occupy most of the 120-day measurement: seed 7's episode remains 73 days because the economy is weak or service-blocked almost throughout, not because the rate continues below the gate. This is why the worst episode is still 73 days there. The confirmation batch shows the intended shape more clearly: mean longest run 25.1→18.9 days, worst 80→66, and recovery median/worst 2/6 days when recovery completes. The apparent recoveries in main's confirmation row are occasional competitive raises, since the old rule has no recovery branch.
+
+### Bank outcomes and parking rows
+
+| row      | batch         | terminal reg+admin | accounts d30/60/120 |   money d60/120 | savings parking/day | positive days | deposits d120 |
+| -------- | ------------- | -----------------: | ------------------- | --------------: | ------------------: | ------------: | ------------: |
+| sensdoc  | main 1-50     |          18 (1+17) | 188/224/202         | £31,403/£27,632 |              £11.58 |         77.0% |      £230,422 |
+| sensdoc  | change 1-50   |          12 (2+10) | 188/224/224         | £31,017/£26,217 |              £11.55 |         78.7% |      £254,598 |
+| sensdoc  | main 51-100   |          15 (1+14) | 184/214/208         | £26,376/£25,259 |              £12.85 |         75.5% |      £241,469 |
+| sensdoc  | change 51-100 |          18 (1+17) | 184/216/198         | £26,376/£24,928 |              £10.29 |         73.8% |      £238,459 |
+| fixed200 | main 1-50     |            6 (3+3) | 188/252/253         | £29,061/£23,100 |              -£0.02 |          0.0% |      £323,641 |
+| fixed200 | change 1-50   |            6 (4+2) | 188/250/254         | £28,613/£23,604 |              -£0.05 |          0.0% |      £339,761 |
+| fixed200 | main 51-100   |            6 (3+3) | 184/242/260         | £25,804/£19,189 |              -£0.11 |          0.0% |      £327,093 |
+| fixed200 | change 51-100 |            5 (3+2) | 184/239/254         | £26,218/£16,623 |              -£0.13 |          0.0% |      £319,354 |
+| minus25  | main 1-50     |          14 (4+10) | 175/236/210         | £30,904/£26,907 |               £9.30 |         96.7% |      £246,985 |
+| minus25  | change 1-50   |          13 (2+11) | 176/234/200         | £31,067/£23,246 |               £9.45 |         95.2% |      £238,330 |
+| minus25  | main 51-100   |           11 (2+9) | 176/213/225         | £30,058/£27,493 |               £9.26 |         95.0% |      £262,260 |
+| minus25  | change 51-100 |          12 (2+10) | 176/217/226         | £30,085/£25,603 |               £8.71 |         95.1% |      £267,779 |
+| minus50  | main 1-50     |          26 (2+24) | 160/215/110         | £29,919/£25,753 |              £10.37 |         89.9% |      £130,218 |
+| minus50  | change 1-50   |          25 (1+24) | 160/216/115         | £27,648/£23,610 |              £10.20 |         90.8% |      £141,902 |
+| minus50  | main 51-100   |          27 (3+24) | 162/196/122         | £29,272/£26,620 |              £12.05 |         89.4% |      £146,856 |
+| minus50  | change 51-100 |          22 (2+20) | 162/201/155         | £28,529/£25,114 |              £11.87 |         90.9% |      £169,398 |
+
+For the well-run sensible-player bank, day-30 and day-60 accounts are essentially unchanged. Day-120 accounts move in opposite directions in the two batches (202→224, then 208→198), while day-120 money moves by −5.1% and −1.3% on the batch medians, inside the 10% explanation threshold. Terminal outcomes move from 18 to 12 in the first batch and from 15 to 18 in the confirmation batch; the worst movement is exactly the allowed +3, so no gate retune is triggered.
+
+The fixed-2.00% rows are a control rather than the sensible player. Their confirmation-batch money median falls from £19,189 to £16,623 (−13.4%). This is the expected direction of the behavioural change — a society that returns to 2.00% removes more of the player's free price advantage — but the paired seed medians are zero and the row is noisy, so it is evidence of a distributional shift rather than a clean per-seed cost. The minus rows' money medians move down in all four comparisons while their terminal counts do not deteriorate materially; no row produces a new closure signal.
+
+### Parking spread and the gap to fixed 2.00%
+
+| row     | batch         | spread mean/median | positive-spread days | pile-weighted spread |
+| ------- | ------------- | -----------------: | -------------------: | -------------------: |
+| minus25 | main 1-50     |       36.4/25.0bps |               100.0% |              39.0bps |
+| minus25 | change 1-50   |       34.4/25.0bps |               100.0% |              36.5bps |
+| minus25 | main 51-100   |       35.4/25.0bps |               100.0% |              36.3bps |
+| minus25 | change 51-100 |       32.2/25.0bps |               100.0% |              32.9bps |
+| minus50 | main 1-50     |       57.6/50.0bps |               100.0% |              59.1bps |
+| minus50 | change 1-50   |       55.8/50.0bps |               100.0% |              57.3bps |
+| minus50 | main 51-100   |       63.1/50.0bps |               100.0% |              65.2bps |
+| minus50 | change 51-100 |       58.1/50.0bps |               100.0% |              59.9bps |
+| sensdoc | main 1-50     |       40.6/50.0bps |                81.2% |              43.8bps |
+| sensdoc | change 1-50   |       41.0/50.0bps |                82.0% |              44.2bps |
+| sensdoc | main 51-100   |       39.6/50.0bps |                79.2% |              44.5bps |
+| sensdoc | change 51-100 |       39.1/50.0bps |                78.3% |              43.9bps |
+
+| row                    | main 1-50 | change 1-50 | main 51-100 | change 51-100 |
+| ---------------------- | --------: | ----------: | ----------: | ------------: |
+| sensdoc minus fixed200 |    £4,532 |      £2,613 |      £6,070 |        £8,305 |
+| minus25 minus fixed200 |    £3,807 |       -£358 |      £8,304 |        £8,980 |
+| minus50 minus fixed200 |    £2,653 |          £5 |      £7,431 |        £8,491 |
+
+The spread is measured only on days with savings money in the unlent pile, as reserve rate minus player savings rate; the pile-weighted column weights each day by that savings pile. It narrows, but modestly: minus-0.25% falls from 39.0bps to 36.5bps and from 36.3bps to 32.9bps; minus-0.50% falls from 59.1bps to 57.3bps and from 65.2bps to 59.9bps. Savings parking earnings in the outcome table do not move consistently because the size and survival of the deposit pile dominate a few basis points of spread.
+
+The day-120 money gaps to the fixed-2.00% row move in both directions. In seeds 1-50 both minus rows' gaps collapse toward zero; in seeds 51-100 they widen. That widening is not evidence of a larger parking spread — the spread table moves the other way — and is mostly relative movement in the fixed-2.00% control's own thin money outcomes. The honest reading is that recovery caps the depth of the cheap-rate episodes but does not remove the deliberate-underpricing spread, exactly as the idle-deposit study predicted a rate-only behavioural fix would not.
+
+### Offer timing
+
+The mechanism is unchanged: an offer is fixed for its fortnight at the then-current base rate plus one point. Because the economy transition and review both happen before offer creation at the same midnight, a new offer on review night uses the post-review base rate; the regression test was made to fail by pricing that forced offer one step higher, reproducing the pre-review price, and it failed with 3.00% rather than the expected 2.75% before the mutation was reverted.
+
+The dedicated random stream is shared, so individual offer timing does shift: the first offer day differs in 39 of 100 seed pairs. The rate per game does not move materially. Across both sensible-player batches the mean is 1.71 offers per game on main and 1.69 on the change; the offer-day share is 21.9% against 21.8%. Medians are 1 and 2 respectively, a distribution wobble rather than a rate change.
+
+### Castlegate loan retention
+
+| batch        | row    | player applications mean | ratio to no-lending main | early/late ratio | share of town loans @60 | move-days | day-120 money | closures+admin |
+| ------------ | ------ | -----------------------: | -----------------------: | ---------------- | ----------------------: | --------: | ------------: | -------------: |
+| seeds 1-50   | before |                    197.8 |                    0.643 | 0.635/0.653      |                   62.9% |       5.3 |       £26,437 |           8/50 |
+| seeds 1-50   | change |                    198.7 |                    0.646 | 0.636/0.659      |                   63.3% |       5.8 |       £25,514 |          10/50 |
+| seeds 51-100 | before |                    193.4 |                    0.635 | 0.622/0.654      |                   61.0% |       5.4 |       £25,725 |          10/50 |
+| seeds 51-100 | change |                    196.8 |                    0.646 | 0.626/0.675      |                   61.0% |       5.4 |       £23,845 |           6/50 |
+
+The retention result is unchanged. Player applications are 198.7 against 197.8 before (ratio 1.005) in seeds 1-50; the retention ratio to the no-lending main is 0.646 against 0.643. The confirmation batch is 196.8 against 193.4 (ratio 1.017), with the retention ratio at 0.646 against 0.635. Loan move-days wobble upward slightly because savings/fee recovery consumes the shared Castlegate stream differently, but the borrower-facing price path is materially the same. Terminal counts move by +2 in the first batch and −4 in the confirmation batch, within the wider closure evidence rather than a new systematic failure.
+
+### Verdict and tuning
+
+The gate stays at **2 steps**; neither side-effect trigger for trying 1 or 3 fired. The closure target is met exactly at its edge in the confirmation batch (+3) and improves in the first batch (−6), well-run money moves by less than 10% on batch medians, and retention is unchanged. What the measurement does not do is hide the limited savings-rate improvement: the explicit service-led-loss hold means the documented player's 1.50% rate can keep Castlegate parked at the 1.50% gate for as long as the society keeps losing savers. Gate tuning cannot change that interaction — it is the required service-loss rule, not the number of shaved steps — so no further tuning is justified by these measurements.
+
+### Rerunning this measurement
+
+Build the simulation in each checkout first (`pnpm install`, then `pnpm --filter @reserve/sim build`). Money arguments are pence. The measured batch used ten parallel five-seed shards only for wall-clock time; seeds are independent, so the same rows can be rerun serially with `scripts/leanBank.ts`. The common sensible-player settings are `--target-pence 3670000 --careful on --careful-cushion-bps 1500 --current off`.
+
+The sharded form used for each row was:
+
+```sh
+node scripts/underwritingMemoryMeasure.ts --repo <checkout> --seeds <1-50|51-100> --parallel 10 --out <output.json> -- \
+  --target-pence 3670000 --careful on --careful-cushion-bps 1500 --current off \
+  <strategy-args> --label <label>
+```
+
+| Row      | `<strategy-args>`                                                  |
+| -------- | ------------------------------------------------------------------ |
+| sensdoc  | `--savings-cut-rate-bps 150 --savings-cut-deposits-pence 25000000` |
+| fixed200 | `--savings-rate-bps 200`                                           |
+| minus25  | `--savings-strategy minus --savings-margin-bps 25`                 |
+| minus50  | `--savings-strategy minus --savings-margin-bps 50`                 |
+
+The retention check used the PR #128 configuration, once per seed batch:
+
+```sh
+node scripts/underwritingMemoryMeasure.ts --repo <checkout> --seeds <1-50|51-100> --parallel 10 --out <output.json> -- \
+  --target-pence 3670000 --strictness normal --officer-accuracy 50 --label <label>
+```
