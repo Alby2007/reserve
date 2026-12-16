@@ -11,6 +11,10 @@ import {
   getDepositsBalance,
   getTotalOutstandingLoans,
   getYourMoneyBalance,
+  currentBalancePence,
+  savingsBalancePence,
+  unlentDepositsPence,
+  RESERVE_ANNUAL_RATE_BPS,
   step,
   worldTimeAtTick,
   type StaffRole,
@@ -18,6 +22,7 @@ import {
   type World,
 } from '@reserve/sim';
 import { buildPaceBank, send } from './paceBank.ts';
+import { splitIdleCarryPence } from './idleSplit.ts';
 
 type OfficerMode = 'start' | 'delayed' | 'never';
 type Strictness = 'strict' | 'normal' | 'loose';
@@ -66,6 +71,14 @@ interface HarnessConfig {
   /** Measurement-only: force a Castlegate offer starting this day, through
    * the same machinery the nightly scheduler uses. */
   forceOfferDay: number | null;
+  /** The savings-rate strategy the morning maintenance plays. 'fixed' is
+   *  today's behaviour: the configured rate (or the 2% default) plus any
+   *  deposit-triggered cut. 'match' pays exactly Castlegate's advertised
+   *  rate each morning; 'minus' pays that rate less the margin, never below
+   *  zero. Both competitive strategies replace the fixed/cut logic entirely
+   *  — they are the idle-deposit study's rows. */
+  savingsStrategy: 'fixed' | 'match' | 'minus';
+  savingsMarginBps: number;
   label: string;
   json: boolean;
 }
@@ -76,6 +89,11 @@ interface DaySnapshot {
   depositsPence: number;
   /** Open savings+current accounts — the customer-base measurement. */
   accounts: number;
+  /** The product split of the account count and the deposit balances. */
+  savingsAccounts: number;
+  currentAccounts: number;
+  savingsDepositsPence: number;
+  currentDepositsPence: number;
   /** Town population: the constant on pre-register saves, the register's
    *  length after the town-register milestone. */
   population: number;
@@ -143,6 +161,40 @@ interface RunResult {
    *  lender choice actually compared, so offline analysis can measure the
    *  dearer-bank share without reconstructing it. */
   dailyAdvertisedLowBps: Array<{ day: number; yours: number; castlegate: number }>;
+  /** The society's savings price each midnight: the base rate, the offer
+   *  rate when one is running (null otherwise), and the economy condition —
+   *  everything the sub-reserve-rate cause attribution needs offline. */
+  dailyRivalSavings: Array<{
+    day: number;
+    baseBps: number;
+    offerBps: number | null;
+    economy: string;
+    joinersSavings: number;
+    leaversSavings: number;
+    joinersCurrent: number;
+    leaversCurrent: number;
+  }>;
+  /** The idle-pile split each midnight: per-product carry in pence (positive
+   *  a cost), the panel figure and its reconciliation, plus the balances the
+   *  allocation read — enough for every offline window without reruns. */
+  idleDaily: Array<{
+    day: number;
+    savingsCarryPence: number;
+    currentCarryPence: number;
+    panelCarryPence: number;
+    reconciliationPence: number;
+    savingsUnlentPence: number;
+    currentUnlentPence: number;
+    savingsBalancePence: number;
+    currentBalancePence: number;
+    unlentPence: number;
+    reservesPence: number;
+    savingsRateBps: number;
+    reserveRateBps: number;
+  }>;
+  /** Player loans outstanding at the end of each day, before that night's
+   *  interest accrual — the denominator for realized loan-yield analysis. */
+  dailyLoansOutstandingPence: Array<{ day: number; outstandingPence: number }>;
   /** How often an offer started, observed at its first midnight. */
   rivalOffersStarted: number;
   /** Part-move drain: visits scheduled and the money they carried. */
@@ -165,6 +217,9 @@ interface RunResult {
     writeOffs: number;
     recoveries: number;
   };
+  /** Lifetime emergency-borrowing interest paid, pence — zero in every run
+   *  where the penalty-rate question never arises. */
+  emergencyInterestPence: number;
 }
 
 const SAMPLE_DAYS = [14, 30, 35, 60, 120] as const;
@@ -206,6 +261,8 @@ function usage(): string {
     '  --livelihood-rules k=v,k=v   override LIVELIHOOD_SHOCK_RULES entries (tuning only)',
     '  --rival-rules k=v,k=v        override RIVAL_RULES entries (tuning only)',
     '  --force-offer-day N          measurement only: force a Castlegate offer this day',
+    '  --savings-strategy fixed|match|minus   savings strategy (default fixed)',
+    '  --savings-margin-bps N       minus strategy: pay rival minus N, floor 0',
     '  --bank-run-rules k=v,k=v     override BANK_RUN_RULES entries (tuning only)',
     '  --label TEXT                 label included in output',
     '  --json                       machine-readable output only',
@@ -252,6 +309,8 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     livelihoodRuleOverrides: {},
     rivalRuleOverrides: {},
     forceOfferDay: null,
+    savingsStrategy: 'fixed',
+    savingsMarginBps: 0,
     label: 'custom',
     json: false,
   };
@@ -354,6 +413,13 @@ function parseArgs(args: readonly string[]): HarnessConfig {
       }
     } else if (arg === '--force-offer-day') {
       config.forceOfferDay = parseInteger(value, arg);
+    } else if (arg === '--savings-strategy') {
+      if (value !== 'fixed' && value !== 'match' && value !== 'minus') {
+        throw new Error('--savings-strategy must be fixed, match or minus');
+      }
+      config.savingsStrategy = value;
+    } else if (arg === '--savings-margin-bps') {
+      config.savingsMarginBps = parseInteger(value, arg);
     } else if (arg === '--bank-run-rules') {
       for (const pair of value.split(',')) {
         const [key, raw] = pair.split('=');
@@ -409,11 +475,17 @@ function buildCostPence(): { standardPence: number; currentExtraPence: number } 
 }
 
 function snapshot(world: World): DaySnapshot {
+  const savingsAccounts = world.savingsAccounts.filter((account) => account.product === 'savings');
+  const currentAccounts = world.savingsAccounts.filter((account) => account.product === 'current');
   return {
     ownMoneyPence: getYourMoneyBalance(world),
     loansOutstandingPence: getTotalOutstandingLoans(world),
     depositsPence: getDepositsBalance(world),
     accounts: world.savingsAccounts.length,
+    savingsAccounts: savingsAccounts.length,
+    currentAccounts: currentAccounts.length,
+    savingsDepositsPence: savingsAccounts.reduce((total, account) => total + account.balance, 0),
+    currentDepositsPence: currentAccounts.reduce((total, account) => total + account.balance, 0),
     population: world.town.population,
     yourLoanCount: world.loans.length,
     castlegateLoanCount: world.town.rival.loans.length,
@@ -518,7 +590,24 @@ function maintainMorning(world: World, config: HarnessConfig, officerActivated: 
       send(world, { type: 'loans.set-strictness', strictness: want });
     }
   }
-  if (
+  if (config.savingsStrategy !== 'fixed') {
+    // The idle-deposit study's competitive strategies, replacing the
+    // fixed/cut logic entirely: 'match' pays exactly the society's rate
+    // each morning, 'minus' pays that rate less the configured margin and
+    // never below zero. The rate is the base rate — the figure the town
+    // panel headlines as Castlegate's price. Offers are a separate,
+    // temporary new-saver promotion in that same panel: matching or
+    // undercutting 'Castlegate's rate' reads as the standing price, not
+    // as chasing a fortnight's premium paid to every one of the bank's
+    // own existing savers.
+    const want =
+      config.savingsStrategy === 'match'
+        ? world.town.rivalSavingsRateBps
+        : Math.max(0, world.town.rivalSavingsRateBps - config.savingsMarginBps);
+    if (world.savingsRateBps !== want) {
+      send(world, { type: 'savings.set-rate', rateBps: want });
+    }
+  } else if (
     config.savingsCutRateBps !== null &&
     config.savingsCutDepositsPence !== null &&
     getDepositsBalance(world) >= config.savingsCutDepositsPence &&
@@ -602,6 +691,32 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   }> = [];
   const seenRivalApplicationIds = new Set<string>();
   const dailyAdvertisedLowBps: Array<{ day: number; yours: number; castlegate: number }> = [];
+  const dailyRivalSavings: Array<{
+    day: number;
+    baseBps: number;
+    offerBps: number | null;
+    economy: string;
+    joinersSavings: number;
+    leaversSavings: number;
+    joinersCurrent: number;
+    leaversCurrent: number;
+  }> = [];
+  const dailyLoansOutstandingPence: Array<{ day: number; outstandingPence: number }> = [];
+  const idleDaily: Array<{
+    day: number;
+    savingsCarryPence: number;
+    currentCarryPence: number;
+    panelCarryPence: number;
+    reconciliationPence: number;
+    savingsUnlentPence: number;
+    currentUnlentPence: number;
+    savingsBalancePence: number;
+    currentBalancePence: number;
+    unlentPence: number;
+    reservesPence: number;
+    savingsRateBps: number;
+    reserveRateBps: number;
+  }> = [];
   let offerWasActive = world.town.rival.offer !== null;
   const applications: Array<{
     day: number;
@@ -810,6 +925,45 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
           castlegate: world.town.rivalLoanRatesBps.low,
         });
       }
+      dailyRivalSavings.push({
+        day: time.day,
+        baseBps: world.town.rivalSavingsRateBps,
+        offerBps: world.town.rival.offer?.rateBps ?? null,
+        economy: world.localEconomy.condition,
+        // Tonight's saver-flow decisions, the same tallies Castlegate's own
+        // review judges: a joiner is a resident who picked the player, a
+        // leaver one who left for the society — the competitive flow the
+        // fix comparison is about.
+        joinersSavings: world.town.lastNightJoinersByProduct.savings,
+        leaversSavings: world.town.lastNightLeaversByProduct.savings,
+        joinersCurrent: world.town.lastNightJoinersByProduct.current,
+        leaversCurrent: world.town.lastNightLeaversByProduct.current,
+      });
+      {
+        // The idle-pile split at the same midnight cadence: measurement-only,
+        // reading the live state exactly as the Bank panel does.
+        // The throwaway fix-B sim carries the reserve rate on the world;
+        // the shipped sim has no such field, and the probe falls back to the
+        // constant — identical behaviour on every fixed-rate run.
+        const reserveRateProbe =
+          (world as { reserveRateBps?: number }).reserveRateBps ?? RESERVE_ANNUAL_RATE_BPS;
+        const split = splitIdleCarryPence(world, reserveRateProbe);
+        idleDaily.push({
+          day: time.day,
+          savingsCarryPence: split.savingsCarryPence,
+          currentCarryPence: split.currentCarryPence,
+          panelCarryPence: split.panelCarryPence,
+          reconciliationPence: split.reconciliationPence,
+          savingsUnlentPence: split.savingsUnlentPence,
+          currentUnlentPence: split.currentUnlentPence,
+          savingsBalancePence: savingsBalancePence(world),
+          currentBalancePence: currentBalancePence(world),
+          unlentPence: unlentDepositsPence(world),
+          reservesPence: split.savingsReservesPence + split.currentReservesPence,
+          savingsRateBps: world.savingsRateBps,
+          reserveRateBps: reserveRateProbe,
+        });
+      }
       const offerActive = world.town.rival.offer !== null;
       if (offerActive && !offerWasActive) rivalOffersStarted += 1;
       offerWasActive = offerActive;
@@ -836,6 +990,13 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
       }
     }
     if (time.minuteOfDay === 1439) {
+      // End-of-day loan book, before the coming midnight's interest accrual:
+      // summing this series gives the pence-days denominator for realized
+      // yield, without the growth bias of a single late snapshot.
+      dailyLoansOutstandingPence.push({
+        day: time.day,
+        outstandingPence: getTotalOutstandingLoans(world),
+      });
       // Closure payouts accumulate per day and reset at the midnight rollover,
       // so they are read at the day's last minute: exactly the money that left
       // the bank with closed accounts, however the closing visits were paid.
@@ -881,6 +1042,9 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     rivalLoanRateMoves,
     rivalApplications,
     dailyAdvertisedLowBps,
+    dailyRivalSavings,
+    idleDaily,
+    dailyLoansOutstandingPence,
     rivalOffersStarted,
     partMoves,
     closures,
@@ -900,6 +1064,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
       writeOffs: ledgerBalance(world, ACCOUNT_IDS.loanLosses) / elapsedDays,
       recoveries: -ledgerBalance(world, ACCOUNT_IDS.recoveries) / elapsedDays,
     },
+    emergencyInterestPence: ledgerBalance(world, ACCOUNT_IDS.emergencyBorrowingInterest),
   };
 }
 

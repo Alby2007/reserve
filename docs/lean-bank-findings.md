@@ -1058,3 +1058,203 @@ of all town loans outstanding is 57.4% by day 30 and 69.6% by day 120, day-120 m
 within 5% of main, and closures plus administrations run _below_ main in both batches.
 The society lends like a sleepy society — it holds a third of the town's book at the end
 of a quarter-year, prices slightly high, and never threatens the bank that works harder.
+
+## Idle-deposit earnings study
+
+Study only — nothing in the game changed. The one sim patch used to measure fix B was reverted before this document was committed; the final tree carries only the harness telemetry, the split helper and its tests. The question is whether the fixed 2.00% central-bank reserve rate lets deposits become risk-free profit when they are not lent, and whether the comment above `RESERVE_ANNUAL_RATE_BPS` states a rule the game really keeps.
+
+Measurement shape unless a table says otherwise: the documented sensible player in `scripts/leanBank.ts`, high-street bank, £36,700 target money after the standard construction, careful lending with a 15% capital cushion, seeds 1-50 for 120 days. **Terminal** means either regulator closure or insolvency administration; both end the world. Terminal runs stop their daily series there, while their day snapshots are frozen at the final state, so the day-60 and day-120 medians still include them. The tables show the terminal total as `regulator+administration`. Idle-carry figures are the median across seeds of each run's mean over whatever part of midnights 30-120 the run survives, so seeds count equally rather than being weighted by survival length; positive-day shares are pooled across the surviving run-days. A run ending before day 30 contributes no carry observation (one fixed-1.00% current-off run). Loan interest/day is the median across seeds of each run's total loan interest divided by elapsed days. In the tables positive idle figures are **earnings** and negative figures are costs, the inverse of the sim's internal carry sign. One harness asymmetry matters: in this tree, enabling current accounts costs an extra £18,950 of construction out of the same starting cash, so current-on rows begin with £17,750 rather than £36,700 of post-construction money. They are thin-bank measurements of the current-float reward, not a capital-neutral on/off comparison.
+
+### 1. The per-product split, and what reconciling it showed
+
+The harness now records the unlent-deposit carry split between savings and current accounts every midnight. The split follows the brief exactly: the unlent pile is allocated in proportion to product balances; the reserve-backed share uses the same storage calculation as the Bank panel, so vault, drawer, carried and transit cash earn nothing; savings money costs the savings rate; current money costs nothing; both products earn the reserve rate on their allocated share of reserve-account storage.
+
+The parts reconcile with `dailyCarryPence` within a quantified rounding shave. Over 79,090 measured run-days in the section-3 matrix and sensible-player row, the residual was negative on 37,201 days, exactly zero on 41,889, and never positive. There were no violations of the rounding bound in `tests/idleDepositSplit.test.ts`; the largest absolute residual was 93p, and the closest approach to the bound was 76p against a 79p bound on an unlent pile of £208,643. Current-account-off rows reconcile exactly in practice: the shave appears only when current accounts dilute the savings rate.
+
+The residual's cause is exact. The panel costs the whole unlent pile at `averageDepositRateBps`, which first truncates the balance-weighted average deposit rate to whole basis points. The split charges the savings share at the exact savings rate. The rate part of the difference is less than one basis point of rate on the unlent pile for one day, always in the same direction: the panel understates cost, never overstates it. In that strict sense the panel figure is wrong, as the brief suspected it might be. It is not a ledger error: the panel figure is display-only, while real interest posts per account in integer pence with carried remainders. The panel is merely generous to the player by the rounding shave.
+
+The test pins the reconciliation bound and the important directional semantics: current money earns reserves at zero cost, savings money at the same rate as reserves exactly cancels when reserve-backed, savings below the reserve rate earns, and cash outside reserves earns nothing. It was red-verified against four mutations of the split — wrong allocation share, inverted reserve allocation, zeroed savings cost and zeroed reserve earnings — and each mutation failed the suite before the correct implementation was restored.
+
+### 2. How often Castlegate pays less than the reserve rate
+
+Measured with the documented sensible player — fixed 2.00% until deposits pass £250k, then 1.50% — over 50 seeds. Eighteen runs end early (one regulator closure and seventeen administrations), so the row contains 5,095 run-days rather than 6,000.
+
+| Measure                                                  |                 Base rate | Leaver rate incl. offers |
+| -------------------------------------------------------- | ------------------------: | -----------------------: |
+| Share of days below 2.00%                                |                     29.2% |                    21.7% |
+| Depth below 2.00%, mean / median / worst                 |          34 / 25 / 100bps |                        — |
+| Longest sub-2.00% run in one game, mean / median / worst |     29.7 / 27.5 / 73 days |                        — |
+| Episodes in 50 games                                     | 40, mean length 37.2 days |                        — |
+
+The cause is uniform: every one of the 40 episodes entered on a weak-economy cut. That is not just the usual path; it is the only path the review rules contain. Downward reversion from an above-normal competitive rate stops at normal, there is no upward reversion from below normal at all, competitive raises fire only when the player is the more expensive payer, and offers never move the base rate. "Reverting after an offer" is therefore not a cause at all. Offers only mask the cheap periods for leavers: an offer starts a full point above the then-current base and is fixed for its fortnight, so the offer-inclusive rate is below 2.00% on 21.7% of days rather than 29.2%. Soft or slump economies cover 39.1% of the measured days, so the raw material for these episodes is structural rather than rare.
+
+The player determines how long the episodes last. Against the fixed-2.00% baseline player the batch also contains 40 episodes, but they repair quickly: Castlegate is below 2.00% on only 7.3% of days; depth averages 30bps and never exceeds 50bps; the longest run averages 7.7 days and never exceeds 21. The difference is recovery. Fixed-2.00% play lets the society raise back competitively when it loses savers — 39 raises against 53 cuts across the batch. The sensible player's eventual 1.50% price almost never outprices the society — 3 raises against 70 cuts — so weak-economy cuts accumulate instead of being repaired. Any matching or underpricing player has the same effect: across the match and minus rows the society recorded zero raises against 55-65 cuts per row. Cheap money is partly weather, but the persistent cheap town is manufactured by the player's own price posture.
+
+### 3. Does underpricing pay?
+
+The competitive rows track Castlegate's **base** rate, not the offer-inclusive rate. That is the standing price shown as the society's savings price; an offer is a separate fortnight promotion for new savers, and matching it would pay the premium to every existing saver in the bank.
+
+| Row                             |   n | Terminal reg+admin | Sav accts d35/60/120 | Cur accts d35/60/120 | Deposits d35/60/120        | Idle savings/day | Idle current/day | Savings earns %days | Money d60 | Money d120 |     Loans d60/120 | Loan int/day |
+| ------------------------------- | --: | -----------------: | -------------------- | -------------------- | -------------------------- | ---------------: | ---------------: | ------------------: | --------: | ---------: | ----------------: | -----------: |
+| fixed 2.00% / current off       |  50 |            6 (3+3) | 203/252/253          | 0/0/0                | £231,920/£309,214/£323,641 |           -£0.02 |            £0.00 |                  0% |   £29,061 |    £23,100 | £176,410/£129,750 |      £362.42 |
+| fixed 2.00% / current on        |  50 |          14 (14+0) | 110.5/136/138.5      | 107/123.5/130.5      | £173,804/£218,371/£231,482 |           -£2.47 |           £28.20 |                  0% |   £10,469 |     £2,263 |   £74,875/£38,072 |      £172.97 |
+| match / current off             |  50 |            7 (2+5) | 203/252/249.5        | 0/0/0                | £231,920/£309,214/£314,115 |            £0.74 |            £0.00 |                 26% |   £29,483 |    £25,319 | £178,175/£128,004 |      £365.92 |
+| match / current on              |  50 |          15 (14+1) | 110.5/136.5/135      | 107.5/123.5/131      | £173,804/£219,208/£223,391 |           -£1.19 |           £28.00 |                 15% |   £10,469 |     £2,542 |   £77,540/£41,966 |      £173.68 |
+| Castlegate −0.25% / current off |  50 |          14 (4+10) | 189/236.5/210        | 0/0/0                | £208,426/£275,062/£246,985 |            £9.30 |            £0.00 |                 97% |   £30,904 |    £26,907 | £176,334/£128,804 |      £367.11 |
+| Castlegate −0.25% / current on  |  50 |          20 (18+2) | 94/114/108           | 112/132/141          | £157,144/£192,621/£189,647 |            £4.71 |           £23.54 |                 98% |   £12,010 |     £4,779 |   £85,188/£53,462 |      £204.36 |
+| Castlegate −0.50% / current off |  50 |          26 (2+24) | 174/215/110.5        | 0/0/0                | £188,059/£227,370/£130,218 |           £10.37 |            £0.00 |                 90% |   £29,919 |    £25,753 | £152,868/£128,114 |      £338.18 |
+| Castlegate −0.50% / current on  |  50 |          13 (13+0) | 79.5/93.5/81         | 116/134/144.5        | £136,251/£162,455/£157,156 |            £7.27 |           £21.77 |                 99% |   £10,398 |     £4,404 |   £78,779/£46,698 |      £178.60 |
+| Castlegate −0.75% / current off |  50 |          38 (0+38) | 162/194/78.5         | 0/0/0                | £168,629/£195,052/£105,569 |            £7.29 |            £0.00 |                 86% |   £29,796 |    £30,085 | £153,371/£123,397 |      £326.99 |
+| Castlegate −0.75% / current on  |  50 |          14 (13+1) | 63/67.5/61           | 119.5/140.5/150      | £121,801/£138,562/£143,081 |            £7.07 |           £20.19 |                 99% |   £10,785 |     £5,836 |   £72,713/£53,079 |      £176.47 |
+| fixed 1.50% / current off       |  50 |          15 (1+14) | 175/222.5/227        | 0/0/0                | £192,052/£236,783/£252,228 |           £11.69 |            £0.00 |                 92% |   £31,165 |    £27,798 | £166,838/£135,704 |      £346.75 |
+| fixed 1.50% / current on        |  50 |          21 (21+0) | 77/95/104            | 113.5/136/145.5      | £137,871/£167,347/£178,225 |            £6.94 |           £23.24 |                 99% |   £10,047 |     £2,046 |   £80,689/£40,844 |      £172.58 |
+| fixed 1.00% / current off       |  50 |          37 (1+36) | 144/182.5/81.5       | 0/0/0                | £141,450/£179,738/£106,503 |            £6.45 |            £0.00 |                 81% |   £29,989 |    £30,527 | £149,455/£125,312 |      £288.56 |
+| fixed 1.00% / current on        |  50 |          11 (11+0) | 47/56/63             | 126/147/157.5        | £106,682/£129,853/£142,194 |            £6.80 |           £20.79 |                100% |   £10,817 |     £6,078 |   £74,052/£53,123 |      £176.28 |
+
+Three mechanisms read out of the table. The terminal column is part of the answer rather than noise to hide: even the fixed-2.00% baseline loses 6 of 50 banks in this lean harness, and aggressive current-off underpricing ends far more often in administration. Those are whole-bank outcomes, not a direct measurement of the small parking spread, but they mean the spread is not a consequence-free strategy.
+
+First, the spread itself is real. The strongest persistent row is not exotic: fixed 1.50% earns £11.69/day on the savings portion of the idle pile, positive on 92% of mature days, with a £252k day-120 deposit median — and 15 of 50 runs terminal. The documented sensible player, which cuts to 1.50% only after £250k of deposits, earns £11.58/day and is positive on 77% of days — the current game already contains the behaviour the brief asks about. Castlegate-minus-0.25% earns £9.30/day on 97% of days. Matching without an intentional margin earns only £0.74/day on 26% of days, so the money is mostly in deliberate underpricing, not merely in following the society through weak economies.
+
+Second, underpricing still gathers deposits, as the playtest suggested, but not indefinitely and not without cost. Price appeal moves by 0.4 per point of rate difference, so a quarter-point underprice costs only about a tenth of price appeal; service and trust continue to bring savers. Minus-0.25% rises from £208k at day 35 to £275k at day 60 before falling back to £247k at day 120. At half a point the rate-chaser part-move rule moves the stock of money, not just the flow of new joiners: minus-0.50% ends at £130k and minus-0.75% at £106k. Fixed 1.50% holds up better than the dynamic minus rows partly because it becomes relatively more attractive whenever Castlegate cuts below it; fixed 1.00% earns less absolute parking profit than fixed 1.50% because its deposit base collapses to £106k.
+
+Third, the money columns are not a clean measurement of parking profit. Paying less savings interest helps the bank on the **whole deposit book**, not just on the unlent pile. Median savings interest paid is £178.20/day in the fixed-2.00% row and £103.07/day in the fixed-1.50% row — £75/day of interest not paid, dwarfing the £11.69/day parking spread. Reserve interest falls from £79.97/day to £44.66/day because the deposit base is smaller. Underpricing is therefore profitable for a perfectly ordinary reason — paying less for funding — whether or not the reserve-rate gap exists. The small parking spread is the only part this study is concerned with.
+
+The current-on rows measure the intended current-float reward: current money adds £20-£28/day of idle earnings. Their terminal ordering is mixed rather than a simple fragility verdict — fixed 2.00% worsens from 6 to 14 terminal runs and match from 7 to 15, while minus-0.50% improves from 26 to 13 and fixed 1.00% from 37 to 11 — but they start £18,950 thinner by construction, so they are not a capital-neutral comparison. That float is outside the study's scope and is not a reason to remove it.
+
+### Does parking beat lending?
+
+No, not when a borrower exists. In the fixed-2.00% current-off row, a mature bank still has a large idle pile: unlent money is a median 44.0% of deposits on days 30-120, mean 43.1%, and only 4.7% of run-days fall below 10%. The pile is almost entirely reserve-backed — median 100%, mean 99.7%, fully backed on 90.2% of nonzero-pile days. This is what demand-limited lending looks like, not a bank choosing reserves over borrowers.
+
+The yield denominator is the sum of end-of-day loan balances over the run — the actual pence-days on which interest accrued — rather than a single late snapshot of a growing book. In the fixed-2.00% current-off row, median gross loan yield is 699bps on the sim's 28-day interest year. Net of write-offs, with recoveries counted when they arrive inside the run, the median is 418bps and the lower quartile across seeds is 309bps; excluding recoveries entirely, the median is still 303bps. Seven of 50 runs net below the 2.00% reserve rate, so lending is risky rather than magically superior in every seed. Against that, the measured persistent parking spreads are roughly 25-100bps, and even the theoretical maximum is 200bps — a saver rate of zero. Median net lending is therefore more than double even the largest possible parking spread, and the lower quartile across seeds is above it too. The loans outstanding columns make the same point structurally: day-120 loans stay around £123k-£136k across the current-off savings strategies while deposits swing from £106k to £324k. Parking does not crowd lending out; borrower demand was already the limit.
+
+### 4. The two fixes, measured
+
+Fix A needed no sim change: the harness sets `RIVAL_RULES.savingsMinBps` to 200 in its own process. Fix B used a throwaway sim patch, now reverted: the world carried a reserve rate initialized at 200bps and reset each night, after Castlegate's review, to Castlegate's base savings rate less 25bps, never below 25bps. Because interest posts earlier in the midnight sequence, a review-night change first accrues the following midnight. Reserve interest and the display carry used that rate. The emergency borrowing penalty also followed it in the trial because both are central-bank rates; measured emergency borrowing interest is zero in every one of the 750 matrix runs, 300 fix-A runs and 300 fix-B runs, so the choice makes no measurable difference either way.
+
+#### Fix comparison, current accounts off
+
+| Row                       |   n | Terminal reg+admin | Sav accts d35/60/120 | Cur accts d35/60/120 | Deposits d35/60/120        | Idle savings/day | Idle current/day | Savings earns %days | Money d60 | Money d120 |     Loans d60/120 | Loan int/day |
+| ------------------------- | --: | -----------------: | -------------------- | -------------------- | -------------------------- | ---------------: | ---------------: | ------------------: | --------: | ---------: | ----------------: | -----------: |
+| fixed 2.00% / today       |  50 |            6 (3+3) | 203/252/253          | 0/0/0                | £231,920/£309,214/£323,641 |           -£0.02 |            £0.00 |                  0% |   £29,061 |    £23,100 | £176,410/£129,750 |      £362.42 |
+| fixed 2.00% / fix A       |  50 |            7 (2+5) | 203/252/254          | 0/0/0                | £231,920/£309,214/£313,637 |           -£0.02 |            £0.00 |                  0% |   £29,106 |    £22,297 | £174,443/£122,756 |      £368.65 |
+| fixed 2.00% / fix B       |  50 |            7 (4+3) | 203/251.5/267.5      | 0/0/0                | £231,920/£308,154/£325,720 |          -£14.30 |            £0.00 |                  0% |   £28,680 |    £18,953 | £177,382/£116,367 |      £363.27 |
+| match / today             |  50 |            7 (2+5) | 203/252/249.5        | 0/0/0                | £231,920/£309,214/£314,115 |            £0.74 |            £0.00 |                 26% |   £29,483 |    £25,319 | £178,175/£128,004 |      £365.92 |
+| match / fix A             |  50 |            7 (2+5) | 203/252/254          | 0/0/0                | £231,920/£309,214/£313,637 |           -£0.02 |            £0.00 |                  0% |   £29,106 |    £22,297 | £174,443/£122,756 |      £368.65 |
+| match / fix B             |  50 |            6 (3+3) | 203/251.5/254.5      | 0/0/0                | £231,920/£308,154/£321,150 |          -£11.38 |            £0.00 |                  0% |   £29,255 |    £19,911 | £181,225/£111,188 |      £369.03 |
+| Castlegate −0.50% / today |  50 |          26 (2+24) | 174/215/110.5        | 0/0/0                | £188,059/£227,370/£130,218 |           £10.37 |            £0.00 |                 90% |   £29,919 |    £25,753 | £152,868/£128,114 |      £338.18 |
+| Castlegate −0.50% / fix A |  50 |          16 (2+14) | 174/216.5/172.5      | 0/0/0                | £188,059/£227,370/£193,326 |           £10.43 |            £0.00 |                 92% |   £29,882 |    £25,470 | £158,516/£132,279 |      £340.95 |
+| Castlegate −0.50% / fix B |  50 |          32 (4+28) | 175/215/97.5         | 0/0/0                | £188,059/£224,445/£130,695 |            £3.86 |            £0.00 |                 88% |   £30,115 |    £23,565 | £157,673/£119,596 |      £339.61 |
+
+#### Fix comparison, current accounts on
+
+| Row                       |   n | Terminal reg+admin | Sav accts d35/60/120 | Cur accts d35/60/120 | Deposits d35/60/120        | Idle savings/day | Idle current/day | Savings earns %days | Money d60 | Money d120 |   Loans d60/120 | Loan int/day |
+| ------------------------- | --: | -----------------: | -------------------- | -------------------- | -------------------------- | ---------------: | ---------------: | ------------------: | --------: | ---------: | --------------: | -----------: |
+| fixed 2.00% / today       |  50 |          14 (14+0) | 110.5/136/138.5      | 107/123.5/130.5      | £173,804/£218,371/£231,482 |           -£2.47 |           £28.20 |                  0% |   £10,469 |     £2,263 | £74,875/£38,072 |      £172.97 |
+| fixed 2.00% / fix A       |  50 |          13 (13+0) | 110.5/136.5/137      | 107/123.5/132.5      | £173,804/£219,208/£229,993 |           -£2.55 |           £27.68 |                  0% |   £10,469 |     £2,512 | £74,875/£40,428 |      £166.97 |
+| fixed 2.00% / fix B       |  50 |          24 (24+0) | 110/134.5/144.5      | 108/126/134          | £173,584/£217,822/£226,161 |          -£11.86 |           £25.56 |                  0% |   £10,300 |       £301 | £73,828/£30,400 |      £165.65 |
+| match / today             |  50 |          15 (14+1) | 110.5/136.5/135      | 107.5/123.5/131      | £173,804/£219,208/£223,391 |           -£1.19 |           £28.00 |                 15% |   £10,469 |     £2,542 | £77,540/£41,966 |      £173.68 |
+| match / fix A             |  50 |          13 (13+0) | 110.5/136.5/137      | 107/123.5/132.5      | £173,804/£219,208/£229,993 |           -£2.55 |           £27.68 |                  0% |   £10,469 |     £2,512 | £74,875/£40,428 |      £166.97 |
+| match / fix B             |  50 |          24 (24+0) | 110/137.5/141.5      | 108.5/126/131        | £174,045/£217,432/£224,847 |          -£11.28 |           £23.90 |                  0% |   £10,300 |       £301 | £73,828/£33,258 |      £165.89 |
+| Castlegate −0.50% / today |  50 |          13 (13+0) | 79.5/93.5/81         | 116/134/144.5        | £136,251/£162,455/£157,156 |            £7.27 |           £21.77 |                 99% |   £10,398 |     £4,404 | £78,779/£46,698 |      £178.60 |
+| Castlegate −0.50% / fix A |  50 |          15 (14+1) | 79.5/93.5/86.5       | 116.5/134.5/144.5    | £136,251/£163,604/£160,434 |            £6.75 |           £23.06 |                 99% |   £10,398 |     £4,052 | £78,779/£44,934 |      £169.73 |
+| Castlegate −0.50% / fix B |  50 |          14 (14+0) | 80/88/88             | 115/135/146.5        | £140,554/£152,527/£164,211 |            £2.54 |           £19.04 |                 94% |   £10,075 |     £5,426 | £79,212/£50,082 |      £177.22 |
+
+The society-side movement comparison:
+
+| Row                                     | Raises total | Cuts total | Moves median/game | Net savers to player median |
+| --------------------------------------- | -----------: | ---------: | ----------------: | --------------------------: |
+| fixed 2.00% / current off / today       |           39 |         53 |                 2 |                         398 |
+| fixed 2.00% / current off / fix A       |            0 |          0 |                 0 |                         378 |
+| fixed 2.00% / current off / fix B       |           41 |         54 |                 2 |                         407 |
+| match / current off / today             |            0 |         58 |                 1 |                         380 |
+| match / current off / fix A             |            0 |          0 |                 0 |                         378 |
+| match / current off / fix B             |            0 |         64 |                 1 |                         392 |
+| Castlegate −0.50% / current off / today |            0 |         65 |                 1 |                         140 |
+| Castlegate −0.50% / current off / fix A |            0 |          0 |                 0 |                         258 |
+| Castlegate −0.50% / current off / fix B |            0 |         60 |                 1 |                         105 |
+| fixed 2.00% / current on / today        |           17 |         22 |                 0 |                         404 |
+| fixed 2.00% / current on / fix A        |            0 |          0 |                 0 |                         390 |
+| fixed 2.00% / current on / fix B        |           14 |         18 |                 0 |                         391 |
+| match / current on / today              |            0 |         26 |                 0 |                         392 |
+| match / current on / fix A              |            0 |          0 |                 0 |                         390 |
+| match / current on / fix B              |            0 |         22 |                 0 |                         382 |
+| Castlegate −0.50% / current on / today  |            0 |         49 |                 1 |                         258 |
+| Castlegate −0.50% / current on / fix A  |            0 |          0 |                 0 |                         267 |
+| Castlegate −0.50% / current on / fix B  |            0 |         48 |                 1 |                         266 |
+
+**Fix A closes the Castlegate window but not the gap.** Sub-2.00% days disappear entirely, by construction. Yet minus-0.50% savings earnings do not fall at all: £10.43/day against £10.37 today. Once Castlegate is pinned at 2.00%, the minus-0.50% player simply pays 1.50% and keeps the full half-point spread. The same would be true of any fixed underprice. Meanwhile the society becomes completely static — zero raises and zero cuts in every fix-A row, against 39 raises and 53 cuts in the fixed-2.00% current-off control — so fixed and match collapse to identical outcomes. In the minus-0.50% row the player's day-120 deposits rise from £130k to £193k, median net savings flow improves from 140 to 258 accounts, and terminal runs fall from 26 to 16. That is both stickier and, for the underpricing player, kinder. Fix A fails its side-effect condition as well as missing the main exploit.
+
+**Fix B shrinks the exploit but does not eliminate it, and the cost is broad.** Minus-0.50% savings earnings fall from £10.37/day to £3.86/day, a 63% reduction, because the player is 50bps below Castlegate while reserves are only 25bps below it, leaving exactly 25bps of spread. They remain positive on 88% of mature days: the rule caps the spread, it does not close it. A player matching Castlegate always pays 25bps more than reserves, so parked savings money necessarily loses that spread; in the measured fixed and match rows this is about £11-£14/day. A fixed-2.00% player can still gain when Castlegate prices high enough, but the measured distribution nets to the same kind of loss. Castlegate's own behaviour is essentially unchanged — similar moves and saver flows — since nothing in the society reads the reserve rate.
+
+The money side effects are material. Matched seed by seed, median day-120 money falls by £1,672 in fixed-2.00% current-off, £2,139 in match current-off and £412 in minus-0.50% current-off. Terminal counts there barely move for fixed and match (6→7 and 7→6) but worsen for minus-0.50% (26→32). With current accounts enabled the matched median falls are £1,787, £1,798 and £875 respectively; in the fixed and match rows the table median collapses from £2.3k-£2.5k to £0.3k and terminal runs rise from 14-15 to 24 of 50. Those current-on rows start £18,950 thinner by construction, so read this as a marginal-bank stress test rather than a capital-neutral forecast. Median reserve interest falls by about £7-£15/day depending on row.
+
+The fully-lent condition mostly holds, but only because a truly fully lent bank has almost no earning cash left. Exact zero-unlent snapshots are uncommon; in the minus-0.50% current-off row there are 8 at day 60 and 2 at day 120. Their median total cash — reserves plus every non-earning vault, drawer, van and counter balance — is £7,429 at day 60 and £5,725 at day 120. Treating **all** of that cash as reserve-backed, which overstates the effect because much of it is operational cash that earns nothing, the median fix-B drag is £1.37/day at day 60 and £1.28/day at day 120, with a worst case of £3.76/day. Against £200/day of wages that is not noticeable. The large money effects above therefore come from banks that are not fully lent — which is the normal state in this demand-limited town.
+
+The recommendation is **change nothing now**. The gap is real, but it is small next to lending and next to the ordinary funding benefit of paying less for deposits; nor is it a dominant risk-free strategy in practice, since the aggressive current-off rows shrink the deposit base and end in administration more often. Fix A does not close the player-controlled half of the gap and makes Castlegate visibly static. Fix B closes more of it, but still leaves a positive spread for any player willing to underprice by more than a quarter point, while taxing the intended current-account float in the normal rate range and meaningfully reducing bank money. Neither buys enough to justify its side effects. If the exploit ever grows, the better fix is not obvious from these two; this measurement says the present leak is tolerable.
+
+### Answers in plain words
+
+1. **How much of the playtest's £70/day was current accounts, and how much was savings?** All of the positive earnings were current-account money; the savings contribution was zero at best and negative in practice. At 2.00% savings against a 2.00% reserve rate, reserve-backed savings money exactly cancels, and any savings money sitting in vaults, drawers or transit costs 2.00% while earning nothing. The harness rerun of seed 451269891 cannot reproduce the manual play exactly — it closes on day 66 — but its day-63 state makes the sign decomposition concrete: savings was a £5.79/day cost, current accounts earned £32.84/day gross, and the panel's net earnings were £27.49/day. Scaled to a £70 net panel figure with similar proportions — only as an illustration, since the manual run's balances are not recoverable — that is roughly £80-£85 of current-account gross earnings less roughly £10-£15 of savings cost. The exact gross split cannot be recovered, but the net attribution is arithmetic, not uncertain: all £70 of positive earnings were current-account money, while savings contributed nothing or a small cost.
+
+2. **Can a player earn on savings money parked in reserves today?** Yes. Deliberate underpricing does it reliably. At a typical day-60 bank still running that day, fixed 1.50% shows a median £50,153 of savings money in the unlent pile and £8.87/day of savings parking earnings; the measured mature-window average is £11.69/day, positive on 92% of days. The documented sensible player's day-60 figures are £71,087 and £12.20/day. Minus-0.25% and minus-0.50% are positive on 97% and 90% of mature days respectively. Simply matching Castlegate earns almost nothing — £0.74/day on 26% of days — because it has no intentional spread.
+
+3. **Does that earning beat lending after write-offs?** No. The persistent parking spreads measured are roughly 25-100bps, and even the theoretical maximum is the 200bps reserve rate itself. Median net lending yield after write-offs and recoveries is 418bps, the lower quartile across seeds is 309bps, and even the median excluding recoveries is 303bps. Lending fails in some seeds — 7 of 50 fixed-2.00% runs net below the reserve rate — but that is credit risk, not evidence that parking is generally the better use of money. Nor does parking crowd lending out: loan books stay nearly constant while deposit strategy swings the deposit base by hundreds of thousands of pounds. The idle pile exists because borrower demand runs out.
+
+4. **Which fix closes the gap with the smaller side effects?** Neither is worth shipping. Fix A does not reduce the main underpricing spread at all and makes Castlegate completely static; it also helps the minus-0.50% player gather much more deposit money. Fix B cuts the measured minus-0.50% earnings by 63% but leaves them positive, and its side effects are worse: a quarter-point penalty against the matching rate, large money losses, more terminal runs in the minus-0.50% current-off row, and nine or ten extra terminal runs in the thin current-on fixed/match rows. The right action now is no rate or rule change.
+
+5. **Suggested rewrite of the reserve-rate comment.**
+
+   ```ts
+   // Not a hard ceiling on saver rates: competition can price below this for
+   // weeks, so small positive parking spreads are possible. The rule the game
+   // actually keeps is weaker: those spreads are capped by this rate and sit
+   // well below normal lending yield net of write-offs, so loans remain the
+   // profitable use of money whenever borrower demand exists.
+   ```
+
+### Rerunning this study
+
+Money arguments are pence. The measured batch used ten parallel five-seed shards only for wall-clock time; seeds are independent, so these serial seeds-1-50 commands produce the same run data. The common sensible-player settings are `--target-pence 3670000 --careful on --careful-cushion-bps 1500`.
+
+Section 2, the documented sensible player:
+
+```sh
+node scripts/leanBank.ts --seeds 1-50 --label sensdoc-coff --json --target-pence 3670000 --careful on --careful-cushion-bps 1500 --savings-cut-rate-bps 150 --savings-cut-deposits-pence 25000000
+```
+
+Section 3 uses this template once per row, adding `--current on` for the current-account row:
+
+```sh
+node scripts/leanBank.ts --seeds 1-50 --label <row> --json --target-pence 3670000 --careful on --careful-cushion-bps 1500 <strategy-args> [--current on]
+```
+
+| Row      | `<strategy-args>`                                  |
+| -------- | -------------------------------------------------- |
+| fixed200 | `--savings-rate-bps 200`                           |
+| match    | `--savings-strategy match`                         |
+| minus25  | `--savings-strategy minus --savings-margin-bps 25` |
+| minus50  | `--savings-strategy minus --savings-margin-bps 50` |
+| minus75  | `--savings-strategy minus --savings-margin-bps 75` |
+| fixed150 | `--savings-rate-bps 150`                           |
+| fixed100 | `--savings-rate-bps 100`                           |
+
+Fix A is the same three strategy rows — fixed200, match and minus50 — with this added argument:
+
+```sh
+--rival-rules savingsMinBps=200
+```
+
+Fix B used the same three rows after applying the throwaway reserve-rate patch described in section 4 and rebuilding `@reserve/sim`. The patch is intentionally absent from this tree, exactly as the brief requires; the measurement commands are otherwise identical, with `fixb-` labels. The baseline sim was restored and rebuilt afterwards.
+
+The playtest probe was:
+
+```sh
+node scripts/leanBank.ts --seeds 451269891-451269891 --label playtest-probe --json --target-pence 3670000 --careful on --careful-cushion-bps 1500 --savings-rate-bps 200 --current on
+```
+
+### Where the "Why" figures were wrong
+
+- The £70/day was not merely "mostly" current-account money: every positive penny of net parking earnings had to be current-account money, because savings at the reserve rate cannot earn a positive spread. Savings was a small cost once cash outside reserves is accounted for.
+- "Savings money parked at 2% against a 2% reserve rate should earn nothing" is correct for the reserve-backed portion, but too clean for the whole pile: vault, drawer, carried and transit portions earn nothing while still costing savings interest, so the savings contribution is slightly negative.
+- Castlegate going below the reserve rate is not an occasional edge case under the actual sensible player. It is 29.2% of days, with weak-economy episodes running as long as 73 days when the player's own price prevents competitive recovery.
+- The implied danger — parking removing the reason to lend — is not borne out. The spread is real but small; net lending yield is several times larger, and the large idle pile is caused by loan demand running out rather than by reserves being the better asset.
