@@ -8,7 +8,6 @@ import {
   MAX_LOAN_RATE_BPS,
   MAX_SAVINGS_RATE_BPS,
   MIN_LOAN_RATE_BPS,
-  RIVAL_LOAN_RATE_BPS,
   SAVINGS_RATE_STEP_BPS,
   toMoney,
   type LoanRisk,
@@ -107,6 +106,7 @@ import {
 import type { GameController } from './gameController';
 import {
   castlegateLendingText,
+  rivalLendingToYouText,
   inMarketBorrowersText,
   loanCapWipeOutWarning,
   applicationResultLabel,
@@ -2128,6 +2128,13 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                     {formatMoney(toMoney(snapshot.rivalCurrentAccountFeePence))} weekly
                   </dd>
                 </div>
+                <div>
+                  <dt>Castlegate loan rates</dt>
+                  <dd>
+                    {formatRateBps(snapshot.rivalLoanRatesBps.low)} low /{' '}
+                    {formatRateBps(snapshot.rivalLoanRatesBps.medium)} medium
+                  </dd>
+                </div>
                 {snapshot.rivalOffer !== null && (
                   <div>
                     <dt>Castlegate offer</dt>
@@ -2290,7 +2297,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                 </div>
                 <div>
                   <dt>Rival rate</dt>
-                  <dd>{formatRateBps(RIVAL_LOAN_RATE_BPS)}</dd>
+                  <dd>{formatRateBps(snapshot.rivalLoanRatesBps.low)} from</dd>
                 </div>
                 <div>
                   <dt>Local economy</dt>
@@ -2426,7 +2433,7 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                   </div>
                 );
               })}
-              <small>
+              <small className="panel-hint">
                 The low rate is what the town sees advertised:{' '}
                 {inMarketBorrowersText(
                   snapshot.inMarketBorrowers,
@@ -2434,10 +2441,17 @@ export function Hud({ controller, onMainMenu, onChooseSave }: HudProps) {
                 )}
                 . Rates must stay low &lt;= medium &lt;= high in 0.25% steps.
               </small>
-              <small>
+              <small className="panel-hint">
                 {castlegateLendingText(
                   snapshot.castlegateLending.count,
                   snapshot.castlegateLending.outstandingPence,
+                )}
+                .
+              </small>
+              <small className="panel-hint">
+                {rivalLendingToYouText(
+                  snapshot.rivalLendingToYou.count,
+                  snapshot.rivalLendingToYou.outstandingPence,
                 )}
                 .
               </small>

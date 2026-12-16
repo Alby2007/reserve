@@ -178,11 +178,15 @@ nothing or very little and a few recover much more, but never more than the writ
 player sets three loan rates — low, medium and high risk, always ordered low ≤ medium ≤ high —
 plus a per-band loan cap, strictness and the minimum reserve. The Lending panel warns when a
 cap accepted by the current strictness exceeds the bank's own money; it does not block lending. The low rate is the advertised "from" rate the town
-uses when deciding whether to come in; the panel counts the borrowers currently in the market
-at that rate against everyone who would ever borrow — most of the town never does at any rate, so
-raw population would read as untapped when the market is saturated — and totals how much of the loan book
+uses when deciding whether to borrow at all; the panel counts the borrowers currently in the market
+— a resident enters the market when either bank's advertised low rate is within reach, since a
+borrower compares the cheapest money in town against what they will personally pay — against
+everyone who would ever borrow. Most of the town never does at any rate, so
+raw population would read as untapped when the market is saturated. The panel also totals both
+directions of the cross-lending the choice produces: how much of the bank's own loan book
 is lent to
-residents who still bank with Castlegate, since affiliation never gates applications. After the interview and the bank's strictness/reserve
+residents who still bank with Castlegate, since affiliation never gates applications, and how much
+Castlegate lends to the bank's own customers. After the interview and the bank's strictness/reserve
 checks, the applicant is quoted their decision band's rate; a prior defaulter is always quoted
 high. If the quote is above what they will personally accept, they decline the terms, no loan
 is made, and they cool off for 14 days. There are no collections controls. Early repayment, player decisions on individual applications and other loan types are
@@ -195,12 +199,31 @@ hidden individual rate threshold drawn triangularly around the rival
 rate. Hidden creditworthiness shifts that tolerance upward by +150bps for medium-risk and
 +600bps for high-risk borrowers (clamped at the 2,000bps command maximum), because riskier
 borrowers have fewer alternatives; this is a deterministic transform, not another random draw.
-A flagged resident is in the market while the advertised low rate is at or below their effective threshold, and
+A flagged resident is in the market while the cheaper of the two advertised low rates is at or below their effective threshold, and
 each in-market resident independently decides whether today is the day they apply — so demand
-is lumpy and uncertain even at a fixed rate. Which bank they use for their savings never
-enters it: Castlegate's customers apply at the player's bank exactly as the player's own
-customers do. Taking a loan removes the borrower from the
-market; repaid borrowers return after a cooling-off that starts from 90 days scaled by
+is lumpy and uncertain even at a fixed rate.
+
+Castlegate lends too. The society interviews its applicants off-screen with a journeyman's
+accuracy — right about half the time, where the player's officer varies — applies its own
+cautious rule of lending only to applicants it reads as low or medium risk, and remembers:
+its own high reads bind it for the same ninety days. The two banks' records are separate —
+Castlegate never sees the player's assessments and the player never sees its — so a borrower
+turned away at one bank is a fresh face at the other, and some of them cross the street: a
+resident whose application fails at one bank sometimes tries the other soon after, the more
+impatient and bargain-minded ones much more readily than the loyal. The society's rates are
+its own, a low and a medium band keyed to the town, opening a half point above the player's
+default — a sleepy society pricing in its caution, and the level measurement settled on; it lends the same amounts on the same terms, its borrowers are hit by the same
+livelihood shocks, and it never runs out of money and never fails. It is not a person: the
+interview is a decision, a bookkeeping entry and nothing else — no queue, no desk, no
+complaint when it says no.
+
+Which bank an applicant walks into is a choice, not a coin flip. The borrower weighs the
+advertised lowest-band rates first — cheaper money pulls, and the bargain-hunter feels the
+pull far more strongly than anyone else — then everything else: people stick with their own
+bank, the loyal most of all; the bank the town trusts draws the worriers; and the impatient
+go where the queue moves faster. The player only ever sees the ones who chose them: the rest
+walk into Castlegate's part of the woods and are decided there. A loan at either bank removes
+the borrower from the market entirely; repaid borrowers return after a cooling-off that starts from 90 days scaled by
 personality (loyal borrowers return sooner), by relationship (each successive repaid loan shortens
 it) and by the town economy on the repayment day, rounded to whole days and bounded between
 21 and 120 days — the average first return is about 55 days in a steady economy; applicants who decline the quoted
@@ -227,12 +250,15 @@ appears in the UI, player-facing exports or logs. The interview never reveals cr
 officer's assessment is noisy evidence, right only about six times in ten and wrong in both
 directions, no matter how often the same person applies. What the bank shows everywhere is the
 assessment, never the truth. And the bank never forgets: every past assessment and every loan
-outcome is remembered per borrower and shown inline in the application log. The memory belongs
+outcome is remembered per borrower — per bank, each bank's file its own — and the player's file
+is shown inline in the application log. The memory belongs
 to the person, not the product: a saver who later applies for a loan is underwritten with
 everything the bank already knows, and a borrower who opens an account afterwards is the same
 face at the counter with the same record behind them. The memory binds,
 too: under normal and strict lending, anyone this bank has rated high risk within the last
-ninety days is treated as high risk whatever today's interview says — one lucky re-interview
+ninety days is treated as high risk whatever today's interview says — the file is the bank's
+own: a high read in Castlegate's memory is no evidence here, exactly as the player's file is
+invisible to the society — one lucky re-interview
 no longer washes a bad record clean, and the application log says so ("Declined: rated high
 risk on day 40"). Loose lending never consults the memory. Defaulters return
 to the market after two years — but the bank remembers, and a prior defaulter is treated as
@@ -347,12 +373,20 @@ but only when the player is winning on price: it raises its savings rate a quart
 if the player pays more, and cuts its fee 25p only if the player charges less — losing on
 service alone it holds. When the pressure is off it eases back toward its normal 2% and £1 a
 step at a time in any economy, and a comfortable society in a weak economy shaves a little
-more cost, within 1% to 3.5% and 50p to £2. Occasionally it runs a saver offer —
+more cost, within 1% to 3.5% and 50p to £2. The same
+seasonal meeting judges its lending: when more of its own customers borrowed at the player's
+bank than the reverse and the player's advertised rate undercuts it, it may cut the low band —
+the frontline rate the comparison is fought over — a quarter point, while the medium band
+moves only through the easing and weak-economy rules — easing lifts a band sitting below its
+normal rate, and a soft or slump economy lets it price in a step of risk premium, no more, so
+a careful spell never walks the price away; each band is its own price and moves at
+most one step, within its own bounds. Occasionally it runs a saver offer —
 the normal rate plus a point for a fortnight — which tempts the player's own savers toward
 leaving or moving part of their money but means nothing to people joining. While an offer runs the Bank panel counts it: the rate line names the offer and compares the player's rate with it rather than the normal rate, and the line about what is pushing savers away can name the offer itself, because both lines are about people leaving and leavers are what the offer tempts. Bargain-hunting
 savers facing a gap of at least half a point move a quarter to a half of their balance to
 Castlegate in an ordinary withdrawal visit, the account staying open, at most once a fortnight
-each. The Town panel shows Castlegate's current prices and any offer, a season summary line and
+each. The Town panel shows Castlegate's current prices — savings rate, weekly fee
+and the two advertised loan rates — and any offer, a season summary line and
 the town log: joins, closures, part moves and the society's own moves, each with the day and a
 short reason worked out from whatever drove it — or, when nothing drove it, no reason at all,
 because people sometimes just move. The season summary only names a reason when more people

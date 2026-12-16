@@ -233,7 +233,7 @@ describe('the town register', () => {
         assessments: [],
         creditOutcomes: [],
         coolingUntilDay: null,
-        defaulted: false,
+        lastLoanSetback: null,
       });
     }
     stepDays(world, 60);

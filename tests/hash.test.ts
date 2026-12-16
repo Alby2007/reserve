@@ -113,61 +113,72 @@ import {
 //   stripped-world pin, is a same-version regression pin recaptured at the
 //   register milestone and verified deterministic across runs.
 //
+// Castlegate-lends milestone: the society lends off-screen and residents
+// choose a lender, so the fifty-tick windows diverge from their first ticks
+// and even fresh worlds carry the new state shape — per-band rival rates,
+// the society's empty loan book, the lender-choice stream and lender-tagged
+// memory. Every pin was re-captured at this milestone, then re-captured once
+// more at the milestone's final tuning (the society's normal rates moved
+// with measurement — the rates live in town data, so a fresh world's hash
+// moves with them). The rival-stripped pins did not move at the re-tuning:
+// the strip removes the rate state along with the book, evidence the strip
+// cascade is complete.
+//
 // The stripped-world tests therefore pin the exact output of each current
 // strip cascade for this version only. They catch drift in either the world or
 // the strip helper; they do not claim reproduction of any pre-register hash.
 describe('hashWorld pinned values', () => {
   it('hashes a fresh seed-1 world to the pinned value', () => {
-    expect(hashWorld(createWorld({ seed: 1 }))).toBe('92df01715bd391e9');
+    expect(hashWorld(createWorld({ seed: 1 }))).toBe('6947c6be4b0dc506');
   });
 
   it('hashes a stepped seed-1 world to the pinned value', () => {
     const world = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(world);
-    expect(hashWorld(world)).toBe('6c3eaeeeb5b81250');
+    expect(hashWorld(world)).toBe('37015bb020c2b731');
   });
 
   it('pins the hash with the money figures stripped', () => {
-    expect(hashWorld(stripMoneyFiguresState(createWorld({ seed: 1 })))).toBe('67929e7c31c5d841');
+    expect(hashWorld(stripMoneyFiguresState(createWorld({ seed: 1 })))).toBe('f01d8cbc4cba9362');
     const stepped = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(stepped);
-    expect(hashWorld(stripMoneyFiguresState(stepped))).toBe('f0de365ed8b11df8');
+    expect(hashWorld(stripMoneyFiguresState(stepped))).toBe('7b021a4b98069a2d');
   });
 
   it('pins the hash with the rival state stripped', () => {
-    expect(hashWorld(stripRivalState(createWorld({ seed: 1 })))).toBe('8d2f58d4116c12a2');
+    expect(hashWorld(stripRivalState(createWorld({ seed: 1 })))).toBe('835ba74e060ba2e2');
     const stepped = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(stepped);
-    expect(hashWorld(stripRivalState(stepped))).toBe('d697dfdd3d30f753');
+    expect(hashWorld(stripRivalState(stepped))).toBe('d9546e287807d34f');
   });
 
   it('pins the hash with the livelihood state stripped', () => {
-    expect(hashWorld(stripLivelihoodState(createWorld({ seed: 1 })))).toBe('0033292cb36db664');
+    expect(hashWorld(stripLivelihoodState(createWorld({ seed: 1 })))).toBe('bc23addc328ca190');
     const stepped = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(stepped);
-    expect(hashWorld(stripLivelihoodState(stepped))).toBe('bee0281a9146f287');
+    expect(hashWorld(stripLivelihoodState(stepped))).toBe('c819743fcd9d3a57');
   });
 
   it('pins the hash with the bank-run state stripped', () => {
-    expect(hashWorld(stripBankRunState(createWorld({ seed: 1 })))).toBe('a2cbed000f8fc44a');
+    expect(hashWorld(stripBankRunState(createWorld({ seed: 1 })))).toBe('c04553068b3da43e');
     const stepped = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(stepped);
-    expect(hashWorld(stripBankRunState(stepped))).toBe('6797899db515e861');
+    expect(hashWorld(stripBankRunState(stepped))).toBe('d7059bd0ae8c6139');
   });
 
   it('pins the hash with the lender state stripped', () => {
-    expect(hashWorld(stripEmergencyLenderState(createWorld({ seed: 1 })))).toBe('4440466731885ae3');
+    expect(hashWorld(stripEmergencyLenderState(createWorld({ seed: 1 })))).toBe('dc1b91d2156a98f7');
     const stepped = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(stepped);
-    expect(hashWorld(stripEmergencyLenderState(stepped))).toBe('f8eb1fa8587c54e6');
+    expect(hashWorld(stripEmergencyLenderState(stepped))).toBe('1fcfc92c20814a46');
   });
 
   it('pins the hash with the insolvency state stripped', () => {
     const fresh = stripInsolvencyState(createWorld({ seed: 1 }));
-    expect(hashWorld(fresh)).toBe('649b5c346d82a6d4');
+    expect(hashWorld(fresh)).toBe('e8d1d13a9873b700');
     const stepped = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(stepped);
-    expect(hashWorld(stripInsolvencyState(stepped))).toBe('ad7ef6926faac42f');
+    expect(hashWorld(stripInsolvencyState(stepped))).toBe('1104f4007fe671cf');
   });
 
   it('pins the hash with the insolvency cascade and regulator flag stripped', () => {
@@ -179,9 +190,9 @@ describe('hashWorld pinned values', () => {
       delete clone['regulatorEnabled'];
       return clone;
     };
-    expect(hashWorld(strip(createWorld({ seed: 1 })) as never)).toBe('c4e5867cb031afea');
+    expect(hashWorld(strip(createWorld({ seed: 1 })) as never)).toBe('5aa602497a9f2566');
     const stepped = createWorld({ seed: 1 });
     for (let index = 0; index < 50; index += 1) step(stepped);
-    expect(hashWorld(strip(stepped) as never)).toBe('8afa55cbbd28d781');
+    expect(hashWorld(strip(stepped) as never)).toBe('8c306fa31807f611');
   });
 });

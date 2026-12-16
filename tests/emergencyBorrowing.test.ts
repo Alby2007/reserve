@@ -49,22 +49,33 @@ import { paceBankCommands } from '../scripts/paceBank.ts';
 // points inside the arrival-to-opening window (three of fifteen: 1:day4,
 // 4:day1 and 4:day4 in every ladder) moved; the other twelve pins are
 // bit-identical to the migration's captures.
+// Castlegate-lends milestone: the society now lends off-screen and in-market
+// residents choose a lender, so loan demand splits from the first day and
+// credit memory entries carry lender tags. Behaviour diverges genuinely and
+// pervasively — every capture point in the ladder moves, with no selective
+// subset to point at. Re-captured with exactly this scenario and stripping
+// pipeline; within-version regression pins, not cross-version evidence.
+// Castlegate-lends final tuning: the society's normal rates settled at
+// 7.5%/9.5% after the measurement programme, which changes its acceptance
+// behaviour and therefore the resident-level memory state the strip leaves
+// in place — every capture point moves again. Re-captured with exactly this
+// scenario and stripping pipeline; still within-version regression pins.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  '1:day1': 'cb1f13f215c36d29',
-  '1:day2': '682afc397776d5d9',
-  '1:day3': '8ce183b4c797e810',
-  '1:day4': '07995f4bd74c069b',
-  '1:day5': 'd34ae2fe5f92f4cc',
-  '4:day1': '38e638ac4c82e450',
-  '4:day2': '822585528331cc53',
-  '4:day3': 'de97bdde1bd7a529',
-  '4:day4': 'c1fbd94d564a1fc5',
-  '4:day5': '81dc6ec0286d5287',
-  '3:day1': '5aee493bb835cc72',
-  '3:day2': 'ba210ff28c81e0a5',
-  '3:day3': '9f87934794d76dac',
-  '3:day4': '86912110cb60662c',
-  '3:day5': '8361b20d63e24286',
+  '1:day1': 'ff40d334530cfcbf',
+  '1:day2': '0c0122237fe0bd38',
+  '1:day3': '183664ce5a5ff093',
+  '1:day4': 'dd27f54e637b4c88',
+  '1:day5': '613a63b9350ab84b',
+  '4:day1': '8788d22e330bd223',
+  '4:day2': '1e14ea5ecb33c15c',
+  '4:day3': '048633c0ec96b753',
+  '4:day4': 'cadfd521a7d59f69',
+  '4:day5': '152fdab204fa014a',
+  '3:day1': '7fbe454b4d4713ea',
+  '3:day2': 'a59dccd31f526620',
+  '3:day3': 'c5736319bab113c1',
+  '3:day4': '3a99fdbd02b7ac76',
+  '3:day5': 'fa1e108b25a9b77d',
 };
 
 function send(world: World, command: Command): SimEvent[] {

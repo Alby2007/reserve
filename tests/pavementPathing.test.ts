@@ -151,10 +151,21 @@ describe('pavement pathing on High Street', () => {
 
   it('gathers people at the walled west edge who then give up and leave', () => {
     const world = highStreetWorld();
+    // The crowd this test needs is mostly loan demand, and at level rates the
+    // lender choice sends most of it to Castlegate off-screen — the pavement
+    // barely fills. Pricing well under the society makes the rate term
+    // dominate the choice, so the demand walks into this branch again and the
+    // wall has something to gather.
+    send(world, { type: 'loans.set-rate', rateBps: 400 });
     wallWestEdge(world);
     let maxWaiting = 0;
     let sawWaitingAtInnerEdge = false;
-    for (let tick = 0; tick < 1500; tick += 1) {
+    // The window ends in the quiet hour before day two opens (tick 1400 is
+    // 7:20am): everyone day one gathered has long since given up — patience
+    // is tens of ticks — and no new arrival has set off yet, so the empty
+    // pavement below proves drainage rather than a lucky gap in the spawn
+    // stream at the measurement boundary.
+    for (let tick = 0; tick < 1400; tick += 1) {
       step(world);
       const waiting = world.branches[0].customers.filter(
         (customer) => customer.x < 0 && customer.status !== 'leaving',
@@ -213,7 +224,12 @@ describe('pavement pathing on High Street', () => {
     // otherwise makes the larger borrower crowd change this unrelated fixture.
     send(world, { type: 'service.set', service: 'personal-loans', enabled: false });
     fundAccounts(world, 10, 1_000_000);
-    for (let tick = 0; tick < 1500; tick += 1) {
+    // Three full days: day-one traffic is only the thin per-account holder
+    // rolls — joiner and leaver visits first flow after the opening midnight —
+    // and a short window can come up empty now that the in-market share of the
+    // per-tick stream is larger. The length is what proves traffic really did
+    // exercise the bottom-edge abstraction below.
+    for (let tick = 0; tick < 3 * 1440; tick += 1) {
       step(world);
       for (const customer of world.branches[0].customers) {
         // Nobody ever walks off-plot columns; everyone spawns on the bottom row.

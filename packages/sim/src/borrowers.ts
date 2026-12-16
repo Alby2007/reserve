@@ -27,16 +27,23 @@ export interface LoanRatesBps {
   high: number;
 }
 
-/** One dated interview assessment — noisy evidence, kept forever. */
+/** One dated interview assessment — noisy evidence, kept forever. Entries
+ * are tagged with the bank whose file they sit in: banks never see each
+ * other's records, so every memory read filters by lender. */
 export interface CreditAssessment {
   day: number;
   risk: LoanRisk;
+  lender: 'you' | 'castlegate';
 }
 
-/** One completed loan outcome — repaid or defaulted, kept forever. */
+/** One completed loan outcome — repaid or defaulted, kept forever. The
+ * lender tag is which bank's loan it was: the strictness override reads only
+ * the bank's own; the resident's cooling-off counts both, because the
+ * borrower knows their whole history. */
 export interface CreditOutcome {
   day: number;
   outcome: 'repaid' | 'defaulted';
+  lender: 'you' | 'castlegate';
 }
 
 /**
@@ -141,24 +148,44 @@ export function drawAssessment(prng: PrngState, truth: LoanRisk, accuracy = 50):
 
 /**
  * The day of the borrower's most recent high-risk assessment inside the
- * underwriting memory window, or null when nothing binds. Pure and draw-free:
- * reads only the bank's own recorded assessments — never the hidden truth —
+ * underwriting memory window for one lender, or null when nothing binds.
+ * Pure and draw-free: reads only that bank's own recorded assessments —
+ * never the hidden truth, never the other bank's file —
  * counting a rating exactly BORROWER_HIGH_RISK_MEMORY_DAYS old as still in
  * memory and anything older as forgotten. Assessments newer than `day` are
  * ignored, so a past decision can be reconstructed exactly as it was made.
  */
 export function recentHighRiskAssessmentDay(
-  borrower: { assessments: readonly { day: number; risk: LoanRisk }[] },
+  borrower: {
+    assessments: readonly { day: number; risk: LoanRisk; lender: 'you' | 'castlegate' }[];
+  },
   day: number,
+  lender: 'you' | 'castlegate' = 'you',
 ): number | null {
   let latest: number | null = null;
   for (const assessment of borrower.assessments) {
+    if (assessment.lender !== lender) continue;
     if (assessment.risk !== 'high') continue;
     if (assessment.day > day) continue;
     if (day - assessment.day > BORROWER_HIGH_RISK_MEMORY_DAYS) continue;
     if (latest === null || assessment.day > latest) latest = assessment.day;
   }
   return latest;
+}
+
+/**
+ * Whether this bank's own records hold a default against the borrower. The
+ * strictness override — a prior defaulter is always treated as high risk —
+ * reads this per lender: defaulting Castlegate does not mark you in your
+ * bank's file, and vice versa. Pure and draw-free.
+ */
+export function hasDefaultedWith(
+  borrower: { creditOutcomes: readonly { outcome: string; lender: 'you' | 'castlegate' }[] },
+  lender: 'you' | 'castlegate',
+): boolean {
+  return borrower.creditOutcomes.some(
+    (entry) => entry.outcome === 'defaulted' && entry.lender === lender,
+  );
 }
 
 /**

@@ -117,7 +117,6 @@ export {
   EMERGENCY_SECURITY_SHARE_MEDIUM_BPS,
   EMERGENCY_BORROWING_PENALTY_BPS,
   EMERGENCY_BORROWING_STEP_PENCE,
-  RIVAL_LOAN_RATE_BPS,
   STAFF_RARITY_MEAN_RATING_BANDS,
   STAFF_RARITY_WEIGHT_BPS,
   STAFF_CANDIDATE_EXPIRY_DAYS,
@@ -325,6 +324,7 @@ export {
   drawMeans,
   drawRateThresholdBps,
   effectiveRateThresholdBps,
+  hasDefaultedWith,
   recentHighRiskAssessmentDay,
   clampRepaymentCoolingOffDays,
   repaymentCoolingOffDays,
@@ -378,15 +378,37 @@ export {
   type LivelihoodShockState,
 } from './livelihoods.js';
 export {
+  applyLoanReviewMove,
   forceRivalOffer,
+  loanReviewDecision,
   reviewDecision,
   reviewIsLosing,
   rivalSavingsRateForLeavers,
   TOWN_RIVALS,
+  type RivalLoan,
+  type RivalLoanApplication,
   type RivalOffer,
   type RivalState,
   type RivalTerms,
 } from './rival.js';
+export {
+  decideRivalLoanApplication,
+  processRivalLoansMidnight,
+  rivalLoansOutstandingPence,
+  RIVAL_INTERVIEW_ACCURACY,
+} from './rivalLending.js';
+export {
+  chooseLender,
+  chooseLenderForDemand,
+  lenderChoiceProbability,
+  lenderScoreDifference,
+  LENDER_CHOICE_RIVAL_SERVICE,
+  LENDER_CHOICE_TRUST_NEUTRAL,
+  LENDER_CHOICE_TRUST_SCALE,
+  LENDER_CHOICE_WEIGHTS,
+  LENDER_RETRY_CHANCE,
+  type LenderChoiceView,
+} from './lenderChoice.js';
 export {
   driverMentionPhrase,
   joinerLogText,

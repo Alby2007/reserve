@@ -29,7 +29,7 @@ function makeResident(index: number, flagged: boolean): Resident {
     assessments: [],
     creditOutcomes: [],
     coolingUntilDay: null,
-    defaulted: false,
+    lastLoanSetback: null,
   };
 }
 

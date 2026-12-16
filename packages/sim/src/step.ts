@@ -4,6 +4,7 @@ import { processCashCycle, processRushDeliveries } from './cashShipments.js';
 import { processBorrowFlagMidnight } from './residents.js';
 import { processLivelihoodShocksMidnight } from './livelihoods.js';
 import { processLoanRecoveriesMidnight, processLoansMidnight } from './loans.js';
+import { processRivalLoansMidnight } from './rivalLending.js';
 import { processCustomersTick, rollCustomerDailyFigures, spawnBankArrivals } from './customers.js';
 import { rollMoneyFigures } from './moneyFigures.js';
 import { processStaffTick } from './staff.js';
@@ -46,6 +47,9 @@ export function step(world: World): SimEvent[] {
     )) {
       events.push({ ...shockEvent, tick: world.tick, day: worldTimeAtTick(world.tick).day });
     }
+    // Castlegate's book first: its extra checks must fire before the shared
+    // one-shot cleanup inside the player's processing drops them.
+    processRivalLoansMidnight(world);
     const loanWriteOff = processLoansMidnight(world);
     if (loanWriteOff !== null) events.push(loanWriteOff);
     processBorrowFlagMidnight(world);

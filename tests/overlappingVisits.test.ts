@@ -208,7 +208,6 @@ describe('overlapping visits for one account', () => {
     let withdrawRefusedDelta = 0;
     let missedWithdrawalSeen = false;
     const refusedBefore = world.customerFiguresToday.withdrawalsRefused;
-    const withdrawnBefore = world.customerFiguresToday.withdrawn;
     const closedPenceBefore = world.town.depositMovementToday[account.product].closedPence;
     let closedPencePaid: number | null = null;
     const endTick = world.tick + 2 * 1440;
@@ -255,7 +254,12 @@ describe('overlapping visits for one account', () => {
         if (!world.savingsAccounts.some((candidate) => candidate.id === account.id)) {
           accountClosed = true;
           withdrawRefusedDelta = world.customerFiguresToday.withdrawalsRefused - refusedBefore;
-          paidTotal = world.customerFiguresToday.withdrawn - withdrawnBefore;
+          // What this account paid out, measured on the account itself: the
+          // window never crosses midnight and a leaving account draws no
+          // routine visits, so every balance movement is a counter payout.
+          // The branch-wide withdrawn figure cannot serve here — it mixes in
+          // every other holder's organic withdrawal in the same window.
+          paidTotal = originalBalance - account.balance;
           closedPencePaid =
             world.town.depositMovementToday[account.product].closedPence - closedPenceBefore;
           break;

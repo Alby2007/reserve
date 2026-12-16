@@ -659,6 +659,12 @@ button.header-slot-row {
   color: #aab7ad;
 }
 
+.panel-hint {
+  display: block;
+  margin-top: 0.45rem;
+  color: #aab7ad;
+}
+
 .panel-form {
   margin-top: 0.55rem;
 }

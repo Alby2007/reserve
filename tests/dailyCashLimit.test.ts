@@ -283,24 +283,71 @@ describe('the limit at the counter', () => {
   });
 
   it('caps a booked collection and rolls the remainder without refusing', () => {
-    const world = fixtureWorld({ balancePence: 500_000, notice: true, leaving: true });
+    // £3,000: comfortably above the £2,000 notice threshold, and six £500
+    // instalments — few enough that a collection occasionally unserved at
+    // closing (a service-duration coin flip, nothing to do with the cap) can
+    // cost a day without breaking the window. The fixture began at £5,000 and
+    // ten instalments, which passed or failed on exactly that coin flip.
+    const world = fixtureWorld({ balancePence: 300_000, notice: true, leaving: true });
     stepToMinute(world, 8 * 60);
     injectLeaverVisit(world);
     const branch = getActiveBranch(world);
-    // Book first with the limit OFF: the £5,000 closure is above the £2,000 threshold.
+    // Book first with the limit OFF: the £3,000 closure is above the £2,000 threshold.
     const booked = stepUntil(world, () => branch.withdrawalBookings.length > 0, 2 * 1440);
     expect(booked).toBe(true);
     enableLimit(world, 50_000);
-    const startingRefusals = world.customerFiguresToday.withdrawalsRefused;
-    // The collection pays at most £500 a day and rolls the rest without ever
-    // counting a refusal; the account closes once the instalments reach zero.
-    const closed = stepUntil(
-      world,
-      () => !world.savingsAccounts.some((a) => a.id === 'account-1'),
-      12 * 1440,
-    );
+    // Witness every tick: black-box stepping can neither prove the cap's
+    // signature nor count refusals, because the refusal figure resets at
+    // midnight. The cap's signature is a sequence of balance drops of at most
+    // £500 while the booking survives and rolls forward.
+    let cappedPayments = 0;
+    let cumulativeRefusals = 0;
+    let sawRollForward = false;
+    const drops: number[] = [];
+    let lastLimited = world.customerFiguresToday.withdrawalsLimited;
+    let lastRefusals = world.customerFiguresToday.withdrawalsRefused;
+    let closed = false;
+    const end = world.tick + 12 * 1440;
+    while (world.tick < end) {
+      const before = world.savingsAccounts.find((a) => a.id === 'account-1')?.balance;
+      step(world);
+      const account = world.savingsAccounts.find((a) => a.id === 'account-1');
+      const limitedNow = world.customerFiguresToday.withdrawalsLimited;
+      const refusalsNow = world.customerFiguresToday.withdrawalsRefused;
+      if (limitedNow > lastLimited) {
+        cappedPayments += limitedNow - lastLimited;
+        if (before !== undefined && account !== undefined) {
+          drops.push(Number(before) - Number(account.balance));
+        }
+        if (
+          account !== undefined &&
+          branch.withdrawalBookings.some(
+            (booking) => booking.collectDay > worldTimeAtTick(world.tick).day,
+          )
+        ) {
+          sawRollForward = true;
+        }
+      }
+      lastLimited = limitedNow;
+      // Increases accumulate; the midnight reset simply lowers the baseline.
+      if (refusalsNow > lastRefusals) cumulativeRefusals += refusalsNow - lastRefusals;
+      lastRefusals = refusalsNow;
+      if (account === undefined) {
+        closed = true;
+        break;
+      }
+    }
     expect(closed).toBe(true);
-    expect(world.customerFiguresToday.withdrawalsRefused).toBe(startingRefusals);
+    // The instalment path really ran: several capped payments, every one of
+    // them within the £500 cap, at least one at exactly the cap — a whole
+    // balance paid in one collection would close the account without any of
+    // this.
+    expect(cappedPayments).toBeGreaterThanOrEqual(4);
+    expect(drops.length).toBeGreaterThanOrEqual(4);
+    expect(Math.max(...drops)).toBeLessThanOrEqual(50_000);
+    expect(drops.some((drop) => drop === 50_000)).toBe(true);
+    expect(sawRollForward).toBe(true);
+    expect(cumulativeRefusals).toBe(0);
   });
 
   it('still refuses when a staffed counter cannot pay even the capped amount', () => {

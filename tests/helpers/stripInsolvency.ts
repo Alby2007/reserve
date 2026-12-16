@@ -43,15 +43,18 @@ export function stripLivelihoodState(world: World): World {
 
 /**
  * Removes the living-rival state plus everything `stripMoneyFiguresState`
- * removes: the town's `rival` record, `log` and
- * `rivalCurrentAccountFeePence`, and every account's `lastPartMoveDay`,
- * on top of the daily money figures. Nothing else.
+ * removes: the town's `rival` record — including, since Castlegate lends,
+ * the society's whole loan book, applications and lending tallies inside it
+ * — plus `log`, `rivalCurrentAccountFeePence` and the per-band
+ * `rivalLoanRatesBps`, and every account's `lastPartMoveDay`, on top of the
+ * daily money figures. Nothing else.
  */
 export function stripRivalState(world: World): World {
   const clone = stripMoneyFiguresState(world);
   delete (clone.town as unknown as Record<string, unknown>)['rival'];
   delete (clone.town as unknown as Record<string, unknown>)['log'];
   delete (clone.town as unknown as Record<string, unknown>)['rivalCurrentAccountFeePence'];
+  delete (clone.town as unknown as Record<string, unknown>)['rivalLoanRatesBps'];
   for (const account of clone.savingsAccounts) {
     delete (account as unknown as Record<string, unknown>)['lastPartMoveDay'];
   }

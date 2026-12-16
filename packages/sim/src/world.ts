@@ -289,6 +289,10 @@ export interface TownState {
   rivalName: string;
   rivalSavingsRateBps: number;
   rivalCurrentAccountFeePence: number;
+  /** Castlegate's live loan rates by band — low and medium only, since the
+   *  society never prices high risk. Starts at the town-data normal and
+   *  moves a quarter point at a time under the seasonal reviews. */
+  rivalLoanRatesBps: { low: number; medium: number };
   /** Castlegate's machinery: its own random stream, any running offer and the
    * season tallies its reviews judge. */
   rival: RivalState;
@@ -658,6 +662,11 @@ export interface World {
   /** Independent seeded stream for hidden borrower means and recovery inputs.
    * Keeping it separate preserves the legacy customer/town draw stream when lending is unused. */
   creditPrng: PrngState;
+  /** The dedicated stream for the resident lender choice: which bank an
+   *  applying resident picks, and whether a setback sends them to the other.
+   *  Dedicated so the choice never perturbs the town's or the bank's
+   *  randomness. */
+  lenderChoicePrng: PrngState;
   /** Independent seeded stream for person livelihoods: exactly one draw per
    * person created, so adding livelihoods reshuffled no existing randomness. */
   livelihoodPrng: PrngState;
@@ -863,6 +872,7 @@ export function createWorld(config: WorldConfig): World {
 
   const prng = createPrngState(config.seed);
   const creditPrng = createPrngState(config.seed ^ 0x85ebca6b);
+  const lenderChoicePrng = createPrngState(config.seed ^ 0x3c6ef372);
   const livelihoodPrng = createLivelihoodPrng(config.seed);
   const drawWeather = (): Weather => (nextPrng(prng) < 0.85 ? 'fine' : 'bad');
   const weather: WeatherState = { today: drawWeather(), tomorrow: drawWeather() };
@@ -876,6 +886,7 @@ export function createWorld(config: WorldConfig): World {
     tick: 0,
     prng,
     creditPrng,
+    lenderChoicePrng,
     livelihoodPrng,
     branches: [firstBranch],
     town: {
@@ -889,6 +900,10 @@ export function createWorld(config: WorldConfig): World {
       rivalName: TOWN_RIVALS.ashcombe.name,
       rivalSavingsRateBps: TOWN_RIVALS.ashcombe.savingsRateBps,
       rivalCurrentAccountFeePence: TOWN_RIVALS.ashcombe.currentAccountFeePence,
+      rivalLoanRatesBps: {
+        low: TOWN_RIVALS.ashcombe.loanLowRateBps,
+        medium: TOWN_RIVALS.ashcombe.loanMediumRateBps,
+      },
       rival: createRivalState(config.seed),
       log: [],
       trust: STARTING_TRUST,

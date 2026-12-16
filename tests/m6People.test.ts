@@ -356,8 +356,17 @@ describe('M6 part 3 mood', () => {
     addAccount(world, 'account-1', 'savings', 'ordinary', 45);
     addAccount(world, 'account-2', 'savings', 'ordinary', 70);
     addAccount(world, 'account-3', 'savings', 'ordinary', 80);
+    // Measure the rule's exact signature: the delta across the midnight
+    // processing, not absolute values. The fixture holders are real register
+    // residents, so organic walk-in serves (+5 within five minutes) can shift
+    // absolute moods in ways that depend on the demand streams and say nothing
+    // about this rule — the delta across midnight is immune because the branch
+    // is shut then and no serve can land inside the measured window.
+    stepToTick(world, 950);
+    const before = world.savingsAccounts.map((account) => account.mood);
     stepToTick(world, 960);
-    expect(world.savingsAccounts.map((account) => account.mood)).toEqual([46, 70, 80]);
+    const after = world.savingsAccounts.map((account) => account.mood);
+    expect(after.map((mood, index) => mood - (before[index] ?? Number.NaN))).toEqual([1, 0, 0]);
   });
 
   it('clamps mood to the 0 to 100 range', () => {
@@ -479,7 +488,12 @@ describe('M6 part 3 save and replay', () => {
     const restored = deserialise(serialise(world));
     expect(restored.savingsAccounts[0]?.person).toEqual(world.savingsAccounts[0]?.person);
     // Pin returned to 43 when this deposit fixture stopped enabling loans; it had drifted 43 -> 48 in the borrower-population milestone: creation-time pool
-    // generation consumes PRNG draws, shifting every downstream stream deterministically.
+    // generation consumes PRNG draws, shifting every downstream stream deterministically. The lender-choice milestone moved it back to 48: activation now
+    // reads the cheaper of the two banks' advertised rates, so more residents roll in-market each tick even with the service off, and the shifted stream had
+    // the fixture holder pay a quick day-1 visit (+5 served within five minutes at tick 280, +1 midnight recovery). The final-tuning milestone moves it
+    // back to 43: Castlegate's normal rates settled at 7.5%/9.5%, its acceptance narrowed, and the shifted streams no longer send the holder any day-1
+    // visit — 43 is exactly 42 + 1 midnight recovery with no serve, traced the same way. The mood value is incidental pinning; the round-trip fidelity
+    // this test names is proven by the equality assertions either way.
     expect(restored.savingsAccounts[0]?.mood).toBe(43);
     expect(restored.weather).toEqual(world.weather);
     expect(hashWorld(restored)).toBe(hashWorld(world));

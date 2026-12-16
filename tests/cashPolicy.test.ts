@@ -42,19 +42,31 @@ import { buildPaceBank } from '../scripts/paceBank.ts';
 // downstream sequence. The values below are fresh register-era captures of
 // exactly this scenario and stripping pipeline: within-version regression pins,
 // not cross-version evidence.
+// Castlegate-lends milestone: the society now lends off-screen and in-market
+// residents choose a lender, so loan demand splits from the first day. The
+// resident credit record is lender-tagged and carries the new setback state in
+// this projection even after the rival book itself is stripped. Behaviour and
+// hashed state therefore both diverge pervasively — every capture point in the
+// ladder moved. Re-captured with exactly this scenario and stripping pipeline;
+// Castlegate-lends final tuning: the society's normal rates settled at
+// 7.5%/9.5% after the measurement programme, which changes its acceptance
+// behaviour and therefore the resident-level memory state the strip leaves
+// in place — every capture point moves again. Re-captured with exactly this
+// scenario and stripping pipeline; still within-version regression pins.
+// within-version regression pins, not cross-version evidence.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  'edge-of-town:day1': 'ed0a780a393107a9',
-  'edge-of-town:day2': 'fb9a1d9835467235',
-  'edge-of-town:day3': '336dacfe92d2d538',
-  'edge-of-town:day4': '44adc65187c758d8',
-  'edge-of-town:day5': '42e9a36ae08f502d',
-  'edge-of-town:day6': 'ae977128c03b87e9',
-  'high-street:day1': '55dfb24d3b64c06b',
-  'high-street:day2': '2a66bb6f042e8605',
-  'high-street:day3': '6da3cd54ab782b7e',
-  'high-street:day4': '9870c051a6e14208',
-  'high-street:day5': 'cf3f9256ccc023b7',
-  'high-street:day6': 'ba076722c27eb79d',
+  'edge-of-town:day1': 'ac120659b426c33e',
+  'edge-of-town:day2': 'a26d454b3fea37b6',
+  'edge-of-town:day3': '4b3608dc2464336b',
+  'edge-of-town:day4': '8215b09b44ee2b0b',
+  'edge-of-town:day5': '196f340ae4d1e2c7',
+  'edge-of-town:day6': '354066fc098799ef',
+  'high-street:day1': 'c3a273ea257f5b25',
+  'high-street:day2': 'dcb662866705ed45',
+  'high-street:day3': '6c62e99923a8a829',
+  'high-street:day4': '94a3aa518318e4fd',
+  'high-street:day5': 'fe16296361678290',
+  'high-street:day6': '36f611ec93d005ec',
 };
 
 function send(world: World, command: Command): SimEvent[] {

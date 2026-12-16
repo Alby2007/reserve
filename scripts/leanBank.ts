@@ -46,6 +46,10 @@ interface HarnessConfig {
   adaptRival: boolean;
   minimumReservePence: number | null;
   loanRateBps: number | null;
+  /** Experiment lever: override Castlegate's initial advertised low-band
+   *  rate. Reviews may still move it from day 7 — the experiment reads the
+   *  pre-review window. */
+  rivalLoanLowBps: number | null;
   loanCapPence: number | null;
   savingsRateBps: number | null;
   savingsCutRateBps: number | null;
@@ -75,6 +79,8 @@ interface DaySnapshot {
   /** Town population: the constant on pre-register saves, the register's
    *  length after the town-register milestone. */
   population: number;
+  yourLoanCount: number;
+  castlegateLoanCount: number;
 }
 
 interface RunResult {
@@ -117,6 +123,26 @@ interface RunResult {
   }>;
   /** Castlegate's savings-rate moves, observed at the midnight they happen. */
   rivalRateMoves: Array<{ day: number; direction: 'raise' | 'cut'; rateBps: number }>;
+  /** Castlegate's loan-rate moves per band, observed the same way. */
+  rivalLoanRateMoves: Array<{
+    day: number;
+    band: 'low' | 'medium';
+    direction: 'raise' | 'cut';
+    rateBps: number;
+  }>;
+  /** The society's own loan applications: its half of the market. */
+  rivalApplications: Array<{
+    day: number;
+    result: string;
+    assessment: string;
+    reason: string | null;
+    borrowerId: string;
+    truth: string | null;
+  }>;
+  /** The advertised low-band rate each bank showed each day — what the
+   *  lender choice actually compared, so offline analysis can measure the
+   *  dearer-bank share without reconstructing it. */
+  dailyAdvertisedLowBps: Array<{ day: number; yours: number; castlegate: number }>;
   /** How often an offer started, observed at its first midnight. */
   rivalOffersStarted: number;
   /** Part-move drain: visits scheduled and the money they carried. */
@@ -166,6 +192,7 @@ function usage(): string {
     '  --adapt-rival on|off       match Castlegate rate rises above the own target (probe)',
     '  --minimum-reserve-pence N',
     '  --loan-rate-bps N            sets all three band rates',
+    '  --rival-loan-low-bps N       experiment: override Castlegate low band rate',
     '  --loan-cap-pence N             sets all three band caps',
     '  --savings-rate-bps N',
     '  --savings-cut-rate-bps N   after deposits pass the cut threshold',
@@ -210,6 +237,7 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     adaptRival: false,
     minimumReservePence: null,
     loanRateBps: null,
+    rivalLoanLowBps: null,
     loanCapPence: null,
     savingsRateBps: null,
     savingsCutRateBps: null,
@@ -290,6 +318,7 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     } else if (arg === '--minimum-reserve-pence') {
       config.minimumReservePence = parseInteger(value, arg);
     } else if (arg === '--loan-rate-bps') config.loanRateBps = parseInteger(value, arg);
+    else if (arg === '--rival-loan-low-bps') config.rivalLoanLowBps = parseInteger(value, arg);
     else if (arg === '--loan-cap-pence') config.loanCapPence = parseInteger(value, arg);
     else if (arg === '--savings-rate-bps') config.savingsRateBps = parseInteger(value, arg);
     else if (arg === '--savings-cut-rate-bps') {
@@ -386,6 +415,8 @@ function snapshot(world: World): DaySnapshot {
     depositsPence: getDepositsBalance(world),
     accounts: world.savingsAccounts.length,
     population: world.town.population,
+    yourLoanCount: world.loans.length,
+    castlegateLoanCount: world.town.rival.loans.length,
   };
 }
 
@@ -429,6 +460,9 @@ function configureWorld(world: World, config: HarnessConfig): void {
   }
   if (config.loanRateBps !== null) {
     send(world, { type: 'loans.set-rate', rateBps: config.loanRateBps });
+  }
+  if (config.rivalLoanLowBps !== null) {
+    world.town.rivalLoanRatesBps.low = config.rivalLoanLowBps;
   }
   if (config.loanCapPence !== null) {
     for (const band of ['low', 'medium', 'high'] as const) {
@@ -551,6 +585,23 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   const seenLogEntries = new Set<object>();
   let rivalOffersStarted = 0;
   let lastRivalRateBps = world.town.rivalSavingsRateBps;
+  const lastRivalLoanRatesBps = { ...world.town.rivalLoanRatesBps };
+  const rivalLoanRateMoves: Array<{
+    day: number;
+    band: 'low' | 'medium';
+    direction: 'raise' | 'cut';
+    rateBps: number;
+  }> = [];
+  const rivalApplications: Array<{
+    day: number;
+    result: string;
+    assessment: string;
+    reason: string | null;
+    borrowerId: string;
+    truth: string | null;
+  }> = [];
+  const seenRivalApplicationIds = new Set<string>();
+  const dailyAdvertisedLowBps: Array<{ day: number; yours: number; castlegate: number }> = [];
   let offerWasActive = world.town.rival.offer !== null;
   const applications: Array<{
     day: number;
@@ -723,6 +774,42 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
         });
         lastRivalRateBps = world.town.rivalSavingsRateBps;
       }
+      for (const band of ['low', 'medium'] as const) {
+        if (world.town.rivalLoanRatesBps[band] !== lastRivalLoanRatesBps[band]) {
+          rivalLoanRateMoves.push({
+            day: time.day,
+            band,
+            direction:
+              world.town.rivalLoanRatesBps[band] > lastRivalLoanRatesBps[band] ? 'raise' : 'cut',
+            rateBps: world.town.rivalLoanRatesBps[band],
+          });
+          lastRivalLoanRatesBps[band] = world.town.rivalLoanRatesBps[band];
+        }
+      }
+      for (const application of world.town.rival.loanApplications) {
+        if (seenRivalApplicationIds.has(application.id)) continue;
+        seenRivalApplicationIds.add(application.id);
+        rivalApplications.push({
+          day: application.day,
+          result: application.result,
+          assessment: application.assessment,
+          reason: application.reason,
+          borrowerId: application.borrowerId,
+          truth:
+            world.town.residents.find((candidate) => candidate.id === application.borrowerId)
+              ?.creditworthiness ?? null,
+        });
+      }
+      if (
+        dailyAdvertisedLowBps.length === 0 ||
+        dailyAdvertisedLowBps[dailyAdvertisedLowBps.length - 1]?.day !== time.day
+      ) {
+        dailyAdvertisedLowBps.push({
+          day: time.day,
+          yours: world.loanRatesBps.low,
+          castlegate: world.town.rivalLoanRatesBps.low,
+        });
+      }
       const offerActive = world.town.rival.offer !== null;
       if (offerActive && !offerWasActive) rivalOffersStarted += 1;
       offerWasActive = offerActive;
@@ -791,6 +878,9 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     writeOffs,
     applications,
     rivalRateMoves,
+    rivalLoanRateMoves,
+    rivalApplications,
+    dailyAdvertisedLowBps,
     rivalOffersStarted,
     partMoves,
     closures,

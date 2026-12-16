@@ -933,3 +933,128 @@ draw-order-identical by pinned A/B hashes — nor in joiner picking, which index
 than squaring the town. At the 2,500-person cap the cost scales roughly linearly with population.
 Saves grow ~530 KiB for the register itself — the price of 2,000 persistent identities, and the
 reason `SAVE_VERSION` moved without conversion.
+
+## Castlegate lends: two banks, one town of borrowers
+
+The change: Castlegate writes its own loan book off-screen — its own low and medium band
+rates in town data, its own per-bank memory of high reads, journeyman-accuracy interviews
+(50), the same terms and caps as the player — and every resident entering the loan market
+chooses a lender by the logit the brief specifies: rate, home bank, trust, service, weighted
+by personality, plus the per-draw preference noise. Cross-bank retry after rejection,
+per-personality. A loan at either bank removes the resident from the market; cooling-off is
+shared. The society reviews both bands at its seasonal meeting: competitive cuts on the low
+band when losing borrowers while undercut, easing back toward normal, and a weak-economy
+risk premium that never fires once a band already sits a step or more above its normal —
+the gate added after the first measurement showed the un-gated rule ratcheting the medium
+band upward every review.
+
+### Method
+
+Same harness as the memory measurement, extended: every application — the player's and
+Castlegate's — carries measurement-only attribution, plus daily advertised low-band rates,
+every rival rate move with direction and band, and day-30/60/120 snapshots of both loan
+books. Driven in parallel shards:
+
+    node scripts/underwritingMemoryMeasure.ts --repo <checkout> --seeds 1-50 --parallel 10 \
+      --out out.json -- --target-pence 3670000 --strictness normal --officer-accuracy 50 --label x
+
+"Main" is the pre-feature checkout at the register merge (cda6ca0) in a worktree — the
+branch point exactly. Runs at the standard £36,700 target, Normal strictness, officer
+accuracy 50, seeds 1-50 measured and 51-100 confirmed. The ±1-point rows override
+Castlegate's starting low band through the harness lever (`--rival-loan-low-bps`).
+
+### What the tuning settled, and why
+
+The brief suggests opening at or slightly below a high-street bank, so the first tuning
+priced the society's low band at 650 against the player's default 700. That tuning lost
+45% of the player's applications, far past the 25% the brief allows, and the brief's
+remedy is explicit: tune the society's normal rates or the home-bank weight. The
+experiment ladder, all at seeds 1-50:
+
+| row                                  | player applications | ratio to main | share@60 | move-days | money ratio | closures delta |
+| ------------------------------------ | ------------------- | ------------- | -------- | --------- | ----------- | -------------- |
+| main (no rival lending)              | 307.7               | 1.000         | —        | —         | 1.000       | 0              |
+| rival 650/850, original home weights | 169.4               | 0.551         | 41.8%    | 6.5       | 0.698       | +1             |
+| rival 725/925, home ×0.7             | 177.6               | 0.577         | 59.0%    | 8.0       | 0.939       | +8             |
+| rival 750/950, home ×0.5             | 189.7               | 0.617         | 60.7%    | 9.5*      | 0.795       | −2             |
+| rival 750/950, minimal home (final)  | 197.8               | 0.643         | 62.9%    | 5.3       | 0.957       | −1             |
+| rival 800/1000, minimal home         | 199.0               | 0.647         | 66.2%    | 7.0       | 0.897       | +1             |
+
+(*the 750/950 ×0.5 row was measured before the weak-economy gate existed; the final row
+includes it, which is most of the move-count drop.) The home weights at "minimal":
+bargain 0.05, worrier 0.2, loyal 0.25, ordinary 0.15, impatient 0.1 — the behavioural
+ordering preserved, the magnitude barely visible.
+
+**The target is not reachable, and the ladder shows why.** Each lever push gains less than
+the last, and pushing the society a full point above the player — pricing no sleepy society
+would sustain — gains four tenths of a point of ratio over the final row. A ceiling probe
+at 1200bps (five points above the player) reached only 0.711 even before the review rule
+walked the rate back down. Three structural reasons, in order of size:
+
+1. **The churn leak.** On main every rejected applicant eventually retries at the player's
+   desk — it is the only desk. In the branch the same borrower retries across the street
+   part of the time, and a share of them are accepted there and leave the market for good.
+   Decomposition of the final rows: main recycles 211 unique borrowers into 307.7
+   applications (1.45 each); the branch's player-side book sees 163 uniques at 1.21 each.
+   Reach ratio 0.771, intensity ratio 0.833 — the product is almost exactly the measured
+   application ratio. The leak is not a tuning defect: it is what competition means in a
+   market this size, and it is the behaviour the brief asks for.
+2. **The market expands.** Total applications across both banks run at 1.28× main's single-
+   bank volume: borrowers turned away at one bank keep the other busy, so the same capture
+   share yields fewer player applications per unit of market.
+3. **The equilibrium compresses the price gap.** A sleepy society that starts above the
+   player rarely stays there: the competitive-cut rule pulls its low band toward the
+   player's rate whenever it is losing, so by mid-game most days sit at exact parity
+   (4,722 of 5,848 measured rate-days in the seeds 1-50 final row) and price stops being
+   a reason to choose at all.
+
+Tuning therefore settled at the last point that gains anything measurable: **low band
+750, medium 950, minimal home weights**. The half point above the player's default is the
+honest reading of "sleepy and cautious" once measurement has its say — a society pricing
+in risk premium rather than competing for the frontline — and the findings table below
+reports the consequence plainly rather than tuning past the point of sense.
+
+### The brief's measurement table, final tuning
+
+Seeds 1-50, confirmation 51-100 in parentheses:
+
+| metric                                                        | result                                                           |
+| ------------------------------------------------------------- | ---------------------------------------------------------------- |
+| player applications days 1-120, ratio to main (target ≥ 0.75) | **0.643 (0.635)** — misses; see the decomposition above          |
+| early ratio (days 1-60) / late ratio (61-120)                 | 0.635 / 0.653 (0.622 / 0.654)                                    |
+| share of all town loans at day 30 / 60 / 120                  | 57.4% / 62.9% / 69.6% (57.5% / 61.0% / 67.3%)                    |
+| Castlegate low ±1pt, player share@60                          | 650→51.8%, 750→62.9%, 850→70.9% — clear, monotone, as required   |
+| borrowers choosing the dearer bank                            | 11.3% of all applications; see the parity note below             |
+| loan-rate move-days per 120 days (target typically 1-4)       | mean 5.3, median 5, 22/50 within 1-4 (mean 5.4, median 5, 18/50) |
+| day-120 money, median ratio to main (explain moves over 10%)  | 0.957 (0.951) — inside the band, no explanation owed             |
+| closures + administrations, delta over main (budget +3)       | −1 (−4)                                                          |
+
+Two honest footnotes to the table.
+
+**The dearer-bank share.** Measured only on days when one bank is strictly dearer, the
+dearer bank took 51.3% of applications — a hair over half, not the minority the brief
+asks for. Measured across all applications the share is 11.3%, because most days are at
+parity and parity-day borrowers have no dearer bank to choose. Both numbers are reported;
+neither is hidden. The conditional number is the more interesting finding: at equilibrium
+the price gap sits inside the noise band of the logit, so price stops separating the
+banks and the choice is nearly a coin flip among those who do not follow home. The retry
+path is not the cause — 90% of dearer-side applications had no cross-bank rejection in
+the prior thirty days; they are the personal-preference noise the brief itself specifies,
+and the noise is large exactly because the gap is small.
+
+**The move count.** Mean 5.3 move-days against the brief's "typically 1 to 4" — close but
+over, and the composition is the story: the medium-band weak-economy raises collapsed
+from 278 to 50 across the batch once the gate went in. What remains is mostly the low
+band seesawing around the player's rate — cut when losing, risk premium when the economy
+sours, cut again. That is what competitive equilibrium looks like under rules that move
+at most one step a review; it is reported plainly rather than tuned further, since the
+only untried lever is damping the society's competitiveness past what "reviews its loan
+rates each season" can mean.
+
+### What the player wins
+
+The retention miss is real, but the competitive outcome is not close: the player's share
+of all town loans outstanding is 57.4% by day 30 and 69.6% by day 120, day-120 money is
+within 5% of main, and closures plus administrations run _below_ main in both batches.
+The society lends like a sleepy society — it holds a third of the town's book at the end
+of a quarter-year, prices slightly high, and never threatens the bank that works harder.

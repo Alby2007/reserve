@@ -8,6 +8,7 @@ import {
   countLoansByRisk,
   freeToLendPence,
   lendingWarnings,
+  rivalLendingToYouText,
   strictnessAcceptsLine,
 } from '../packages/game/src/lendingPanel';
 
@@ -130,8 +131,8 @@ describe('applicationResultLabel', () => {
 describe('applicationMemoryDeclineDay', () => {
   const borrowerWithMemory = {
     assessments: [
-      { day: 40, risk: 'high' as const },
-      { day: 52, risk: 'medium' as const },
+      { day: 40, risk: 'high' as const, lender: 'you' as const },
+      { day: 52, risk: 'medium' as const, lender: 'you' as const },
     ],
   };
 
@@ -148,6 +149,19 @@ describe('applicationMemoryDeclineDay', () => {
 
   it('gives the memory day when a medium-read borrower was declined on a remembered high', () => {
     expect(applicationMemoryDeclineDay(application({}), borrowerWithMemory)).toBe(40);
+  });
+
+  it('reads only your file when reconstructing the bank memory behind a decline', () => {
+    const sharedMemory = {
+      assessments: [
+        { day: 40, risk: 'high' as const, lender: 'you' as const },
+        { day: 41, risk: 'high' as const, lender: 'castlegate' as const },
+      ],
+    };
+    expect(applicationMemoryDeclineDay(application({}), sharedMemory)).toBe(40);
+    // By day 131 your high has expired but Castlegate's day-41 high is still
+    // inside the window: leaking the other bank's file would produce 41 here.
+    expect(applicationMemoryDeclineDay(application({ day: 131 }), sharedMemory)).toBeNull();
   });
 
   it('is null when the interview itself read high — the decline needs no memory to explain it', () => {
@@ -178,7 +192,7 @@ describe('applicationMemoryDeclineDay', () => {
 
   it('ignores assessments recorded after the application day', () => {
     const lateMemory = {
-      assessments: [{ day: 60, risk: 'high' as const }],
+      assessments: [{ day: 60, risk: 'high' as const, lender: 'you' as const }],
     };
     expect(applicationMemoryDeclineDay(application({ day: 55 }), lateMemory)).toBeNull();
   });
@@ -191,6 +205,17 @@ describe('inMarketBorrowersText', () => {
     );
     expect(inMarketBorrowersText(0, 300)).toBe(
       '0 borrowers in market, of 300 who would ever borrow',
+    );
+  });
+});
+
+describe('rivalLendingToYouText', () => {
+  it('formats Castlegate lending to your customers with plural and singular loans', () => {
+    expect(rivalLendingToYouText(5, toMoney(28_400_00))).toBe(
+      'Castlegate lends to your customers: 5 loans, £28,400.00',
+    );
+    expect(rivalLendingToYouText(1, toMoney(1_000_00))).toBe(
+      'Castlegate lends to your customers: 1 loan, £1,000.00',
     );
   });
 });

@@ -64,6 +64,11 @@ HOURS_PER_DAY
 INSOLVENCY_CLEAR_MIDNIGHTS
 INSOLVENCY_WARNING_DAYS
 LEDGER_TRANSACTION_HISTORY_LIMIT
+LENDER_CHOICE_RIVAL_SERVICE
+LENDER_CHOICE_TRUST_NEUTRAL
+LENDER_CHOICE_TRUST_SCALE
+LENDER_CHOICE_WEIGHTS
+LENDER_RETRY_CHANCE
 LIVELIHOODS
 LIVELIHOOD_LINE_COUNT
 LIVELIHOOD_SHOCK_RULES
@@ -110,7 +115,7 @@ REGULATOR_REPEAT_NOTICE_WINDOW_DAYS
 REPAYMENT_COOLING_OFF_PERSONALITY_PERCENT
 RESERVE_ANNUAL_RATE_BPS
 RIVAL_CURRENT_ACCOUNT_FEE_PENCE
-RIVAL_LOAN_RATE_BPS
+RIVAL_INTERVIEW_ACCURACY
 RIVAL_RULES
 ROOM_REQUIREMENT_DEFINITIONS
 RUSH_DELIVERY_FEE_PENCE
@@ -138,10 +143,10 @@ STARTING_TRUST
 START_OF_DAY_MINUTES
 TELLER_COUNTER_COST_PENCE
 TELLER_DAILY_WAGE_PENCE
-TOWN_LIVELIHOOD_MIXES
-TOWN_RIVALS
 TICKS_PER_SECOND_AT_1X
 TOWN_DEMOGRAPHY
+TOWN_LIVELIHOOD_MIXES
+TOWN_RIVALS
 TRANSIT_FEE_PENCE
 VAULT_CAPACITY_PER_SAFE_PENCE
 VAULT_DOOR_CLOSE_TICKS
@@ -150,25 +155,33 @@ VAULT_DOOR_OPEN_TICKS
 WALL_COST_PENCE
 addTestBranch
 applyCommand
+applyLoanReviewMove
 averageDepositRateBps
 baselineStaffProfile
 borrowFlagGrowthChance
+breakageNoun
+brokenWorkstations
 busyDayWithdrawalsPence
 calculateNetRecovery
+canJoinProduct
 canonicalJson
 carriedCashAccountId
+chooseLender
+chooseLenderForDemand
 clampRepaymentCoolingOffDays
 cleanDayTrustGain
 collectionTransitAccountId
 compareTilePositions
 completeCustomerTransaction
+countByBank
+countInMarketResidents
 counterCashCapacity
 counterCashFloat
 counterCashMidBand
 createInitialLedger
-createPrngState
 createLivelihoodPrng
 createLivelihoodShockState
+createPrngState
 createWorld
 currentBalancePence
 currentFeeAppeal
@@ -176,6 +189,7 @@ dailyCarryPence
 dailyLimitTrustCost
 dayKind
 decideLoanApplication
+decideRivalLoanApplication
 depositAppealBreakdown
 depositMovementTotals
 deriveDoorOrientation
@@ -185,11 +199,12 @@ distancesFromPositions
 drawAssessment
 drawCreditworthiness
 drawLivelihood
-driverMentionPhrase
 drawMeans
 drawRateThresholdBps
 drawStaffProfile
 drawStaffRarity
+drawUniquePerson
+driverMentionPhrase
 effectiveCreditworthiness
 effectiveRateThresholdBps
 emergencyBorrowRejection
@@ -201,11 +216,13 @@ expectedLeavers
 fetchTripAmount
 findPath
 findPathToPositions
+findResident
 findVaultAccess
-formatMoney
-formatWorldTime
 forceLivelihoodShock
 forceRivalOffer
+formatMoney
+formatWorldTime
+generateInitialResidents
 getAccountCapacity
 getActiveBranch
 getActiveLoans
@@ -226,6 +243,7 @@ getDrawerRefillPlan
 getEmergencyBorrowingOwed
 getEmergencyLenderStatus
 getEnclosedAreas
+getInMarketResidents
 getInsolvencyStatus
 getNetWorthBalance
 getPlotDefinition
@@ -250,6 +268,7 @@ getVaultCapacity
 getVaultCashBalance
 getVaultCashCapacity
 getYourMoneyBalance
+hasDefaultedWith
 hasUsableVault
 hashWorld
 holderTransaction
@@ -258,29 +277,34 @@ isBranchTrading
 isInBounds
 isMoneyValue
 isPlotId
+isResidentInMarket
+itemTiles
 joinerDriver
 joinerLogText
-itemTiles
 leaverCapShare
+leaverChances
 leaverDriver
 leaverLogText
-leaverChances
 leaverPricePart
+lenderChoiceProbability
+lenderScoreDifference
 loanDeskPlaceCount
 loanDeskStatus
+loanNightDefaultChance
+loanReviewDecision
 loanSecurityValuePence
 loansOutstandingPence
 localEconomyBorrowerGrowthFactor
 localEconomyDefaultFactor
 localEconomyEmergencyStigmaTrustCost
 localEconomyLoanAskFactor
-loanNightDefaultChance
 localEconomyRecoveryFactor
 localEconomyReturnFactor
 moneyMovementsToday
 moodBand
-movedLogText
 morningRefillAmount
+movedLogText
+newcomerPicksYouChance
 nextPrng
 noteAssessed
 noteBadNews
@@ -288,39 +312,45 @@ noteLoanDefaulted
 noteLoanRepaid
 overflowTripAmount
 personPricePart
+pickJoinerResident
 postTransaction
+processBorrowFlagMidnight
 processCashTrip
 processEmergencyLenderMidnight
 processLivelihoodShocksMidnight
-pushLogLine
-recentHighRiskAssessmentDay
-reviewDecision
-reviewIsLosing
-rivalSavingsRateForLeavers
 processLoanRecoveriesMidnight
 processLoansMidnight
 processLocalEconomyMidnight
+processResidentArrivalsMidnight
+processRivalLoansMidnight
 processSafes
 processVaultDoors
 productPricePart
+pushLogLine
 queueTrustLoss
 quoteCommand
 reachableMovementTiles
+recentHighRiskAssessmentDay
 reconcileAbortedTrip
 refusalTrustLoss
 repaymentCoolingOffDays
 replay
 requirementDefinitionsFor
+residentNamesAreUnique
+reviewDecision
+reviewIsLosing
+rivalLoansOutstandingPence
+rivalSavingsRateForLeavers
 rushTransitAccountId
 savingsBalancePence
 savingsRateAppeal
 scalePatienceTicks
 scaleStaffDurationTicks
 serialise
+shockCoversDay
 staffDailyWage
 staffWagePence
 startCashTrip
-shockCoversDay
 step
 suggestedNoticeThresholdPence
 tellerCounterStatus
@@ -342,6 +372,7 @@ type BranchOpeningChecklist
 type BranchOpeningChecklistItem
 type BranchOpeningChecklistItemId
 type BranchTradingStatus
+type BrokenWorkstations
 type BuildBulldozeCommand
 type BuildDemolishCommand
 type BuildDoorCommand
@@ -371,8 +402,8 @@ type Customer
 type CustomerDailyFigures
 type CustomerStatus
 type DayKind
-type DebugSpendCommand
 type DebugSetTrustCommand
+type DebugSpendCommand
 type DepositProduct
 type DoorOrientation
 type DrawerRefillPlanEntry
@@ -401,6 +432,7 @@ type LedgerTransaction
 type LedgerTransactionPostedEvent
 type LenderCallMetEvent
 type LenderCalledEvent
+type LenderChoiceView
 type LenderLoansTakenEvent
 type LenderRolledOverEvent
 type LendingDailyFigures
@@ -408,7 +440,6 @@ type Livelihood
 type LivelihoodRumour
 type LivelihoodShock
 type LivelihoodShockState
-type LogDriver
 type LoanApplication
 type LoanBandStatistics
 type LoanBandStatisticsByBand
@@ -423,6 +454,7 @@ type LoansSetBandRateCommand
 type LoansSetRateCommand
 type LocalEconomyCondition
 type LocalEconomyState
+type LogDriver
 type Money
 type MoneyDayMovements
 type MoneyFiguresState
@@ -444,10 +476,14 @@ type RegulatorState
 type RegulatorStateName
 type RegulatorStatus
 type RegulatorWarnedEvent
+type ReplayResult
+type Resident
+type ResidentBank
+type RivalLoan
+type RivalLoanApplication
 type RivalOffer
 type RivalState
 type RivalTerms
-type ReplayResult
 type RoomAssignCommand
 type RoomClearCommand
 type RoomEvaluation
@@ -479,6 +515,7 @@ type TellerRatings
 type Tile
 type TilePosition
 type TownAppealSummary
+type TownDemography
 type TownLogEntry
 type TownLogKind
 type TownServiceSummary
@@ -486,6 +523,7 @@ type UsableCounter
 type UsableLoanDesk
 type Weather
 type WeatherState
+type WorkstationBreakage
 type World
 type WorldConfig
 type WorldItemsChangedEvent
@@ -497,27 +535,6 @@ unlentDepositsPence
 vaultCashAccountId
 vaultRemainingCapacity
 visitDayMultiplier
-worsenBand
-worldTimeAtTick
-
-breakageNoun
-brokenWorkstations
-canJoinProduct
-countByBank
-countInMarketResidents
-drawUniquePerson
-findResident
-generateInitialResidents
-getInMarketResidents
-isResidentInMarket
-newcomerPicksYouChance
-pickJoinerResident
-processBorrowFlagMidnight
-processResidentArrivalsMidnight
-residentNamesAreUnique
 workstationBreakageAfter
-type WorkstationBreakage
-type BrokenWorkstations
-type Resident
-type ResidentBank
-type TownDemography
+worldTimeAtTick
+worsenBand
