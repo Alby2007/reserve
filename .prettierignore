@@ -5,3 +5,5 @@ pnpm-lock.yaml
 *.tsbuildinfo
 .artifacts/
 packages/sim/export-inventory.txt
+docs/briefs/
+docs/playtest-notes-*.md

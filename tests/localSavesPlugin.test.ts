@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   atomicWriteTextFile,
+  savesDirectory,
   checkLocalSaveRequest,
   deleteSaveFile,
   isValidSaveId,
@@ -308,11 +309,60 @@ describe('local save file functions', () => {
     ).toEqual({ allowed: true });
   });
 
-  it('vite ignores the .saves directory so save writes do not trigger HMR', () => {
-    const config = typeof viteConfig === 'object' && viteConfig !== null ? viteConfig : null;
+  it('vite ignores both saves directories so save writes do not trigger HMR', () => {
+    const config =
+      typeof viteConfig === 'function'
+        ? (viteConfig({ command: 'serve', mode: 'normal' }) as {
+            server?: { watch?: { ignored?: string[] } };
+          })
+        : null;
     expect(config).not.toBeNull();
-    expect(
-      (config as { server?: { watch?: { ignored?: string[] } } }).server?.watch?.ignored,
-    ).toContain('**/.saves/**');
+    expect(config?.server?.watch?.ignored).toContain('**/.saves/**');
+    expect(config?.server?.watch?.ignored).toContain('**/.saves-sandbox/**');
+  });
+});
+
+describe('sandbox saves directory', () => {
+  it('resolves to .saves-sandbox in sandbox mode and .saves in normal mode', () => {
+    const root = join('some', 'root');
+    expect(savesDirectory(root, 'sandbox')).toBe(join(root, '.saves-sandbox'));
+    expect(savesDirectory(root, 'normal')).toBe(join(root, '.saves'));
+  });
+
+  it('writing a fourth autosave through the sandbox leaves the normal folder byte for byte', async () => {
+    const root = await tempSaveDirectory();
+    const normal = savesDirectory(root, 'normal');
+    const sandbox = savesDirectory(root, 'sandbox');
+
+    for (let index = 0; index < 3; index += 1) {
+      await writeSaveFile(
+        normal,
+        saveBody('autosave', `Autosave ${index}`, `2026-12-0${index + 1}T10:00:00.000Z`),
+        new Date(`2026-12-0${index + 1}T10:00:00.000Z`),
+      );
+    }
+    const before = new Map<string, Buffer>();
+    for (const file of await readdir(normal)) {
+      before.set(
+        file,
+        Buffer.from(await readSaveFile(normal, file.replace(/\.json$/, '')), 'utf8'),
+      );
+    }
+    expect(before.size).toBe(3);
+
+    await writeSaveFile(
+      sandbox,
+      saveBody('autosave', 'Test-run autosave', '2026-12-16T10:00:00.000Z'),
+      new Date('2026-12-16T10:00:00.000Z'),
+    );
+
+    const afterFiles = await readdir(normal);
+    expect(afterFiles.sort()).toEqual([...before.keys()].sort());
+    for (const file of afterFiles) {
+      const bytes = Buffer.from(await readSaveFile(normal, file.replace(/\.json$/, '')), 'utf8');
+      expect(bytes.equals(before.get(file)!), file).toBe(true);
+    }
+    // The write really did land — in the sandbox, not nowhere.
+    expect((await readdir(sandbox)).length).toBe(1);
   });
 });

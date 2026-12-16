@@ -298,11 +298,21 @@ function saveApiError(error: unknown): { statusCode: number; message: string } {
   return { statusCode: 500, message: 'Save storage failed.' };
 }
 
+export type SavesMode = 'normal' | 'sandbox';
+
+/** Where saves live for one server mode. The sandbox exists so test and
+ * verification sessions can never prune or overwrite the player's saves in
+ * `.saves/` — the two modes never share a directory. */
+export function savesDirectory(root: string, mode: SavesMode): string {
+  return join(root, mode === 'sandbox' ? '.saves-sandbox' : '.saves');
+}
+
 /**
  * Dev-server-only local save storage. All path construction goes through an id
  * that has passed SAVE_ID_PATTERN; no client-supplied path segment reaches fs.
  */
-export function localSavesPlugin(): Plugin {
+export function localSavesPlugin(options: { mode?: SavesMode } = {}): Plugin {
+  const mode = options.mode ?? 'normal';
   return {
     name: 'reserve-local-saves',
     apply: 'serve',
@@ -315,7 +325,7 @@ export function localSavesPlugin(): Plugin {
               sendJson(response, 500, { error: 'Could not find repository root.' });
               return;
             }
-            const directory = join(root, '.saves');
+            const directory = savesDirectory(root, mode);
             const originalUrl = request.url ?? '/';
             const pathname = new URL(originalUrl, 'http://local-saves.invalid').pathname;
             const method = request.method ?? 'GET';
