@@ -1,4 +1,5 @@
 import { RIVAL_RULES } from './constants.js';
+import { formatCalendarDate } from './time.js';
 
 /** The driver behind one log line, in words the panel can echo in the
  * season summary. Null when nothing actually pushed or pulled — the log does
@@ -73,7 +74,7 @@ export function joinerLogText(
   const reasons =
     driver === null ? NO_REASON_LINES : (JOINER_REASONS[driver] ?? JOINER_REASONS['price']!);
   const reason = reasons[variant(day, personName, reasons.length)]!;
-  return `Day ${day}: ${personName} opened a ${productWord(product)} account. ${reason}`;
+  return `${formatCalendarDate(day)}: ${personName} opened a ${productWord(product)} account. ${reason}`;
 }
 
 export function leaverLogText(
@@ -85,11 +86,11 @@ export function leaverLogText(
   const reasons =
     driver === null ? NO_REASON_LINES : (LEAVER_REASONS[driver] ?? LEAVER_REASONS['price']!);
   const reason = reasons[variant(day, personName, reasons.length)]!;
-  return `Day ${day}: ${personName} closed a ${productWord(product)} account. ${reason}`;
+  return `${formatCalendarDate(day)}: ${personName} closed a ${productWord(product)} account. ${reason}`;
 }
 
 export function movedLogText(day: number, personName: string): string {
-  return `Day ${day}: ${personName} moved part of their savings to Castlegate.`;
+  return `${formatCalendarDate(day)}: ${personName} moved part of their savings to Castlegate.`;
 }
 
 /** A driver summary phrase for the season line: "Most who left mentioned

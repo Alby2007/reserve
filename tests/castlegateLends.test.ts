@@ -375,7 +375,7 @@ describe('castlegate lending — seasonal loan-rate reviews', () => {
     while (world.tick < 7 * 1440) step(world);
     const lines = world.town.log.filter((line) => line.text.includes('loan rate'));
     expect(lines.length).toBeGreaterThan(0);
-    expect(lines[0]?.text).toMatch(/Day 7: Castlegate cut its loan rate to \d/);
+    expect(lines[0]?.text).toMatch(/07\/01\/26: Castlegate cut its loan rate to \d/);
     // The rate really moved one step.
     expect(world.town.rivalLoanRatesBps.low).toBe(TOWN_RIVALS.ashcombe.loanLowRateBps - 25);
   }, 120_000);

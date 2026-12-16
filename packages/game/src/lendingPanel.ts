@@ -1,4 +1,5 @@
 import {
+  formatCalendarDate,
   formatMoney,
   LOAN_MIN_AMOUNT_PENCE,
   recentHighRiskAssessmentDay,
@@ -98,7 +99,7 @@ export function applicationResultLabel(
   if (result === 'declined-terms') return 'Applicant declined the rate';
   if (reason === 'risk') {
     return memoryDeclineDay !== null
-      ? `Declined: rated high risk on day ${memoryDeclineDay}`
+      ? `Declined: rated high risk on ${formatCalendarDate(memoryDeclineDay)}`
       : 'Declined: too risky';
   }
   return 'Declined: not enough reserves';

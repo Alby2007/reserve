@@ -14,7 +14,7 @@ import {
 
 function meta(overrides: Partial<SaveMeta> = {}): SaveMeta {
   return {
-    name: 'Ashcombe, Day 2, 10:00',
+    name: 'Ashcombe, 02/01/26, 10:00',
     kind: 'manual',
     savedAt: '2026-12-08T21:04:00.000Z',
     saveVersion: SAVE_VERSION,
@@ -62,7 +62,7 @@ describe('saves screen view model', () => {
     expect(row.title).toBe('Newer');
     expect(row.autosaveTag).toBe(true);
     expect(row.locationLine).toBe('Ashcombe, Edge of town');
-    expect(row.dayLine).toBe('Day 2, 10:00');
+    expect(row.dayLine).toBe('02/01/26, 10:00');
     expect(row.netWorthText).toBe('Net worth £12,345.67');
     expect(row.savedAtText).toBe('Today 15:18');
     expect(row.greyed).toBe(false);
@@ -150,9 +150,9 @@ describe('saves screen view model', () => {
   });
 
   it('generates manual and autosave default names', () => {
-    expect(defaultSaveName('Ashcombe', 3, 612, 'manual')).toBe('Ashcombe, Day 3, 10:12');
+    expect(defaultSaveName('Ashcombe', 3, 612, 'manual')).toBe('Ashcombe, 03/01/26, 10:12');
     expect(defaultSaveName('Ashcombe', 3, 612, 'autosave')).toBe(
-      'Autosave: Ashcombe, Day 3, 10:12',
+      'Autosave: Ashcombe, 03/01/26, 10:12',
     );
   });
 });

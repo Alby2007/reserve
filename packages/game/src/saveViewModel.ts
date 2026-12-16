@@ -1,4 +1,4 @@
-import { formatMoney, SAVE_VERSION, toMoney } from '@reserve/sim';
+import { formatCalendarDate, formatMoney, SAVE_VERSION, toMoney } from '@reserve/sim';
 
 import { formatMinuteOfDay, type SaveMeta } from './saveFormat';
 
@@ -68,7 +68,7 @@ export function defaultSaveName(
   minuteOfDay: number,
   kind: 'manual' | 'autosave',
 ): string {
-  const base = `${townName}, Day ${day}, ${formatMinuteOfDay(minuteOfDay)}`;
+  const base = `${townName}, ${formatCalendarDate(day)}, ${formatMinuteOfDay(minuteOfDay)}`;
   return kind === 'autosave' ? `Autosave: ${base}` : base;
 }
 
@@ -134,7 +134,7 @@ export function buildSavesScreenModel(input: SavesScreenModelInput): SavesScreen
       title: entry.meta.name,
       autosaveTag: entry.meta.kind === 'autosave',
       locationLine: `${entry.meta.townName}, ${entry.meta.plotName}`,
-      dayLine: `Day ${entry.meta.day}, ${formatMinuteOfDay(entry.meta.minuteOfDay)}`,
+      dayLine: `${formatCalendarDate(entry.meta.day)}, ${formatMinuteOfDay(entry.meta.minuteOfDay)}`,
       netWorthText: `Net worth ${formatMoney(toMoney(entry.meta.netWorthPence))}`,
       savedAtText: formatSavedAt(entry.meta.savedAt, input.now),
       status: loadable ? 'loadable' : 'older-version',

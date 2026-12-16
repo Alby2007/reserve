@@ -260,7 +260,7 @@ ninety days is treated as high risk whatever today's interview says — the file
 own: a high read in Castlegate's memory is no evidence here, exactly as the player's file is
 invisible to the society — one lucky re-interview
 no longer washes a bad record clean, and the application log says so ("Declined: rated high
-risk on day 40"). Loose lending never consults the memory. Defaulters return
+risk on 09/02/26"). Loose lending never consults the memory. Defaulters return
 to the market after two years — but the bank remembers, and a prior defaulter is treated as
 high risk whatever the latest assessment says, so only loose lending will touch them.
 
@@ -305,6 +305,16 @@ in a valid office, at the real price and size — and deliberately does not paus
 are a slow problem the player can fix in build mode at any pace. A player who capped accounts
 themselves in Services never sees either warning: they chose that number, and the warning is
 about the cabinets, not their choice.
+
+## Dates as shown
+
+The simulation counts plain day numbers and every rule (paydays, market days, seasons, loan terms,
+interest) stays counted in days. The player sees dates instead: day 1 is 01/01/26, written
+dd/mm/yy with real month lengths and leap years (day 790 is 29/02/28). Dates appear wherever a day
+is a point in time: the header, town log lines, Castlegate's offer end ("until 14/03/26"),
+application rows and credit-memory wording, the closed-bank and administration cards, and save
+names and rows. Lengths of time ("14 days", "in 5 days") stay as numbers of days. Log lines written
+before the change, in old saves, keep their stored "Day N" wording.
 
 ## Region map and plots as built
 

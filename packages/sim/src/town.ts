@@ -23,7 +23,7 @@ import { isBankTrading, isBranchTrading } from './opening.js';
 import { nextPrng } from './prng.js';
 import { processResidentArrivalsMidnight, type Resident } from './residents.js';
 import { getPlotDefinition } from './plots.js';
-import { worldTimeAtTick } from './time.js';
+import { formatCalendarDate, worldTimeAtTick } from './time.js';
 import { trustAppealFactor } from './trust.js';
 import type { DepositProduct, Person, World } from './world.js';
 
@@ -367,7 +367,7 @@ export function processTownMidnight(world: World): void {
         personName: null,
         driver: null,
         amountPence: null,
-        text: `Day ${today}: Castlegate is offering ${pct}% to new savers until day ${world.town.rival.offer.endDay}.`,
+        text: `${formatCalendarDate(today)}: Castlegate is offering ${pct}% to new savers until ${formatCalendarDate(world.town.rival.offer.endDay)}.`,
       });
     }
   }

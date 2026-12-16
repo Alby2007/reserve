@@ -1,4 +1,5 @@
 import {
+  formatCalendarDate,
   CURRENT_ACCOUNT_FEE_STEP_PENCE,
   formatMoney,
   TRANSIT_FEE_PENCE,
@@ -69,6 +70,7 @@ import { DRAWERS_SHORT_WARNING, drawerCashTooltip } from './drawerCashDisplay';
 import {
   loanWriteOffCardModel,
   loanWriteOffLine,
+  regulatorEndLine,
   CUSHION_NO_REGULATOR_LABEL,
   REGULATOR_FAILING_NOW_HEADER,
   regulatorHudView,
@@ -1173,7 +1175,8 @@ export function Hud({ controller, inputEnabled, onMainMenu, onChooseSave, onVisi
             </span>
           )}
           <span>
-            Day {snapshot.day} — {dayKindLabel(snapshot.dayKind)} · {snapshot.weatherToday}
+            {formatCalendarDate(snapshot.day)} — {dayKindLabel(snapshot.dayKind)} ·{' '}
+            {snapshot.weatherToday}
           </span>
           <span>{snapshot.timeText}</span>
           {figuresHidden.includes('tomorrow') ? null : (
@@ -2145,8 +2148,8 @@ export function Hud({ controller, inputEnabled, onMainMenu, onChooseSave, onVisi
                   <div>
                     <dt>Castlegate offer</dt>
                     <dd>
-                      {formatRateBps(snapshot.rivalOffer.rateBps)} for new savers until day{' '}
-                      {snapshot.rivalOffer.endDay}
+                      {formatRateBps(snapshot.rivalOffer.rateBps)} for new savers until{' '}
+                      {formatCalendarDate(snapshot.rivalOffer.endDay)}
                     </dd>
                   </div>
                 )}
@@ -2577,10 +2580,10 @@ export function Hud({ controller, inputEnabled, onMainMenu, onChooseSave, onVisi
                   <ul>
                     {recentApplications.map((application) => (
                       <li key={application.id}>
-                        Day {application.day}: asked {formatMoney(application.requestedAmount)},
-                        offered {formatMoney(application.amount)} over {application.termDays} days,
-                        assessed {application.assessment} risk, {formatRateBps(application.rateBps)}{' '}
-                        —{' '}
+                        {formatCalendarDate(application.day)}: asked{' '}
+                        {formatMoney(application.requestedAmount)}, offered{' '}
+                        {formatMoney(application.amount)} over {application.termDays} days, assessed{' '}
+                        {application.assessment} risk, {formatRateBps(application.rateBps)} —{' '}
                         {applicationResultLabel(
                           application.result,
                           application.reason,
@@ -2656,8 +2659,11 @@ export function Hud({ controller, inputEnabled, onMainMenu, onChooseSave, onVisi
         <div className="regulator-card end" role="alert">
           <h2>The regulator has closed this bank</h2>
           <p>
-            Day {snapshot.day}. Your money {formatMoney(snapshot.regulator.ownMoneyPence)}; lent out{' '}
-            {formatMoney(snapshot.regulator.amountLentPence)}.
+            {regulatorEndLine(
+              snapshot.day,
+              snapshot.regulator.ownMoneyPence,
+              snapshot.regulator.amountLentPence,
+            )}
           </p>
           {mergedLoanWriteOff !== null && <p>{loanWriteOffLine(mergedLoanWriteOff)}</p>}
           <div className="form-buttons">

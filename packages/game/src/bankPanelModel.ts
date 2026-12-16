@@ -1,5 +1,6 @@
 import { formatRateBps } from './bankingPanel';
 import {
+  formatCalendarDate,
   DAYS_PER_YEAR,
   RESERVE_ANNUAL_RATE_BPS,
   EMERGENCY_BORROWING_PENALTY_BPS,
@@ -647,7 +648,7 @@ export function depositMovementView(input: DepositMovementInput): DepositMovemen
   const rateLine =
     input.rivalOffer === null || rateWordOffer === null
       ? `Your savings rate is ${rateWord === 'level' ? 'level with' : rateWord} Castlegate's.`
-      : `Castlegate is offering ${formatRateBps(input.rivalOffer.rateBps)} to new savers until day ${input.rivalOffer.endDay}. Your ${formatRateBps(input.playerRateBps)} is ${
+      : `Castlegate is offering ${formatRateBps(input.rivalOffer.rateBps)} to new savers until ${formatCalendarDate(input.rivalOffer.endDay)}. Your ${formatRateBps(input.playerRateBps)} is ${
           rateWordOffer === 'level' ? 'level with' : rateWordOffer
         } it${rateWordOffer === 'below' ? ', so your savers may leave for it' : ''}.`;
   const serviceLine = `Service is ${svcWord}: ${unhappyPct}% of customers gave up or were turned away in the last 3 days.`;

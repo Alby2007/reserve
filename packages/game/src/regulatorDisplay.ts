@@ -1,5 +1,6 @@
 import { BANK_RUN_NEWS_LINE } from './bankRunDisplay';
 import {
+  formatCalendarDate,
   formatMoney,
   toMoney,
   TRANSIT_FEE_PENCE,
@@ -90,6 +91,16 @@ export interface RegulatorCardModel {
 export interface LoanWriteOffSummary {
   count: number;
   totalWrittenOffPence: Money;
+}
+
+/** The closed-bank card's opening line: the date the regulator shut the bank,
+ * then the position it was judged on. */
+export function regulatorEndLine(
+  day: number,
+  ownMoneyPence: Money,
+  amountLentPence: Money,
+): string {
+  return `Closed on ${formatCalendarDate(day)}. Your money ${formatMoney(ownMoneyPence)}; lent out ${formatMoney(amountLentPence)}.`;
 }
 
 export function loanWriteOffLine(writeOff: LoanWriteOffSummary): string {

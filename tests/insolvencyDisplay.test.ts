@@ -77,7 +77,7 @@ describe('insolvency cards', () => {
       "Administrators have taken over. Customers' deposits will be paid out by the deposit protection scheme.",
     );
     expect(end.paragraphs[1]).toBe(
-      'Day 23. Net worth -£10,000.00; owed to depositors £324,807.00.',
+      'Administration began on 23/01/26. Net worth -£10,000.00; owed to depositors £324,807.00.',
     );
   });
 
