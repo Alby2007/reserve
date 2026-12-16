@@ -21,12 +21,22 @@ These rules are architectural constraints, not preferences. Keep changes small a
 - `pnpm install` — install workspace dependencies.
 - `pnpm check` — typecheck, lint, format-check, and run tests. This must pass before a PR.
 - `pnpm build` — build the simulation package and browser app.
-- `pnpm dev` — run the browser shell.
+- `pnpm dev` — run the browser shell (the player's saves in `.saves/`).
+- `pnpm dev:sandbox` — run the browser shell for tests and verification: saves go to
+  `.saves-sandbox/` on fixed port 5174, never touching `.saves/`.
 - `pnpm sim --seed 42 --ticks 100000` — run the headless simulation.
 - `pnpm format` — apply Prettier formatting.
 
 Use the pnpm version pinned in `package.json`; pnpm can provision it automatically from the
 `packageManager` field.
+
+## Local verification rules
+
+- Every browser check, playtest or script that runs the game uses `pnpm dev:sandbox`, never
+  `pnpm dev`.
+- Never write to, rename or delete anything in `.saves/`. Copying a save out of `.saves/` into
+  the sandbox to test loading it is fine.
+- Never edit or reformat untracked files in the repo. They are the player's.
 
 ## Folder layout
 

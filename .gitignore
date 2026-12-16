@@ -5,6 +5,7 @@ coverage/
 *.tsbuildinfo
 .artifacts/
 .saves/
+.saves-sandbox/
 .buildout
 .buildpid
 .checkout

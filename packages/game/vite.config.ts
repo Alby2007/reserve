@@ -6,11 +6,15 @@ import { defineConfig } from 'vite';
 import { localArtPlugin } from './src/localArtPlugin.ts';
 import { localSavesPlugin } from './src/localSavesPlugin.ts';
 
-export default defineConfig({
-  plugins: [react(), localArtPlugin(), localSavesPlugin()],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    react(),
+    localArtPlugin(),
+    localSavesPlugin({ mode: mode === 'sandbox' ? 'sandbox' : 'normal' }),
+  ],
   server: {
     watch: {
-      ignored: ['**/.saves/**'],
+      ignored: ['**/.saves/**', '**/.saves-sandbox/**'],
     },
   },
   resolve: {
@@ -18,4 +22,4 @@ export default defineConfig({
       '@reserve/sim': fileURLToPath(new URL('../sim/src/index.ts', import.meta.url)),
     },
   },
-});
+}));

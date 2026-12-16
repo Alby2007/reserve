@@ -11,6 +11,7 @@
     "build": "pnpm --filter @reserve/sim build && pnpm --filter @reserve/game build",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
     "dev": "pnpm --filter @reserve/game dev",
+    "dev:sandbox": "pnpm --filter @reserve/game dev:sandbox",
     "format": "prettier --write .",
     "lint": "eslint . && prettier --check .",
     "sim": "pnpm --silent --filter @reserve/sim build && node scripts/sim-runner.ts",

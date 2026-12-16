@@ -1361,6 +1361,12 @@ so they can be deleted, and one malformed file does not affect the rest of the l
 `.saves/`; this is pinned by a test, and can also be checked manually by saving while
 `pnpm dev` is running and confirming that no browser reload/HMR occurs.
 
+`pnpm dev:sandbox` runs the same game in sandbox mode (`vite --mode sandbox --port 5174
+--strictPort`): saves resolve to the gitignored `.saves-sandbox/` instead of `.saves/`, so test
+and verification sessions — including the autosave Main menu always writes — can never prune or
+overwrite the player's saves. The strict fixed port fails rather than silently sharing whichever
+server is already running. Plain `pnpm dev` keeps port 5173 and `.saves/` exactly as before.
+
 Because opening branches is not yet part of play, test-only branch creation is outside the
 recorded command stream and command-log replay still starts from the normal one-branch world.
 Multi-branch determinism is instead covered by save/reload and lockstep stepping of the restored
