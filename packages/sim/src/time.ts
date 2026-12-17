@@ -46,11 +46,25 @@ function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+export interface CalendarParts {
+  year: number;
+  /** 1 to 12. */
+  month: number;
+  /** 1 to 31. */
+  dayOfMonth: number;
+  daysInMonth: number;
+  /** 0 is Monday, 4 is Friday, 6 is Sunday. Day 1 (01/01/26) is a Thursday. */
+  weekday: number;
+}
+
+const FIRST_DAY_WEEKDAY = 3;
+
 /**
- * The player-facing date for a day number: day 1 is 01/01/26. Display only —
- * every rule keeps counting plain days. Integer arithmetic, no Date.
+ * The calendar position of a day number: real month lengths, leap years and
+ * weekdays, integer arithmetic only. Rules that pay by the calendar (wages)
+ * read this; every other rule keeps counting plain days.
  */
-export function formatCalendarDate(day: number): string {
+export function calendarParts(day: number): CalendarParts {
   if (!Number.isSafeInteger(day) || day < 1) {
     throw new Error('Day must be a positive safe integer');
   }
@@ -65,15 +79,31 @@ export function formatCalendarDate(day: number): string {
   }
 
   let month = 0;
+  let daysInMonth: number;
   for (;;) {
-    const monthLength = (MONTH_LENGTHS[month] ?? 31) + (month === 1 && isLeapYear(year) ? 1 : 0);
-    if (remaining < monthLength) break;
-    remaining -= monthLength;
+    daysInMonth = (MONTH_LENGTHS[month] ?? 31) + (month === 1 && isLeapYear(year) ? 1 : 0);
+    if (remaining < daysInMonth) break;
+    remaining -= daysInMonth;
     month += 1;
   }
 
-  const dd = (remaining + 1).toString().padStart(2, '0');
-  const mm = (month + 1).toString().padStart(2, '0');
-  const yy = (year % 100).toString().padStart(2, '0');
+  return {
+    year,
+    month: month + 1,
+    dayOfMonth: remaining + 1,
+    daysInMonth,
+    weekday: (day - 1 + FIRST_DAY_WEEKDAY) % 7,
+  };
+}
+
+/**
+ * The player-facing date for a day number: day 1 is 01/01/26. Display only —
+ * every rule keeps counting plain days. Integer arithmetic, no Date.
+ */
+export function formatCalendarDate(day: number): string {
+  const parts = calendarParts(day);
+  const dd = parts.dayOfMonth.toString().padStart(2, '0');
+  const mm = parts.month.toString().padStart(2, '0');
+  const yy = (parts.year % 100).toString().padStart(2, '0');
   return `${dd}/${mm}/${yy}`;
 }

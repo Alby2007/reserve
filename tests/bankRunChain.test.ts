@@ -220,11 +220,21 @@ function runChainScenario(options: {
     { accountId: vaultCashAccountId(world.branches[0]), amount: options.cashLeftPence },
     { accountId: ACCOUNT_IDS.reserves, amount: 0 - options.cashLeftPence },
   ]);
+  // The standing policy keeps a meaningful share of the buffer physically in
+  // the vault — the original fixed £3,000-£6,000 bands were calibrated when
+  // the counter's withdrawal traffic was a stream of small holder draws that
+  // a thin vault trickle could keep up with. Resident money changed the mix:
+  // the stress case is now a wave of full-balance closures, and a vault
+  // restocked only in £6,000 slices cannot physically supply it — the bank
+  // would refuse payment while its reserves sit full off-site, which is a
+  // logistics artifact of the fixture rather than the thin-buffer story the
+  // chain is about. A quarter-to-half band is what a bank treating this
+  // buffer as its operating float would actually hold.
   send(world, {
     type: 'cash.set-policy',
     enabled: true,
-    minVaultPence: 300_000,
-    maxVaultPence: 600_000,
+    minVaultPence: Math.floor(options.cashLeftPence / 4),
+    maxVaultPence: Math.floor(options.cashLeftPence / 2),
   });
 
   const log: string[] = [];

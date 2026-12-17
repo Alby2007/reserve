@@ -60,22 +60,33 @@ import { paceBankCommands } from '../scripts/paceBank.ts';
 // behaviour and therefore the resident-level memory state the strip leaves
 // in place — every capture point moves again. Re-captured with exactly this
 // scenario and stripping pipeline; still within-version regression pins.
+// Resident-money milestone: wages, spending, standing orders and reasoned
+// counter visits replace the random holder traffic, so every capture point
+// moves — the midnight money movement and the new visit mix reseat every
+// downstream draw from day 1. Re-captured with exactly this scenario and
+// stripping pipeline; still within-version regression pins.
+// Wages-followup milestone: borrowers now protect every repayment falling due
+// before their next payday, not just the one tonight, so midnight spending
+// and cash withdrawals diverge wherever a loan is outstanding. Behaviour
+// moves genuinely and selectively — the stripped projections cannot reproduce
+// the pre-followup values, and the pins are within-version regression pins
+// re-captured with exactly this scenario and stripping pipeline.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  '1:day1': 'ff40d334530cfcbf',
-  '1:day2': '0c0122237fe0bd38',
-  '1:day3': '183664ce5a5ff093',
-  '1:day4': 'dd27f54e637b4c88',
-  '1:day5': '613a63b9350ab84b',
-  '4:day1': '8788d22e330bd223',
-  '4:day2': '1e14ea5ecb33c15c',
-  '4:day3': '048633c0ec96b753',
-  '4:day4': 'cadfd521a7d59f69',
-  '4:day5': '152fdab204fa014a',
-  '3:day1': '7fbe454b4d4713ea',
-  '3:day2': 'a59dccd31f526620',
-  '3:day3': 'c5736319bab113c1',
-  '3:day4': '3a99fdbd02b7ac76',
-  '3:day5': 'fa1e108b25a9b77d',
+  '1:day1': 'b80a92570dcee596',
+  '1:day2': 'b863afd598505eed',
+  '1:day3': '2cd813fec2fd456e',
+  '1:day4': '25635652118dc6ee',
+  '1:day5': '226f740ceec73883',
+  '4:day1': '6fd0ed2ad2234e14',
+  '4:day2': '71b7de1a396f3710',
+  '4:day3': '9cca1d679864ce59',
+  '4:day4': '1d4f4311f2c99b9c',
+  '4:day5': 'cd068a101544e6e3',
+  '3:day1': 'ac0a997b3193ae9f',
+  '3:day2': '683d2adfd99c1370',
+  '3:day3': '47b4974c678eb664',
+  '3:day4': 'b8bb3096469efac8',
+  '3:day5': '6e4e207ee1f14523',
 };
 
 function send(world: World, command: Command): SimEvent[] {

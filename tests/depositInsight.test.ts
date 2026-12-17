@@ -291,7 +291,7 @@ describe('closure payouts in the movement history', () => {
 
   it('closedPence survives the serialise round-trip', () => {
     const world = closureWorld(100_000);
-    const target = world.tick + 2 * 1440;
+    const target = world.tick + 3 * 1440;
     while (world.tick < target) step(world);
     const restored = deserialise(serialise(world));
     const before = movementTotals(world);

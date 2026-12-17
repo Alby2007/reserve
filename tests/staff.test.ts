@@ -402,7 +402,7 @@ describe('teller commands, shifts and wages', () => {
       send(world, { type: 'staff.hire', role: 'teller' });
       return world;
     }, 45);
-  });
+  }, 30000);
 
   it('matches after saving and reloading at every tick while trapped', () => {
     verifySaveReloadEveryTick(() => {

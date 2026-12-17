@@ -5,7 +5,17 @@
  */
 
 export type CustomerVisitType =
-  'joiner' | 'leaver' | 'holder' | 'loan' | 'collection' | 'part-move';
+  | 'joiner'
+  | 'leaver'
+  | 'cash-draw'
+  | 'cash-payin'
+  | 'savings-withdrawal'
+  | 'saving-payin'
+  | 'drop-in'
+  | 'balance-check'
+  | 'loan'
+  | 'collection'
+  | 'part-move';
 
 export type PersonFacing = 'north' | 'east' | 'south' | 'west';
 

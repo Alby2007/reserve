@@ -27,7 +27,7 @@ describe('M6 game screen state', () => {
     });
     expect(snapshot.services).toEqual({
       savings: true,
-      current: false,
+      current: true,
       'personal-loans': false,
     });
     expect(snapshot.savingsDepositsPence).toBe(0);
@@ -35,6 +35,8 @@ describe('M6 game screen state', () => {
     expect(snapshot.feeIncomePence).toBe(0);
     expect(snapshot.town.products.savings.customers).toBe(0);
     expect(snapshot.town.products.current.customers).toBe(0);
+    controller.setService('current', false);
+    expect(controller.getSnapshot().services.current).toBe(false);
     controller.setService('current', true);
     controller.setCurrentAccountFee(125);
     expect(controller.getSnapshot().services.current).toBe(true);

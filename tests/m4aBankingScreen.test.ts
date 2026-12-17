@@ -82,28 +82,46 @@ describe('M4a banking screen helpers', () => {
           waitedTicks: 3,
           transactionType: 'withdraw',
           transactionAmount: toMoney(12_345),
-          visitType: 'holder',
+          visitType: 'savings-withdrawal',
           product: 'savings',
           person: { name: 'Alice Baker', personality: 'impatient', livelihood: 'trades-and-works' },
         },
         'unhappy',
       ),
-    ).toBe(
-      'Alice Baker — impatient — unhappy\nqueuing 3 min\nWithdrawing £123.45 from a savings account',
-    );
+    ).toBe('Alice Baker — impatient — unhappy\nWithdrawing £123.45 from savings\nqueuing 3 min');
+    expect(
+      customerHoverText({
+        status: 'queuing',
+        waitedTicks: 1,
+        transactionType: 'withdraw',
+        transactionAmount: toMoney(4_200),
+        visitType: 'cash-draw',
+        product: 'current',
+        person: { name: 'Alice Baker', personality: 'impatient', livelihood: 'trades-and-works' },
+      }),
+    ).toContain('Taking out £42.00 cash for the week');
+    expect(
+      customerHoverText({
+        status: 'queuing',
+        waitedTicks: 1,
+        transactionType: 'deposit',
+        transactionAmount: toMoney(6_500),
+        visitType: 'cash-payin',
+        product: 'current',
+        person: { name: 'Alice Baker', personality: 'impatient', livelihood: 'trades-and-works' },
+      }),
+    ).toContain('Paying in £65.00 of cash wages');
     expect(
       customerHoverText({
         status: 'walking-in',
         waitedTicks: 0,
         transactionType: 'close',
         transactionAmount: toMoney(10_000),
-        visitType: 'holder',
+        visitType: 'leaver',
         product: 'savings',
         person: { name: 'Alice Baker', personality: 'impatient', livelihood: 'trades-and-works' },
       }),
-    ).toBe(
-      'Alice Baker — impatient\nwalking in\nClosing a savings account and withdrawing £100.00',
-    );
+    ).toBe('Alice Baker — impatient\nClosing her savings account (£100.00)\nwalking in');
     expect(
       customerHoverText({
         status: 'walking-in',
@@ -115,7 +133,7 @@ describe('M4a banking screen helpers', () => {
         person: { name: 'Bob Carter', personality: 'bargain', livelihood: 'trades-and-works' },
       }),
     ).toBe(
-      'Bob Carter — bargain — New customer\nwalking in\nJoining from Castlegate for a savings account',
+      'Bob Carter — bargain — New customer\nOpening a savings account with £100.00\nwalking in',
     );
   });
 

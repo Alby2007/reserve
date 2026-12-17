@@ -3,8 +3,6 @@ import {
   CUSTOMER_ARRIVAL_END_MINUTE,
   CUSTOMER_ARRIVAL_START_MINUTE,
   CUSTOMER_ARRIVAL_WEIGHTED_MINUTES,
-  HOLDER_DAILY_VISIT_CHANCE,
-  CURRENT_HOLDER_DAILY_VISIT_CHANCE,
   CUSTOMER_ENTRY_EXTRA_STEPS,
   CUSTOMER_MIN_PATIENCE_TICKS,
   CUSTOMER_MIN_SERVICE_TICKS,
@@ -25,8 +23,9 @@ import {
   completeCustomerTransaction,
   getSavingsAccountMaximum,
   hasUsableVault,
-  holderTransaction,
 } from './banking.js';
+import { noteMissedWithdrawal } from './insolvency.js';
+import { getCashBalance } from './world.js';
 import type { TilePosition } from './grid.js';
 import {
   customerTileWalkable,
@@ -41,7 +40,8 @@ import { chooseLenderForDemand, LENDER_RETRY_CHANCE } from './lenderChoice.js';
 import { decideRivalLoanApplication } from './rivalLending.js';
 import { townServiceSummary } from './townAppeal.js';
 import { toMoney } from './money.js';
-import { decideLoanApplication } from './loans.js';
+import { decideLoanApplication, populationAskPence } from './loans.js';
+import { residentNumber, unitHash } from './wages.js';
 import { visitDayMultiplier } from './town.js';
 import {
   chooseArrivalCrossing,
@@ -74,9 +74,6 @@ import {
 
 function key(position: TilePosition): string {
   return `${position.x},${position.y}`;
-}
-function toMoneyZero(): Customer['transactionAmount'] {
-  return 0 as Customer['transactionAmount'];
 }
 function numberFromId(id: string): number {
   return Number(id.split('-')[1] ?? 0);
@@ -550,6 +547,7 @@ function completeService(world: World, branch: Branch, customer: Customer): void
       world,
       customer.borrowerId,
       officer !== undefined && 'accuracy' in officer.ratings ? officer.ratings.accuracy : 50,
+      customer.transactionAmount > 0 ? customer.transactionAmount : undefined,
     );
     beginLeaving(customer, world);
     return;
@@ -825,6 +823,13 @@ function failedCounterVisit(
     failure !== 'no-place'
   ) {
     world.customerFiguresToday.withdrawalsRefused += 1;
+    // The same solvency standard as the service-time refusal: the payment is
+    // missed when the bank's total cash could not have covered it, wherever
+    // the attempt died. Without this a bank whose staff have all walked out
+    // unpaid becomes insolvency-immune — no wages to miss, no services to
+    // fail — which is exactly the trap the refusal counting itself exists to
+    // prevent.
+    if (getCashBalance(world) < visit.transactionAmount) noteMissedWithdrawal(world);
   }
 }
 
@@ -889,6 +894,50 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
       person: account.person,
       transactionType: 'withdraw',
       transactionAmount: toMoney(Math.min(pending.amountPence ?? 0, account.balance)),
+    });
+    return;
+  }
+  if (
+    pending.kind === 'cash-draw' ||
+    pending.kind === 'cash-payin' ||
+    pending.kind === 'savings-withdrawal' ||
+    pending.kind === 'saving-payin' ||
+    pending.kind === 'drop-in' ||
+    pending.kind === 'balance-check'
+  ) {
+    // A reasoned money visit: the amount was decided at midnight and is capped
+    // again at what is still there — a leaver closure in between can only
+    // shrink the balance. Pointless once the account is leaving or empty, and
+    // never doubled up while the holder is already in a branch.
+    if (account.leaving) return;
+    const paysIn =
+      pending.kind === 'cash-payin' ||
+      pending.kind === 'saving-payin' ||
+      pending.kind === 'drop-in' ||
+      pending.kind === 'balance-check';
+    if (!paysIn && account.balance <= 0) return;
+    if (
+      world.branches.some((branch) =>
+        branch.customers.some((customer) => customer.accountId === account.id),
+      )
+    )
+      return;
+    const branch = randomBranch(
+      world,
+      world.branches.filter((candidate) => candidate.opened),
+    );
+    if (branch === null) return;
+    spawnCounterVisit(world, branch, {
+      visitType: pending.kind,
+      product: account.product,
+      accountId: account.id,
+      borrowerId: null,
+      residentId: account.residentId,
+      person: account.person,
+      transactionType: paysIn ? 'deposit' : 'withdraw',
+      transactionAmount: paysIn
+        ? toMoney(pending.kind === 'balance-check' ? 0 : (pending.amountPence ?? 0))
+        : toMoney(Math.min(pending.amountPence ?? 0, account.balance)),
     });
     return;
   }
@@ -1015,53 +1064,15 @@ export function spawnBankArrivals(world: World): void {
         residentId: resident.id,
         person: resident.person,
         transactionType: 'none',
-        transactionAmount: toMoneyZero(),
+        transactionAmount: toMoney(
+          populationAskPence(
+            resident,
+            world.localEconomy.condition,
+            unitHash(world.seed, 41, residentNumber(resident), world.tick),
+          ),
+        ),
       });
     }
-  }
-
-  for (const account of [...world.savingsAccounts]) {
-    if (account.leaving) continue;
-    // Booked holders do not pay their normal visits: they come back for the
-    // collection on collectDay instead.
-    if (
-      world.branches.some((branch) =>
-        branch.withdrawalBookings.some((booking) => booking.accountId === account.id),
-      )
-    )
-      continue;
-    if (
-      world.branches.some((branch) =>
-        branch.customers.some((customer) => customer.accountId === account.id),
-      )
-    )
-      continue;
-    const holderChance =
-      ((account.product === 'current'
-        ? CURRENT_HOLDER_DAILY_VISIT_CHANCE
-        : HOLDER_DAILY_VISIT_CHANCE) /
-        CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
-      timeMultiplier *
-      dayMultiplier;
-    if (nextPrng(world.prng) >= holderChance) continue;
-    const branch = randomBranch(world, openedBranches);
-    if (branch === null) continue;
-    const transaction = holderTransaction(
-      world,
-      account.balance,
-      account.product,
-      account.person.livelihood,
-    );
-    spawnCounterVisit(world, branch, {
-      visitType: 'holder',
-      product: account.product,
-      accountId: account.id,
-      borrowerId: null,
-      residentId: account.residentId,
-      person: account.person,
-      transactionType: transaction.type,
-      transactionAmount: transaction.amount,
-    });
   }
 }
 

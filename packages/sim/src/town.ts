@@ -24,6 +24,7 @@ import { nextPrng } from './prng.js';
 import { processResidentArrivalsMidnight, type Resident } from './residents.js';
 import { getPlotDefinition } from './plots.js';
 import { formatCalendarDate, worldTimeAtTick } from './time.js';
+import { planMoneyVisits } from './wages.js';
 import { trustAppealFactor } from './trust.js';
 import type { DepositProduct, Person, World } from './world.js';
 
@@ -117,7 +118,9 @@ export type DayKind = 'payday' | 'market' | 'normal';
 /** Day-of-week kind by day number; the first day is day 1. */
 export function dayKind(day: number): DayKind {
   const dayOfWeek = day % 7;
-  return dayOfWeek === 5 ? 'payday' : dayOfWeek === 3 ? 'market' : 'normal';
+  // Payday is Friday: day 1 (01/01/26) is a Thursday, so day % 7 === 2.
+  // Trades and shops are paid then, and the counter is busier for it.
+  return dayOfWeek === 2 ? 'payday' : dayOfWeek === 3 ? 'market' : 'normal';
 }
 
 /** Visit-frequency multiplier for the day kind and today's weather. */
@@ -507,5 +510,12 @@ export function processTownMidnight(world: World): void {
         });
       }
     }
+  }
+  // Reasoned counter visits, planned last: cash drawn for the week, cash wages
+  // paid in, and big savings withdrawals. They draw no randomness — the plan
+  // is a pure function of the world and the calendar — except for their
+  // arrival minutes, which use the same stream as every other visit.
+  for (const visit of planMoneyVisits(world, () => randomArrivalMinute(world))) {
+    world.town.pendingVisits.push(visit);
   }
 }

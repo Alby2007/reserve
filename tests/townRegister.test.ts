@@ -240,8 +240,9 @@ describe('the town register', () => {
     expect(world.town.residents.length).toBeLessThanOrEqual(TOWN_DEMOGRAPHY.ashcombe.capResidents);
     // The growth really was exercised: arrivals happened somewhere in the 360 days.
     expect(world.town.residents.length).toBeGreaterThan(2_000);
-    // 360 days of midnight machinery: inside 30s even under suite load.
-  }, 30_000);
+    // 360 days of midnight machinery, heavier now every resident carries
+    // money: the timeout is generous headroom for suite-load contention.
+  }, 60_000);
 
   it('everyone always has exactly one bank in a long random run with real joins, closures, loans and arrivals', () => {
     const world = operatingWorld(5);

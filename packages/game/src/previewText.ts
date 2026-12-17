@@ -1,5 +1,6 @@
 import {
   breakageNoun,
+  formatCalendarDate,
   formatMoney,
   type Customer,
   type Money,
@@ -16,25 +17,142 @@ type CustomerHoverDetails = Pick<
   | 'visitType'
   | 'product'
   | 'person'
->;
+> & {
+  /** The day a collecting customer's withdrawal was booked, when known. */
+  bookedDay?: number | null;
+};
 
+const FEMININE_FIRST_NAMES: ReadonlySet<string> = new Set([
+  'Agnes',
+  'Alice',
+  'Amelia',
+  'Amy',
+  'Annie',
+  'Beatrice',
+  'Bertha',
+  'Charlotte',
+  'Clara',
+  'Daisy',
+  'Dorothy',
+  'Edith',
+  'Eleanor',
+  'Elsie',
+  'Ethel',
+  'Florence',
+  'Gertrude',
+  'Gladys',
+  'Grace',
+  'Harriet',
+  'Hilda',
+  'Iris',
+  'Jessica',
+  'Katherine',
+  'Lily',
+  'Margaret',
+  'Mary',
+  'Nancy',
+  'Rose',
+  'Ruby',
+  'Sarah',
+  'Victoria',
+]);
+
+const MASCULINE_FIRST_NAMES: ReadonlySet<string> = new Set([
+  'Albert',
+  'Alfred',
+  'Arthur',
+  'Benjamin',
+  'Bernard',
+  'Clifford',
+  'Cyril',
+  'Daniel',
+  'Edward',
+  'Ernest',
+  'Frank',
+  'Frederick',
+  'George',
+  'Harold',
+  'Henry',
+  'Herbert',
+  'Horace',
+  'James',
+  'John',
+  'Joseph',
+  'Leonard',
+  'Michael',
+  'Oliver',
+  'Owen',
+  'Peter',
+  'Philip',
+  'Samuel',
+  'Stanley',
+  'Thomas',
+  'Walter',
+  'William',
+]);
+
+/** The possessive for a person, from their first name: her, his, or their
+ * for a name the register does not classify. Display only — nothing in the
+ * simulation reads it. */
+export function possessivePronoun(name: string): 'her' | 'his' | 'their' {
+  const first = name.split(' ')[0] ?? '';
+  if (FEMININE_FIRST_NAMES.has(first)) return 'her';
+  if (MASCULINE_FIRST_NAMES.has(first)) return 'his';
+  return 'their';
+}
+
+/** The one-line errand every visitor shows on hover: why they are here, with
+ * the real amount and, for a booked collection, the booking date. */
 export function customerPurposeText(customer: CustomerHoverDetails): string {
-  if (customer.visitType === 'loan') return 'Applying for a loan';
+  const their = possessivePronoun(customer.person.name);
   const product = customer.product === 'current' ? 'current account' : 'savings account';
-  if (customer.visitType === 'joiner') return `Joining from Castlegate for a ${product}`;
-  if (customer.visitType === 'leaver') return `Moving to Castlegate from a ${product}`;
   const amount = formatMoney(customer.transactionAmount);
-  if (customer.transactionType === 'open') return `Opening a ${product} with ${amount}`;
-  if (customer.transactionType === 'deposit') return `Paying ${amount} into a ${product}`;
-  if (customer.transactionType === 'withdraw') return `Withdrawing ${amount} from a ${product}`;
-  return `Closing a ${product} and withdrawing ${amount}`;
+  switch (customer.visitType) {
+    case 'loan':
+      return customer.transactionAmount > 0
+        ? `Applying for a ${formatWholeMoney(customer.transactionAmount)} loan`
+        : 'Applying for a loan';
+    case 'joiner':
+      return `Opening a ${product} with ${amount}`;
+    case 'leaver':
+      return `Closing ${their} ${product} (${amount})`;
+    case 'part-move':
+      return `Moving ${amount} of ${their} savings to Castlegate`;
+    case 'collection': {
+      const when =
+        customer.bookedDay === undefined || customer.bookedDay === null
+          ? ''
+          : ` booked on ${formatCalendarDate(customer.bookedDay)}`;
+      return customer.transactionType === 'close'
+        ? `Collecting ${their} closing balance of ${amount}${when}`
+        : `Collecting ${amount}${when}`;
+    }
+    case 'cash-draw':
+      return `Taking out ${amount} cash for the week`;
+    case 'cash-payin':
+      return `Paying in ${amount} of cash wages`;
+    case 'saving-payin':
+      return `Paying in ${amount} of savings`;
+    case 'drop-in':
+      return `Paying in ${amount} of cash`;
+    case 'balance-check':
+      return `Checking ${their} balance`;
+    case 'savings-withdrawal':
+      return `Withdrawing ${amount} from savings`;
+  }
+}
+
+function formatWholeMoney(amount: Money): string {
+  return amount % 100 === 0 ? `£${(amount / 100).toLocaleString('en-GB')}` : formatMoney(amount);
 }
 
 /**
  * Customer hover text: name and personality, mood for account holders, then
- * state and purpose. `routeFailed` is the live-layout verdict — the customer
- * has recorded a routing failure at the branch's current layout revision —
- * surfacing a stranded person honestly rather than leaving them unexplained.
+ * the errand, then state. The errand sits directly under the name so it is
+ * the first thing a player reads about why someone is here. `routeFailed` is
+ * the live-layout verdict — the customer has recorded a routing failure at
+ * the branch's current layout revision — surfacing a stranded person
+ * honestly rather than leaving them unexplained.
  */
 export function customerHoverText(
   customer: CustomerHoverDetails,
@@ -52,7 +170,9 @@ export function customerHoverText(
   else if (customer.status === 'leaving') status = 'leaving';
   else status = `queuing ${customer.waitedTicks} min`;
   if (routeFailed && customer.status !== 'leaving') status += ' — cannot find a route';
-  return `${identity}${moodText}\n${status}\n${customerPurposeText(customer)}`;
+  return `${identity}${moodText}
+${customerPurposeText(customer)}
+${status}`;
 }
 
 /** Combines person hover information with the build cost, refund or rejection preview. */

@@ -460,12 +460,12 @@ describe('save format', () => {
       serviceDurationTicks: null,
       served: false,
       joinerLossCounted: false,
-      visitType: 'holder',
+      visitType: 'savings-withdrawal',
       borrowerId: null,
       product: 'savings',
       accountId,
       person: testPerson(),
-      transactionType: 'deposit',
+      transactionType: 'withdraw',
       transactionAmount: toMoney(2_000),
       path: [],
       pathTargetX: null,
@@ -503,10 +503,27 @@ describe('save format', () => {
         lastPartMoveDay: null,
         leaving: false,
       });
-      world.nextSavingsAccountNumber = 2;
+      // A current account for the same holder too: the cash-draw and
+      // cash-payin shapes are current-account visits, and validation checks
+      // the customer's account against the product the visit claims.
+      world.savingsAccounts.push({
+        id: 'account-2',
+        product: 'current',
+        openedDay: 1,
+        residentId: owner.id,
+        person: owner.person,
+        mood: 70,
+        balance: toMoney(1_000),
+        interestRemainder: 0,
+        cashPaidTodayPence: 0,
+        lastPartMoveDay: null,
+        leaving: false,
+      });
+      world.nextSavingsAccountNumber = 3;
       world.ledger.balances[ACCOUNT_IDS.deposits] = toMoney(-1_000);
+      world.ledger.balances[ACCOUNT_IDS.currentDeposits] = toMoney(-1_000);
       world.ledger.balances[ACCOUNT_IDS.reserves] = toMoney(
-        (world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0) + 1_000,
+        (world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0) + 2_000,
       );
       world.nextCustomerNumber = 2;
       const visiting = { ...savedCustomer('account-1'), ...customerOverrides };
@@ -515,7 +532,7 @@ describe('save format', () => {
     });
   }
 
-  it('accepts the valid unserved applicant and holder visit shapes', () => {
+  it('accepts the valid unserved visit shapes', () => {
     expect(() =>
       deserialise(
         saveWithCustomer({
@@ -528,9 +545,28 @@ describe('save format', () => {
       ),
     ).not.toThrow();
 
-    for (const transactionType of ['deposit', 'withdraw'] as const) {
-      expect(() => deserialise(saveWithCustomer({ transactionType }))).not.toThrow();
-    }
+    // The reasoned money visits, each with the transaction its reason implies.
+    expect(() => deserialise(saveWithCustomer({}))).not.toThrow(); // savings withdrawal
+    expect(() =>
+      deserialise(
+        saveWithCustomer({
+          visitType: 'cash-draw',
+          product: 'current',
+          accountId: 'account-2',
+          transactionType: 'withdraw',
+        }),
+      ),
+    ).not.toThrow();
+    expect(() =>
+      deserialise(
+        saveWithCustomer({
+          visitType: 'cash-payin',
+          product: 'current',
+          accountId: 'account-2',
+          transactionType: 'deposit',
+        }),
+      ),
+    ).not.toThrow();
 
     expect(() =>
       deserialise(
@@ -541,6 +577,38 @@ describe('save format', () => {
         }),
       ),
     ).not.toThrow();
+  });
+
+  it('rejects contradictory visit shapes', () => {
+    // A cash draw out of a savings account, a pay-in that withdraws, and a
+    // savings withdrawal out of a current account are not real visits.
+    expect(() =>
+      deserialise(
+        saveWithCustomer({
+          visitType: 'cash-draw',
+          product: 'savings',
+          transactionType: 'withdraw',
+        }),
+      ),
+    ).toThrow('Invalid save');
+    expect(() =>
+      deserialise(
+        saveWithCustomer({
+          visitType: 'cash-payin',
+          product: 'current',
+          transactionType: 'withdraw',
+        }),
+      ),
+    ).toThrow('Invalid save');
+    expect(() =>
+      deserialise(
+        saveWithCustomer({
+          visitType: 'savings-withdrawal',
+          product: 'current',
+          transactionType: 'withdraw',
+        }),
+      ),
+    ).toThrow('Invalid save');
   });
 
   it.each(['visitType', 'transactionType', 'transactionAmount'] as const)(

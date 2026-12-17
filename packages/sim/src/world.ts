@@ -3,6 +3,7 @@ import { createLocalEconomyState, type LocalEconomyState } from './localEconomy.
 import {
   createLivelihoodPrng,
   createLivelihoodShockState,
+  type Livelihood,
   type LivelihoodShockState,
 } from './livelihoods.js';
 import {
@@ -243,7 +244,17 @@ export interface TownServiceHistoryDay {
 }
 
 export interface PendingTownVisit {
-  kind: 'joiner' | 'leaver' | 'collection' | 'part-move';
+  kind:
+    | 'joiner'
+    | 'leaver'
+    | 'collection'
+    | 'part-move'
+    | 'cash-draw'
+    | 'cash-payin'
+    | 'savings-withdrawal'
+    | 'saving-payin'
+    | 'drop-in'
+    | 'balance-check';
   product: DepositProduct;
   accountId: string | null;
   /** The resident making the visit: the picked joiner for joiner visits, the
@@ -251,8 +262,84 @@ export interface PendingTownVisit {
   residentId: string;
   person: Person;
   minute: number;
-  /** Part moves carry the amount decided at midnight; absent otherwise. */
+  /** Part moves and the three money-flow visits (cash drawn for the week,
+   *  cash wages paid in, a big savings withdrawal) carry the amount decided
+   *  at midnight; absent otherwise. */
   amountPence?: number;
+}
+
+/**
+ * Cumulative tallies of the town's money flows, in pence unless noted. They
+ * are measurement and test evidence only — nothing in the simulation reads
+ * them back into behaviour — and exist because the ledger keeps just a
+ * capped history. Never reset.
+ */
+export interface MoneyFlows {
+  wagesPence: Record<Livelihood, number>;
+  spentOnBillsPence: number;
+  spentOnShoppingPence: number;
+  /** Card and bill payments that failed because reserves could not cover them. */
+  spendingDeclinedPence: number;
+  standingOrdersInternalPence: number;
+  standingOrdersElsewherePence: number;
+  standingOrdersExternalPence: number;
+  cashDrawnPence: number;
+  cashPaidInPence: number;
+  savingsWithdrawnPence: number;
+  loanProceedsToCurrentPence: number;
+  repaymentsFromCurrentPence: number;
+  /** Loan repayments the current account could not cover in full, and the
+   *  pence that arrived from outside instead. */
+  repaymentShortfalls: number;
+  repaymentShortfallPence: number;
+  /** Castlegate loan repayments that left your bank from your customers'
+   *  current accounts, and those their account could not cover. */
+  rivalRepaymentsOutPence: number;
+  rivalRepaymentShortfalls: number;
+  /** Repayments on your own loans taken from a borrower who holds a current
+   *  account with you — the denominator for the shortfall count. */
+  repaymentsDue: number;
+  /** The same two figures for Castlegate loans your customers repay from
+   *  their current accounts here. */
+  rivalRepaymentsDue: number;
+  rivalRepaymentShortfallPence: number;
+  /** Cash saving brought in at the counter, the little cash savers drop in,
+   *  and balance-check visits. */
+  savingPaidInPence: number;
+  dropInPaidInPence: number;
+  balanceChecks: number;
+}
+
+export function createMoneyFlows(): MoneyFlows {
+  return {
+    wagesPence: {
+      'trades-and-works': 0,
+      'shops-and-market': 0,
+      'public-jobs': 0,
+      farming: 0,
+    },
+    spentOnBillsPence: 0,
+    spentOnShoppingPence: 0,
+    spendingDeclinedPence: 0,
+    standingOrdersInternalPence: 0,
+    standingOrdersElsewherePence: 0,
+    standingOrdersExternalPence: 0,
+    cashDrawnPence: 0,
+    cashPaidInPence: 0,
+    savingsWithdrawnPence: 0,
+    loanProceedsToCurrentPence: 0,
+    repaymentsFromCurrentPence: 0,
+    repaymentShortfalls: 0,
+    repaymentShortfallPence: 0,
+    rivalRepaymentsOutPence: 0,
+    rivalRepaymentShortfalls: 0,
+    repaymentsDue: 0,
+    rivalRepaymentsDue: 0,
+    rivalRepaymentShortfallPence: 0,
+    savingPaidInPence: 0,
+    dropInPaidInPence: 0,
+    balanceChecks: 0,
+  };
 }
 
 export interface DepositMovementTally {
@@ -336,7 +423,18 @@ export interface Customer {
   serviceDurationTicks: number | null;
   served: boolean;
   joinerLossCounted: boolean;
-  visitType: 'joiner' | 'leaver' | 'holder' | 'loan' | 'collection' | 'part-move';
+  visitType:
+    | 'joiner'
+    | 'leaver'
+    | 'cash-draw'
+    | 'cash-payin'
+    | 'savings-withdrawal'
+    | 'saving-payin'
+    | 'drop-in'
+    | 'balance-check'
+    | 'loan'
+    | 'collection'
+    | 'part-move';
   product: DepositProduct | null;
   accountId: string | null;
   /** The population member visiting; set for loan applicants, null otherwise. */
@@ -708,6 +806,8 @@ export interface World {
    * default checks scheduled for loans already made, and the mechanics' own
    * seeded stream. */
   livelihoodShocks: LivelihoodShockState;
+  /** Cumulative town money-flow tallies — measurement and test evidence only. */
+  moneyFlows: MoneyFlows;
   savingsAccountLimit: number | null;
   currentAccountFeePence: Money;
   /** Bank-wide daily cash limit — a public crisis measure. While enabled no
@@ -951,10 +1051,11 @@ export function createWorld(config: WorldConfig): World {
     lendingFiguresToday: emptyLendingDailyFigures(),
     lendingFiguresYesterday: emptyLendingDailyFigures(),
     loanBandStats: emptyLoanBandStatisticsByBand(),
-    services: { savings: true, current: false, 'personal-loans': false },
+    services: { savings: true, current: true, 'personal-loans': false },
     weather,
     localEconomy: createLocalEconomyState(config.seed),
     livelihoodShocks: createLivelihoodShockState(config.seed),
+    moneyFlows: createMoneyFlows(),
     savingsAccountLimit: null,
     currentAccountFeePence: toMoney(DEFAULT_CURRENT_ACCOUNT_FEE_PENCE),
     dailyCashLimit: { enabled: false, limitPence: toMoney(500_000) },

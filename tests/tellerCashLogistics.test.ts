@@ -124,7 +124,7 @@ function counterCustomer(amount: number, counter: string, resident: Resident): C
     waitedTicks: 0,
     patienceRemainingTicks: 20,
     joinerLossCounted: false,
-    visitType: 'holder',
+    visitType: 'cash-draw',
     borrowerId: null,
     serviceStartedTick: 0,
     serviceDurationTicks: 5,

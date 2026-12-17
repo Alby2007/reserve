@@ -157,6 +157,14 @@ describe('pavement pathing on High Street', () => {
     // dominate the choice, so the demand walks into this branch again and the
     // wall has something to gather.
     send(world, { type: 'loans.set-rate', rateBps: 400 });
+    // The wall goes up once the staff are in, not before opening: staff walk
+    // in along the same pavement, and a wall raised beforehand strands them
+    // outside too — every workstation then reads unstaffed, and each arrival
+    // leaves on the hopeless-queue clock within ten ticks, long before the
+    // patience this test is about can run. Walled mid-morning — both staff
+    // are seated by tick 80 — the bank stays staffed inside while the crowd
+    // outside gathers and waits honestly.
+    while (world.tick < 100) step(world);
     wallWestEdge(world);
     let maxWaiting = 0;
     let sawWaitingAtInnerEdge = false;
@@ -176,8 +184,15 @@ describe('pavement pathing on High Street', () => {
     expect(maxWaiting).toBeGreaterThan(0);
     expect(sawWaitingAtInnerEdge).toBe(true);
     // They gave up honestly rather than vanishing or accumulating forever.
+    // The day-one crowd is loan demand almost entirely — deposit visits are
+    // midnight-planned, so the first joiners cannot arrive before day two —
+    // and loan patience is tallied in the loan figures, so the check reads
+    // both channels.
     expect(
-      world.customerFiguresToday.gaveUp + world.customerFiguresYesterday.gaveUp,
+      world.customerFiguresToday.gaveUp +
+        world.customerFiguresYesterday.gaveUp +
+        world.loanFiguresToday.gaveUp +
+        world.loanFiguresYesterday.gaveUp,
     ).toBeGreaterThan(0);
     expect(world.branches[0].customers.filter((customer) => customer.x < 0)).toHaveLength(0);
   });

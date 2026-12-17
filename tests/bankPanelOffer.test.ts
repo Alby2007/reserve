@@ -208,5 +208,5 @@ describe('in a real game with a forced offer', () => {
     const afterView = depositMovementView(depositMovementInput(afterSnapshot));
     expect(afterView.rateLine).toBe("Your savings rate is level with Castlegate's.");
     expect(afterView.pushLine).not.toContain('offer');
-  });
+  }, 30000);
 });

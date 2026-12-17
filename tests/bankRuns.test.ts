@@ -214,7 +214,7 @@ describe('bank runs: queues spread fear', () => {
     const push = (
       transactionType: 'open' | 'deposit' | 'withdraw' | 'close' | 'none',
       status: 'walking-in' | 'queuing' | 'being-served' | 'leaving',
-      visitType: 'joiner' | 'leaver' | 'holder' | 'loan' | 'collection' = 'holder',
+      visitType: 'joiner' | 'leaver' | 'cash-draw' | 'loan' | 'collection' = 'cash-draw',
     ): void => {
       n += 1;
       branch.customers.push({ ...base, id: `c-${n}`, transactionType, status, visitType });

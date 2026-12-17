@@ -6,7 +6,6 @@ import {
   ACCOUNT_IDS,
   applyCommand,
   createWorld,
-  holderTransaction,
   postTransaction,
   serialise,
   step,
@@ -93,7 +92,7 @@ function customer(
     serviceDurationTicks: null,
     served: false,
     joinerLossCounted: false,
-    visitType: 'holder',
+    visitType: 'savings-withdrawal',
     product: 'savings',
     accountId: 'account-1',
     borrowerId: null,
@@ -236,64 +235,37 @@ describe('M4a rate-driven visits', () => {
     expect(world.customerFiguresToday.accountsLost).toBe(2);
   });
 
-  it('visits holders without putting two customers on one account', () => {
+  it('never puts two customers on one account, however their visits are scheduled', () => {
     const world = bankWorld(14);
-    for (let index = 1; index <= 30; index += 1) addAccount(world, `account-${index}`, 1_000);
-    world.nextSavingsAccountNumber = 31;
-    let sawHolder = false;
+    addAccount(world, 'account-1', 40_000);
+    world.nextSavingsAccountNumber = 2;
+    const account = world.savingsAccounts[0];
+    if (account === undefined) throw new Error('fixture account missing');
+    // Two big withdrawals for the same account an hour apart: while the first
+    // is still inside, the second must not set off.
+    for (const minute of [10 * 60, 11 * 60]) {
+      world.town.pendingVisits.push({
+        kind: 'savings-withdrawal',
+        product: 'savings',
+        accountId: account.id,
+        residentId: account.residentId,
+        person: { ...account.person },
+        minute,
+        amountPence: 5_000,
+      });
+    }
+    let sawWithdrawal = false;
     ticks(world, 570, () => {
       const inside = new Set<string>();
       for (const visiting of world.branches[0].customers) {
-        if (visiting.visitType === 'holder') sawHolder = true;
+        if (visiting.visitType === 'savings-withdrawal') sawWithdrawal = true;
         if (visiting.accountId !== null) {
           expect(inside.has(visiting.accountId)).toBe(false);
           inside.add(visiting.accountId);
         }
       }
     });
-    expect(sawHolder).toBe(true);
-  });
-});
-
-describe('M4a holder transaction choices', () => {
-  function sample(rateBps: number, balance: number, count: number) {
-    const world = createWorld({ seed: 77 });
-    world.savingsRateBps = rateBps;
-    return Array.from({ length: count }, () =>
-      holderTransaction(world, toMoney(balance), 'savings'),
-    );
-  }
-
-  it('uses the rival-rate deposit probability and transaction ranges', () => {
-    const results = sample(200, 10_000, 1_000);
-    const deposits = results.filter((result) => result.type === 'deposit').length;
-    expect(deposits).toBeGreaterThan(480);
-    expect(deposits).toBeLessThan(620);
-    for (const result of results) {
-      expect(result.amount).toBeGreaterThanOrEqual(2_000);
-      expect(result.amount).toBeLessThanOrEqual(50_000);
-      if (result.type === 'withdraw') expect(result.amount).toBeLessThanOrEqual(10_000);
-    }
-  });
-
-  it('does not close below the rival rate and increases deposits above it', () => {
-    const below = sample(0, 10_000, 1_000);
-    const belowDeposits = below.filter((result) => result.type === 'deposit').length;
-    expect(belowDeposits).toBeGreaterThan(280);
-    expect(belowDeposits).toBeLessThan(420);
-
-    const above = sample(500, 10_000, 1_000);
-    const deposits = above.filter((result) => result.type === 'deposit').length;
-    expect(deposits).toBeGreaterThan(720);
-  });
-
-  it('makes zero balances pay in and small withdrawers take everything', () => {
-    expect(sample(200, 0, 100).every((result) => result.type === 'deposit')).toBe(true);
-    expect(
-      sample(200, 1_000, 100)
-        .filter((result) => result.type === 'withdraw')
-        .every((result) => result.amount === 1_000),
-    ).toBe(true);
+    expect(sawWithdrawal).toBe(true);
   });
 });
 

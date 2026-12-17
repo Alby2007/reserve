@@ -411,6 +411,7 @@ describe('underwriting memory', () => {
     // broken gate that applied memory to Loose would genuinely diverge.
     expect(record.some((entry) => entry.startsWith('high:'))).toBe(true);
     expect(record).toEqual(LOOSE_PATH_REFERENCE.record);
+    expect(record).toEqual(LOOSE_PATH_REFERENCE.record);
     expect(hashWorld(world)).toBe(LOOSE_PATH_REFERENCE.hash);
   });
 });
@@ -421,6 +422,11 @@ describe('underwriting memory', () => {
 // draws; the hash moves only because rival state, including the society's
 // normal rates in town data, is part of the hashed world. The pin still
 // moves if a future change adds a draw here.
+// Resident-money milestone: re-captured again with exactly this scenario.
+// The record is unchanged once more — the path still makes no draws the
+// money machinery could perturb — but the hash moves genuinely this time:
+// the world carries the new moneyFlows state, and the midnight money
+// movement itself reseats the scenario days around the pinned path.
 const LOOSE_PATH_REFERENCE = {
   record: [
     'low:approved:1300000:100',
@@ -464,5 +470,5 @@ const LOOSE_PATH_REFERENCE = {
     'low:approved:2290000:100',
     'medium:approved:1910000:100',
   ],
-  hash: '132bfb2c0ed4379b',
+  hash: '727aace8ff8e60e7',
 };

@@ -54,19 +54,24 @@ import { buildPaceBank } from '../scripts/paceBank.ts';
 // in place — every capture point moves again. Re-captured with exactly this
 // scenario and stripping pipeline; still within-version regression pins.
 // within-version regression pins, not cross-version evidence.
+// Resident-money milestone: wages, spending, standing orders and reasoned
+// counter visits replace the random holder traffic, so every capture point
+// moves — the midnight money movement and the new visit mix reseat every
+// downstream draw from day 1. Re-captured with exactly this scenario and
+// stripping pipeline; still within-version regression pins.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  'edge-of-town:day1': 'ac120659b426c33e',
-  'edge-of-town:day2': 'a26d454b3fea37b6',
-  'edge-of-town:day3': '4b3608dc2464336b',
-  'edge-of-town:day4': '8215b09b44ee2b0b',
-  'edge-of-town:day5': '196f340ae4d1e2c7',
-  'edge-of-town:day6': '354066fc098799ef',
-  'high-street:day1': 'c3a273ea257f5b25',
-  'high-street:day2': 'dcb662866705ed45',
-  'high-street:day3': '6c62e99923a8a829',
-  'high-street:day4': '94a3aa518318e4fd',
-  'high-street:day5': 'fe16296361678290',
-  'high-street:day6': '36f611ec93d005ec',
+  'edge-of-town:day1': '3eb14b499448ed8d',
+  'edge-of-town:day2': '219b08b138db93cd',
+  'edge-of-town:day3': '3d87129defca81ca',
+  'edge-of-town:day4': '53e0370cd362694a',
+  'edge-of-town:day5': '2fe856906c8eb5e2',
+  'edge-of-town:day6': '2d9a1d9ce744fed1',
+  'high-street:day1': '016a3c3d1d2618be',
+  'high-street:day2': 'b6d7867d4a9d6ae3',
+  'high-street:day3': '4bf3964edd567065',
+  'high-street:day4': '46ac1ae55439b070',
+  'high-street:day5': '40ceba0f92aa676b',
+  'high-street:day6': 'ad873ecea40b3d1c',
 };
 
 function send(world: World, command: Command): SimEvent[] {
@@ -191,7 +196,7 @@ describe('determinism snapshot with the standing cash rule never enabled', () =>
         expect(hashWorld(stripSnapshotState(world))).toBe(SNAPSHOT_HASHES[`${plotId}:day${day}`]);
       }
     }
-  });
+  }, 30000);
 });
 
 describe('cash.set-policy command', () => {

@@ -23,7 +23,7 @@ export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
  * two dedicated streams. There is no conversion either time: older saves
  * fail the version check.
  */
-export const SAVE_VERSION = 49;
+export const SAVE_VERSION = 50;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;
@@ -112,8 +112,6 @@ export const SHIFT_END_MINUTE = 17 * 60;
 export const EXIT_TIMEOUT_TICKS = 30;
 
 export const CUSTOMER_ARRIVAL_WEIGHTED_MINUTES = 570;
-export const HOLDER_DAILY_VISIT_CHANCE = 0.2;
-export const CURRENT_HOLDER_DAILY_VISIT_CHANCE = 0.4;
 export const CUSTOMER_ARRIVAL_START_MINUTE = 9 * 60;
 export const CUSTOMER_ARRIVAL_END_MINUTE = 16 * 60 + 30;
 export const CUSTOMER_PEAK_START_MINUTE = 12 * 60;
@@ -253,10 +251,6 @@ export const MIN_FIRST_DEPOSIT_PENCE = 10_000;
 export const FIRST_DEPOSIT_SPAN_PENCE = 190_001;
 export const MIN_CURRENT_FIRST_DEPOSIT_PENCE = 50_00;
 export const CURRENT_FIRST_DEPOSIT_SPAN_PENCE = 750_01;
-export const MIN_HOLDER_TRANSACTION_PENCE = 2_000;
-export const HOLDER_TRANSACTION_SPAN_PENCE = 48_001;
-export const MIN_CURRENT_HOLDER_TRANSACTION_PENCE = 1_000;
-export const CURRENT_HOLDER_TRANSACTION_SPAN_PENCE = 19_001;
 
 export const REGULATOR_HEALTHY_CUSHION_BPS = 800;
 export const REGULATOR_NOTICE_CUSHION_BPS = 500;
@@ -395,3 +389,95 @@ export const LIVELIHOOD_SHOCK_RULES = {
 export const INSOLVENCY_WARNING_DAYS = 5;
 export const INSOLVENCY_CLEAR_MIDNIGHTS = 2;
 export const STAFF_QUIT_UNPAID_DAYS = 3;
+
+/**
+ * Wages and spending. Pay comes from livelihood and means; the rest of the
+ * town pays it into current accounts by transfer, and spending leaves the same
+ * way. Every figure here is a game-design choice, justified in the findings
+ * document, not a measurement of anything real.
+ */
+export const RESIDENT_MONEY_RULES = {
+  /** Pay for one period at average means, in pence: weekly for trades and
+   * shops, monthly for public jobs and farming. */
+  basePayPence: {
+    'trades-and-works': 43_000,
+    'shops-and-market': 36_000,
+    'public-jobs': 190_000,
+    farming: 170_000,
+  },
+  /** Pay is the livelihood base times 0.75 to 1.25, set by hidden means. */
+  meansPayLow: 0.75,
+  meansPaySpan: 0.5,
+  /** Weekly payers are paid on this weekday (0 Monday, 4 Friday). */
+  weeklyPayWeekday: 4,
+  /** Trades: a small week-to-week wobble, each way. */
+  tradesWobble: 0.04,
+  /** Shops: a town-wide weekly factor from 0.7 to 1.3 (good and bad market
+   * weeks) times a personal wobble. */
+  shopsWeekLow: 0.7,
+  shopsWeekSpan: 0.6,
+  shopsOwnWobble: 0.1,
+  /** Farming: a seasonal curve by calendar month — lean in winter and spring,
+   * good in late summer and autumn — times a town-wide and a personal luck. */
+  farmingSeason: [0.55, 0.5, 0.6, 0.7, 0.85, 1.0, 1.2, 1.5, 1.7, 1.6, 1.2, 0.8],
+  farmingTownLuck: 0.15,
+  farmingOwnLuck: 0.2,
+  /** A livelihood shock in force cuts its group's pay by this share. */
+  shockPayCut: 0.3,
+  /** Share of income spent, by personality; the rest is spare. */
+  spendShare: { ordinary: 0.88, loyal: 0.86, bargain: 0.8, impatient: 0.96, worrier: 0.76 },
+  /** Share of spending taken as cash from the counter, by livelihood. */
+  cashSpendShare: {
+    'trades-and-works': 0.35,
+    'shops-and-market': 0.3,
+    'public-jobs': 0.08,
+    farming: 0.4,
+  },
+  /** Share of pay that arrives as cash and is paid in at the counter. */
+  cashPayShare: {
+    'trades-and-works': 0.15,
+    'shops-and-market': 0.2,
+    'public-jobs': 0,
+    farming: 0.25,
+  },
+  /** Share of card spending that is bills rather than shopping. */
+  billsShareOfCardSpend: 0.45,
+  /** Share of spare money that moves to savings, by personality. */
+  savingShare: { ordinary: 0.55, loyal: 0.6, bargain: 0.6, impatient: 0.25, worrier: 0.8 },
+  /** The buffer a resident keeps in the current account on payday, as a share
+   * of one pay period's spending. */
+  standingOrderBufferShare: 0.8,
+  /** How much each personality cares about price: the weight on the savings
+   * rate gap in the standing-order factor. */
+  priceSensitivity: { bargain: 1, ordinary: 0.6, impatient: 0.5, worrier: 0.4, loyal: 0.3 },
+  /** Standing-order factor = 1 + sensitivity * this * points above
+   * Castlegate's savings rate, kept within the bounds. */
+  ratePerPointFactor: 0.5,
+  rateFactorMin: 0.2,
+  rateFactorMax: 2,
+  /** Monthly payers draw cash on these days of the month. */
+  monthlyDrawDays: [2, 17],
+  /** Smallest visit worth making, in pence. */
+  minVisitPence: 1_500,
+  /** A saver's daily chance of a big purchase withdrawal, the share of the
+   * balance it takes, and the smallest balance that does it. */
+  bigWithdrawalDailyChance: 1 / 300,
+  bigWithdrawalMinShare: 0.3,
+  bigWithdrawalShareSpan: 0.4,
+  bigWithdrawalMinBalancePence: 30_000,
+  /** In the hit group of a livelihood shock, big withdrawals are this much
+   * more likely and larger (the old saver-pressure behaviour). */
+  shockWithdrawalChanceMultiplier: 6,
+  shockWithdrawalSizeMultiplier: 1.5,
+  /** A saver's daily chance of dropping in for something small, and which
+   * half of those drops pay in a little cash (the other half only check
+   * their balance and ask a question). The cash is a uniform whole-pound
+   * amount in the range. */
+  dropInDailyChance: 1 / 40,
+  dropInPayInShare: 0.5,
+  dropInPayInMinPence: 500,
+  dropInPayInSpanPence: 4_500,
+  /** A cash saver whose saving would take more paydays than this to be worth
+   * a trip does not bring it by hand; it moves by standing order instead. */
+  cashSavingMaxPaydays: 8,
+};

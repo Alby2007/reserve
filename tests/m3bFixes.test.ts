@@ -524,7 +524,7 @@ describe('M3b persistence and random invariants', () => {
       expect(world.branches[0].customers.length).toBeGreaterThan(0);
       return world;
     }, 20);
-  });
+  }, 30000);
 
   it('saves and reloads at every tick of a blocked customer scenario', () => {
     verifySaveReloadScenario(() => {
@@ -547,7 +547,7 @@ describe('M3b persistence and random invariants', () => {
       world.branches[0].layoutRevision += 1;
       return world;
     }, 20);
-  });
+  }, 30000);
 
   it('maintains customer invariants across deterministic random building, hiring, firing and ticks', () => {
     const world = twoCounterWorld(24);

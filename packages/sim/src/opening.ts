@@ -10,7 +10,7 @@ import {
 } from './world.js';
 
 export type BranchOpeningChecklistItemId =
-  'banking-hall' | 'vault' | 'records-office' | 'hired-teller' | 'order-cash';
+  'banking-hall' | 'vault' | 'records-office' | 'hired-teller' | 'order-cash' | 'services';
 
 export interface BranchOpeningChecklistItem {
   id: BranchOpeningChecklistItemId;
@@ -83,6 +83,22 @@ function branchCashHeld(world: World, branch: Branch): boolean {
   return branch.staff.some((staff) => (balances[carriedCashAccountId(staff.id)] ?? 0) > 0);
 }
 
+/** What the player is offering when the doors open, in one line: a new game
+ * starts with savings and current accounts on and personal loans off, and
+ * nothing else tells them so. Information only — it never gates opening. */
+function servicesChecklistText(world: World): string {
+  const on: string[] = [];
+  const off: string[] = [];
+  (world.services.savings ? on : off).push('savings accounts');
+  (world.services.current ? on : off).push('current accounts');
+  (world.services['personal-loans'] ? on : off).push('personal loans');
+  const list = (names: string[]): string => names.join(' and ');
+  const parts: string[] = [];
+  if (on.length > 0) parts.push(`${list(on)} ${on.length === 1 ? 'is' : 'are'} on`);
+  if (off.length > 0) parts.push(`${list(off)} ${off.length === 1 ? 'is' : 'are'} off`);
+  return `services: ${parts.join(', ')} — change them in Services`;
+}
+
 /** The per-branch requirements that must all be met before the branch can open. */
 export function getBranchOpeningChecklist(world: World, branch: Branch): BranchOpeningChecklist {
   const items = [
@@ -100,6 +116,7 @@ export function getBranchOpeningChecklist(world: World, branch: Branch): BranchO
       branchCashHeld(world, branch) || branch.pendingCashOrderPence > 0,
       false,
     ),
+    checklistItem('services', servicesChecklistText(world), true, false),
   ];
   const missing = items.filter((item) => item.required && !item.met).map((item) => item.text);
   return { items, complete: missing.length === 0, missing };

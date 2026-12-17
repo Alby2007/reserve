@@ -278,7 +278,7 @@ describe('empty-vault deadlock', () => {
       serviceDurationTicks: null,
       served: false,
       joinerLossCounted: false,
-      visitType: 'holder' as const,
+      visitType: 'savings-withdrawal' as const,
       product: 'savings' as const,
       accountId: 'account-1',
       borrowerId: null,

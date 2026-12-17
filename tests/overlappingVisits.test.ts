@@ -109,7 +109,13 @@ function runOverlapScenario(world: World): OverlapRun {
       if (time.minuteOfDay >= 9 * 60 && time.minuteOfDay < 13 * 60) {
         for (const customer of branch.customers) {
           if (customer.x < 0) continue;
-          if (customer.visitType !== 'holder' || customer.transactionType !== 'withdraw') continue;
+          if (
+            (customer.visitType !== 'cash-draw' &&
+              customer.visitType !== 'savings-withdrawal' &&
+              customer.visitType !== 'cash-payin') ||
+            customer.transactionType !== 'withdraw'
+          )
+            continue;
           if (customer.status !== 'queuing' && customer.status !== 'being-served') continue;
           const account = world.savingsAccounts.find((a) => a.id === customer.accountId);
           if (account === undefined || account.leaving || account.balance < 500) continue;
@@ -205,6 +211,7 @@ describe('overlapping visits for one account', () => {
     let leaverSpawned = false;
     let paidTotal = 0;
     let accountClosed = false;
+    let leaverFrozenAmount: number | null = null;
     let withdrawRefusedDelta = 0;
     let missedWithdrawalSeen = false;
     const refusedBefore = world.customerFiguresToday.withdrawalsRefused;
@@ -226,10 +233,19 @@ describe('overlapping visits for one account', () => {
         });
         phase = 'inject-leaver';
       } else if (phase === 'inject-leaver') {
-        const inside = branch.customers.some(
-          (customer) => customer.accountId === account.id && customer.x >= 0,
+        // Wait for the part move to reach the counter, not just the plot:
+        // service goes in queue order, so a leaver who sets off now must be
+        // served after it no matter which door either of them came in by.
+        // Injecting at first sight of the plot was a race — the two customers
+        // can enter through different doors, and a lucky leaver used to reach
+        // the counter first.
+        const atCounter = branch.customers.some(
+          (customer) =>
+            customer.accountId === account.id &&
+            customer.visitType === 'part-move' &&
+            (customer.status === 'queuing' || customer.status === 'being-served'),
         );
-        if (inside) {
+        if (atCounter) {
           partMoveInside = true;
           account.leaving = true;
           world.town.pendingVisits.push({
@@ -246,11 +262,14 @@ describe('overlapping visits for one account', () => {
       step(world);
       if (world.insolvency.missedWithdrawalToday) missedWithdrawalSeen = true;
       if (phase === 'watch') {
-        const inside = branch.customers.some(
+        const leaverCustomer = branch.customers.find(
           (customer) =>
             customer.accountId === account.id && customer.x >= 0 && customer.visitType === 'leaver',
         );
-        if (inside) leaverSpawned = true;
+        if (leaverCustomer !== undefined) {
+          leaverSpawned = true;
+          if (leaverFrozenAmount === null) leaverFrozenAmount = leaverCustomer.transactionAmount;
+        }
         if (!world.savingsAccounts.some((candidate) => candidate.id === account.id)) {
           accountClosed = true;
           withdrawRefusedDelta = world.customerFiguresToday.withdrawalsRefused - refusedBefore;
@@ -272,6 +291,10 @@ describe('overlapping visits for one account', () => {
     expect(partMoveInside).toBe(true);
     expect(leaverSpawned).toBe(true);
     expect(accountClosed).toBe(true);
+    // The leaver set off while the account still held everything — the closure
+    // visit carried the full amount. Without that, paying nothing at the
+    // counter would be trivially true rather than the service-time cap at work.
+    expect(leaverFrozenAmount).toBe(originalBalance);
     // The part move paid the whole balance; the closure then had nothing left
     // to pay. In total the account paid out exactly what it held — on the
     // unfixed code the closure pays the spawn-time balance on top, and the
@@ -310,7 +333,13 @@ describe('overlapping visits for one account', () => {
       }
       if (phase === 'wait-holder' && time.minuteOfDay >= 9 * 60 && time.minuteOfDay < 12 * 60) {
         for (const customer of branch.customers) {
-          if (customer.x < 0 || customer.visitType !== 'holder') continue;
+          if (
+            customer.x < 0 ||
+            (customer.visitType !== 'cash-draw' &&
+              customer.visitType !== 'savings-withdrawal' &&
+              customer.visitType !== 'cash-payin')
+          )
+            continue;
           const holderAccount = world.savingsAccounts.find((a) => a.id === customer.accountId);
           if (holderAccount === undefined || holderAccount.leaving) continue;
           holderAccountId = holderAccount.id;
@@ -444,7 +473,13 @@ describe('overlapping visits for one account', () => {
       ) {
         for (const customer of branch.customers) {
           if (customer.x < 0) continue;
-          if (customer.visitType !== 'holder' || customer.transactionType !== 'withdraw') continue;
+          if (
+            (customer.visitType !== 'cash-draw' &&
+              customer.visitType !== 'savings-withdrawal' &&
+              customer.visitType !== 'cash-payin') ||
+            customer.transactionType !== 'withdraw'
+          )
+            continue;
           if (customer.status !== 'queuing' && customer.status !== 'being-served') continue;
           const account = world.savingsAccounts.find((a) => a.id === customer.accountId);
           if (account === undefined || account.leaving || account.balance < 500) continue;

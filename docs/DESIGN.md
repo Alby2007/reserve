@@ -97,16 +97,54 @@ fill every staffed drawer to its refill target. It does not expose the calculati
 Savings and current accounts share filing capacity: 100 accounts per filing cabinet in a valid
 office, up to the town's population and any player-set limit. Savings applicants are attracted
 by the savings rate and make first deposits of £100 to £2,000; current applicants compare the
-weekly fee with Castlegate's and deposit £50 to £800. Existing holders visit occasionally, pay in
-or withdraw product-sized amounts fixed on arrival, with at most one visit per account in the
-bank at a time — a rule the midnight-scheduled part moves now follow as well. The amount is
-fixed when the customer sets off, but the counter never pays out more than the account holds at
-the moment of service: a withdrawal is capped at the current balance, a closure pays exactly the
-current balance, and if nothing is left the visit ends unpaid without counting as a refusal,
-because the bank is not short of cash — the account is simply empty. Account closures come from Castlegate
-switching rather than random holder decisions. Withdrawals and closures are refused in full when
-the serving desk lacks cash and no fetch can cover them. These are placeholder systems, not final economic balance: confidence and
-bank runs are still out of scope. Winning is also still out of scope.
+weekly fee with Castlegate's and deposit £50 to £800.
+
+Residents are paid by livelihood on the real calendar: trades and shops weekly on Friday, public
+jobs and farming on the last day of the month. Pay size is a livelihood base scaled by hidden
+means, varied week to week — a small wobble for trades, good and bad market weeks for shops, a
+seasonal curve for farming that is lean in winter and fat in late summer — and while a livelihood
+shock is in force its group's pay drops 30%. Pay arrives by transfer from the rest of the town
+into the current account, so it never needs a counter visit; the share of pay taken in cash
+(none for public jobs, a fifth to a quarter for the working livelihoods) is paid in over the
+counter on payday instead. Spending leaves the same way every night — bills and shopping by
+transfer, never taking an account below zero — except the cash share of spending, which is why
+people come to the counter at all: a working resident draws cash for the week around payday
+(Friday is genuinely busy, with the exact day spread per resident across Friday to Sunday), and
+monthly-paid residents draw on the 2nd and the 17th. On payday a standing order sweeps what the
+current account holds above a buffer into savings; a better savings rate than Castlegate's
+enlarges the order, and a worse one leaks part of it out of the bank to savings held elsewhere.
+Savers with no current account here save straight from pay the same way. A resident partly paid
+in cash keeps that share of their saving as cash too: they bring it to the counter, passbook
+style, instead of sending it by standing order — whether or not they also have a current account
+here — and when one week's worth is not worth a trip they bring several weeks' worth at once,
+on payday or one of the two days after it. Savers also drop in now and then for something
+small: roughly one visit in forty days each, half of them paying in a little cash and half only
+checking a balance, which adds people to the queue and uses teller time without moving much
+money. Now and then a saver comes in to take out a larger sum for a purchase — rare, a third to
+most of the balance — and savers in a shocked group do it more often and larger, which carries
+the old saver-pressure behaviour. Big withdrawals stay cash at the counter by design: a saver
+walking in for a large sum is a pressure the player plans for with the cash rule, notices and
+daily limit. Every counter visit carries its reason in its kind, and the hover shows it on the
+line directly under the person's name — the real amount, the person's pronoun and dates as
+dd/mm/yy: "Opening a savings account", "Closing her current account", "Applying for a £4,000
+loan", "Moving £250.00 of his savings to Castlegate", "Collecting £2,500.00 booked on
+03/02/26", "Paying in £120.00 of savings", "Checking her balance", "Withdrawing £6,200.00 from
+savings". Loan proceeds land in the current account and nightly repayments come back out of it.
+A borrower puts the loan first: whatever they would normally spend is cut by the day's
+repayment, the account keeps every repayment that falls due before pay next lands, and spending
+and saving come after.
+What the account still cannot cover arrives from outside and is counted as a shortfall — a loan
+larger than a worker's whole pay cannot be repaid from wages however carefully they budget — and
+a Castlegate loan to one of your customers drains their current account here and the reserves
+with it.
+
+The counter never pays out more than the account holds at the moment of service: a withdrawal
+is capped at the current balance, a closure pays exactly the current balance, and if nothing is
+left the visit ends unpaid without counting as a refusal, because the bank is not short of cash
+— the account is simply empty. Account closures come from Castlegate switching. Withdrawals and
+closures are refused in full when the serving desk lacks cash and no fetch can cover them.
+Confidence and bank runs interact with these flows but do not replace them. Winning is also
+still out of scope.
 
 Teller counters are two tiles wide like office desks and face their staff side: a chair one tile into the faced direction of either half staffs the counter, while customers interact at the anchor tile's opposite side. A chair never serves two workstations at once: the counter or desk placed first keeps a shared
 chair, and the other one does not work — the same goes for queue floor tiles, which each belong to
@@ -439,8 +477,11 @@ After opening, a branch is trading only while it still has a usable vault, usabl
 hired teller; the bank trades when at least one branch is trading and it has filing-cabinet
 account capacity. Until opening, the branch receives no visitors of any kind. The screen shows a
 minimisable opening checklist card, removes it after opening, and reports "Open. Customers can
-join from tomorrow." The Services panel switches savings, current accounts and personal loans,
-moves the savings-rate control from Bank, and sets the current-account fee.
+join from tomorrow." The checklist also carries a suggested line saying what the bank is
+offering: a new game starts with savings and current accounts on, at the default fee, and
+personal loans off. The Services panel switches savings, current accounts and personal loans,
+moves the savings-rate control from Bank, and sets the current-account fee; an existing save
+keeps whatever its services were.
 
 Customers are individual people — the town's residents, never invented at the counter. Every
 account, pending visit and visitor belongs to one named resident with a personality: ordinary,
@@ -571,11 +612,12 @@ emergency borrowing, because using it tells the town something is wrong.
 
 Joiners open the product carried by their visit. If they cannot open one, nothing changes — a
 Castlegate resident stays with Castlegate — and the visit counts as a lost joiner. Leavers close that product's account for its balance at
-arrival; if refused or unserved they keep the leaving flag and return the next day. Routine
-holder visits happen once per account across the bank, never once per branch, and leaving
-accounts do not make them; current accounts visit at 0.4 per day, twice the 0.2 savings chance.
-Visits choose an opened branch with the seeded PRNG; joiners choose only opened branches with
-usable vaults.
+arrival; if refused or unserved they keep the leaving flag and return the next day. Money visits
+— cash draws, cash pay-ins, cash saving brought in, drop-ins, balance checks and big savings
+withdrawals — are planned at midnight from the
+calendar and stateless hashes, one per account across the bank at a time, and leaving accounts
+do not make them. Visits choose an opened branch with the seeded PRNG; joiners choose only
+opened branches with usable vaults.
 
 ## Planned design direction
 

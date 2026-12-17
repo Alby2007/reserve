@@ -83,10 +83,10 @@ function stepToTick(world: World, tick: number): void {
 }
 
 describe('M6 services', () => {
-  it('starts with only savings on and can switch each service without changing customers', () => {
+  it('starts with savings and current accounts on, loans off, and can switch each service without changing customers', () => {
     expect(createWorld({ seed: 1 }).services).toEqual({
       savings: true,
-      current: false,
+      current: true,
       'personal-loans': false,
     });
     const world = openWorld(1);
@@ -147,7 +147,7 @@ describe('M6 current accounts', () => {
 
   it('charges a partial weekly fee at the seventh midnight and posts fee income', () => {
     const world = createWorld({ seed: 5 });
-    addAccount(world, 'account-1', 'current', 75);
+    addAccount(world, 'account-1', 'current', 75, true);
     stepToTick(world, 960 + 6 * 1440);
     expect(worldTimeAtTick(world.tick).day).toBe(8);
     expect(world.savingsAccounts[0]?.balance).toBe(0);
@@ -160,8 +160,8 @@ describe('M6 current accounts', () => {
 
   it('pays no interest and keeps current deposits in their own liability account', () => {
     const world = createWorld({ seed: 6 });
-    addAccount(world, 'account-1', 'current', 10_000);
-    addAccount(world, 'account-2', 'savings', 10_000);
+    addAccount(world, 'account-1', 'current', 10_000, true);
+    addAccount(world, 'account-2', 'savings', 10_000, true);
     stepToTick(world, 960);
     const current = world.savingsAccounts.find((account) => account.product === 'current');
     const savings = world.savingsAccounts.find((account) => account.product === 'savings');
@@ -214,19 +214,38 @@ describe('M6 product town rules', () => {
   it('stops joiners for a disabled product but keeps leavers for that product', () => {
     const world = openWorld(9);
     send(world, { type: 'service.set', service: 'current', enabled: false });
+    // Savings off too: with it on, organic savers join during the day and their
+    // own leaver visits would noise the current-only check below — the claim
+    // here is about the disabled product, not about savings.
+    send(world, { type: 'service.set', service: 'savings', enabled: false });
     for (let index = 1; index <= 20; index += 1) {
       addAccount(world, `account-${index}`, 'current', 1_000);
     }
     world.town.trust = 0;
     expect(expectedJoiners(world, 'current')).toBe(0);
     expect(expectedLeavers(world, 'current')).toBeGreaterThan(0);
-    stepToTick(world, 960);
-    expect(world.savingsAccounts.some((account) => account.leaving)).toBe(true);
-    expect(
-      world.town.pendingVisits.every(
-        (visit) => visit.kind !== 'leaver' || visit.product === 'current',
-      ),
-    ).toBe(true);
+    // Sample at five midnights rather than one: the nightly leaver roll is a
+    // draw, a quiet first night must not fail the test, and a leaver who
+    // closes out during the day is gone from the accounts by the next
+    // midnight — so the sightings accumulate across the nights.
+    let sawLeaving = false;
+    let sawCurrentLeaverVisit = false;
+    for (let night = 0; night < 5; night += 1) {
+      stepToTick(world, 960 + night * 1440);
+      sawLeaving = sawLeaving || world.savingsAccounts.some((account) => account.leaving);
+      sawCurrentLeaverVisit =
+        sawCurrentLeaverVisit ||
+        world.town.pendingVisits.some(
+          (visit) => visit.kind === 'leaver' && visit.product === 'current',
+        );
+      expect(
+        world.town.pendingVisits.every(
+          (visit) => visit.kind !== 'leaver' || visit.product === 'current',
+        ),
+      ).toBe(true);
+    }
+    expect(sawLeaving).toBe(true);
+    expect(sawCurrentLeaverVisit).toBe(true);
   });
 
   it('counts both products against the account limit', () => {
@@ -254,27 +273,37 @@ describe('M6 product town rules', () => {
     expect(world.customerFiguresToday.accountsLost).toBe(1);
   });
 
-  it('makes current routine visits about twice as frequent over a long run', () => {
+  it('gives current accounts weekly cash visits and savings rare big withdrawals', () => {
     const world = openWorld(11);
     send(world, { type: 'service.set', service: 'current', enabled: true });
     for (let index = 1; index <= 50; index += 1) {
       addAccount(world, `savings-${index}`, 'savings', 50_000);
       addAccount(world, `current-${index}`, 'current', 50_000);
     }
+    const byType = new Map<string, number>();
     const seen = new Set<string>();
-    for (let tick = 0; tick < 1440 * 10; tick += 1) {
+    for (let tick = 0; tick < 1440 * 14; tick += 1) {
       step(world);
       for (const customer of world.branches[0].customers) {
-        if (customer.visitType === 'holder' && customer.product !== null) {
-          seen.add(`${customer.id}:${customer.product}`);
+        if (seen.has(customer.id)) continue;
+        seen.add(customer.id);
+        if (
+          customer.visitType === 'cash-draw' ||
+          customer.visitType === 'cash-payin' ||
+          customer.visitType === 'savings-withdrawal'
+        ) {
+          byType.set(customer.visitType, (byType.get(customer.visitType) ?? 0) + 1);
         }
       }
     }
-    const savingsVisits = [...seen].filter((id) => id.endsWith(':savings')).length;
-    const currentVisits = [...seen].filter((id) => id.endsWith(':current')).length;
-    expect(savingsVisits).toBeGreaterThan(40);
-    expect(currentVisits).toBeGreaterThan(savingsVisits * 1.4);
-    expect(currentVisits).toBeLessThan(savingsVisits * 2.6);
+    // Cash for the week is weekly or twice-monthly per livelihood: 50 current
+    // accounts over a fortnight should draw in the dozens, while 50 savings
+    // accounts of £500 produce a big withdrawal only now and then.
+    const draws = byType.get('cash-draw') ?? 0;
+    const savingsWithdrawals = byType.get('savings-withdrawal') ?? 0;
+    expect(draws).toBeGreaterThan(30);
+    expect(draws).toBeLessThan(150);
+    expect(savingsWithdrawals).toBeLessThan(draws / 4);
   });
 });
 
@@ -283,7 +312,7 @@ describe('M6 save and replay', () => {
     const world = createWorld({ seed: 12 });
     send(world, { type: 'service.set', service: 'current', enabled: true });
     send(world, { type: 'current.set-fee', feePence: 150 });
-    addAccount(world, 'account-999', 'current', 75);
+    addAccount(world, 'account-999', 'current', 75, true);
     world.nextSavingsAccountNumber = 1_000;
     stepToTick(world, 960 + 6 * 1440);
     const restored = deserialise(serialise(world));

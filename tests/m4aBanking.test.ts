@@ -68,7 +68,7 @@ function vaultCash(world: World): number {
 // fixture account allocates its owner from the register rather than inventing
 // a person; validation compares the account's person copy with the resident's
 // own exactly.
-function pushFixtureAccount(world: World, id: string, balance: number): void {
+function pushFixtureAccount(world: World, id: string, balance: number, leaving = false): void {
   const owner = allocateResidentOwner(world);
   world.savingsAccounts.push({
     id,
@@ -81,7 +81,12 @@ function pushFixtureAccount(world: World, id: string, balance: number): void {
     interestRemainder: 0,
     cashPaidTodayPence: 0,
     lastPartMoveDay: null,
-    leaving: false,
+    // Exact-arithmetic fixtures pass leaving: the midnight money system
+    // (standing orders, big withdrawals) skips leaving accounts entirely,
+    // while savings interest accrues exactly the same, so the recurrence the
+    // test pins is not perturbed by the owner's payday. Nothing can close the
+    // account here because these fixture worlds have no opened branch.
+    leaving,
   });
   // The manual push bypasses the opening path, so the id counter must be
   // bumped by hand: serialization rejects a counter that does not exceed
@@ -211,7 +216,7 @@ describe('M4a banking clock and exact interest', () => {
       },
     ]);
     expect(deposit.ok).toBe(true);
-    pushFixtureAccount(world, 'account-1', openingBalance);
+    pushFixtureAccount(world, 'account-1', openingBalance, true);
 
     stepToTick(world, 960);
     expect(world.tick).toBe(960);
@@ -245,8 +250,8 @@ describe('M4a banking clock and exact interest', () => {
       { accountId: ACCOUNT_IDS.deposits, amount: toMoney(-2_000) },
     ]);
     expect(deposit.ok).toBe(true);
-    pushFixtureAccount(world, 'account-1', 1_000);
-    pushFixtureAccount(world, 'account-2', 1_000);
+    pushFixtureAccount(world, 'account-1', 1_000, true);
+    pushFixtureAccount(world, 'account-2', 1_000, true);
 
     stepToTick(world, 960);
     expect(world.savingsAccounts.map((account) => account.balance)).toEqual([1_000, 1_000]);
