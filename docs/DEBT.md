@@ -43,7 +43,7 @@ the cycle.
 **Exit**: tile types live in exactly one module (or a shared types module); the
 baseline ratchets to removal.
 
-## D5. Insolvency misses shut-door withdrawal failures
+## D5. Insolvency misses shut-door withdrawal failures — CLOSED in the resident-money milestone
 
 **Verified**: a withdrawal or closure that cannot even reach a staffed counter —
 the doors are shut, or nobody is left to serve — increments `withdrawalsRefused`
@@ -65,6 +65,18 @@ end state of a cash collapse; any tuning that shifts wave timing by even a day.
 **Exit**: shut-door withdrawal failures with insufficient total cash are treated
 as missed withdrawals (or the design consciously documents the counter-only rule),
 with a regression test for the shut-door-plus-empty-vault case either way.
+
+**Resolution (resident-money milestone)**: the zombie-bank loophole the entry
+evidenced is closed. A withdrawal or closure visit that fails before reaching a
+staffed counter now counts as a missed withdrawal under exactly the total-cash
+standard the counter applies — so a bank whose unpaid staff have all walked out
+keeps relapsing instead of turning insolvency-immune. The regression test in
+`insolvency.test.ts` exercises the no-staffed-workstation path with an empty bank
+and was red-verified against the revert. The design consciously keeps door and
+logistics failures out of the solvency signal — a shut door is not a refusal to
+pay — and `docs/ARCHITECTURE.md` now states the rule both ways. Surfaced again by
+this cycle's own measurement: the bank-run chain's doomed bank escaped
+administration exactly as the entry predicted.
 
 ## Closed entries
 
