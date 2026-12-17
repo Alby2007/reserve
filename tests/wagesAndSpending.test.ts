@@ -520,20 +520,68 @@ describe('the money system over a simulated fortnight', () => {
   it('moves wages in and spending out through reserves, keeping the ledger at zero', () => {
     const world = createWorld({ seed: 8, startingCash: 500_000_000 });
     send(world, { type: 'service.set', service: 'current', enabled: true });
+    const borrowers: Resident[] = [];
     for (let index = 0; index < 20; index += 1) {
       const resident = allocateResidentOwner(world);
       addAccount(world, resident, 'current', 20_000);
       addAccount(world, resident, 'savings', 50_000);
+      borrowers.push(resident);
     }
-    for (let tick = 0; tick < 1440 * 14; tick += 1) step(world);
+    // One borrower carries a loan, so the fortnight exercises repayments too.
+    const borrower = borrowers[0];
+    if (borrower === undefined) throw new Error('no borrower allocated');
+    world.loans.push({
+      id: 'loan-fortnight',
+      borrowerId: borrower.id,
+      amount: toMoney(100_000),
+      outstanding: toMoney(100_000),
+      rateBps: 500,
+      termDays: 300,
+      assessment: 'medium',
+      pricingBand: 'medium',
+      approvedDay: 1,
+      interestRemainder: 0,
+      stressValue: 0.99,
+      troubleDayOfTerm: 300,
+      baseDefaultChance: 0,
+      recoveryMeans: 1,
+      recoveryNoise: 1,
+      recoveryDelayDays: 30,
+      daysElapsed: 0,
+      principalRepaid: toMoney(0),
+    });
+    // Step a day at a time and watch for a current account hitting zero:
+    // the non-vacuity evidence the brief asks for, since end-state balances
+    // would hide mid-run zeros refilled by the next payday.
+    let sawZero = false;
+    for (let day = 0; day < 14; day += 1) {
+      for (let tick = 0; tick < 1440; tick += 1) step(world);
+      if (
+        world.savingsAccounts.some(
+          (account) => account.product === 'current' && account.balance === 0,
+        )
+      ) {
+        sawZero = true;
+      }
+    }
+    // All four money movements really happened — pay, spending, standing
+    // orders and a repayment through a current account.
     expect(world.moneyFlows.wagesPence['trades-and-works']).toBeGreaterThan(0);
     expect(
       world.moneyFlows.spentOnBillsPence + world.moneyFlows.spentOnShoppingPence,
     ).toBeGreaterThan(0);
-    // Every account balance is still non-negative and the books balance exactly.
+    expect(
+      world.moneyFlows.standingOrdersInternalPence +
+        world.moneyFlows.standingOrdersElsewherePence +
+        world.moneyFlows.standingOrdersExternalPence,
+    ).toBeGreaterThan(0);
+    expect(world.moneyFlows.repaymentsFromCurrentPence).toBeGreaterThan(0);
+    // Every account balance is still non-negative, and the books balance
+    // exactly at the end of it all.
     for (const account of world.savingsAccounts) {
       expect(account.balance).toBeGreaterThanOrEqual(0);
     }
+    expect(sawZero).toBe(true);
     expect(ledgerSum(world)).toBe(0);
   });
 
