@@ -1328,7 +1328,7 @@ chair of a desk that was just removed or whose officer was fired), but a queuing
 applicant may only ever be on the rear chair of the desk their `counterId` references; any other
 chair position is rejected as outside the allowed customer floor. Unsupported versions and
 malformed saves throw errors. No migration path exists: each version increase — most recently
-version 49's per-bank credit memory and Castlegate lending — leaves older saves unsupported.
+version 50's resident money — leaves older saves unsupported.
 
 `hashWorld(world)` first canonicalises the JSON representation by recursively sorting object
 keys, then hashes it with 64-bit FNV-1a. The hash is stable across object key insertion order
