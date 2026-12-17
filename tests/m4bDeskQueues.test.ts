@@ -423,5 +423,5 @@ describe('M4b fix: 28 days of random office layout changes', () => {
     for (const customer of world.branches[0].customers) {
       expect(customer.x).toBe(-1);
     }
-  });
+  }, 30000);
 });

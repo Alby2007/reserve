@@ -113,14 +113,30 @@ people come to the counter at all: a working resident draws cash for the week ar
 monthly-paid residents draw on the 2nd and the 17th. On payday a standing order sweeps what the
 current account holds above a buffer into savings; a better savings rate than Castlegate's
 enlarges the order, and a worse one leaks part of it out of the bank to savings held elsewhere.
-Savers with no current account here save straight from pay the same way. Now and then a saver
-comes in to take out a larger sum for a purchase — rare, a third to most of the balance — and
-savers in a shocked group do it more often and larger, which carries the old saver-pressure
-behaviour. Every counter visit carries its reason in its kind, and the hover says what the
-customer is doing. Loan proceeds land in the current account and nightly repayments come back
-out of it; what the account cannot cover still arrives from outside and is counted as a
-shortfall, and a Castlegate loan to one of your customers drains their current account here and
-the reserves with it.
+Savers with no current account here save straight from pay the same way. A resident partly paid
+in cash keeps that share of their saving as cash too: they bring it to the counter, passbook
+style, instead of sending it by standing order — whether or not they also have a current account
+here — and when one week's worth is not worth a trip they bring several weeks' worth at once,
+on payday or one of the two days after it. Savers also drop in now and then for something
+small: roughly one visit in forty days each, half of them paying in a little cash and half only
+checking a balance, which adds people to the queue and uses teller time without moving much
+money. Now and then a saver comes in to take out a larger sum for a purchase — rare, a third to
+most of the balance — and savers in a shocked group do it more often and larger, which carries
+the old saver-pressure behaviour. Big withdrawals stay cash at the counter by design: a saver
+walking in for a large sum is a pressure the player plans for with the cash rule, notices and
+daily limit. Every counter visit carries its reason in its kind, and the hover shows it on the
+line directly under the person's name — the real amount, the person's pronoun and dates as
+dd/mm/yy: "Opening a savings account", "Closing her current account", "Applying for a £4,000
+loan", "Moving £250.00 of his savings to Castlegate", "Collecting £2,500.00 booked on
+03/02/26", "Paying in £120.00 of savings", "Checking her balance", "Withdrawing £6,200.00 from
+savings". Loan proceeds land in the current account and nightly repayments come back out of it.
+A borrower puts the loan first: whatever they would normally spend is cut by the day's
+repayment, the account keeps every repayment that falls due before pay next lands, and spending
+and saving come after.
+What the account still cannot cover arrives from outside and is counted as a shortfall — a loan
+larger than a worker's whole pay cannot be repaid from wages however carefully they budget — and
+a Castlegate loan to one of your customers drains their current account here and the reserves
+with it.
 
 The counter never pays out more than the account holds at the moment of service: a withdrawal
 is capped at the current balance, a closure pays exactly the current balance, and if nothing is
@@ -461,8 +477,11 @@ After opening, a branch is trading only while it still has a usable vault, usabl
 hired teller; the bank trades when at least one branch is trading and it has filing-cabinet
 account capacity. Until opening, the branch receives no visitors of any kind. The screen shows a
 minimisable opening checklist card, removes it after opening, and reports "Open. Customers can
-join from tomorrow." The Services panel switches savings, current accounts and personal loans,
-moves the savings-rate control from Bank, and sets the current-account fee.
+join from tomorrow." The checklist also carries a suggested line saying what the bank is
+offering: a new game starts with savings and current accounts on, at the default fee, and
+personal loans off. The Services panel switches savings, current accounts and personal loans,
+moves the savings-rate control from Bank, and sets the current-account fee; an existing save
+keeps whatever its services were.
 
 Customers are individual people — the town's residents, never invented at the counter. Every
 account, pending visit and visitor belongs to one named resident with a personality: ordinary,
@@ -594,7 +613,8 @@ emergency borrowing, because using it tells the town something is wrong.
 Joiners open the product carried by their visit. If they cannot open one, nothing changes — a
 Castlegate resident stays with Castlegate — and the visit counts as a lost joiner. Leavers close that product's account for its balance at
 arrival; if refused or unserved they keep the leaving flag and return the next day. Money visits
-— cash draws, cash pay-ins and big savings withdrawals — are planned at midnight from the
+— cash draws, cash pay-ins, cash saving brought in, drop-ins, balance checks and big savings
+withdrawals — are planned at midnight from the
 calendar and stateless hashes, one per account across the bank at a time, and leaving accounts
 do not make them. Visits choose an opened branch with the seeded PRNG; joiners choose only
 opened branches with usable vaults.

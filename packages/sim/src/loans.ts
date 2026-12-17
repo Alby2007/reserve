@@ -97,7 +97,9 @@ export function populationAskPence(
  * rule, and — when approved — creates the loan, moves reserves into the loans
  * asset account and draws default behaviour. Every application is recorded.
  * The ask follows the borrower: population borrowers ask in proportion to
- * their hidden means and the economy, while the legacy walk-in seam (no
+ * their hidden means and the economy — fixed when the applicant sets off, so
+ * their hover can name it, and passed in as `askPence`; the draw is still
+ * taken so the stream is unchanged — while the legacy walk-in seam (no
  * borrower record) keeps the retired flat £1,000–£15,000 formula and exactly
  * its old draw order. The bank then offers at most the decision band's cap:
  * the borrower always accepts the smaller amount, so the cap consumes no
@@ -108,6 +110,7 @@ export function decideLoanApplication(
   world: World,
   borrowerId: string | null = null,
   interviewerAccuracy = 50,
+  askPence?: number,
 ): LoanApplication {
   // The borrower lookup is draw-free and sits before the ask draw so the ask
   // can follow the borrower. Draw order is unchanged: ask, term,
@@ -115,9 +118,11 @@ export function decideLoanApplication(
   const borrower = borrowerId === null ? undefined : findResident(world.town.residents, borrowerId);
   const askUnit = nextPrng(world.prng);
   const requestedAmount = toMoney(
-    borrower === undefined
-      ? LOAN_MIN_AMOUNT_PENCE + LOAN_AMOUNT_STEP_PENCE * Math.floor(askUnit * LOAN_AMOUNT_STEPS)
-      : populationAskPence(borrower, world.localEconomy.condition, askUnit),
+    borrower !== undefined && askPence !== undefined
+      ? askPence
+      : borrower === undefined
+        ? LOAN_MIN_AMOUNT_PENCE + LOAN_AMOUNT_STEP_PENCE * Math.floor(askUnit * LOAN_AMOUNT_STEPS)
+        : populationAskPence(borrower, world.localEconomy.condition, askUnit),
   );
   const termDays =
     LOAN_TERM_CHOICES_DAYS[Math.floor(nextPrng(world.prng) * LOAN_TERM_CHOICES_DAYS.length)] ?? 28;
@@ -469,6 +474,7 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
     const fromAccount =
       borrowerAccount === undefined ? 0 : Math.min(borrowerAccount.balance, totalDue);
     const shortfall = totalDue - fromAccount;
+    if (borrowerAccount !== undefined) world.moneyFlows.repaymentsDue += 1;
     if (fromAccount > 0 && borrowerAccount !== undefined) {
       borrowerAccount.balance = toMoney(borrowerAccount.balance - fromAccount);
       world.moneyFlows.repaymentsFromCurrentPence += fromAccount;

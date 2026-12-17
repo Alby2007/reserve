@@ -469,4 +469,15 @@ export const RESIDENT_MONEY_RULES = {
    * more likely and larger (the old saver-pressure behaviour). */
   shockWithdrawalChanceMultiplier: 6,
   shockWithdrawalSizeMultiplier: 1.5,
+  /** A saver's daily chance of dropping in for something small, and which
+   * half of those drops pay in a little cash (the other half only check
+   * their balance and ask a question). The cash is a uniform whole-pound
+   * amount in the range. */
+  dropInDailyChance: 1 / 40,
+  dropInPayInShare: 0.5,
+  dropInPayInMinPence: 500,
+  dropInPayInSpanPence: 4_500,
+  /** A cash saver whose saving would take more paydays than this to be worth
+   * a trip does not bring it by hand; it moves by standing order instead. */
+  cashSavingMaxPaydays: 8,
 };

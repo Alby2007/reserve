@@ -294,8 +294,14 @@ ${breakageWarningText(breakages)}`;
               customer.accountId === null
                 ? undefined
                 : world.savingsAccounts.find((candidate) => candidate.id === customer.accountId);
+            const booking =
+              customer.visitType === 'collection'
+                ? getActiveBranch(world).withdrawalBookings.find(
+                    (candidate) => candidate.accountId === customer.accountId,
+                  )
+                : undefined;
             return customerHoverText(
-              customer,
+              { ...customer, bookedDay: booking?.bookedDay ?? null },
               account === undefined ? undefined : moodBand(account.mood),
               customer.routeFailedLayoutRevision === getActiveBranch(world).layoutRevision,
             );

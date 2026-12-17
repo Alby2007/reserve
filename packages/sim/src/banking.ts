@@ -500,6 +500,7 @@ export function completeCustomerTransaction(
   const product = account.product;
   const productName = product === 'savings' ? 'Savings' : 'Current';
   if (customer.transactionType === 'deposit') {
+    if (customer.visitType === 'balance-check') world.moneyFlows.balanceChecks += 1;
     if (amount === 0) return;
     account.balance = toMoney(account.balance + amount);
     postTransaction(world.ledger, world.tick, `${productName} deposit`, [
@@ -510,6 +511,10 @@ export function completeCustomerTransaction(
     figures.paidIn = toMoney(figures.paidIn + amount);
     if (customer.visitType === 'cash-payin') {
       world.moneyFlows.cashPaidInPence += amount;
+    } else if (customer.visitType === 'saving-payin') {
+      world.moneyFlows.savingPaidInPence += amount;
+    } else if (customer.visitType === 'drop-in') {
+      world.moneyFlows.dropInPaidInPence += amount;
     }
     return;
   }

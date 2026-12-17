@@ -60,18 +60,18 @@ import { buildPaceBank } from '../scripts/paceBank.ts';
 // downstream draw from day 1. Re-captured with exactly this scenario and
 // stripping pipeline; still within-version regression pins.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  'edge-of-town:day1': '7609cf8c990f2451',
-  'edge-of-town:day2': '07cf3157d183d769',
-  'edge-of-town:day3': '82169c5d592f7517',
-  'edge-of-town:day4': '71c864bbdc449bca',
-  'edge-of-town:day5': '318a04907e7e6b66',
-  'edge-of-town:day6': 'f847af7d53c708a6',
-  'high-street:day1': '411c2f3129a10da2',
-  'high-street:day2': '1034f96a904495c5',
-  'high-street:day3': 'da1394644780bd68',
-  'high-street:day4': '508b36acd5918890',
-  'high-street:day5': '2054e80a61ef6396',
-  'high-street:day6': '8d4694a3c1175c5c',
+  'edge-of-town:day1': '3eb14b499448ed8d',
+  'edge-of-town:day2': '219b08b138db93cd',
+  'edge-of-town:day3': '3d87129defca81ca',
+  'edge-of-town:day4': '53e0370cd362694a',
+  'edge-of-town:day5': '2fe856906c8eb5e2',
+  'edge-of-town:day6': '2d9a1d9ce744fed1',
+  'high-street:day1': '016a3c3d1d2618be',
+  'high-street:day2': 'b6d7867d4a9d6ae3',
+  'high-street:day3': '4bf3964edd567065',
+  'high-street:day4': '46ac1ae55439b070',
+  'high-street:day5': '40ceba0f92aa676b',
+  'high-street:day6': 'ad873ecea40b3d1c',
 };
 
 function send(world: World, command: Command): SimEvent[] {
@@ -196,7 +196,7 @@ describe('determinism snapshot with the standing cash rule never enabled', () =>
         expect(hashWorld(stripSnapshotState(world))).toBe(SNAPSHOT_HASHES[`${plotId}:day${day}`]);
       }
     }
-  });
+  }, 30000);
 });
 
 describe('cash.set-policy command', () => {

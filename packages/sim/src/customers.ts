@@ -40,7 +40,8 @@ import { chooseLenderForDemand, LENDER_RETRY_CHANCE } from './lenderChoice.js';
 import { decideRivalLoanApplication } from './rivalLending.js';
 import { townServiceSummary } from './townAppeal.js';
 import { toMoney } from './money.js';
-import { decideLoanApplication } from './loans.js';
+import { decideLoanApplication, populationAskPence } from './loans.js';
+import { residentNumber, unitHash } from './wages.js';
 import { visitDayMultiplier } from './town.js';
 import {
   chooseArrivalCrossing,
@@ -73,9 +74,6 @@ import {
 
 function key(position: TilePosition): string {
   return `${position.x},${position.y}`;
-}
-function toMoneyZero(): Customer['transactionAmount'] {
-  return 0 as Customer['transactionAmount'];
 }
 function numberFromId(id: string): number {
   return Number(id.split('-')[1] ?? 0);
@@ -549,6 +547,7 @@ function completeService(world: World, branch: Branch, customer: Customer): void
       world,
       customer.borrowerId,
       officer !== undefined && 'accuracy' in officer.ratings ? officer.ratings.accuracy : 50,
+      customer.transactionAmount > 0 ? customer.transactionAmount : undefined,
     );
     beginLeaving(customer, world);
     return;
@@ -901,14 +900,22 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
   if (
     pending.kind === 'cash-draw' ||
     pending.kind === 'cash-payin' ||
-    pending.kind === 'savings-withdrawal'
+    pending.kind === 'savings-withdrawal' ||
+    pending.kind === 'saving-payin' ||
+    pending.kind === 'drop-in' ||
+    pending.kind === 'balance-check'
   ) {
     // A reasoned money visit: the amount was decided at midnight and is capped
     // again at what is still there — a leaver closure in between can only
     // shrink the balance. Pointless once the account is leaving or empty, and
     // never doubled up while the holder is already in a branch.
     if (account.leaving) return;
-    if (pending.kind !== 'cash-payin' && account.balance <= 0) return;
+    const paysIn =
+      pending.kind === 'cash-payin' ||
+      pending.kind === 'saving-payin' ||
+      pending.kind === 'drop-in' ||
+      pending.kind === 'balance-check';
+    if (!paysIn && account.balance <= 0) return;
     if (
       world.branches.some((branch) =>
         branch.customers.some((customer) => customer.accountId === account.id),
@@ -927,11 +934,10 @@ function spawnPendingVisit(world: World, pending: World['town']['pendingVisits']
       borrowerId: null,
       residentId: account.residentId,
       person: account.person,
-      transactionType: pending.kind === 'cash-payin' ? 'deposit' : 'withdraw',
-      transactionAmount:
-        pending.kind === 'cash-payin'
-          ? toMoney(pending.amountPence ?? 0)
-          : toMoney(Math.min(pending.amountPence ?? 0, account.balance)),
+      transactionType: paysIn ? 'deposit' : 'withdraw',
+      transactionAmount: paysIn
+        ? toMoney(pending.kind === 'balance-check' ? 0 : (pending.amountPence ?? 0))
+        : toMoney(Math.min(pending.amountPence ?? 0, account.balance)),
     });
     return;
   }
@@ -1058,7 +1064,13 @@ export function spawnBankArrivals(world: World): void {
         residentId: resident.id,
         person: resident.person,
         transactionType: 'none',
-        transactionAmount: toMoneyZero(),
+        transactionAmount: toMoney(
+          populationAskPence(
+            resident,
+            world.localEconomy.condition,
+            unitHash(world.seed, 41, residentNumber(resident), world.tick),
+          ),
+        ),
       });
     }
   }

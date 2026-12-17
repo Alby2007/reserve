@@ -65,22 +65,28 @@ import { paceBankCommands } from '../scripts/paceBank.ts';
 // moves — the midnight money movement and the new visit mix reseat every
 // downstream draw from day 1. Re-captured with exactly this scenario and
 // stripping pipeline; still within-version regression pins.
+// Wages-followup milestone: borrowers now protect every repayment falling due
+// before their next payday, not just the one tonight, so midnight spending
+// and cash withdrawals diverge wherever a loan is outstanding. Behaviour
+// moves genuinely and selectively — the stripped projections cannot reproduce
+// the pre-followup values, and the pins are within-version regression pins
+// re-captured with exactly this scenario and stripping pipeline.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  '1:day1': '5e35da9ff32f557a',
-  '1:day2': '0e12478b05dc1795',
-  '1:day3': '0efb45ca35ac70ca',
-  '1:day4': '13ae1d69653f7357',
-  '1:day5': 'e0da7ecd0c90504d',
-  '4:day1': '8818b53a46585c34',
-  '4:day2': '4d80a3c520cd0fd4',
-  '4:day3': 'd7cf5af4daf6b2a6',
-  '4:day4': 'a0b997ba0173a247',
-  '4:day5': '3c1f902e87c7841d',
-  '3:day1': '280847d448cc1367',
-  '3:day2': 'ba70d7729acd178c',
-  '3:day3': '1c769a888fabedaa',
-  '3:day4': '6e41353cd6a043b6',
-  '3:day5': 'd862a8afd8bae292',
+  '1:day1': 'b80a92570dcee596',
+  '1:day2': 'b863afd598505eed',
+  '1:day3': '2cd813fec2fd456e',
+  '1:day4': '25635652118dc6ee',
+  '1:day5': '226f740ceec73883',
+  '4:day1': '6fd0ed2ad2234e14',
+  '4:day2': '71b7de1a396f3710',
+  '4:day3': '9cca1d679864ce59',
+  '4:day4': '1d4f4311f2c99b9c',
+  '4:day5': 'cd068a101544e6e3',
+  '3:day1': 'ac0a997b3193ae9f',
+  '3:day2': '683d2adfd99c1370',
+  '3:day3': '47b4974c678eb664',
+  '3:day4': 'b8bb3096469efac8',
+  '3:day5': '6e4e207ee1f14523',
 };
 
 function send(world: World, command: Command): SimEvent[] {

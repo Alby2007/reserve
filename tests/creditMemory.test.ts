@@ -470,5 +470,5 @@ const LOOSE_PATH_REFERENCE = {
     'low:approved:2290000:100',
     'medium:approved:1910000:100',
   ],
-  hash: '4ac46103bf6d1d42',
+  hash: '727aace8ff8e60e7',
 };

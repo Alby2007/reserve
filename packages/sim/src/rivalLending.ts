@@ -209,8 +209,11 @@ export function processRivalLoansMidnight(world: World): void {
       const account = world.savingsAccounts.find(
         (candidate) => candidate.residentId === borrower.id && candidate.product === 'current',
       );
-      if (account !== undefined && account.balance > 0) {
-        const paid = Math.min(account.balance, due, Math.max(0, getReservesBalance(world)));
+      if (account !== undefined) {
+        const paid =
+          account.balance > 0
+            ? Math.min(account.balance, due, Math.max(0, getReservesBalance(world)))
+            : 0;
         if (paid > 0) {
           account.balance = toMoney(account.balance - paid);
           postTransaction(world.ledger, world.tick, 'Castlegate loan repayment', [
@@ -219,7 +222,11 @@ export function processRivalLoansMidnight(world: World): void {
           ]);
           world.moneyFlows.rivalRepaymentsOutPence += paid;
         }
-        if (paid < due) world.moneyFlows.rivalRepaymentShortfalls += 1;
+        world.moneyFlows.rivalRepaymentsDue += 1;
+        if (paid < due) {
+          world.moneyFlows.rivalRepaymentShortfalls += 1;
+          world.moneyFlows.rivalRepaymentShortfallPence += due - paid;
+        }
       }
     }
     loan.outstanding = toMoney(loan.outstanding - principal);

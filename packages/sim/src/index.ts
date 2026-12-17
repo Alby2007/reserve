@@ -108,6 +108,7 @@ export {
   RESERVE_ANNUAL_RATE_BPS,
   BANK_RUN_RULES,
   LIVELIHOOD_SHOCK_RULES,
+  RESIDENT_MONEY_RULES,
   RIVAL_RULES,
   EMERGENCY_CALL_DAYS,
   EMERGENCY_LOAN_TERM_DAYS,
@@ -501,7 +502,10 @@ export {
 
 export {
   averagePeriodPayPence,
+  cashSavingPlan,
+  cashSavingVisitPence,
   LIVELIHOOD_EMPLOYER_LABEL,
+  dailyRepaymentsByBorrower,
   dailySpendPence,
   isPayday,
   payCadence,
@@ -512,7 +516,7 @@ export {
   savingsRateFactor,
   unitHash,
 } from './wages.js';
-export type { MoneyVisitKind, PayCadence } from './wages.js';
+export type { CashSavingPlan, MoneyVisitKind, PayCadence } from './wages.js';
 export type { MoneyFlows } from './world.js';
 
 export {

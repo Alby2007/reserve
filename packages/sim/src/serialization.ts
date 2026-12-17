@@ -964,6 +964,9 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       visitType !== 'cash-draw' &&
       visitType !== 'cash-payin' &&
       visitType !== 'savings-withdrawal' &&
+      visitType !== 'saving-payin' &&
+      visitType !== 'drop-in' &&
+      visitType !== 'balance-check' &&
       visitType !== 'loan' &&
       visitType !== 'collection' &&
       visitType !== 'part-move'
@@ -1004,7 +1007,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
       fail(`customer ${index} joiner loss flag must be boolean`);
     }
     if (visitType === 'loan') {
-      if (transactionType !== 'none' || accountId !== null || transactionAmount !== 0) {
+      if (transactionType !== 'none' || accountId !== null) {
         fail(`customer ${index} loan visit must not carry a savings transaction`);
       }
     } else if (transactionType === 'none') {
@@ -1034,6 +1037,14 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
         (transactionType !== 'withdraw' || accountId === null || product !== 'savings')
       ) {
         fail(`customer ${index} savings-withdrawal visit is not a savings withdrawal`);
+      }
+      if (
+        (visitType === 'saving-payin' ||
+          visitType === 'drop-in' ||
+          visitType === 'balance-check') &&
+        (transactionType !== 'deposit' || accountId === null || product !== 'savings')
+      ) {
+        fail(`customer ${index} ${visitType} visit is not a savings deposit`);
       }
       if (
         visitType === 'part-move' &&
@@ -1942,7 +1953,10 @@ function normalizeWorld(value: unknown): World {
         kind !== 'part-move' &&
         kind !== 'cash-draw' &&
         kind !== 'cash-payin' &&
-        kind !== 'savings-withdrawal'
+        kind !== 'savings-withdrawal' &&
+        kind !== 'saving-payin' &&
+        kind !== 'drop-in' &&
+        kind !== 'balance-check'
       )
         invalid();
       const product = visitRecord['product'];
@@ -2023,15 +2037,17 @@ function normalizeWorld(value: unknown): World {
         if (typeof accountId !== 'string') invalid();
         const account = savingsAccounts.find((candidate) => candidate.id === accountId);
         const amountPence = visitRecord['amountPence'];
-        const expectedProduct = kind === 'savings-withdrawal' ? 'savings' : 'current';
+        const expectedProduct =
+          kind === 'cash-draw' || kind === 'cash-payin' ? 'current' : 'savings';
         if (
           account === undefined ||
           account.product !== expectedProduct ||
           product !== expectedProduct ||
           account.leaving ||
           account.residentId !== visitResidentId ||
-          !Number.isSafeInteger(amountPence) ||
-          (amountPence as number) <= 0
+          (kind === 'balance-check'
+            ? amountPence !== undefined
+            : !Number.isSafeInteger(amountPence) || (amountPence as number) <= 0)
         ) {
           invalid();
         }
@@ -2044,7 +2060,10 @@ function normalizeWorld(value: unknown): World {
           | 'part-move'
           | 'cash-draw'
           | 'cash-payin'
-          | 'savings-withdrawal',
+          | 'savings-withdrawal'
+          | 'saving-payin'
+          | 'drop-in'
+          | 'balance-check',
         product: product as DepositProduct,
         accountId: accountId as string | null,
         residentId: visitResidentId as string,
@@ -2053,7 +2072,9 @@ function normalizeWorld(value: unknown): World {
         ...(kind === 'part-move' ||
         kind === 'cash-draw' ||
         kind === 'cash-payin' ||
-        kind === 'savings-withdrawal'
+        kind === 'savings-withdrawal' ||
+        kind === 'saving-payin' ||
+        kind === 'drop-in'
           ? { amountPence: visitRecord['amountPence'] as number }
           : {}),
       };
@@ -3144,10 +3165,16 @@ function normalizeWorld(value: unknown): World {
     'repaymentShortfallPence',
     'rivalRepaymentsOutPence',
     'rivalRepaymentShortfalls',
+    'repaymentsDue',
+    'rivalRepaymentsDue',
+    'rivalRepaymentShortfallPence',
+    'savingPaidInPence',
+    'dropInPaidInPence',
+    'balanceChecks',
   ] as const;
   const moneyFlowsScalars = {} as Record<(typeof moneyFlowScalarKeys)[number], number>;
   for (const key of moneyFlowScalarKeys) {
-    const amount = moneyFlowsRecord[key];
+    const amount = moneyFlowsRecord[key] ?? 0;
     if (!Number.isSafeInteger(amount) || (amount as number) < 0) invalid();
     moneyFlowsScalars[key] = amount as number;
   }

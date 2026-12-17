@@ -251,7 +251,10 @@ export interface PendingTownVisit {
     | 'part-move'
     | 'cash-draw'
     | 'cash-payin'
-    | 'savings-withdrawal';
+    | 'savings-withdrawal'
+    | 'saving-payin'
+    | 'drop-in'
+    | 'balance-check';
   product: DepositProduct;
   accountId: string | null;
   /** The resident making the visit: the picked joiner for joiner visits, the
@@ -293,6 +296,18 @@ export interface MoneyFlows {
    *  current accounts, and those their account could not cover. */
   rivalRepaymentsOutPence: number;
   rivalRepaymentShortfalls: number;
+  /** Repayments on your own loans taken from a borrower who holds a current
+   *  account with you — the denominator for the shortfall count. */
+  repaymentsDue: number;
+  /** The same two figures for Castlegate loans your customers repay from
+   *  their current accounts here. */
+  rivalRepaymentsDue: number;
+  rivalRepaymentShortfallPence: number;
+  /** Cash saving brought in at the counter, the little cash savers drop in,
+   *  and balance-check visits. */
+  savingPaidInPence: number;
+  dropInPaidInPence: number;
+  balanceChecks: number;
 }
 
 export function createMoneyFlows(): MoneyFlows {
@@ -318,6 +333,12 @@ export function createMoneyFlows(): MoneyFlows {
     repaymentShortfallPence: 0,
     rivalRepaymentsOutPence: 0,
     rivalRepaymentShortfalls: 0,
+    repaymentsDue: 0,
+    rivalRepaymentsDue: 0,
+    rivalRepaymentShortfallPence: 0,
+    savingPaidInPence: 0,
+    dropInPaidInPence: 0,
+    balanceChecks: 0,
   };
 }
 
@@ -408,6 +429,9 @@ export interface Customer {
     | 'cash-draw'
     | 'cash-payin'
     | 'savings-withdrawal'
+    | 'saving-payin'
+    | 'drop-in'
+    | 'balance-check'
     | 'loan'
     | 'collection'
     | 'part-move';
@@ -1027,7 +1051,7 @@ export function createWorld(config: WorldConfig): World {
     lendingFiguresToday: emptyLendingDailyFigures(),
     lendingFiguresYesterday: emptyLendingDailyFigures(),
     loanBandStats: emptyLoanBandStatisticsByBand(),
-    services: { savings: true, current: false, 'personal-loans': false },
+    services: { savings: true, current: true, 'personal-loans': false },
     weather,
     localEconomy: createLocalEconomyState(config.seed),
     livelihoodShocks: createLivelihoodShockState(config.seed),

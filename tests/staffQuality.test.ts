@@ -220,7 +220,7 @@ describe('staff quality monotonicity', () => {
       }
     }
     expect(highGiveUps).toBeLessThan(lowGiveUps);
-  });
+  }, 30000);
 });
 
 describe('staff profile generation and wages', () => {

@@ -1616,3 +1616,199 @@ case and was red-verified against the revert; `tests/bankRunChain.test.ts` passe
 its original calibration. The harness rows were re-measured afterwards and are bit-for-bit
 unchanged on survival and deposits, because well-run harness banks never enter the zombie
 state.
+
+## Follow-up: repayment budgeting, saving pay-ins, drop-ins and the careful player
+
+Method: same harness and flags as the section above, seeds 1-100, 120 days, three frozen code
+states — `main` (pre-#134), `#134` (the branch as first measured), and `follow-up` (the final
+branch code). Two players: the documented sensible player, and the careful-cash player, who
+adds exactly what a careful human does with the game's own tools — withdrawal notices on at
+the threshold the Bank panel suggests, and the standing cash rule's band set from the busy-day
+withdrawal figure the same panel shows (minimum one busy day, maximum twice that, £500 steps,
+never below £3,000-£6,000, never more than the vault holds), both re-read weekly. Neither
+player hires extra tellers in the main rows; the staffed variants are called out where they
+matter. All follow-up rows were measured on the final code including the repayment-reserve
+fix described below; the `#134` and `main` rows are unaffected by that fix by construction.
+
+### Survival — the careful player answers the brief's question
+
+Survivors of 100 seeds at day 120 (regulator closure or administration ends the run):
+
+| State                          | sensible off | sensible on | careful off | careful on |
+| ------------------------------ | ------------ | ----------- | ----------- | ---------- |
+| main                           | 70           | 66          | 80          | 64         |
+| #134                           | 93           | 49          | 98          | 76         |
+| follow-up                      | 47           | 49          | 75          | 81         |
+| follow-up, staffed for traffic | —            | —           | 95          | 50         |
+
+The careful-cash player survives big withdrawals about as often after the follow-up as the
+careful player did before #134 — 75 against 80 with current accounts off, and 81 against 64
+with them on — and median refused withdrawals are zero
+in every careful row: the notices-plus-adaptive-band policy handles the cash side of big
+withdrawals completely. The failures that remain are not liquidity failures. In the
+current-off row all 25 are run-driven administrations; the trigger chain is visible in the
+telemetry: service-driven leavers average 98 per run against 5 in the #134 row, because the
+restored counter traffic queues at the measurement player's single teller, leavers close
+accounts, a visible closing queue costs trust nightly, and the worry-spiral does the rest.
+That is the sim working as designed — a busier bank needs more counter staff — amplified by
+the measurement player's refusal to hire. The staffed variant of the same player (one teller
+per 30 visitors a day, up to the branch's counters) is the control, and it settles the
+question in both directions. With current accounts off, staffing for the traffic turns 75
+survivors into **95** — service-driven leavers collapse from a mean 98 per run to 8, the
+runs vanish entirely (40 affected runs to 0), and survival comes out ahead of the pre-#134
+careful rate of 80: the restorations are not inherently deadly, they simply require the
+counter staff the traffic warrants, exactly as a real bank's would. With current accounts on,
+the same control cuts survival from 81 to **50** — because the traffic's teller cost at that
+volume (~2.5 tellers, ~£200 a day) exceeds what the deposit side earns at this scale, and the
+extra wages bleed reserves to zero. Both halves are the design-target miss made flesh, and
+they frame the player's real trade-off honestly: understaffing costs trust and accounts,
+staffing costs money the deposits do not yet cover.
+
+Two honest warnings accompany the table. First, the sensible-off collapse (93 to 47) is real
+and expected: everyday cash demand in the follow-up world exceeds the default £3,000-£6,000
+vault band on busy days, so a player who never touches the cash policy eats constant small
+refusals. Whether the default band should scale with the town is a design question, flagged
+rather than answered here. Second, the careful-on rows in both #134 and follow-up show a
+cluster of closures without runs or warnings (17-19 per row). These are not a mystery and
+not a regression: the failed banks reach zero reserves with deposit-side earnings positive
+but far too small to cover teller wages, loan-officer wages and the write-off rate — silent
+profitability death, concentrated in the current-on configuration in every code state
+(main-on shows it even more strongly, 36 closures). The follow-up slightly _reduces_ it
+against both predecessors. It is the expected consequence of the deposit-side gap measured
+below: at this scale the bank's earnings do not cover its cost base, and only careful players
+who watch the money survive.
+
+### Big withdrawals, refusals and notices
+
+Median per run over 120 days. Big withdrawals are counter withdrawals of £1,000 or more;
+booked means the withdrawal was deferred under a notice period:
+
+| Row                    | big withdrawals | refused | booked under notice |
+| ---------------------- | --------------- | ------- | ------------------- |
+| main careful off       | 310             | 0       | 51                  |
+| #134 careful off       | 150             | 0       | 16                  |
+| follow-up careful off  | 350             | 0       | 28                  |
+| follow-up careful on   | 388             | 0       | 28                  |
+| follow-up sensible off | 1,301           | 354     | 0                   |
+
+Big withdrawals are more than twice as frequent in the follow-up as in #134 — savings
+balances are real and growing, so the same rules produce larger and more frequent events.
+The careful player refuses none of them; most are simply paid, because they are smaller than
+the notice threshold or because the band already holds the cash. The sensible player's
+1,301 median count is inflated by churn (its banks fail and restart depositor trust cycles),
+but its 354 refusals are the direct measure of what happens without notices or an adaptive
+band. The careful-off notice count (28 of 350) looks small and is correct: the threshold
+sits at the 90th-percentile balance, so only genuinely large withdrawals are ever deferred,
+and most big withdrawals are big without being exceptional.
+
+### The deposit side against the tellers the traffic needs
+
+Same method as section 3 above (earnings positive), but the brief's harder question: not one
+teller at the median, but the tellers the restored traffic actually needs, at the harness's
+one-teller-per-30-visitors staffing rule and £80 a day each. Survivors-only medians:
+
+| Row           | window     | deposit-side earnings | traffic/day | tellers needed | teller wages |
+| ------------- | ---------- | --------------------- | ----------- | -------------- | ------------ |
+| follow-up off | around 60  | +£40                  | 35          | ~1.2           | £94          |
+| follow-up off | around 120 | +£69                  | 37          | ~1.2           | £98          |
+| follow-up on  | around 60  | +£85                  | 75          | ~2.5           | £201         |
+| follow-up on  | around 120 | +£102                 | 71          | ~2.4           | £188         |
+
+Honest negative result: the design target is missed by roughly a factor of two at this
+scale. Errand traffic is exactly what the brief asked for — passbook pay-ins, drop-ins,
+balance checks — and it costs teller time while moving little money; the deposit side, even
+growing, does not yet pay for the counter it creates. The trend is upward (earnings roughly
+double from day 60 to day 120 while traffic is flat), so a longer horizon narrows the gap,
+but at day 120 a well-run bank's deposits pay for about half of the counter the traffic
+needs. This is reported, not tuned away: the drop-in rates and pay-in sizes are already
+modest, and the alternative — making small errands free of teller time — is a design
+decision for a future brief. Note the yardstick is strict: lending income funded by these
+deposits is counted on the loan side, not here.
+
+### Loan book stability
+
+Median at day 120, sensible player with current accounts on:
+
+| State     | deposits | loans outstanding | write-offs (120d) |
+| --------- | -------- | ----------------- | ----------------- |
+| main      | £198,609 | £40,388           | £10,203           |
+| #134      | £302,241 | £68,278           | £12,207           |
+| follow-up | £269,448 | £75,160           | £11,918           |
+
+Loan demand and write-offs are where they were — the follow-up does not move them. Deposits
+in the follow-up sit slightly below #134's level for the same reason the leaver count is
+high: service-attrition churn at a single-teller counter costs accounts.
+
+### Counter traffic — restoration confirmed
+
+Median visitors per day in a ±7-day window, sensible player, current accounts off:
+
+| State     | day 35 | day 60 | day 120 |
+| --------- | ------ | ------ | ------- |
+| main      | 49.6   | 55.8   | 49.8    |
+| #134      | 13.4   | 14.2   | 5.9     |
+| follow-up | 27.6   | 36.6   | 35.8    |
+
+Traffic no longer decays to nothing: the follow-up roughly triples the #134 figures and holds
+them to day 120. It does not reach main's density — main's traffic was random holder visits
+with no economic meaning, and the follow-up's traffic is errand-driven and therefore spiky
+(payday mornings dominate). With current accounts on, the follow-up is busier than main ever
+was (59-75/day), because cash-draws for weekly spending join the mix. The day-60 composition
+in the off row: leavers 58%, saving pay-ins 17%, joiners 9%, balance-checks 6%, drop-in
+pay-ins 6%, loans 2%, savings withdrawals 1.5%. The leaver share is the service-attrition
+churn described above, not a separate problem.
+
+### Repayment shortfalls — the honest negative result
+
+The repayment-budgeting fix is correct, tested, and worth keeping, but it does not make
+shortfalls rare, and the reason is structural rather than a budgeting defect. A scan of 64
+loans in one seed found the median repayment obligation is 202% of the borrower's income
+(minimum 42%, maximum 959%; one loan in 64 at or below 50%). Loan proceeds are credited to
+the borrower and spent the same day, so principal never provides repayment liquidity; the
+loan book as sized cannot be repaid from income no matter how carefully borrowers budget.
+Measured over 120 days with current accounts on, the follow-up row shows a median of 66
+shortfall events (of a median 156 repayment obligations due) worth £11,563, against 90 events
+worth £15,556 in #134 — the improvement comes from the budgeting, but the floor is the loan
+book. Making shortfalls rare means revisiting loan sizing or proceeds-spending, which is
+calibration the brief put out of scope; the evidence is recorded here for that future work.
+
+What the fix does do: borrowers now protect the repayments remaining until their next payday,
+not just tonight's, before spending or drawing cash. The regression test steps a borrower
+across a fortnight and asserts the account never empties ahead of schedule; it was
+red-verified by mutation (the mutated failure reads `expected 1995 to be +0`). Behavioural
+honesty matters independently of the aggregate outcome — a borrower who cannot afford the
+loan should run out of money, but a borrower who can afford it should not default mid-period
+because they spent tonight's repayment on Tuesday.
+
+### New visit traffic — sizes and rates
+
+Cash-saver pay-ins land on payday or one of the two days after, on a stable per-resident
+offset so the whole town does not queue on the same Friday. They are sized from the cash
+saving plan — spare income after period outgoings, scaled by the personality's saving share
+and the rate appeal, times the livelihood's cash-pay share — and that cash portion is
+deliberately excluded from standing orders so the counter sees it. Drop-ins are a 1-in-40 daily chance per saver (a resident with a savings account), split evenly between a small cash pay-in
+(£5-£50 in whole pounds) and a balance check; measured in the sensible-off row, a median
+run sees 326 drop-in pay-ins and 308 balance checks per 120 days. Chosen values are
+deliberately modest: the restoration target was everyday busyness, and the measurement shows
+the errand mix above — drop-ins are texture, not the dominant flow.
+
+### Rerunning this measurement
+
+Seeds are independent, so these serial seeds-1-100 commands produce the same run data as the
+ten parallel ten-seed shards actually used (the sharding is wall-clock only). For the
+follow-up state, run in this tree; for the `#134` and `main` states, run in a worktree or
+clone of those commits — the harness flags exist in all three:
+
+```
+# follow-up careful-cash row, current accounts on:
+node scripts/leanBank.ts --seeds 1-100 --label fu-care-on --json   --target-pence 3670000 --careful on --careful-cushion-bps 1500   --savings-cut-rate-bps 150 --savings-cut-deposits-pence 25000000   --careful-cash on --current on > row.json
+
+# the staffed variant adds: --tellers-by-traffic on
+# sensible-player rows drop: --careful-cash on
+# current-off rows drop: --current on
+```
+
+Row names: `<state>-<player>-<current>` for states `mainfz`, `pr134`, `fu`, players `sens`,
+`care`, current `off`/`on`; `fu-staffed-*` for the staffed variants. The frozen copies of
+each state's scripts and built sim used for the measurement live under the gitignored
+`.artifacts/`; rebuilding the working tree does not disturb a measurement in flight.

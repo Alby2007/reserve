@@ -83,10 +83,10 @@ function stepToTick(world: World, tick: number): void {
 }
 
 describe('M6 services', () => {
-  it('starts with only savings on and can switch each service without changing customers', () => {
+  it('starts with savings and current accounts on, loans off, and can switch each service without changing customers', () => {
     expect(createWorld({ seed: 1 }).services).toEqual({
       savings: true,
-      current: false,
+      current: true,
       'personal-loans': false,
     });
     const world = openWorld(1);

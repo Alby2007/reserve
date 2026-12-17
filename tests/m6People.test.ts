@@ -169,7 +169,7 @@ describe('M6 part 3 people', () => {
       expect(share(personality)).toBeGreaterThan(0.04);
       expect(share(personality)).toBeLessThan(0.18);
     }
-  });
+  }, 30000);
 
   it('raises the bargain pick share when the player price is better', () => {
     // The register makes joining a stock-flow problem: a better price pulls

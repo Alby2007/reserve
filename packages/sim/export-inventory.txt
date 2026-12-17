@@ -113,6 +113,7 @@ REGULATOR_REPEAT_NOTICE_DAYS
 REGULATOR_REPEAT_NOTICE_WINDOW_DAYS
 REPAYMENT_COOLING_OFF_PERSONALITY_PERCENT
 RESERVE_ANNUAL_RATE_BPS
+RESIDENT_MONEY_RULES
 RIVAL_CURRENT_ACCOUNT_FEE_PENCE
 RIVAL_INTERVIEW_ACCURACY
 RIVAL_RULES
@@ -167,6 +168,8 @@ calendarParts
 canJoinProduct
 canonicalJson
 carriedCashAccountId
+cashSavingPlan
+cashSavingVisitPence
 chooseLender
 chooseLenderForDemand
 clampRepaymentCoolingOffDays
@@ -188,6 +191,7 @@ currentBalancePence
 currentFeeAppeal
 dailyCarryPence
 dailyLimitTrustCost
+dailyRepaymentsByBorrower
 dailySpendPence
 dayKind
 decideLoanApplication
@@ -395,6 +399,7 @@ type CashPolicy
 type CashPolicyCollectEvent
 type CashPolicyOrderEvent
 type CashRushOrderCommand
+type CashSavingPlan
 type CashSetDailyLimitCommand
 type CashSetNoticeThresholdCommand
 type CashSetPolicyCommand

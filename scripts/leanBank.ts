@@ -23,7 +23,11 @@ import {
   type World,
 } from '@reserve/sim';
 import { buildPaceBank, send } from './paceBank.ts';
+import { maintainCarefulCash } from './carefulCash.ts';
 import { splitIdleCarryPence } from './idleSplit.ts';
+
+const BIG_WITHDRAWAL_PENCE = 100_000;
+const TELLER_VISITORS_PER_DAY = 30;
 
 type OfficerMode = 'start' | 'delayed' | 'never';
 type Strictness = 'strict' | 'normal' | 'loose';
@@ -40,6 +44,16 @@ interface HarnessConfig {
   officerSpeed: number;
   careful: boolean;
   carefulCushionBps: number;
+  /** The careful-cash player: switches withdrawal notices on at the game's own
+   * suggested threshold, and sets the standing cash rule's band from the
+   * branch's recent withdrawal history, re-set once a week as the bank grows.
+   * The documented sensible player does neither. */
+  carefulCash: boolean;
+  /** Staff the counters for the traffic: each morning, one teller per
+   * TELLER_VISITORS_PER_DAY visitors a day over the last seven days (served,
+   * gave up or turned away), up to the counters the branch has. Never fires.
+   * The documented sensible player keeps its single teller. */
+  tellersByTraffic: boolean;
   current: boolean;
   strictness: Strictness | null;
   /** Probe: switch strictness to strict while a rumour or shock is active,
@@ -106,6 +120,11 @@ interface RunResult {
   /** Standing-cash-rule orders in the run, counted as 'Cash order delivery'
    *  ledger transactions — the measure-4 evidence that the rule still fires. */
   cashOrderCount: number;
+  /** Withdrawals and closures of £1,000 or more at the counter, by day —
+   *  cash for the week and the pick-up of a booked withdrawal excluded, since
+   *  the booking already counted. These are the big cash withdrawals the
+   *  careful player has to plan for. */
+  bigWithdrawalsByDay: Record<number, number>;
   /** Counter visits spawned per day, keyed by visit type — 'holder' on main,
    *  the reasoned kinds after wages and spending. Joiner/leaver/collection/
    *  part-move/loan appear under their own keys in both. */
@@ -283,6 +302,8 @@ function usage(): string {
     '  --officer-speed N              default 50',
     '  --careful on|off             each morning, stop lending below the careful cushion',
     '  --careful-cushion-bps N      careful cushion (default 1000 = 10%)',
+    '  --tellers-by-traffic on|off  hire a teller per 30 visitors a day, up to the branch counters',
+    '  --careful-cash on|off        notices on at the suggested threshold; cash band from recent withdrawals, weekly',
     '  --current on|off             build/enable current accounts (default off)',
     '  --strictness strict|normal|loose',
     '  --adapt-shocks on|off      strict while a rumour or shock is active (probe)',
@@ -330,6 +351,8 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     officerSpeed: 50,
     careful: false,
     carefulCushionBps: 1000,
+    carefulCash: false,
+    tellersByTraffic: false,
     current: false,
     strictness: null,
     adaptShocks: false,
@@ -402,6 +425,13 @@ function parseArgs(args: readonly string[]): HarnessConfig {
       config.careful = value === 'on';
     } else if (arg === '--careful-cushion-bps') {
       config.carefulCushionBps = parseInteger(value, arg);
+    } else if (arg === '--tellers-by-traffic') {
+      if (value !== 'on' && value !== 'off')
+        throw new Error('--tellers-by-traffic must be on or off');
+      config.tellersByTraffic = value === 'on';
+    } else if (arg === '--careful-cash') {
+      if (value !== 'on' && value !== 'off') throw new Error('--careful-cash must be on or off');
+      config.carefulCash = value === 'on';
     } else if (arg === '--current') {
       if (value !== 'on' && value !== 'off') throw new Error('--current must be on or off');
       config.current = value === 'on';
@@ -586,7 +616,11 @@ function configureWorld(world: World, config: HarnessConfig): void {
   if (config.savingsRateBps !== null) {
     send(world, { type: 'savings.set-rate', rateBps: config.savingsRateBps });
   }
-  if (config.current) send(world, { type: 'service.set', service: 'current', enabled: true });
+  // Current accounts start on in a new game; the harness sets them explicitly
+  // either way so the same row means the same thing on every checkout.
+  if (config.current !== world.services.current) {
+    send(world, { type: 'service.set', service: 'current', enabled: config.current });
+  }
   if (config.lending)
     send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
   if (config.officer === 'start') hireLoanOfficer(world, config);
@@ -600,6 +634,22 @@ function configureWorld(world: World, config: HarnessConfig): void {
 
 function maintainMorning(world: World, config: HarnessConfig, officerActivated: boolean): boolean {
   const branchId = getActiveBranch(world).id;
+  if (config.carefulCash) maintainCarefulCash(world);
+  if (config.tellersByTraffic) {
+    const recent = world.town.serviceHistory.slice(-7);
+    const perDay =
+      recent.length === 0
+        ? 0
+        : recent.reduce((sum, day) => sum + day.served + day.gaveUp + day.turnedAway, 0) /
+          recent.length;
+    const counters = getActiveBranch(world).items.filter(
+      (item) => item.type === 'teller-counter',
+    ).length;
+    const wanted = Math.min(counters, Math.max(1, Math.ceil(perDay / TELLER_VISITORS_PER_DAY)));
+    for (let have = activeStaffCount(world, 'teller'); have < wanted; have += 1) {
+      send(world, { type: 'staff.hire', role: 'teller', branchId });
+    }
+  }
   if (activeStaffCount(world, 'teller') === 0) {
     send(world, { type: 'staff.hire', role: 'teller', branchId });
   }
@@ -739,6 +789,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   const ledgerSnaps: RunResult['ledgerSnaps'] = {};
   const seenCustomerIds = new Set<string>();
   const visitsToday: Record<string, number> = {};
+  const bigWithdrawalsByDay: Record<number, number> = {};
   let visitsDay = 0;
   const runStartMs = Date.now();
   let saveBytesDay9 = 0;
@@ -1096,6 +1147,14 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
         if (seenCustomerIds.has(customer.id)) continue;
         seenCustomerIds.add(customer.id);
         visitsToday[customer.visitType] = (visitsToday[customer.visitType] ?? 0) + 1;
+        if (
+          (customer.transactionType === 'withdraw' || customer.transactionType === 'close') &&
+          customer.visitType !== 'cash-draw' &&
+          customer.visitType !== 'collection' &&
+          customer.transactionAmount >= BIG_WITHDRAWAL_PENCE
+        ) {
+          bigWithdrawalsByDay[time.day] = (bigWithdrawalsByDay[time.day] ?? 0) + 1;
+        }
       }
     }
     const sampleDay = sampleTicks.get(world.tick);
@@ -1141,6 +1200,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   ).length;
   return {
     cashOrderCount,
+    bigWithdrawalsByDay,
     dailyVisits,
     dailyCash,
     ledgerSnaps,

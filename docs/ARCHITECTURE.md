@@ -891,12 +891,29 @@ its reason in its kind: `cash-payin` on payday for the cash share of pay, `cash-
 week's cash spending clustered on payday and the two days after for weekly-paid residents (the
 exact day a stable per-resident hash, so the whole town does not queue at once) and on the 2nd
 and 17th for monthly-paid ones, and `savings-withdrawal` as a rare large purchase — the only
-randomness-free withdrawal traffic savings accounts see now. Loan proceeds land in the current
-account when there is one; nightly repayments in `loans.ts` debit the borrower's current account
+randomness-free withdrawal traffic savings accounts see now. Three further kinds keep the
+counter busy on savings-only branches: `saving-payin` is the cash share of a cash-paid
+resident's saving (`cashSavingPlan` sizes it from average pay, `cashSavingVisitPence` paces it
+— several periods' worth at once when one is under `minVisitPence`, on payday or one of the two
+days after by a stable per-resident draw — and the standing order carries only the rest, while a
+current account's cash pay-in is net of it), and `drop-in` / `balance-check` are the small
+unplanned visits, a stateless daily chance per saver, half paying in a little cash and half moving no money. A
+borrower puts the loan first: `dailyRepaymentsByBorrower` reads the day's repayment at either
+bank from the loan books, `dailySpendPence` takes it off the normal spending, and the cash draw
+and card spending protect the whole reserve (`repaymentReservePence`) — tonight's debit and
+every night's until pay next lands — so the account cannot be talked empty mid-period while
+repayments still fall due. The standing-order buffer covers the larger of spending and
+repayments. Loan proceeds land in the current
+account when there is one and are spent the same day; a loan applicant's ask is fixed when they
+set off (`populationAskPence` from a stateless hash, passed to `decideLoanApplication`, whose
+PRNG draw is unchanged) so the hover can name it. Nightly repayments in `loans.ts` debit the borrower's current account
 first and count the uncovered rest as a shortfall while the loan still progresses in full, and
 `rivalLending.ts` mirrors this for Castlegate loans to your customers, draining their account
-here and the reserves with it. `SAVE_VERSION` 50 adds the money-flow totals and the new visit
-kinds without migration.
+here and the reserves with it. A new game starts with savings and current accounts on and
+personal loans off (the opening checklist says so); a loaded save keeps its own services.
+`SAVE_VERSION` 50 adds the money-flow totals and the new visit kinds without migration. The
+customer hover is `customerHoverText` in the game package: name, the errand line from
+`customerPurposeText` (amount, pronoun from the first name, booked date as dd/mm/yy), then status.
 
 Joiner and leaver visits are saved as product-tagged pending visits. Spawning is bank-wide rather
 than per branch: loan applicants appear only while personal loans are enabled, money visits are

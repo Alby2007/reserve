@@ -51,7 +51,7 @@ export function unitHash(seed: number, a: number, b: number, c: number): number 
   return (h >>> 0) / 4_294_967_296;
 }
 
-function residentNumber(resident: { id: string }): number {
+export function residentNumber(resident: { id: string }): number {
   return Number(resident.id.slice('resident-'.length)) || 0;
 }
 
@@ -123,15 +123,60 @@ function periodDays(livelihood: Livelihood): number {
 }
 
 /** One daily spend per person, sized from their average pay — people smooth
- * their spending across lean and fat pay periods. */
-export function dailySpendPence(resident: Resident): number {
+ * their spending across lean and fat pay periods. A borrower's loan comes
+ * first: what they spend is their normal spending less the day's repayment,
+ * never below zero. */
+export function dailySpendPence(resident: Resident, repaymentPence = 0): number {
   const livelihood = resident.person.livelihood;
   const perDay = averagePeriodPayPence(resident) / periodDays(livelihood);
-  return Math.floor(perDay * RESIDENT_MONEY_RULES.spendShare[resident.person.personality]);
+  const normal = Math.floor(perDay * RESIDENT_MONEY_RULES.spendShare[resident.person.personality]);
+  return Math.max(0, normal - repaymentPence);
 }
 
-function periodSpendPence(resident: Resident): number {
-  return Math.floor(dailySpendPence(resident) * periodDays(resident.person.livelihood));
+/** What leaves the account over one pay period: the normal spending, or the
+ * loan repayments when those are bigger. The standing-order buffer and the
+ * savings-only residents' spare money are both measured against it. */
+function periodOutflowPence(resident: Resident, repaymentPence: number): number {
+  const normal = dailySpendPence(resident);
+  return Math.floor(Math.max(normal, repaymentPence) * periodDays(resident.person.livelihood));
+}
+
+/** Days from `day` to the next payday strictly after it. On a payday itself
+ * this is the whole period ahead, because the pay that landed today has to
+ * last until the next one. */
+function daysToNextPayday(livelihood: Livelihood, day: number): number {
+  let ahead = day + 1;
+  while (!isPayday(livelihood, ahead)) ahead += 1;
+  return ahead - day;
+}
+
+/** The repayment money a borrower must not let leave the account: tonight's
+ * debit and every night's until pay next lands, when wages arrive before the
+ * debit. Protecting only one night is not budgeting — the account drains to
+ * zero mid-period and every repayment shortfalls until payday — so the whole
+ * reserve is protected, and spending yields before it does. */
+export function repaymentReservePence(resident: Resident, day: number, repayPence: number): number {
+  if (repayPence <= 0) return 0;
+  return repayPence * daysToNextPayday(resident.person.livelihood, day);
+}
+
+/** The repayment each borrower owes on an ordinary day, summed over their
+ * loans at either bank: a day's principal plus a day's interest. */
+export function dailyRepaymentsByBorrower(world: World): Map<string, number> {
+  const owed = new Map<string, number>();
+  const add = (
+    borrowerId: string | null,
+    loan: { amount: number; termDays: number; outstanding: number; rateBps: number },
+  ): void => {
+    if (borrowerId === null) return;
+    const due =
+      Math.floor(loan.amount / loan.termDays) +
+      Math.floor((loan.outstanding * loan.rateBps) / INTEREST_DENOMINATOR);
+    owed.set(borrowerId, (owed.get(borrowerId) ?? 0) + due);
+  };
+  for (const loan of world.loans) add(loan.borrowerId, loan);
+  for (const loan of world.town.rival.loans) add(loan.borrowerId, loan);
+  return owed;
 }
 
 function cashSpendPence(daily: number, livelihood: Livelihood): number {
@@ -156,6 +201,83 @@ function lastInterestPence(outstanding: number, rateBps: number): number {
  * remainder, so this is plain floored arithmetic on the outstanding balance. */
 export function rivalLoanDailyInterestPence(outstanding: number, rateBps: number): number {
   return lastInterestPence(outstanding, rateBps);
+}
+
+/** Which pay period this is, for pacing visits that happen every few
+ * paydays: the week for weekly payers, the calendar month for monthly ones. */
+function payPeriodIndex(livelihood: Livelihood, day: number): number {
+  const parts = calendarParts(day);
+  return payCadence(livelihood) === 'weekly'
+    ? Math.floor((day - 1 + 3) / 7)
+    : parts.year * 12 + parts.month;
+}
+
+export interface CashSavingPlan {
+  /** Cash saved each payday: the cash-paid share of the spare money they
+   * would save — the rest of the saving still moves by standing order. */
+  perPayday: number;
+  /** Paydays between visits: small amounts build up until they are worth a
+   * trip, so a saver may bring several periods' worth at once. */
+  every: number;
+}
+
+/** The cash a resident saves each payday and how they bring it in, or null
+ * when none of their pay is cash or the sums never get worth a trip. Sized
+ * from average pay, so it is steady from one payday to the next. */
+export function cashSavingPlan(
+  world: World,
+  resident: Resident,
+  repaymentPence: number,
+): CashSavingPlan | null {
+  const rules = RESIDENT_MONEY_RULES;
+  const livelihood = resident.person.livelihood;
+  const cashShare = rules.cashPayShare[livelihood];
+  if (cashShare <= 0) return null;
+  const spare = Math.max(
+    0,
+    averagePeriodPayPence(resident) - periodOutflowPence(resident, repaymentPence),
+  );
+  const perPayday = Math.floor(
+    spare *
+      rules.savingShare[resident.person.personality] *
+      savingsRateFactor(world, resident.person.personality) *
+      cashShare,
+  );
+  if (perPayday <= 0) return null;
+  const every = Math.max(1, Math.ceil(rules.minVisitPence / perPayday));
+  return every > rules.cashSavingMaxPaydays ? null : { perPayday, every };
+}
+
+/** The cash a saver brings in today: several periods' worth, on the day
+ * their stable per-resident offset lands on, or zero. They come in on payday
+ * or one of the two days after — a stable draw per resident, so the whole
+ * town does not queue on the same Friday. */
+export function cashSavingVisitPence(
+  world: World,
+  resident: Resident,
+  plan: CashSavingPlan,
+  day: number,
+): number {
+  const livelihood = resident.person.livelihood;
+  const who = residentNumber(resident);
+  const paydayOfTrip = day - Math.floor(unitHash(world.seed, 52, who, 0) * 3);
+  if (paydayOfTrip < 1 || !isPayday(livelihood, paydayOfTrip)) return 0;
+  const offset = Math.floor(unitHash(world.seed, 51, who, 0) * plan.every);
+  return (payPeriodIndex(livelihood, paydayOfTrip) + offset) % plan.every === 0
+    ? plan.perPayday * plan.every
+    : 0;
+}
+
+/** What each borrower still owes your bank in principal. The loan money
+ * landed in their current account and is not theirs to save: the standing
+ * order leaves it there to meet the repayments. */
+function ownLoanPrincipalByBorrower(world: World): Map<string, number> {
+  const owed = new Map<string, number>();
+  for (const loan of world.loans) {
+    if (loan.borrowerId === null) continue;
+    owed.set(loan.borrowerId, (owed.get(loan.borrowerId) ?? 0) + loan.outstanding);
+  }
+  return owed;
 }
 
 interface MoneyIndex {
@@ -195,6 +317,8 @@ export function processResidentMoneyMidnight(world: World): void {
   const index = indexMoney(world);
   const flows = world.moneyFlows;
   const rules = RESIDENT_MONEY_RULES;
+  const repayments = dailyRepaymentsByBorrower(world);
+  const loanMoney = ownLoanPrincipalByBorrower(world);
 
   // 1. Wages arrive by transfer into current accounts. The share paid in
   // cash is not here: it waits for a counter visit.
@@ -231,12 +355,19 @@ export function processResidentMoneyMidnight(world: World): void {
     const resident = index.residents.get(residentId);
     const savings = index.savingsByResident.get(residentId);
     if (resident === undefined || account.leaving || !payToday.has(residentId)) continue;
+    const repay = repayments.get(residentId) ?? 0;
     const share = rules.savingShare[resident.person.personality];
-    const buffer = Math.floor(periodSpendPence(resident) * rules.standingOrderBufferShare);
+    const buffer =
+      Math.floor(periodOutflowPence(resident, repay) * rules.standingOrderBufferShare) +
+      (loanMoney.get(residentId) ?? 0);
     const excess = Math.max(0, account.balance - buffer);
     if (excess <= 0) continue;
     const factor = savingsRateFactor(world, resident.person.personality);
-    const wanted = Math.floor(excess * share);
+    const cashFraction =
+      savings !== undefined && !savings.leaving && cashSavingPlan(world, resident, repay) !== null
+        ? rules.cashPayShare[resident.person.livelihood]
+        : 0;
+    const wanted = Math.floor(excess * share * (1 - cashFraction));
     if (wanted <= 0) continue;
     const toYou =
       savings === undefined || savings.leaving ? 0 : Math.min(excess, Math.floor(wanted * factor));
@@ -270,11 +401,17 @@ export function processResidentMoneyMidnight(world: World): void {
       continue;
     }
     const pay = payForDay(world, resident, day);
-    const spare = Math.max(0, pay - periodSpendPence(resident));
+    const repay = repayments.get(residentId) ?? 0;
+    const spare = Math.max(0, pay - periodOutflowPence(resident, repay));
+    const cashFraction =
+      cashSavingPlan(world, resident, repay) === null
+        ? 0
+        : rules.cashPayShare[resident.person.livelihood];
     const amount = Math.floor(
       spare *
         rules.savingShare[resident.person.personality] *
-        savingsRateFactor(world, resident.person.personality),
+        savingsRateFactor(world, resident.person.personality) *
+        (1 - cashFraction),
     );
     if (amount <= 0) continue;
     savings.balance = toMoney(savings.balance + amount);
@@ -310,9 +447,11 @@ export function processResidentMoneyMidnight(world: World): void {
     const resident = index.residents.get(residentId);
     if (resident === undefined || account.leaving || account.balance <= 0) continue;
     const livelihood = resident.person.livelihood;
-    const daily = dailySpendPence(resident);
+    const repay = repayments.get(residentId) ?? 0;
+    const daily = dailySpendPence(resident, repay);
     const nonCash = daily - cashSpendPence(daily, livelihood);
-    const wanted = Math.min(account.balance, nonCash);
+    const reserve = repaymentReservePence(resident, day, repay);
+    const wanted = Math.min(Math.max(0, account.balance - reserve), nonCash);
     const paid = Math.min(wanted, reservesLeft);
     flows.spendingDeclinedPence += wanted - paid;
     if (paid <= 0) continue;
@@ -344,7 +483,7 @@ function cashPayPence(pay: number, livelihood: Livelihood): number {
 
 export type MoneyVisitKind = Extract<
   PendingTownVisit['kind'],
-  'cash-draw' | 'cash-payin' | 'savings-withdrawal'
+  'cash-draw' | 'cash-payin' | 'savings-withdrawal' | 'saving-payin' | 'drop-in' | 'balance-check'
 >;
 
 /** Which weekday a weekly-paid resident draws their cash on: the day after
@@ -392,14 +531,22 @@ export function planMoneyVisits(world: World, minuteFor: () => number): PendingT
   }
   const visits: PendingTownVisit[] = [];
   const shock = world.livelihoodShocks.shock;
+  const repayments = dailyRepaymentsByBorrower(world);
 
   for (const [residentId, account] of index.currentByResident) {
     const resident = index.residents.get(residentId);
     if (resident === undefined || account.leaving || booked.has(account.id)) continue;
     if (inBranch.has(account.id)) continue;
     const livelihood = resident.person.livelihood;
+    const repay = repayments.get(residentId) ?? 0;
     const pay = payForDay(world, resident, day);
-    const cashIn = cashPayPence(pay, livelihood);
+    const savings = index.savingsByResident.get(residentId);
+    const saves =
+      savings !== undefined && !savings.leaving ? cashSavingPlan(world, resident, repay) : null;
+    const cashIn = Math.max(
+      0,
+      cashPayPence(pay, livelihood) - (saves !== null && pay > 0 ? saves.perPayday : 0),
+    );
     if (cashIn >= rules.minVisitPence) {
       visits.push({
         kind: 'cash-payin',
@@ -413,8 +560,11 @@ export function planMoneyVisits(world: World, minuteFor: () => number): PendingT
     }
     const covers = cashDrawToday(world, resident, day);
     if (covers > 0) {
-      const need = covers * cashSpendPence(dailySpendPence(resident), livelihood);
-      const amount = Math.min(account.balance, need);
+      const need = covers * cashSpendPence(dailySpendPence(resident, repay), livelihood);
+      // The draw happens before the next debit, so tonight's is already
+      // paid: one night less than the full reserve stays protected.
+      const keep = repaymentReservePence(resident, day, repay) - repay;
+      const amount = Math.min(Math.max(0, account.balance - Math.max(0, keep)), need);
       if (amount >= rules.minVisitPence) {
         visits.push({
           kind: 'cash-draw',
@@ -432,7 +582,39 @@ export function planMoneyVisits(world: World, minuteFor: () => number): PendingT
   for (const [residentId, account] of index.savingsByResident) {
     const resident = index.residents.get(residentId);
     if (resident === undefined || account.leaving || booked.has(account.id)) continue;
-    if (inBranch.has(account.id) || account.balance < rules.bigWithdrawalMinBalancePence) continue;
+    if (inBranch.has(account.id)) continue;
+    const who = residentNumber(resident);
+    const plan = cashSavingPlan(world, resident, repayments.get(residentId) ?? 0);
+    const saving = plan === null ? 0 : cashSavingVisitPence(world, resident, plan, day);
+    if (saving >= rules.minVisitPence) {
+      visits.push({
+        kind: 'saving-payin',
+        product: 'savings',
+        accountId: account.id,
+        residentId,
+        person: resident.person,
+        minute: minuteFor(),
+        amountPence: saving,
+      });
+      continue;
+    }
+    if (unitHash(world.seed, 61, who, day) < rules.dropInDailyChance) {
+      const pays = unitHash(world.seed, 62, who, day) < rules.dropInPayInShare;
+      const pounds = Math.floor(
+        unitHash(world.seed, 63, who, day) * (rules.dropInPayInSpanPence / 100 + 1),
+      );
+      visits.push({
+        kind: pays ? 'drop-in' : 'balance-check',
+        product: 'savings',
+        accountId: account.id,
+        residentId,
+        person: resident.person,
+        minute: minuteFor(),
+        ...(pays ? { amountPence: rules.dropInPayInMinPence + pounds * 100 } : {}),
+      });
+      continue;
+    }
+    if (account.balance < rules.bigWithdrawalMinBalancePence) continue;
     const pressured =
       shock !== null &&
       shock.group === resident.person.livelihood &&

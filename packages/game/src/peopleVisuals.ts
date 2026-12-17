@@ -10,6 +10,9 @@ export type CustomerVisitType =
   | 'cash-draw'
   | 'cash-payin'
   | 'savings-withdrawal'
+  | 'saving-payin'
+  | 'drop-in'
+  | 'balance-check'
   | 'loan'
   | 'collection'
   | 'part-move';
