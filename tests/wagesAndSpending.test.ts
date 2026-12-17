@@ -276,6 +276,25 @@ describe('standing orders answer the savings rate', () => {
     expect(ledgerSum(world)).toBe(0);
   });
 
+  it("a savings-only customer's standing order arrives as reserves", () => {
+    const world = createWorld({ seed: 5, startingCash: 500_000_000 });
+    world.town.rivalSavingsRateBps = 200;
+    world.savingsRateBps = 300;
+    const trades = owner(world, 'trades-and-works');
+    // Savings account only — no current account — so payday saving comes
+    // straight from pay, through the bank rather than between its accounts.
+    addAccount(world, trades, 'savings', 0);
+    const reservesBefore = world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0;
+    atDay(world, 2);
+    processResidentMoneyMidnight(world);
+    const savings = world.savingsAccounts.find((account) => account.product === 'savings');
+    expect(savings?.balance).toBeGreaterThan(0);
+    expect(world.moneyFlows.standingOrdersExternalPence).toBe(savings?.balance);
+    const reservesAfter = world.ledger.balances[ACCOUNT_IDS.reserves] ?? 0;
+    expect(reservesAfter - reservesBefore).toBe(savings?.balance);
+    expect(ledgerSum(world)).toBe(0);
+  });
+
   it('a worse rate than Castlegate leaks part of the order out of the bank', () => {
     const world = createWorld({ seed: 5, startingCash: 500_000_000 });
     world.town.rivalSavingsRateBps = 300;

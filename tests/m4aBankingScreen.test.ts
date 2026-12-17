@@ -91,6 +91,28 @@ describe('M4a banking screen helpers', () => {
     ).toBe('Alice Baker — impatient — unhappy\nqueuing 3 min\nWithdrawing £123.45 from savings');
     expect(
       customerHoverText({
+        status: 'queuing',
+        waitedTicks: 1,
+        transactionType: 'withdraw',
+        transactionAmount: toMoney(4_200),
+        visitType: 'cash-draw',
+        product: 'current',
+        person: { name: 'Alice Baker', personality: 'impatient', livelihood: 'trades-and-works' },
+      }),
+    ).toContain('Taking out £42.00 cash for the week');
+    expect(
+      customerHoverText({
+        status: 'queuing',
+        waitedTicks: 1,
+        transactionType: 'deposit',
+        transactionAmount: toMoney(6_500),
+        visitType: 'cash-payin',
+        product: 'current',
+        person: { name: 'Alice Baker', personality: 'impatient', livelihood: 'trades-and-works' },
+      }),
+    ).toContain('Paying in £65.00 of cash wages');
+    expect(
+      customerHoverText({
         status: 'walking-in',
         waitedTicks: 0,
         transactionType: 'close',
