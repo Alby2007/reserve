@@ -73,22 +73,30 @@ import { buildPaceBank, paceBankCommands } from '../scripts/paceBank.ts';
 // moves genuinely and selectively — the stripped projections cannot reproduce
 // the pre-followup values, and the pins are within-version regression pins
 // re-captured with exactly this scenario and stripping pipeline.
+// Auto-cash milestone: the standing cash rule and withdrawal notices now
+// start enabled in auto, and these scenarios leave the default in place —
+// the snapshot is today's game, so the rule now acts inside it: ordering up
+// when the vault is thin, sweeping down past the busy-day floor, booking
+// large withdrawals a day ahead once the weekly check re-reads the
+// threshold. Behaviour moves genuinely — every capture point in the ladder
+// moves. Re-captured with exactly this scenario and stripping pipeline;
+// within-version regression pins, not cross-version evidence.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  '1:day1': '52cd14f594738ece',
-  '1:day2': 'aaaec26e4b01d273',
-  '1:day3': '16bac775636ec71f',
-  '1:day4': '96197da2de1f599f',
-  '1:day5': '7c044d29dbc4a47c',
-  '4:day1': '94664bdb224fdc58',
-  '4:day2': '5463814f9deb3ef7',
-  '4:day3': 'fbafd13112c71bcf',
-  '4:day4': 'a84699cc6be7adc1',
-  '4:day5': '516dafd9fc014f1d',
-  '3:day1': '7621b88cdd59db4b',
-  '3:day2': 'a150add26992724e',
-  '3:day3': '12c9287eaaf290f8',
-  '3:day4': '720f2e2d573b2615',
-  '3:day5': 'ccf0fcea1dfd4201',
+  '1:day1': '99649f47a0665b79',
+  '1:day2': '156a32ee75acd4a8',
+  '1:day3': 'f260a73a185cac3a',
+  '1:day4': 'caa0b097626e68d1',
+  '1:day5': '14225dc85e15b23d',
+  '3:day1': '78cb8aab3c19e72c',
+  '3:day2': '25fd489d8f71c541',
+  '3:day3': '84ecd0177bd11128',
+  '3:day4': '065c6ce69dad6949',
+  '3:day5': 'd6aa1c30c231e75d',
+  '4:day1': '39d7d441eea87bf3',
+  '4:day2': '8eb07942fa384033',
+  '4:day3': 'bf4d7614f27e7e72',
+  '4:day4': '81f6f6c4686d447b',
+  '4:day5': '3ba506e256ef292c',
 };
 
 function send(world: World, command: Command): SimEvent[] {

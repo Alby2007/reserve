@@ -64,6 +64,12 @@ function buildClosedBankWithTellers(tellerCount: number): World {
   for (const command of paceBankCommands(true, { tellerCount })) {
     if (command.type !== 'branch.open') send(world, command);
   }
+  // The standing rule is a trading-hours service: it never acts before the
+  // branch opens. These fixtures test the rule, so the branch is open for
+  // them — assigned directly because opening validation is not what is
+  // being tested, and the policy figures each test sets are manual, which
+  // is what the rule acts on here.
+  world.branches[0].opened = true;
   return world;
 }
 

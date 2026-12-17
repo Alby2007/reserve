@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  autoCashRuleStatusText,
+  autoNoticeStatusText,
+  cashRuleAutoStatusOrNull,
+  noticeAutoStatusOrNull,
+  offerUseAuto,
   cashPolicyApplyEnabled,
   cashPolicyFormDiffers,
   cashPolicyFormStatus,
@@ -374,7 +379,7 @@ describe('cashTomorrowForecast', () => {
 
   it('pins the tooltip text exactly', () => {
     expect(NOTICE_TOOLTIP).toBe(
-      "Withdrawals at or above this amount need a day's notice. The customer books it, you get the cash in, and they collect it tomorrow. A booked withdrawal you can't pay tomorrow is refused, which costs trust.",
+      "Withdrawals at or above this amount need a day's notice. The customer books it, you get the cash in, and they collect it tomorrow. A booked withdrawal you can't pay tomorrow is refused, which costs trust. In auto the threshold re-reads the top tenth of balances once a week; type your own and apply to take over, and Use auto hands it back.",
     );
   });
 });
@@ -628,5 +633,46 @@ describe('deposit movement view', () => {
         trustFactor: 0.4,
       }).pushLine,
     ).toBe('Most leavers are reacting to trust.');
+  });
+});
+
+describe('auto cash panel model', () => {
+  it('auto band text shows the figures, the busiest day and a calendar date', () => {
+    const text = autoCashRuleStatusText(350_000, 700_000, 312_000, '24/12/26');
+    expect(text).toBe(
+      'Auto: keeps £3,500 to £7,000 in the vault. Your busiest day in the last 7 was £3,120. Next check 24/12/26.',
+    );
+  });
+
+  it('auto band text says when nothing is recorded yet', () => {
+    expect(autoCashRuleStatusText(300_000, 600_000, 0, '08/01/27')).toContain(
+      'No withdrawals recorded in the last 7 days yet.',
+    );
+  });
+
+  it('auto notice text names the threshold and the top tenth of balances', () => {
+    expect(autoNoticeStatusText(200_000)).toBe(
+      "Auto: withdrawals over £2,000 need a day's notice (the top tenth of balances).",
+    );
+  });
+
+  it('section status is the auto text only while auto and on', () => {
+    expect(cashRuleAutoStatusOrNull(true, true, 350_000, 700_000, 312_000, '24/12/26')).toContain(
+      'Auto: keeps £3,500 to £7,000',
+    );
+    expect(cashRuleAutoStatusOrNull(false, true, 350_000, 700_000, 312_000, '24/12/26')).toBeNull();
+    expect(cashRuleAutoStatusOrNull(true, false, 350_000, 700_000, 312_000, '24/12/26')).toBeNull();
+    expect(noticeAutoStatusOrNull(true, true, 200_000)).toContain('Auto: withdrawals over £2,000');
+    expect(noticeAutoStatusOrNull(false, true, 200_000)).toBeNull();
+  });
+
+  it('offers Use auto only for a manual setting', () => {
+    expect(offerUseAuto(false)).toBe(true);
+    expect(offerUseAuto(true)).toBe(false);
+  });
+
+  it('the tooltip tells the player auto re-reads weekly and how to take over', () => {
+    expect(STANDING_CASH_RULE_TOOLTIP).toContain('auto');
+    expect(STANDING_CASH_RULE_TOOLTIP).toContain('once a week');
   });
 });

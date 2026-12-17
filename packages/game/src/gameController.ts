@@ -135,7 +135,16 @@ import {
   drawersShortAtNextRefill,
   type DrawerCashEntry,
 } from './drawerCashDisplay';
-import { cashPolicyEventMessage } from './cashPolicyMessage';
+import { cashPolicyAutoBandMessage, cashPolicyEventMessage } from './cashPolicyMessage';
+
+/** The next day on which the weekly auto cash re-read runs (days 1, 8, 15,
+ * ... — see applyAutoCashMaintenance in the sim). Always strictly ahead:
+ * once today's 08:00 check has passed, the panel means the next one. */
+function nextAutoCashCheckDay(currentDay: number): number {
+  const remainder = currentDay % 7;
+  const daysUntil = remainder === 1 ? 7 : (8 - remainder) % 7;
+  return currentDay + (daysUntil === 0 ? 7 : daysUntil);
+}
 
 export type BuildTool =
   | 'foundation'
@@ -294,7 +303,10 @@ export interface HudSnapshot {
   emergencyBorrowingOwedPence: number;
   emergencyBorrowingLimitPence: number;
   rushInTransitPence: number | null;
-  noticeThreshold: { enabled: boolean; thresholdPence: number };
+  noticeThreshold: { enabled: boolean; auto: boolean; thresholdPence: number };
+  /** Calendar date of the next weekly auto cash check, for the panel's
+   * "Next check ..." line. */
+  nextAutoCashCheckText: string;
   dailyCashLimit: { enabled: boolean; limitPence: number };
   depositCost: {
     totalDepositsPence: number;
@@ -469,6 +481,8 @@ function commandLabel(command: Command, world: World): string {
       return 'Cash collection';
     case 'cash.set-policy':
       return 'Standing cash rule';
+    case 'cash.use-auto':
+      return command.setting === 'cash-policy' ? 'Auto cash rule' : 'Auto notice threshold';
     case 'cash.rush-order':
       return 'Rush cash delivery';
     case 'cash.set-notice-threshold':
@@ -781,6 +795,10 @@ export class GameController {
       enabled,
       thresholdPence,
     });
+  }
+
+  public useAutoCash(setting: 'cash-policy' | 'notice-threshold'): SimEvent[] {
+    return this.sendCommand({ type: 'cash.use-auto', setting });
   }
 
   public setDailyCashLimit(enabled: boolean, limitPence: number): SimEvent[] {
@@ -1282,10 +1300,28 @@ export class GameController {
         break;
       }
     }
-    if (event === undefined) return;
+    let autoBandMessage: string | null = null;
+    for (const candidate of events) {
+      if (candidate.type === 'cash.policy-auto-band') {
+        autoBandMessage = cashPolicyAutoBandMessage(candidate);
+      }
+    }
+    if (event === undefined) {
+      if (autoBandMessage !== null) this.writeStatusMessage(autoBandMessage, 'info');
+      return;
+    }
     this.cashRuleGuardActive =
       event.type === 'cash.policy-collect' ? event.guardKeptPence > 0 : event.guardAddedPence > 0;
-    this.writeStatusMessage(cashPolicyEventMessage(event), 'info');
+    // The weekly re-read runs before the rule in the same 08:00 cycle, so a
+    // band move and the order or collect it triggers arrive in one batch.
+    // Writing them as separate messages would mean the routine shipment line
+    // instantly overwrites the band move — the actual news — so they go out
+    // as one line.
+    const shipmentMessage = cashPolicyEventMessage(event);
+    this.writeStatusMessage(
+      autoBandMessage === null ? shipmentMessage : `${autoBandMessage} ${shipmentMessage}`,
+      'info',
+    );
   }
 
   /**
@@ -1405,6 +1441,9 @@ export class GameController {
         getActiveBranch(this.world).pendingCashCollectionPence ?? 0,
       ),
       cashPolicy: { ...getActiveBranch(this.world).cashPolicy },
+      nextAutoCashCheckText: formatCalendarDate(
+        nextAutoCashCheckDay(worldTimeAtTick(this.world.tick).day),
+      ),
       totalPendingCashOrderPence: getTotalPendingCashOrders(this.world),
       openingChecklist: getBranchOpeningChecklist(this.world, getActiveBranch(this.world)),
       services: { ...this.world.services },

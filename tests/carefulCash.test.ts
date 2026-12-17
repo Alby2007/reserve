@@ -28,13 +28,18 @@ function atDay(world: World, day: number): void {
 }
 
 describe('the careful-cash measurement player', () => {
-  it('turns withdrawal notices on at the threshold the Bank panel suggests', () => {
+  it('takes the notice threshold manual at the figure the Bank panel suggests', () => {
     const world = bankWorld();
     const branch = getActiveBranch(world);
-    expect(branch.noticeThreshold.enabled).toBe(false);
+    // New games start with notices enabled in auto; the careful player is the
+    // manual-management control, so what its first maintenance does is take
+    // the threshold over — same suggested figure, no longer auto.
+    expect(branch.noticeThreshold.enabled).toBe(true);
+    expect(branch.noticeThreshold.auto).toBe(true);
     atDay(world, 1);
     maintainCarefulCash(world);
     expect(branch.noticeThreshold.enabled).toBe(true);
+    expect(branch.noticeThreshold.auto).toBe(false);
     expect(branch.noticeThreshold.thresholdPence).toBe(suggestedNoticeThresholdPence(world));
   });
 

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { toMoney } from '@reserve/sim';
-import { cashPolicyEventMessage } from '../packages/game/src/cashPolicyMessage';
+import {
+  cashPolicyAutoBandMessage,
+  cashPolicyEventMessage,
+} from '../packages/game/src/cashPolicyMessage';
 
 const baseOrder = {
   type: 'cash.policy-order' as const,
@@ -48,5 +51,18 @@ describe('standing cash rule messages', () => {
     ).toBe(
       'Standing cash rule: ordered £20,500.00. Vault target is £14,000.00 after drawers take £16,500.00.',
     );
+  });
+
+  it('reports an auto band move once, with the busiest day', () => {
+    expect(
+      cashPolicyAutoBandMessage({
+        type: 'cash.policy-auto-band',
+        tick: 10080,
+        branchId: 'branch-1',
+        minVaultPence: toMoney(350000),
+        maxVaultPence: toMoney(700000),
+        busiestDayPence: toMoney(312000),
+      }),
+    ).toBe('Standing cash rule: band moved to £3,500.00 to £7,000.00 (busiest day £3,120.00).');
   });
 });

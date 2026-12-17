@@ -229,6 +229,27 @@ export function busyDayWithdrawalsPence(branch: Branch): Money {
   return toMoney(Math.max(...recorded));
 }
 
+/** The auto cash band: what the standing cash rule keeps in the vault while
+ * the player leaves it in auto. Minimum is the busiest of the last seven
+ * completed days' counter withdrawals rounded up to £500, never below £3,000,
+ * never above half the vault capacity; maximum is twice the minimum, never
+ * above the vault capacity. With no withdrawal history the floor band
+ * (£3,000-£6,000) results, which is also what a new branch carries. The same
+ * formula drives the weekly auto re-read, the "Use auto" command and the
+ * measurement harness's careful player, so the game and the harness cannot
+ * drift apart. Callers skip capacity-zero branches themselves: the formula
+ * would honestly return a zero band, but overwriting the stored figures with
+ * zeroes while the branch simply has no safe yet would be noise. */
+export function autoCashBandPence(branch: Branch): { minVaultPence: Money; maxVaultPence: Money } {
+  const capacity = getBranchVaultCashCapacity(branch);
+  const busy = busyDayWithdrawalsPence(branch);
+  const minimum = Math.min(capacity / 2, Math.max(300_000, Math.ceil(busy / 50_000) * 50_000));
+  return {
+    minVaultPence: toMoney(minimum),
+    maxVaultPence: toMoney(Math.min(capacity, minimum * 2)),
+  };
+}
+
 export function getSavingsAccountMaximum(world: World): number {
   const playerLimit = world.savingsAccountLimit ?? Number.MAX_SAFE_INTEGER;
   return Math.min(getAccountCapacity(world), playerLimit, world.town.population);

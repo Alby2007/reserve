@@ -784,6 +784,10 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
   if (cashPolicyMin > cashPolicyMax) {
     fail('branch cash policy minimum must not exceed its maximum');
   }
+  if (typeof cashPolicyValue['auto'] !== 'boolean') {
+    fail('branch cash policy auto must be boolean');
+  }
+  const cashPolicyAuto = cashPolicyValue['auto'];
   const withdrawnTodayValue = branchValue['withdrawnTodayPence'];
   if (!isMoneyValue(withdrawnTodayValue) || withdrawnTodayValue < 0) {
     fail('branch withdrawn today must be a non-negative safe integer');
@@ -806,6 +810,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
   if (!isRecord(noticeValue)) fail('branch notice threshold must be an object');
   const noticeRecord = noticeValue;
   if (typeof noticeRecord['enabled'] !== 'boolean') fail('branch notice enabled must be boolean');
+  if (typeof noticeRecord['auto'] !== 'boolean') fail('branch notice auto must be boolean');
   if (
     !isMoneyValue(noticeRecord['thresholdPence']) ||
     (noticeRecord['thresholdPence'] as number) < 0
@@ -1144,6 +1149,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     ...(counterCashSettings !== undefined ? { counterCashSettings } : {}),
     cashPolicy: {
       enabled: cashPolicyEnabled,
+      auto: cashPolicyAuto,
       minVaultPence: cashPolicyMin,
       maxVaultPence: cashPolicyMax,
     },
@@ -1151,6 +1157,7 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     withdrawnHistoryPence,
     noticeThreshold: {
       enabled: noticeRecord['enabled'],
+      auto: noticeRecord['auto'],
       thresholdPence: noticeRecord['thresholdPence'],
     },
     withdrawalBookings,

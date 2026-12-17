@@ -355,6 +355,18 @@ describe('M5 part 2 multi-branch cash', () => {
 
   it('applies an order only to its branch', () => {
     const world = operatingTwoBranchWorld();
+    // The manual order's branch isolation is what is tested here; the default
+    // auto rule would order for the other branch at the same 08:00 cycle, so
+    // it is switched off on both.
+    for (const branch of world.branches) {
+      send(world, {
+        type: 'cash.set-policy',
+        enabled: false,
+        minVaultPence: 0,
+        maxVaultPence: 0,
+        branchId: branch.id,
+      });
+    }
     send(world, { type: 'cash.order', amount: 300_000, branchId: 'branch-2' });
     expect(world.branches[0].pendingCashOrderPence).toBe(0);
     expect(world.branches[1]?.pendingCashOrderPence).toBe(300_000);

@@ -59,19 +59,27 @@ import { buildPaceBank } from '../scripts/paceBank.ts';
 // moves — the midnight money movement and the new visit mix reseat every
 // downstream draw from day 1. Re-captured with exactly this scenario and
 // stripping pipeline; still within-version regression pins.
+// Auto-cash milestone: the standing cash rule and the notice threshold now
+// start enabled in auto, so the scenario disables both explicitly to stay
+// what its name says. The auto flag rides along in the cashPolicy state the
+// projection keeps, so every capture point moves — but only for the shape:
+// with the auto field stripped away the pre-change pins reproduce exactly
+// (all twelve, verified at capture time), meaning a disabled rule behaves
+// exactly as the old default did. Re-captured with exactly this scenario
+// and stripping pipeline; still within-version regression pins.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  'edge-of-town:day1': '3eb14b499448ed8d',
-  'edge-of-town:day2': '219b08b138db93cd',
-  'edge-of-town:day3': '3d87129defca81ca',
-  'edge-of-town:day4': '53e0370cd362694a',
-  'edge-of-town:day5': '2fe856906c8eb5e2',
-  'edge-of-town:day6': '2d9a1d9ce744fed1',
-  'high-street:day1': '016a3c3d1d2618be',
-  'high-street:day2': 'b6d7867d4a9d6ae3',
-  'high-street:day3': '4bf3964edd567065',
-  'high-street:day4': '46ac1ae55439b070',
-  'high-street:day5': '40ceba0f92aa676b',
-  'high-street:day6': 'ad873ecea40b3d1c',
+  'edge-of-town:day1': '9fc06f6137849421',
+  'edge-of-town:day2': '4f3978a28ef86ef1',
+  'edge-of-town:day3': '59fd8a5c4f00d004',
+  'edge-of-town:day4': 'a3c541b9c392176e',
+  'edge-of-town:day5': 'f2939c1ed4fa76ba',
+  'edge-of-town:day6': 'e84dab4754a9e9b9',
+  'high-street:day1': '97f66eae09d02f22',
+  'high-street:day2': 'dd50fb8747037c9f',
+  'high-street:day3': 'a621ff88e633821b',
+  'high-street:day4': '9b8e01d213a1387c',
+  'high-street:day5': '3139e559fec19603',
+  'high-street:day6': 'e62680fb9cc53d14',
 };
 
 function send(world: World, command: Command): SimEvent[] {
@@ -118,10 +126,18 @@ function buildVault(world: World): void {
   send(world, { type: 'room.assign', x: 7, y: 3, roomType: 'vault' });
 }
 
-/** A world with physical vault cash: order a chunk at tick 0, delivered at 08:00. */
+/** A world with physical vault cash: order a chunk at tick 0, delivered at 08:00.
+ * The branch is marked open directly: the standing rule is a trading-hours
+ * service that does nothing before opening, so a fixture exercising the rule
+ * needs an open branch. */
 function createVaultedWorld(orderAmount = 500_000): World {
   const world = createWorld({ seed: 7 });
+  world.branches[0].opened = true;
   buildVault(world);
+  // Off for the fixture's own lifetime: the tests send their own policy,
+  // and a zero-amount fixture has no manual order to shield the first
+  // 08:00 cycle from the default auto rule.
+  send(world, { type: 'cash.set-policy', enabled: false, minVaultPence: 0, maxVaultPence: 0 });
   send(world, { type: 'cash.order', amount: orderAmount });
   stepToTick(world, 1441);
   if (getVaultCashBalance(world, world.branches[0]) !== orderAmount) {
@@ -179,6 +195,21 @@ describe('determinism snapshot with the standing cash rule never enabled', () =>
       buildPaceBank(world, false, { tellerCount: 2, completeLoanDesk: true });
       send(world, { type: 'staff.hire', role: 'loan-officer', branchId: 'branch-1' });
       send(world, { type: 'service.set', service: 'current', enabled: true });
+      // The scenario's name is the point of it: a new branch starts with the
+      // rule enabled in auto, so a scenario without the rule must say so.
+      send(world, {
+        type: 'cash.set-policy',
+        enabled: false,
+        minVaultPence: 0,
+        maxVaultPence: 0,
+        branchId: 'branch-1',
+      });
+      send(world, {
+        type: 'cash.set-notice-threshold',
+        enabled: false,
+        thresholdPence: 200_000,
+        branchId: 'branch-1',
+      });
       send(world, { type: 'cash.order', amount: 3_000_000, branchId: 'branch-1' });
       for (let day = 1; day <= 6; day += 1) {
         stepToTick(world, world.tick + 1440);
@@ -200,12 +231,13 @@ describe('determinism snapshot with the standing cash rule never enabled', () =>
 });
 
 describe('cash.set-policy command', () => {
-  it('gives every new branch a disabled zero-band policy', () => {
+  it('gives every new branch the auto policy at the floor band', () => {
     const world = createWorld({ seed: 1 });
     expect(world.branches[0].cashPolicy).toEqual({
-      enabled: false,
-      minVaultPence: 0,
-      maxVaultPence: 0,
+      enabled: true,
+      auto: true,
+      minVaultPence: 300_000,
+      maxVaultPence: 600_000,
     });
   });
 
@@ -281,6 +313,7 @@ describe('cash.set-policy command', () => {
     });
     expect(world.branches[0].cashPolicy).toEqual({
       enabled: false,
+      auto: false,
       minVaultPence: 0,
       maxVaultPence: capacity * 2,
     });
@@ -523,6 +556,7 @@ describe('cash policy determinism and persistence', () => {
     expect(restored.branches[0].cashPolicy).toEqual(world.branches[0].cashPolicy);
     expect(restored.branches[0].cashPolicy).toEqual({
       enabled: true,
+      auto: false,
       minVaultPence: toMoney(100_000),
       maxVaultPence: toMoney(500_000),
     });
@@ -545,6 +579,7 @@ describe('cashPolicy save validation', () => {
 
     const inverted = structuredClone(save);
     inverted.world.branches[0]!['cashPolicy'] = {
+      auto: false,
       enabled: true,
       minVaultPence: 200,
       maxVaultPence: 100,
@@ -553,6 +588,7 @@ describe('cashPolicy save validation', () => {
 
     const fractional = structuredClone(save);
     fractional.world.branches[0]!['cashPolicy'] = {
+      auto: false,
       enabled: true,
       minVaultPence: 1.5,
       maxVaultPence: 100,
@@ -561,6 +597,7 @@ describe('cashPolicy save validation', () => {
 
     const nonBoolean = structuredClone(save);
     nonBoolean.world.branches[0]!['cashPolicy'] = {
+      auto: false,
       enabled: 'yes',
       minVaultPence: 0,
       maxVaultPence: 100,

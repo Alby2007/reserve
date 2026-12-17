@@ -40,8 +40,16 @@ rides in transit — still the bank's money — until it lands, and whatever the
 returns to reserves. Rush deliveries are independent of the morning shipment and the standing
 cash rule, one in transit per branch at a time.
 A branch can also carry a standing cash rule — a minimum and maximum band for the cash that should
-stay in the vault once the morning drawer refills are complete, switched on from the Bank panel.
-Each morning at 08:00, after any shipment the player scheduled, the rule first allows for the cash
+stay in the vault once the morning drawer refills are complete. New branches start with the rule on
+in auto: the band is the busiest of the last seven completed days' counter withdrawals rounded up to
+£500, never below £3,000 nor above half the vault capacity, with the maximum at twice the minimum,
+re-read weekly in the 08:00 cash cycle so it grows and shrinks with real demand; withdrawal notices
+start on in auto too, the threshold re-read from the 90th-percentile balance on the same weekly
+check. Auto never acts before the branch opens or while there is no safe, so a new game pays no
+transit fee on day one. Typing a band or a threshold takes that half manual — the two are
+independent — switching the rule off is a manual choice, and Use auto hands either one back,
+recomputing straight away. One log line reports a week where the band moved; quiet weeks say
+nothing. Each morning at 08:00, after any shipment the player scheduled, the rule first allows for the cash
 the staffed drawers are about to draw, then collects or orders on the same delivery rail and transit
 fee so the post-refill vault settles at the band midpoint; idle vault cash is shown as what it costs
 per day in forgone reserve interest. The panel

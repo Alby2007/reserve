@@ -2,6 +2,14 @@ import { formatMoney, toMoney, type SimEvent } from '@reserve/sim';
 
 type CashPolicyEvent = Extract<SimEvent, { type: 'cash.policy-collect' | 'cash.policy-order' }>;
 
+type CashPolicyAutoBandEvent = Extract<SimEvent, { type: 'cash.policy-auto-band' }>;
+
+/** The once-per-change log line when the weekly auto check moves the band.
+ * Quiet weeks emit no event, so no message ever repeats itself. */
+export function cashPolicyAutoBandMessage(event: CashPolicyAutoBandEvent): string {
+  return `Standing cash rule: band moved to ${formatMoney(event.minVaultPence)} to ${formatMoney(event.maxVaultPence)} (busiest day ${formatMoney(event.busiestDayPence)}).`;
+}
+
 function targetText(event: CashPolicyEvent): string {
   const targetAfterDrawers = toMoney(event.targetPence - event.drawerRefillPence);
   if (event.drawerRefillPence > 0) {
