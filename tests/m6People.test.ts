@@ -97,7 +97,7 @@ function makeHolder(
     serviceDurationTicks: null,
     served: false,
     joinerLossCounted: false,
-    visitType: 'holder',
+    visitType: 'cash-draw',
     borrowerId: null,
     product: 'savings',
     accountId,
@@ -434,12 +434,13 @@ describe('M6 part 3 leaving', () => {
 
 describe('M6 part 3 calendar and weather', () => {
   it('maps day numbers to payday, market day and normal days', () => {
+    // Payday is Friday: day 1 is a Thursday, so days 2 and 9 are paydays.
     expect(dayKind(1)).toBe('normal');
+    expect(dayKind(2)).toBe('payday');
     expect(dayKind(3)).toBe('market');
-    expect(dayKind(5)).toBe('payday');
     expect(dayKind(7)).toBe('normal');
+    expect(dayKind(9)).toBe('payday');
     expect(dayKind(10)).toBe('market');
-    expect(dayKind(12)).toBe('payday');
     expect(dayKind(14)).toBe('normal');
   });
 
@@ -453,14 +454,14 @@ describe('M6 part 3 calendar and weather', () => {
     expect(['fine', 'bad']).toContain(world.weather.tomorrow);
   });
 
-  it('multiplies routine and loan visits by day kind and weather', () => {
+  it('multiplies loan-demand visits by day kind and weather', () => {
     const world = createWorld({ seed: 51 });
     world.tick = 0;
     world.weather.today = 'fine';
     expect(visitDayMultiplier(world)).toBeCloseTo(0.9 * 1.05, 8);
-    world.tick = 2 * 1440;
+    world.tick = 2 * 1440; // day 3: Saturday, market day
     expect(visitDayMultiplier(world)).toBeCloseTo(1.15 * 1.05, 8);
-    world.tick = 4 * 1440;
+    world.tick = 8 * 1440; // day 9: Friday, payday
     expect(visitDayMultiplier(world)).toBeCloseTo(1.4 * 1.05, 8);
     world.weather.today = 'bad';
     expect(visitDayMultiplier(world)).toBeCloseTo(1.4 * 0.75, 8);

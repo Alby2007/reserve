@@ -41,7 +41,7 @@ import { TOWN_RIVALS, type RivalOffer, type RivalState } from './rival.js';
 import type { CreditAssessment, CreditOutcome } from './borrowers.js';
 import type { RivalLoan, RivalLoanApplication } from './rival.js';
 import type { LogDriver, TownLogEntry, TownLogKind } from './townLog.js';
-import { itemTiles, vaultCashAccountId } from './world.js';
+import { itemTiles, vaultCashAccountId, type MoneyFlows } from './world.js';
 import { LIVELIHOODS, type Livelihood, type LivelihoodShockState } from './livelihoods.js';
 import { validateStaffPoolState } from './staffPool.js';
 import type {
@@ -961,8 +961,11 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
     if (
       visitType !== 'joiner' &&
       visitType !== 'leaver' &&
-      visitType !== 'holder' &&
+      visitType !== 'cash-draw' &&
+      visitType !== 'cash-payin' &&
+      visitType !== 'savings-withdrawal' &&
       visitType !== 'loan' &&
+      visitType !== 'collection' &&
       visitType !== 'part-move'
     ) {
       fail(`customer ${index} has an unknown visit type`);
@@ -1015,16 +1018,36 @@ function normalizeBranch(branchValue: Record<string, unknown>, tick: number): No
         fail(`customer ${index} leaver visit is not an account closure`);
       }
       if (
-        visitType === 'holder' &&
-        ((transactionType !== 'deposit' && transactionType !== 'withdraw') || accountId === null)
+        visitType === 'cash-draw' &&
+        (transactionType !== 'withdraw' || accountId === null || product !== 'current')
       ) {
-        fail(`customer ${index} holder visit does not use an existing account`);
+        fail(`customer ${index} cash-draw visit is not a current-account withdrawal`);
+      }
+      if (
+        visitType === 'cash-payin' &&
+        (transactionType !== 'deposit' || accountId === null || product !== 'current')
+      ) {
+        fail(`customer ${index} cash pay-in visit is not a current-account deposit`);
+      }
+      if (
+        visitType === 'savings-withdrawal' &&
+        (transactionType !== 'withdraw' || accountId === null || product !== 'savings')
+      ) {
+        fail(`customer ${index} savings-withdrawal visit is not a savings withdrawal`);
       }
       if (
         visitType === 'part-move' &&
         (transactionType !== 'withdraw' || accountId === null || product !== 'savings')
       ) {
         fail(`customer ${index} part-move visit is not a savings withdrawal`);
+      }
+      if (
+        visitType === 'collection' &&
+        ((transactionType !== 'withdraw' && transactionType !== 'close') ||
+          accountId === null ||
+          product !== 'savings')
+      ) {
+        fail(`customer ${index} collection visit is not a savings withdrawal or closure`);
       }
     }
     return {
@@ -1912,7 +1935,15 @@ function normalizeWorld(value: unknown): World {
       if (!isRecord(visit)) invalid();
       const visitRecord = visit as Record<string, unknown>;
       const kind = visitRecord['kind'];
-      if (kind !== 'joiner' && kind !== 'leaver' && kind !== 'collection' && kind !== 'part-move')
+      if (
+        kind !== 'joiner' &&
+        kind !== 'leaver' &&
+        kind !== 'collection' &&
+        kind !== 'part-move' &&
+        kind !== 'cash-draw' &&
+        kind !== 'cash-payin' &&
+        kind !== 'savings-withdrawal'
+      )
         invalid();
       const product = visitRecord['product'];
       if (product !== 'savings' && product !== 'current') invalid();
@@ -1965,7 +1996,7 @@ function normalizeWorld(value: unknown): World {
         ) {
           invalid();
         }
-      } else {
+      } else if (kind === 'part-move') {
         // part-move: the account must exist as a savings account belonging to
         // this resident, not already leaving, and the amount must be positive
         // and within the balance.
@@ -1984,15 +2015,47 @@ function normalizeWorld(value: unknown): World {
         ) {
           invalid();
         }
+      } else {
+        // The three money visits: an account of the right product belonging to
+        // this resident, not already leaving, with a positive amount. Cash is
+        // drawn from or paid into the current account; the big withdrawal is
+        // savings-only.
+        if (typeof accountId !== 'string') invalid();
+        const account = savingsAccounts.find((candidate) => candidate.id === accountId);
+        const amountPence = visitRecord['amountPence'];
+        const expectedProduct = kind === 'savings-withdrawal' ? 'savings' : 'current';
+        if (
+          account === undefined ||
+          account.product !== expectedProduct ||
+          product !== expectedProduct ||
+          account.leaving ||
+          account.residentId !== visitResidentId ||
+          !Number.isSafeInteger(amountPence) ||
+          (amountPence as number) <= 0
+        ) {
+          invalid();
+        }
       }
       return {
-        kind: kind as 'joiner' | 'leaver' | 'collection' | 'part-move',
+        kind: kind as
+          | 'joiner'
+          | 'leaver'
+          | 'collection'
+          | 'part-move'
+          | 'cash-draw'
+          | 'cash-payin'
+          | 'savings-withdrawal',
         product: product as DepositProduct,
         accountId: accountId as string | null,
         residentId: visitResidentId as string,
         person,
         minute: minute as number,
-        ...(kind === 'part-move' ? { amountPence: visitRecord['amountPence'] as number } : {}),
+        ...(kind === 'part-move' ||
+        kind === 'cash-draw' ||
+        kind === 'cash-payin' ||
+        kind === 'savings-withdrawal'
+          ? { amountPence: visitRecord['amountPence'] as number }
+          : {}),
       };
     },
   );
@@ -3048,6 +3111,51 @@ function normalizeWorld(value: unknown): World {
   const poolValidation = validateStaffPoolState(value['staffPool']);
   if (!poolValidation.ok) invalid();
 
+  const moneyFlowsValue = value['moneyFlows'];
+  if (!isRecord(moneyFlowsValue)) invalid();
+  const moneyFlowsRecord = moneyFlowsValue as Record<string, unknown>;
+  const wagesPenceValue = moneyFlowsRecord['wagesPence'];
+  if (!isRecord(wagesPenceValue)) invalid();
+  const wagesPenceRecord = wagesPenceValue as Record<string, unknown>;
+  const wagesPence: MoneyFlows['wagesPence'] = {
+    'trades-and-works': 0,
+    'shops-and-market': 0,
+    'public-jobs': 0,
+    farming: 0,
+  };
+  for (const livelihood of LIVELIHOODS) {
+    const amount = wagesPenceRecord[livelihood];
+    if (!Number.isSafeInteger(amount) || (amount as number) < 0) invalid();
+    wagesPence[livelihood] = amount as number;
+  }
+  const moneyFlowScalarKeys = [
+    'spentOnBillsPence',
+    'spentOnShoppingPence',
+    'spendingDeclinedPence',
+    'standingOrdersInternalPence',
+    'standingOrdersElsewherePence',
+    'standingOrdersExternalPence',
+    'cashDrawnPence',
+    'cashPaidInPence',
+    'savingsWithdrawnPence',
+    'loanProceedsToCurrentPence',
+    'repaymentsFromCurrentPence',
+    'repaymentShortfalls',
+    'repaymentShortfallPence',
+    'rivalRepaymentsOutPence',
+    'rivalRepaymentShortfalls',
+  ] as const;
+  const moneyFlowsScalars = {} as Record<(typeof moneyFlowScalarKeys)[number], number>;
+  for (const key of moneyFlowScalarKeys) {
+    const amount = moneyFlowsRecord[key];
+    if (!Number.isSafeInteger(amount) || (amount as number) < 0) invalid();
+    moneyFlowsScalars[key] = amount as number;
+  }
+  const moneyFlows: MoneyFlows = {
+    wagesPence,
+    ...moneyFlowsScalars,
+  };
+
   const normalized: World = {
     seed,
     regulatorEnabled: regulatorEnabled,
@@ -3070,6 +3178,7 @@ function normalizeWorld(value: unknown): World {
     nextStaffNumber,
     nextCustomerNumber,
     nextCustomerQueueNumber,
+    moneyFlows,
     customerFiguresToday,
     customerFiguresYesterday,
     loanFiguresToday,

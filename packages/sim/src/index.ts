@@ -49,7 +49,6 @@ export {
   VAULT_DOOR_COST_PREMIUM_PENCE,
   WALL_COST_PENCE,
   CUSTOMER_ARRIVAL_WEIGHTED_MINUTES,
-  HOLDER_DAILY_VISIT_CHANCE,
   CUSTOMER_ARRIVAL_START_MINUTE,
   CUSTOMER_ARRIVAL_END_MINUTE,
   CUSTOMER_PEAK_START_MINUTE,
@@ -139,7 +138,7 @@ export type { PlotDefinition, PlotId } from './plots.js';
 export { createPrngState, nextPrng } from './prng.js';
 export type { PrngState } from './prng.js';
 
-export { formatCalendarDate, formatWorldTime, worldTimeAtTick } from './time.js';
+export { calendarParts, formatCalendarDate, formatWorldTime, worldTimeAtTick } from './time.js';
 export type { WorldTime } from './time.js';
 
 export { ACCOUNT_IDS, createInitialLedger, postTransaction } from './ledger.js';
@@ -496,10 +495,25 @@ export {
   getSavingsAccountMaximum,
   getVaultCashCapacity,
   hasUsableVault,
-  holderTransaction,
   completeCustomerTransaction,
   typicalDailyWithdrawalsPence,
 } from './banking.js';
+
+export {
+  averagePeriodPayPence,
+  LIVELIHOOD_EMPLOYER_LABEL,
+  dailySpendPence,
+  isPayday,
+  payCadence,
+  payForDay,
+  planMoneyVisits,
+  processResidentMoneyMidnight,
+  rivalLoanDailyInterestPence,
+  savingsRateFactor,
+  unitHash,
+} from './wages.js';
+export type { MoneyVisitKind, PayCadence } from './wages.js';
+export type { MoneyFlows } from './world.js';
 
 export {
   EMERGENCY_REFUSED_CALLED,

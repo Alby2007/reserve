@@ -30,14 +30,16 @@ import {
   LOAN_TERM_CHOICES_DAYS,
 } from './constants.js';
 import { effectiveCreditworthiness, worsenBand } from './livelihoods.js';
+import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import { localEconomyDefaultFactor } from './localEconomy.js';
 import { defaultChance, loanNightDefaultChance, populationAskPence } from './loans.js';
 import { toMoney, type Money } from './money.js';
 import { nextPrng } from './prng.js';
 import { noteAssessed, noteLoanDefaulted, noteLoanRepaid, type Resident } from './residents.js';
 import type { RivalLoan, RivalLoanApplication } from './rival.js';
+import { rivalLoanDailyInterestPence } from './wages.js';
 import { worldTimeAtTick } from './time.js';
-import type { World } from './world.js';
+import { getReservesBalance, type World } from './world.js';
 
 /** Castlegate's interview accuracy — about an average officer. Fixed, not
  *  a rating the society hires for. */
@@ -196,6 +198,30 @@ export function processRivalLoansMidnight(world: World): void {
     const principal = finalDay
       ? toMoney(loan.amount - loan.principalRepaid)
       : toMoney(Math.floor(loan.amount / loan.termDays));
+    // A Castlegate loan to your customer drains your bank: the day's
+    // repayment — principal plus a day's interest — leaves their current
+    // account here and the reserves with it. What the account cannot cover
+    // simply does not reach Castlegate today; the society does not chase it,
+    // because defaults come from the existing model, not missed payments.
+    const borrower = world.town.residents.find((resident) => resident.id === loan.borrowerId);
+    const due = principal + rivalLoanDailyInterestPence(loan.outstanding, loan.rateBps);
+    if (borrower !== undefined && borrower.bank === 'you') {
+      const account = world.savingsAccounts.find(
+        (candidate) => candidate.residentId === borrower.id && candidate.product === 'current',
+      );
+      if (account !== undefined && account.balance > 0) {
+        const paid = Math.min(account.balance, due, Math.max(0, getReservesBalance(world)));
+        if (paid > 0) {
+          account.balance = toMoney(account.balance - paid);
+          postTransaction(world.ledger, world.tick, 'Castlegate loan repayment', [
+            { accountId: ACCOUNT_IDS.currentDeposits, amount: toMoney(paid) },
+            { accountId: ACCOUNT_IDS.reserves, amount: toMoney(0 - paid) },
+          ]);
+          world.moneyFlows.rivalRepaymentsOutPence += paid;
+        }
+        if (paid < due) world.moneyFlows.rivalRepaymentShortfalls += 1;
+      }
+    }
     loan.outstanding = toMoney(loan.outstanding - principal);
     loan.principalRepaid = toMoney(loan.principalRepaid + principal);
     if (finalDay) {

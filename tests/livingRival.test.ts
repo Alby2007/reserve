@@ -629,8 +629,17 @@ describe('part moves', () => {
     const world = bargainWorld(65, 100, 150);
     world.town.trust = 100;
     const moveDays = new Map<string, number[]>();
-    for (let day = 1; day <= 30; day += 1) {
+    for (let day = 1; day <= 40; day += 1) {
       stepDays(world, 1);
+      // The gap is pinned open exactly at the threshold width: Castlegate's
+      // own review would otherwise shave its rate towards the player's and
+      // quietly close the part-move gap in some seeds, which is how the
+      // thirty-day version of this scenario starved itself of movers. Offers
+      // go too — one would widen the gap mid-run and change what the cooldown
+      // arithmetic means. The pin is choreography about the cooldown, not a
+      // claim that the society never reacts.
+      world.town.rivalSavingsRateBps = 200;
+      world.town.rival.offer = null;
       // Scanned at 08:00: the midnight that opened today reset pendingVisits
       // and scheduled today's moves into it, and no arrival minute (09:00
       // onwards) has consumed them yet — the scan sees exactly tonight's

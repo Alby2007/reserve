@@ -314,6 +314,65 @@ describe('insolvency: what counts as a missed payment', () => {
     expect(eventsOfType(events, 'insolvency.warned')).toHaveLength(0);
     expect(world.insolvency.state).toBe('none');
   });
+
+  it('counts a withdrawal that never reached a counter when the bank had no cash', () => {
+    // The counter is sold, so the leaver's visit dies at spawn — but the
+    // payment is still missed, because the bank's total cash could not have
+    // covered it wherever the attempt died. Without this a bank whose staff
+    // have all walked out unpaid becomes insolvency-immune: no wages to
+    // miss, no services to fail.
+    // The visit must die at spawn, not at the counter, so the fixture is
+    // built by hand: firing the teller before the leaver's arrival minute is
+    // what makes the failure a spawn failure. Selling the counter instead
+    // would refund its price into cash and quietly defeat the premise.
+    const world = createWorld({ seed: 13, startingCash: 80_000_000 });
+    buildOperatingBranch(world, 'branch-1');
+    world.regulator.hasTakenDeposit = true;
+    const move = getCashBalance(world) - 40_000;
+    post(world, [
+      { accountId: ACCOUNT_IDS.equipment, amount: move },
+      { accountId: ACCOUNT_IDS.reserves, amount: 0 - move },
+    ]);
+    expect(getCashBalance(world)).toBe(40_000);
+    const owner = allocateResidentOwner(world);
+    world.savingsAccounts.push({
+      id: 'account-1',
+      product: 'savings',
+      openedDay: 1,
+      residentId: owner.id,
+      person: { ...owner.person },
+      mood: 70,
+      balance: toMoney(50_000),
+      interestRemainder: 0,
+      cashPaidTodayPence: 0,
+      lastPartMoveDay: null,
+      leaving: true,
+    });
+    const teller = world.branches[0].staff.find((staff) => staff.role === 'teller');
+    expect(teller).toBeDefined();
+    send(world, { type: 'staff.fire', staffId: teller!.id });
+    world.town.pendingVisits = [
+      {
+        kind: 'leaver',
+        product: 'savings',
+        accountId: 'account-1',
+        residentId: owner.id,
+        person: { ...owner.person },
+        minute: 10 * 60,
+      },
+    ];
+    while (world.customerFiguresToday.withdrawalsRefused === 0 && world.tick < 1440) {
+      step(world);
+    }
+    expect(world.customerFiguresToday.withdrawalsRefused).toBe(1);
+    // Nothing was served, so the refusal can only have come from the failed
+    // spawn — the service-time path never ran.
+    expect(world.customerFiguresToday.served).toBe(0);
+    expect(getCashBalance(world)).toBeLessThan(50_000);
+    expect(world.insolvency.missedWithdrawalToday).toBe(true);
+    const events = midnightStep(world);
+    expect(eventsOfType(events, 'insolvency.warned')).toHaveLength(1);
+  });
 });
 
 function poorWorldWithTeller(seed: number): World {

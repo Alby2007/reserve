@@ -310,6 +310,30 @@ export function decideLoanApplication(
     { accountId: ACCOUNT_IDS.loans, amount },
     { accountId: ACCOUNT_IDS.reserves, amount: toMoney(0 - amount) },
   ]);
+  // A new loan to someone with a current account here pays into that account,
+  // and what they borrowed for is bought the same day: the proceeds arrive and
+  // leave by transfer, so the bank ends exactly where it does for everyone
+  // else. The two ledger transactions net out on deposits; the second is what
+  // moves reserves. */
+  const borrowerAccount =
+    borrower === undefined
+      ? undefined
+      : world.savingsAccounts.find(
+          (account) => account.residentId === borrower.id && account.product === 'current',
+        );
+  if (borrowerAccount !== undefined) {
+    postTransaction(world.ledger, world.tick, `Loan proceeds ${application.id}`, [
+      { accountId: ACCOUNT_IDS.reserves, amount },
+      { accountId: ACCOUNT_IDS.currentDeposits, amount: toMoney(0 - amount) },
+    ]);
+    borrowerAccount.balance = toMoney(borrowerAccount.balance + amount);
+    postTransaction(world.ledger, world.tick, `Loan proceeds spent ${application.id}`, [
+      { accountId: ACCOUNT_IDS.currentDeposits, amount },
+      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(0 - amount) },
+    ]);
+    borrowerAccount.balance = toMoney(borrowerAccount.balance - amount);
+    world.moneyFlows.loanProceedsToCurrentPence += amount;
+  }
   return application;
 }
 
@@ -432,8 +456,32 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
       ? toMoney(loan.amount - loan.principalRepaid)
       : toMoney(Math.floor(loan.amount / loan.termDays));
 
+    // Repayments come out of the borrower's current account when they bank
+    // here: deposits fall instead of reserves arriving. Whatever the account
+    // cannot cover still arrives from outside, as before.
+    const totalDue = principal + interest;
+    const borrowerAccount =
+      loan.borrowerId === null
+        ? undefined
+        : world.savingsAccounts.find(
+            (account) => account.residentId === loan.borrowerId && account.product === 'current',
+          );
+    const fromAccount =
+      borrowerAccount === undefined ? 0 : Math.min(borrowerAccount.balance, totalDue);
+    const shortfall = totalDue - fromAccount;
+    if (fromAccount > 0 && borrowerAccount !== undefined) {
+      borrowerAccount.balance = toMoney(borrowerAccount.balance - fromAccount);
+      world.moneyFlows.repaymentsFromCurrentPence += fromAccount;
+    }
+    if (shortfall > 0 && borrowerAccount !== undefined) {
+      world.moneyFlows.repaymentShortfalls += 1;
+      world.moneyFlows.repaymentShortfallPence += shortfall;
+    }
     postTransaction(world.ledger, world.tick, `Loan repayment ${loan.id}`, [
-      { accountId: ACCOUNT_IDS.reserves, amount: toMoney(principal + interest) },
+      ...(shortfall > 0 ? [{ accountId: ACCOUNT_IDS.reserves, amount: toMoney(shortfall) }] : []),
+      ...(fromAccount > 0
+        ? [{ accountId: ACCOUNT_IDS.currentDeposits, amount: toMoney(fromAccount) }]
+        : []),
       { accountId: ACCOUNT_IDS.loans, amount: toMoney(0 - principal) },
       { accountId: ACCOUNT_IDS.loanInterestIncome, amount: toMoney(0 - interest) },
     ]);

@@ -97,16 +97,38 @@ fill every staffed drawer to its refill target. It does not expose the calculati
 Savings and current accounts share filing capacity: 100 accounts per filing cabinet in a valid
 office, up to the town's population and any player-set limit. Savings applicants are attracted
 by the savings rate and make first deposits of £100 to £2,000; current applicants compare the
-weekly fee with Castlegate's and deposit £50 to £800. Existing holders visit occasionally, pay in
-or withdraw product-sized amounts fixed on arrival, with at most one visit per account in the
-bank at a time — a rule the midnight-scheduled part moves now follow as well. The amount is
-fixed when the customer sets off, but the counter never pays out more than the account holds at
-the moment of service: a withdrawal is capped at the current balance, a closure pays exactly the
-current balance, and if nothing is left the visit ends unpaid without counting as a refusal,
-because the bank is not short of cash — the account is simply empty. Account closures come from Castlegate
-switching rather than random holder decisions. Withdrawals and closures are refused in full when
-the serving desk lacks cash and no fetch can cover them. These are placeholder systems, not final economic balance: confidence and
-bank runs are still out of scope. Winning is also still out of scope.
+weekly fee with Castlegate's and deposit £50 to £800.
+
+Residents are paid by livelihood on the real calendar: trades and shops weekly on Friday, public
+jobs and farming on the last day of the month. Pay size is a livelihood base scaled by hidden
+means, varied week to week — a small wobble for trades, good and bad market weeks for shops, a
+seasonal curve for farming that is lean in winter and fat in late summer — and while a livelihood
+shock is in force its group's pay drops 30%. Pay arrives by transfer from the rest of the town
+into the current account, so it never needs a counter visit; the share of pay taken in cash
+(none for public jobs, a fifth to a quarter for the working livelihoods) is paid in over the
+counter on payday instead. Spending leaves the same way every night — bills and shopping by
+transfer, never taking an account below zero — except the cash share of spending, which is why
+people come to the counter at all: a working resident draws cash for the week around payday
+(Friday is genuinely busy, with the exact day spread per resident across Friday to Sunday), and
+monthly-paid residents draw on the 2nd and the 17th. On payday a standing order sweeps what the
+current account holds above a buffer into savings; a better savings rate than Castlegate's
+enlarges the order, and a worse one leaks part of it out of the bank to savings held elsewhere.
+Savers with no current account here save straight from pay the same way. Now and then a saver
+comes in to take out a larger sum for a purchase — rare, a third to most of the balance — and
+savers in a shocked group do it more often and larger, which carries the old saver-pressure
+behaviour. Every counter visit carries its reason in its kind, and the hover says what the
+customer is doing. Loan proceeds land in the current account and nightly repayments come back
+out of it; what the account cannot cover still arrives from outside and is counted as a
+shortfall, and a Castlegate loan to one of your customers drains their current account here and
+the reserves with it.
+
+The counter never pays out more than the account holds at the moment of service: a withdrawal
+is capped at the current balance, a closure pays exactly the current balance, and if nothing is
+left the visit ends unpaid without counting as a refusal, because the bank is not short of cash
+— the account is simply empty. Account closures come from Castlegate switching. Withdrawals and
+closures are refused in full when the serving desk lacks cash and no fetch can cover them.
+Confidence and bank runs interact with these flows but do not replace them. Winning is also
+still out of scope.
 
 Teller counters are two tiles wide like office desks and face their staff side: a chair one tile into the faced direction of either half staffs the counter, while customers interact at the anchor tile's opposite side. A chair never serves two workstations at once: the counter or desk placed first keeps a shared
 chair, and the other one does not work — the same goes for queue floor tiles, which each belong to
@@ -571,11 +593,11 @@ emergency borrowing, because using it tells the town something is wrong.
 
 Joiners open the product carried by their visit. If they cannot open one, nothing changes — a
 Castlegate resident stays with Castlegate — and the visit counts as a lost joiner. Leavers close that product's account for its balance at
-arrival; if refused or unserved they keep the leaving flag and return the next day. Routine
-holder visits happen once per account across the bank, never once per branch, and leaving
-accounts do not make them; current accounts visit at 0.4 per day, twice the 0.2 savings chance.
-Visits choose an opened branch with the seeded PRNG; joiners choose only opened branches with
-usable vaults.
+arrival; if refused or unserved they keep the leaving flag and return the next day. Money visits
+— cash draws, cash pay-ins and big savings withdrawals — are planned at midnight from the
+calendar and stateless hashes, one per account across the bank at a time, and leaving accounts
+do not make them. Visits choose an opened branch with the seeded PRNG; joiners choose only
+opened branches with usable vaults.
 
 ## Planned design direction
 

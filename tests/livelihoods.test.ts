@@ -9,9 +9,9 @@ import {
   drawLivelihood,
   effectiveCreditworthiness,
   hashWorld,
-  holderTransaction,
   LIVELIHOOD_SHOCK_RULES,
   loanNightDefaultChance,
+  planMoneyVisits,
   processLivelihoodShocksMidnight,
   serialise,
   step,
@@ -430,42 +430,89 @@ describe('lifelong-high borrowers under a shock', () => {
 });
 
 describe('savers under pressure', () => {
-  it('hit-group savers withdraw more often and larger for the window', () => {
-    // Same world, same draws: count withdrawals with and without the shock.
-    const run = (pressured: boolean): { withdrawals: number; totalPence: number } => {
+  it('hit-group savers make more and larger big withdrawals for the window', () => {
+    // Same seeds, same savers: count the big-withdrawal visits the midnight
+    // money plan makes with and without the shock in force.
+    const run = (pressured: boolean): { visits: number; totalPence: number } => {
       const world = createWorld({ seed: 9, startingCash: 500_000_000 });
       if (pressured) {
         world.livelihoodShocks.shock = { group: 'farming', startDay: 1, lineIndex: 0 };
       }
-      let withdrawals = 0;
+      let visits = 0;
       let totalPence = 0;
-      for (let index = 0; index < 400; index += 1) {
-        const transaction = holderTransaction(world, toMoney(500_000), 'savings', 'farming');
-        if (transaction.type === 'withdraw') {
-          withdrawals += 1;
-          totalPence += transaction.amount;
+      const savers = world.town.residents
+        .filter((resident) => resident.person.livelihood === 'farming')
+        .slice(0, 60);
+      expect(savers.length).toBe(60);
+      for (const resident of savers) {
+        world.savingsAccounts.push({
+          id: `account-${resident.id}`,
+          product: 'savings',
+          openedDay: 1,
+          residentId: resident.id,
+          person: { ...resident.person },
+          mood: 70,
+          balance: toMoney(100_000),
+          interestRemainder: 0,
+          cashPaidTodayPence: 0,
+          leaving: false,
+          lastPartMoveDay: null,
+        });
+      }
+      for (let day = 1; day <= 28; day += 1) {
+        world.tick = (day - 1) * 1440;
+        for (const visit of planMoneyVisits(world, () => 10 * 60)) {
+          if (visit.kind === 'savings-withdrawal') {
+            visits += 1;
+            totalPence += visit.amountPence ?? 0;
+          }
         }
       }
-      return { withdrawals, totalPence };
+      return { visits, totalPence };
     };
     const calm = run(false);
     const pressured = run(true);
-    expect(pressured.withdrawals).toBeGreaterThan(calm.withdrawals + 60);
-    expect(pressured.totalPence / pressured.withdrawals).toBeGreaterThan(
-      (calm.totalPence / calm.withdrawals) * 1.3,
-    );
+    expect(pressured.visits).toBeGreaterThan(calm.visits * 2);
+    expect(pressured.totalPence / pressured.visits).toBeGreaterThan(calm.totalPence / calm.visits);
   });
 
   it('other-group savers are unaffected by the same shock', () => {
-    const world = createWorld({ seed: 9, startingCash: 500_000_000 });
-    world.livelihoodShocks.shock = { group: 'farming', startDay: 1, lineIndex: 0 };
-    const reference = createWorld({ seed: 9, startingCash: 500_000_000 });
-    // Same seed, same sequence: unaffected savers draw identical transactions.
-    for (let index = 0; index < 40; index += 1) {
-      const pressured = holderTransaction(world, toMoney(500_000), 'savings', 'public-jobs');
-      const calm = holderTransaction(reference, toMoney(500_000), 'savings', 'public-jobs');
-      expect(pressured).toEqual(calm);
-    }
+    const plan = (pressured: boolean): string => {
+      const world = createWorld({ seed: 9, startingCash: 500_000_000 });
+      if (pressured) {
+        world.livelihoodShocks.shock = { group: 'farming', startDay: 1, lineIndex: 0 };
+      }
+      const savers = world.town.residents
+        .filter((resident) => resident.person.livelihood === 'public-jobs')
+        .slice(0, 30);
+      expect(savers.length).toBe(30);
+      for (const resident of savers) {
+        world.savingsAccounts.push({
+          id: `account-${resident.id}`,
+          product: 'savings',
+          openedDay: 1,
+          residentId: resident.id,
+          person: { ...resident.person },
+          mood: 70,
+          balance: toMoney(100_000),
+          interestRemainder: 0,
+          cashPaidTodayPence: 0,
+          leaving: false,
+          lastPartMoveDay: null,
+        });
+      }
+      const parts: string[] = [];
+      for (let day = 1; day <= 28; day += 1) {
+        world.tick = (day - 1) * 1440;
+        for (const visit of planMoneyVisits(world, () => 10 * 60)) {
+          parts.push(`${visit.kind}:${visit.accountId}:${visit.amountPence}`);
+        }
+      }
+      return parts.join('|');
+    };
+    // Farming is hit; public jobs are not — their plans are identical.
+    expect(plan(true)).toBe(plan(false));
+    expect(plan(false).length).toBeGreaterThan(0);
   });
 });
 

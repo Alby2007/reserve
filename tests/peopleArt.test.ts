@@ -356,6 +356,6 @@ describe('people fallback and role colours', () => {
     expect(personBadgeColour('staff', 'teller', null)).toBe(0x2563eb);
     expect(personBadgeColour('staff', 'loan-officer', null)).toBe(0x7c3aed);
     expect(personBadgeColour('customer', null, 'loan')).toBe(0x10b981);
-    expect(personBadgeColour('customer', null, 'holder')).toBe(0xf97316);
+    expect(personBadgeColour('customer', null, 'cash-draw')).toBe(0xf97316);
   });
 });

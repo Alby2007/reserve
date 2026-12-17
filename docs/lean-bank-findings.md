@@ -1384,3 +1384,235 @@ The retention check used the PR #128 configuration, once per seed batch:
 node scripts/underwritingMemoryMeasure.ts --repo <checkout> --seeds <1-50|51-100> --parallel 10 --out <output.json> -- \
   --target-pence 3670000 --strictness normal --officer-accuracy 50 --label <label>
 ```
+
+## Resident money: wages, spending, standing orders and reasoned visits
+
+Method: `scripts/leanBank.ts`, seeds 1-100, 120 days, £36,700 with the regulator on. The
+sensible player is the documented one: `--careful on --careful-cushion-bps 1500
+--savings-cut-rate-bps 150 --savings-cut-deposits-pence 25000000`, current accounts both off
+and on. `main` rows were measured on a frozen copy of the pre-branch checkout with identical
+harness telemetry; the telemetry does not mutate the world. The comparison matrix was first
+measured before the insolvency-consistency fix described below; both `new` rows were then
+re-measured on the final code and reproduced the survival counts, deposit medians and failure
+modes exactly, so the tables below are the original runs except where the fix is the subject.
+The £18,950 extra building cost of switching current accounts on (#129) applies to both
+generations equally.
+
+### 1. Deposits
+
+Median balances across 100 seeds, in thousands of pounds, as total (savings / current):
+
+| Row      | Day 35         | Day 60          | Day 120         |
+| -------- | -------------- | --------------- | --------------- |
+| main-off | £232k (232/0)  | £257k (257/0)   | £247k (247/0)   |
+| new-off  | £313k (313/0)  | £491k (491/0)   | £582k (582/0)   |
+| main-on  | £174k (123/53) | £217k (154/61)  | £199k (134/65)  |
+| new-on   | £261k (169/91) | £348k (187/159) | £302k (178/111) |
+
+Deposits move far past the 20% band: day-120 totals are up 136% with current accounts off and
+52% with them on. The cause is structural, not a tuning slip. In the old model the random
+holder visit withdrew as readily as it deposited, so the town's savings account balances
+millimetre-wise random-walked around a near-zero net savings rate. The new town is paid real
+wages and spends only a calibrated share of them — 76-96% by personality — so residents
+net-save, and most of what they save lands at the two banks. There is no equilibrating
+mechanism because there is nothing to equilibrate against: wages arrive from outside the
+model and spending leaves it, exactly as the brief specifies. Savings growth is what a town
+that spends less than it earns honestly looks like; the old near-zero rate was the artifact.
+Whether that is right: the direction is right, and the size is a calibration consequence the
+brief's no-rate-tuning rule leaves standing. The leak that does exist — spending — is
+proportionally larger with current accounts on (card spending drains balances without a
+visit), which is why the on-row grows much more slowly than the off-row.
+
+### 2. Counter visits
+
+Median visits per day in a 15-day window around each day, and per £100,000 of deposits at
+day 60:
+
+| Row      | day 35 | day 60 | day 120 | per £100k, day 60 |
+| -------- | ------ | ------ | ------- | ----------------- |
+| main-off | 49.6   | 55.8   | 49.8    | 21.6              |
+| new-off  | 13.4   | 14.2   | 5.9     | 2.9               |
+| main-on  | 78.4   | 94.9   | 87.3    | 44.5              |
+| new-on   | 53.7   | 68.4   | 63.8    | 18.2              |
+
+Per deposit pound the fall is large everywhere: down 87% with current accounts off and 59%
+with them on — against a deposit base that nearly doubled, so absolute traffic falls too.
+The split per day around day 60 tells the mechanism:
+
+- main-off: holder 42.0, joiner 5.4, leaver 5.3, loan 1.4
+- new-off: joiner 8.9, leaver 1.8, loan 1.5, savings-withdrawal 1.5, part-move 0.5
+- main-on: holder 69.5, joiner 12.9, leaver 10.5, loan 0.6
+- new-on: cash-draw 24.9, cash-payin 19.0, joiner 13.2, leaver 8.5, loan 0.8, savings-withdrawal 0.6
+
+The random holder visit — 40 to 70 visits a day of noise — is gone. What remains is either a
+life event (joining, leaving, borrowing, moving savings) or a cash errand with a reason:
+wages that arrived as cash being paid in, or cash being drawn for the cash share of spending.
+The remaining volume is the cash economy the brief asked to keep, and it scales with real
+cash need rather than with the size of the deposit book.
+
+### 3. The deposit side against the tellers — the design target
+
+Using the #129 per-product split (positive figures are earnings): median daily reserve
+earnings of each product's unlent share net of its cost, plus current-account fees, against
+median daily teller wages (£80 per teller, one teller at the median in every row):
+
+| Row      | window     | savings carry | current carry | current fees | deposit side | teller wages |
+| -------- | ---------- | ------------- | ------------- | ------------ | ------------ | ------------ |
+| main-off | around 60  | +£12.2        | —             | —            | +£12.2       | £80          |
+| main-off | around 120 | +£21.6        | —             | —            | +£21.6       | £80          |
+| main-on  | around 60  | -£1.4         | +£26.7        | +£13.7       | +£39.0       | £80          |
+| main-on  | around 120 | +£8.3         | +£33.0        | +£13.8       | +£55.1       | £80          |
+| new-off  | around 60  | +£53.1        | —             | —            | +£53.1       | £80          |
+| new-off  | around 120 | +£73.8        | —             | —            | +£73.8       | £80          |
+| new-on   | around 60  | +£24.4        | +£64.9        | +£19.4       | +£108.7      | £80          |
+| new-on   | around 120 | +£35.9        | +£75.4        | +£20.4       | +£131.7      | £80          |
+
+In the old model the deposit side never paid for even the one teller serving it: £12-£55 a
+day against £80 of wages, before counting delivery fees. In the new model it covers the
+teller roughly one-and-a-half times over with current accounts on, and nearly covers one
+even with them off. The target — deposits roughly pay for the tellers they need — is met,
+and it is met for the reason the design intended: deposits are bigger because they are real
+savings, and current-account float costs nothing while earning the reserve rate. Two honest
+caveats. First, part of the gain is simply scale: deposits double, and the earnings scale
+with them. Second, the split is a funding-side calculation — it does not count the delivery
+fees or the staff time the extra cash errands cost, which is what the next measure is for.
+
+### 4. Cash
+
+Median daily cash over the counter in the day 31-120 window, and the standing cash rule in
+a five-seed probe (the harness records no order telemetry; orders are counted from the
+ledger):
+
+| Row      | paid in/day | paid out/day | standing-rule orders per run |
+| -------- | ----------- | ------------ | ---------------------------- |
+| main-off | £9,091      | £9,002       | 1-10 (median 7)              |
+| new-off  | £5,223      | £3,574       | 6-14 (median 10)             |
+| main-on  | £8,400      | £8,033       | 1-6 (median 4)               |
+| new-on   | £6,653      | £8,639       | 0-12 (median 3)              |
+
+Cash still matters — arguably more honestly. Withdrawal refusals, which happened in 28 of
+100 main-on seeds, happen in 91 of 100 new-on seeds, because withdrawal amounts are now real
+balances rather than small random noise; the vault, the drawers and the ordering rule are
+the constraint on real money. The standing rule keeps ordering: every probed new-off seed
+ordered repeatedly, and new-on seeds order when their thinner cash buffers demand it.
+Withdrawal notices and daily-limit refusals never fire in any row of either generation —
+but that is a property of the documented sensible player, who never enables the optional
+notice threshold or daily limit, not of the machinery: the notice and limit tests in
+`tests/withdrawalHistory.test.ts` exercise both paths against the new visit types directly.
+
+### 5. Lending
+
+| Row      | loans made | loan interest/run | write-offs/run | loans outstanding day 120 |
+| -------- | ---------- | ----------------- | -------------- | ------------------------- |
+| main-off | 170        | £43,298           | £26,299        | £138k                     |
+| new-off  | 184        | £47,029           | £27,854        | £152k                     |
+| main-on  | 91         | £21,189           | £10,520        | £40k                      |
+| new-on   | 90         | £24,571           | £14,085        | £68k                      |
+
+Lending stays where it was, as it should — nothing in the feature touches credit. The new
+repayment plumbing, per median 120-day new-on run: £6,072 of repayments collected directly
+from current accounts, against 90 counted shortfalls totalling £15,556 that arrived from
+outside instead because the account could not cover them — borrowers keep their accounts
+nearly empty between paydays, which is what the spending calibration implies, so most
+repayment value still arrives as outside money. Castlegate's borrowers at your bank repay
+the society the same way: £10,688 left the bank across the median run, with 20 shortfalls.
+A repayment never fails silently in either direction — the loan progresses regardless, and
+the shortfall is counted.
+
+### 6. Rate sensitivity
+
+The seven #129 strategy rows, 100 seeds each, run on the new sim with current accounts off
+(the primary #129 configuration). Median deposits:
+
+| Strategy         | day 60 | day 120 | endings/100 |
+| ---------------- | ------ | ------- | ----------- |
+| fixed 2.00%      | £491k  | £582k   | 7           |
+| match Castlegate | £566k  | £629k   | 7           |
+| minus 0.25%      | £523k  | £606k   | 1           |
+| minus 0.50%      | £452k  | £580k   | 1           |
+| minus 0.75%      | £376k  | £478k   | 35          |
+| fixed 1.50%      | £448k  | £576k   | 8           |
+| fixed 1.00%      | £339k  | £566k   | 19          |
+
+Underpricing still costs deposits, monotonically and at every horizon: the match ladder
+falls £566k → £523k → £452k → £376k at day 60 as the margin widens from parity to 0.75%
+below Castlegate, and the fixed ladder falls £491k → £448k → £339k across 2.00% → 1.50% →
+1.00%. The mechanism is the standing-order rate factor — a worse rate leaks part of each
+payday sweep to savings held elsewhere — exactly the price sensitivity the brief asked the
+orders to carry. Two honest observations. First, the ladders compress by day 120 (the
+fixed-rate rows converge toward £566-582k): the rate factor is floored at 0.2, so even an
+expensive book keeps growing once the town's net saving dominates, and the spread difference
+shows in survival instead — minus-0.75% kills 35 banks in 100 and fixed-1.00% kills 19,
+mostly as profitability deaths, where the competitive rows lose 1-8. Second, match beats
+fixed 2.00% outright here because Castlegate's own rate drifts above its base in some seeds
+and matching captures that; nothing in the feature changed the society's pricing.
+
+### 7. Shocks
+
+The forced-shock measurement follows #112 exactly: 100 seeds, current accounts on, a forced
+trades-and-works shock at day 30 against the zeroed no-shock counterfactual (the control row
+carries `rumourNightlyChance=0, unannouncedShockNightlyChance=0` and is bit-identical to a
+game where the machinery does not fire). Median day-120 money falls from £12,627 to £9,409 —
+a cost of **25.5%** of the no-shock median, against #112's measured 13.5-26.5%. Endings move
+from 45/100 to 46/100 (+1). The shock now also cuts the hit group's pay by 30% — less pay
+means smaller standing orders, less spending and less saving — and the combined effect lands
+at the top of, but inside, the range the old mechanism produced on its own; it does not
+double. The honest caveat: this configuration's high baseline failure rate (45%) makes the
+medians small and the ratio noisy; the same measurement on the current-off rows was not
+run — the budget went to the strategy matrix instead.
+
+### 8. Survival
+
+| Row      | regulator closures | administrations | survived of 100 |
+| -------- | ------------------ | --------------- | --------------- |
+| main-off | 3                  | 27              | 70              |
+| new-off  | 4                  | 3               | 93              |
+| main-on  | 29                 | 5               | 66              |
+| new-on   | 20                 | 31              | 49              |
+
+The current-off rows improve sharply — bigger deposits mean more spread income. The
+current-on rows worsen: 51 failures against 34. The failure mode changes rather than merely
+the count, and the change is diagnostic. In main-on the failures are profitability deaths —
+median closure day 93, only 5 of 34 preceded by an insolvency warning, 9 involving a run.
+In new-on they are liquidity deaths: median administration day 61, 32 of 51 preceded by a
+warning, 36 involving a run. Money at the median surviving seed is actually higher than in
+main-on (£10,186 against £2,824 at day 120 across all seeds). The banks that die are not
+unprofitable — they are profitable banks with a doubled deposit base whose cash logistics
+cannot survive a run on real withdrawal amounts. The sensible player's fixed cash policy
+(vault bands of £3,000-£6,000) was calibrated for a world where withdrawals were small and
+random; nothing in the harness adapts it to the new balance sheet. Part of the survival gap
+is therefore a harness limitation rather than a sim defect — but part is real: a run on
+real savings is simply deeper than a run on random noise, and that is a true property of
+the feature, reported rather than tuned away.
+
+### 9. Cost
+
+| Row      | step ms/day | save day 9 | save day 60 |
+| -------- | ----------- | ---------- | ----------- |
+| main-off | 269         | 751 KiB    | 1,017 KiB   |
+| new-off  | 105         | 747 KiB    | 1,090 KiB   |
+| main-on  | 518         | 780 KiB    | 1,022 KiB   |
+| new-on   | 359         | 785 KiB    | 1,075 KiB   |
+
+Step time falls substantially — 61% with current accounts off, 31% with them on — because
+the sim no longer walks 40-70 random holder customers through the branch every day. The
+midnight money arithmetic is cheap next to customer pathing. Saves grow about 5% at day 60
+(1,022 to 1,075 KiB with current accounts on): the per-resident money state is small next
+to the register itself, and pay schedules are derived from the resident and the calendar
+rather than stored.
+
+### The insolvency-consistency fix this measurement forced
+
+The measurement's most important output was not a number. Recalibrating the bank-run chain
+test exposed a zombie-bank loophole: once unpaid staff had all quit, a cashless bank had no
+wages to miss and no counter services to fail, so the insolvency warning lifted itself and
+the bank limped on. Withdrawal attempts then failed at spawn — before ever reaching a
+counter — and crucially did not count as missed withdrawals, so the two clear midnights
+arrived even though the bank could not pay anyone. The fix makes a withdrawal or closure
+visit that fails before service count as a missed withdrawal whenever the bank's total cash
+is below the withdrawal amount — the same standard the counter itself applies — while door,
+logistics and wrong-place-cash failures stay out of it. `tests/insolvency.test.ts` pins the
+case and was red-verified against the revert; `tests/bankRunChain.test.ts` passes 3/3 with
+its original calibration. The harness rows were re-measured afterwards and are bit-for-bit
+unchanged on survival and deposits, because well-run harness banks never enter the zombie
+state.

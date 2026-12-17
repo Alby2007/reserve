@@ -121,7 +121,7 @@ describe('customer look stability and dress rule', () => {
     expect(isEverydaySmart(name)).toBe(false);
     const joiner = customerLookSelection(name, 'joiner', 'customer-1', COUNTS);
     const leaver = customerLookSelection(name, 'leaver', 'customer-2', COUNTS);
-    const holder = customerLookSelection(name, 'holder', 'customer-3', COUNTS);
+    const holder = customerLookSelection(name, 'cash-draw', 'customer-3', COUNTS);
     const collection = customerLookSelection(name, 'collection', 'customer-4', COUNTS);
     expect(joiner?.role).toBe('customer-everyday');
     expect(leaver).toEqual(joiner);

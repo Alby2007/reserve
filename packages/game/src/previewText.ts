@@ -24,6 +24,9 @@ export function customerPurposeText(customer: CustomerHoverDetails): string {
   if (customer.visitType === 'joiner') return `Joining from Castlegate for a ${product}`;
   if (customer.visitType === 'leaver') return `Moving to Castlegate from a ${product}`;
   const amount = formatMoney(customer.transactionAmount);
+  if (customer.visitType === 'cash-draw') return `Taking out ${amount} cash for the week`;
+  if (customer.visitType === 'cash-payin') return `Paying in ${amount} of cash wages`;
+  if (customer.visitType === 'savings-withdrawal') return `Withdrawing ${amount} from savings`;
   if (customer.transactionType === 'open') return `Opening a ${product} with ${amount}`;
   if (customer.transactionType === 'deposit') return `Paying ${amount} into a ${product}`;
   if (customer.transactionType === 'withdraw') return `Withdrawing ${amount} from a ${product}`;

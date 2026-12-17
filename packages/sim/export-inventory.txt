@@ -1,4 +1,3 @@
-
 # Guarded by tests/simArchitecture.test.ts: additions and removals must be
 # The public interface of @reserve/sim — every export of packages/sim/src/index.ts.
 # deliberate and reflected here in the same commit.
@@ -59,7 +58,6 @@ FILING_CABINET_COST_PENCE
 FIXED_TIMESTEP_MS
 FLOOR_COST_PENCE
 GAME_SPEEDS
-HOLDER_DAILY_VISIT_CHANCE
 HOURS_PER_DAY
 INSOLVENCY_CLEAR_MIDNIGHTS
 INSOLVENCY_WARNING_DAYS
@@ -70,6 +68,7 @@ LENDER_CHOICE_TRUST_SCALE
 LENDER_CHOICE_WEIGHTS
 LENDER_RETRY_CHANCE
 LIVELIHOODS
+LIVELIHOOD_EMPLOYER_LABEL
 LIVELIHOOD_LINE_COUNT
 LIVELIHOOD_SHOCK_RULES
 LOAN_AMOUNT_STEP_PENCE
@@ -157,12 +156,14 @@ addTestBranch
 applyCommand
 applyLoanReviewMove
 averageDepositRateBps
+averagePeriodPayPence
 baselineStaffProfile
 borrowFlagGrowthChance
 breakageNoun
 brokenWorkstations
 busyDayWithdrawalsPence
 calculateNetRecovery
+calendarParts
 canJoinProduct
 canonicalJson
 carriedCashAccountId
@@ -187,6 +188,7 @@ currentBalancePence
 currentFeeAppeal
 dailyCarryPence
 dailyLimitTrustCost
+dailySpendPence
 dayKind
 decideLoanApplication
 decideRivalLoanApplication
@@ -272,11 +274,11 @@ getYourMoneyBalance
 hasDefaultedWith
 hasUsableVault
 hashWorld
-holderTransaction
 isBankTrading
 isBranchTrading
 isInBounds
 isMoneyValue
+isPayday
 isPlotId
 isResidentInMarket
 itemTiles
@@ -312,8 +314,11 @@ noteBadNews
 noteLoanDefaulted
 noteLoanRepaid
 overflowTripAmount
+payCadence
+payForDay
 personPricePart
 pickJoinerResident
+planMoneyVisits
 postTransaction
 processBorrowFlagMidnight
 processCashTrip
@@ -323,6 +328,7 @@ processLoanRecoveriesMidnight
 processLoansMidnight
 processLocalEconomyMidnight
 processResidentArrivalsMidnight
+processResidentMoneyMidnight
 processRivalLoansMidnight
 processSafes
 processVaultDoors
@@ -340,11 +346,13 @@ requirementDefinitionsFor
 residentNamesAreUnique
 reviewDecision
 reviewIsLosing
+rivalLoanDailyInterestPence
 rivalLoansOutstandingPence
 rivalSavingsRateForLeavers
 rushTransitAccountId
 savingsBalancePence
 savingsRateAppeal
+savingsRateFactor
 scalePatienceTicks
 scaleStaffDurationTicks
 serialise
@@ -459,8 +467,11 @@ type LogDriver
 type Money
 type MoneyDayMovements
 type MoneyFiguresState
+type MoneyFlows
+type MoneyVisitKind
 type MoodBand
 type MovementAccess
+type PayCadence
 type PendingLoanRecovery
 type PendingTownVisit
 type Person
@@ -531,6 +542,7 @@ type WorldItemsChangedEvent
 type WorldTilesChangedEvent
 type WorldTime
 typicalDailyWithdrawalsPence
+unitHash
 unlentDepositStoragePence
 unlentDepositsPence
 vaultCashAccountId

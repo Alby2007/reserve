@@ -60,22 +60,27 @@ import { paceBankCommands } from '../scripts/paceBank.ts';
 // behaviour and therefore the resident-level memory state the strip leaves
 // in place — every capture point moves again. Re-captured with exactly this
 // scenario and stripping pipeline; still within-version regression pins.
+// Resident-money milestone: wages, spending, standing orders and reasoned
+// counter visits replace the random holder traffic, so every capture point
+// moves — the midnight money movement and the new visit mix reseat every
+// downstream draw from day 1. Re-captured with exactly this scenario and
+// stripping pipeline; still within-version regression pins.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  '1:day1': 'ff40d334530cfcbf',
-  '1:day2': '0c0122237fe0bd38',
-  '1:day3': '183664ce5a5ff093',
-  '1:day4': 'dd27f54e637b4c88',
-  '1:day5': '613a63b9350ab84b',
-  '4:day1': '8788d22e330bd223',
-  '4:day2': '1e14ea5ecb33c15c',
-  '4:day3': '048633c0ec96b753',
-  '4:day4': 'cadfd521a7d59f69',
-  '4:day5': '152fdab204fa014a',
-  '3:day1': '7fbe454b4d4713ea',
-  '3:day2': 'a59dccd31f526620',
-  '3:day3': 'c5736319bab113c1',
-  '3:day4': '3a99fdbd02b7ac76',
-  '3:day5': 'fa1e108b25a9b77d',
+  '1:day1': '5e35da9ff32f557a',
+  '1:day2': '0e12478b05dc1795',
+  '1:day3': '0efb45ca35ac70ca',
+  '1:day4': '13ae1d69653f7357',
+  '1:day5': 'e0da7ecd0c90504d',
+  '4:day1': '8818b53a46585c34',
+  '4:day2': '4d80a3c520cd0fd4',
+  '4:day3': 'd7cf5af4daf6b2a6',
+  '4:day4': 'a0b997ba0173a247',
+  '4:day5': '3c1f902e87c7841d',
+  '3:day1': '280847d448cc1367',
+  '3:day2': 'ba70d7729acd178c',
+  '3:day3': '1c769a888fabedaa',
+  '3:day4': '6e41353cd6a043b6',
+  '3:day5': 'd862a8afd8bae292',
 };
 
 function send(world: World, command: Command): SimEvent[] {

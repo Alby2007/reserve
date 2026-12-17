@@ -62,22 +62,27 @@ import { buildPaceBank, paceBankCommands } from '../scripts/paceBank.ts';
 // behaviour and therefore the resident-level memory state the strip leaves
 // in place — every capture point moves again. Re-captured with exactly this
 // scenario and stripping pipeline; still within-version regression pins.
+// Resident-money milestone: wages, spending, standing orders and reasoned
+// counter visits replace the random holder traffic, so every capture point
+// moves — the midnight money movement and the new visit mix reseat every
+// downstream draw from day 1. Re-captured with exactly this scenario and
+// stripping pipeline; still within-version regression pins.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  '1:day1': '0a1269b413fe6127',
-  '1:day2': '57e556c1e61993a1',
-  '1:day3': '38a63e25dfb26462',
-  '1:day4': '0156294ac338d02a',
-  '1:day5': 'e4a660800c6045c4',
-  '4:day1': '2f8ef746d0826fc7',
-  '4:day2': '7b7c0a6ba6f1a0cd',
-  '4:day3': '95adb5e872c7f87d',
-  '4:day4': '45b2350ad1eea459',
-  '4:day5': 'f2c3ea45e6317181',
-  '3:day1': 'ec23764cc70df9d6',
-  '3:day2': '409a03a3b0bfc86c',
-  '3:day3': '01bea505e01f3c3e',
-  '3:day4': '16dfd3768663f11b',
-  '3:day5': '20f0e8284ded3e7d',
+  '1:day1': '2e314cd4fc55fd02',
+  '1:day2': '8a0d74380699df2b',
+  '1:day3': '89dc0ddf1cec60e3',
+  '1:day4': '1e3c027bba431fa5',
+  '1:day5': '9b9d31857d10787d',
+  '4:day1': '088641eba8e47ac0',
+  '4:day2': 'b6ede0212a9fef3f',
+  '4:day3': '57b8a430ee1371d0',
+  '4:day4': '33f1c16d054204e8',
+  '4:day5': 'f8cf6549fc86aa8f',
+  '3:day1': '4557cc9b13e5af0b',
+  '3:day2': 'f8ed51a177fb443a',
+  '3:day3': '60d8b98faa878ec5',
+  '3:day4': 'f7aebfbf5e4d317b',
+  '3:day5': '038437c18851d56e',
 };
 
 function send(world: World, command: Command): SimEvent[] {
@@ -185,12 +190,52 @@ describe('withdrawal history rollover', () => {
   it('matches the world figure during the day and rolls it into history at midnight', () => {
     const world = createWorld({ seed: 2, plotId: 'edge-of-town' });
     buildOperatingBank(world);
+    // A big withdrawal is injected directly: the rollover mechanism under test
+    // does not care what brings the customer in, and organic big purchases are
+    // rare by design in a young bank. The visit is the same shape the midnight
+    // money planner writes. It retries: the overlap rule drops a visit whose
+    // holder happens to be in the branch already, so a single attempt can
+    // silently never turn into a customer.
+    let withdrawalSeenInside = false;
+    let lastInjectMinute = -120;
     // Single-branch world: the branch accumulator must mirror the world-level
     // customer figure exactly, mid-day included, because both count the same
     // money flow at the same moment.
     let checked = 0;
     stepToTick(world, 480);
-    while (world.tick < 960 * 3) {
+    // Through the whole of day 3: withdrawal visits are planned at midnight
+    // from the accounts that exist then, so the first organic ones can only
+    // walk in on the day after the first accounts open — a window ending
+    // earlier sees a bank with no withdrawals for reasons that say nothing
+    // about the rollover.
+    while (world.tick < 960 * 3 + 1440) {
+      const branchNow = getActiveBranch(world);
+      if (branchNow.customers.some((customer) => customer.visitType === 'savings-withdrawal')) {
+        withdrawalSeenInside = true;
+      }
+      if (
+        !withdrawalSeenInside &&
+        worldTimeAtTick(world.tick).minuteOfDay >= 9 * 60 &&
+        worldTimeAtTick(world.tick).minuteOfDay < 15 * 60 &&
+        worldTimeAtTick(world.tick).minuteOfDay >= lastInjectMinute + 60
+      ) {
+        const account = world.savingsAccounts.find(
+          (candidate) =>
+            candidate.product === 'savings' && !candidate.leaving && candidate.balance > 20_000,
+        );
+        if (account !== undefined) {
+          world.town.pendingVisits.push({
+            kind: 'savings-withdrawal',
+            product: 'savings',
+            accountId: account.id,
+            residentId: account.residentId,
+            person: { ...account.person },
+            minute: worldTimeAtTick(world.tick).minuteOfDay + 2,
+            amountPence: 10_000,
+          });
+          lastInjectMinute = worldTimeAtTick(world.tick).minuteOfDay;
+        }
+      }
       step(world);
       const branch = getActiveBranch(world);
       if (worldTimeAtTick(world.tick).minuteOfDay === 0) {
@@ -206,6 +251,7 @@ describe('withdrawal history rollover', () => {
     }
     expect(checked).toBeGreaterThanOrEqual(2);
     // Withdrawals really happened in this scenario, so the exercise is nonempty.
+    expect(withdrawalSeenInside).toBe(true);
     expect(getActiveBranch(world).withdrawnHistoryPence.some((entry) => entry > 0)).toBe(true);
   }, 120_000);
 

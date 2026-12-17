@@ -216,14 +216,12 @@ describe('the limit at the counter', () => {
     expect(closed).toBe(true);
   });
 
-  it('an organic withdrawal never pays more than the remaining allowance', () => {
-    // A handful of non-leaving holders with fat balances: every organic
-    // withdrawal in the bank is theirs, and whatever the PRNG-sized request,
-    // the counter can never hand over more than the cap that day. One holder
-    // alone visits too rarely for the cap to bite reliably — about two
-    // routine visits in ten days — so the fixture keeps several: the test's
-    // teeth are the bite happening at all, not the luck of one holder's
-    // calendar.
+  it('a big withdrawal never pays more than the remaining allowance', () => {
+    // Non-leaving savers with fat balances and injected big withdrawals: the
+    // mechanism under test is the cap at the counter, not the rarity of big
+    // purchases, so the visits are scheduled directly — the same shape the
+    // midnight money planner writes. Whatever the size of the request, the
+    // counter can never hand over more than the cap that day.
     const world = fixtureWorld({ balancePence: 500_000 });
     for (let index = 1; index < 5; index += 1) {
       const extraOwner = allocateResidentOwner(world);
@@ -243,20 +241,32 @@ describe('the limit at the counter', () => {
     }
     world.nextSavingsAccountNumber = 6;
     stepToMinute(world, 8 * 60);
-    // Organic withdrawals run £20-£500, so the £100 minimum cap is the one
-    // that ordinary life actually bites against.
+    // Big withdrawals run into thousands of pounds, so the £100 minimum cap
+    // bites on every single one of them.
     enableLimit(world, 10_000);
     let sawLimited = false;
-    const end = world.tick + 10 * 1440;
-    while (world.tick < end) {
-      step(world);
-      for (const account of world.savingsAccounts) {
-        expect(account.cashPaidTodayPence).toBeLessThanOrEqual(10_000);
+    for (let day = 0; day < 3; day += 1) {
+      world.savingsAccounts.forEach((account, index) => {
+        world.town.pendingVisits.push({
+          kind: 'savings-withdrawal',
+          product: 'savings',
+          accountId: account.id,
+          residentId: account.residentId,
+          person: { ...account.person },
+          minute: 9 * 60 + index * 10,
+          amountPence: 200_000 + index * 50_000,
+        });
+      });
+      const endOfDay = world.tick - (world.tick % 1440) + 1440;
+      while (world.tick < endOfDay) {
+        step(world);
+        for (const account of world.savingsAccounts) {
+          expect(account.cashPaidTodayPence).toBeLessThanOrEqual(10_000);
+        }
+        if (world.customerFiguresToday.withdrawalsLimited > 0) sawLimited = true;
       }
-      if (world.customerFiguresToday.withdrawalsLimited > 0) sawLimited = true;
     }
-    // Ten days of organic traffic across five holders: the cap bit at least
-    // once — and the amount actually paid never once exceeded the allowance.
+    // Three days of big withdrawals across five savers: the cap bit.
     expect(sawLimited).toBe(true);
   });
 

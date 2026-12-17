@@ -230,8 +230,11 @@ and off. `processInsolvencyMidnight` runs last in the midnight order, after the 
 insolvent that night if net worth (`getNetWorthBalance`) is below zero, a wage could not be paid
 (`payTeller` in `staff.ts`), or a withdrawal was refused for lack of cash — cash the bank as a whole
 does not have: a refusal at the counter in `banking.ts` counts only when `getCashBalance` (drawers,
-vault and reserves together) cannot cover the amount, and the shut-doors refusal in `customers.ts`
-never counts. Nothing is checked before the first deposit, and a regulator closure on the same
+vault and reserves together) cannot cover the amount. A withdrawal or closure visit in
+`customers.ts` that never reaches a staffed counter counts under exactly the same total-cash
+standard — otherwise a bank whose staff have all walked out unpaid would become insolvency-immune,
+with no wages left to miss and no services left to fail — while failures for want of a place, a shut
+door or cash merely sitting in the wrong drawer never count. Nothing is checked before the first deposit, and a regulator closure on the same
 midnight stands. The first insolvent night serves `insolvency.warned` with a deadline
 `INSOLVENCY_WARNING_DAYS` (5) later; `INSOLVENCY_CLEAR_MIDNIGHTS` (2) consecutive clear midnights lift
 it (`insolvency.lifted`). The deadline rule matches the regulator's: administration
@@ -596,7 +599,7 @@ resident switching and the player's own customer opening their missing second pr
 through the same flow. The resident's person data travels with the pending visit and the
 visitor; the account then stores its own copy. Impatient people get `ceil(0.6 x base)` patience at counters and loan desks.
 
-Each account stores its own integer mood from 0 to 100, starting at 70. Serving a holder within
+Each account stores its own integer mood from 0 to 100, starting at 70. Serving an account holder within
 five minutes adds 5, serving after more than ten minutes subtracts 5, giving up or being turned
 away on arrival (including a full queue) or being unserved at closing subtracts 25, and a refused
 withdrawal or closure for short vault cash subtracts 40 instead of any served change. Loyal
@@ -857,8 +860,9 @@ their day passes or their loan leaves the book. New applicants are assessed on t
 truth through the officer's ordinary accuracy — there is no group rejection rule — and while a
 rumour is still unproven each applicant from the group has a `rumourAssessmentWorsenChance` of
 being assessed one band worse than drawn, officer caution before anything is certain. Savers in
-the group withdraw more for 14 days: `saverWithdrawalChanceMultiplier` on the withdrawal-or-deposit
-choice and `saverWithdrawalSizeMultiplier` on the amount. The shock tips the town's mood once —
+the group make more and larger big withdrawals for 14 days through the money-visit planner below
+(`shockWithdrawalChanceMultiplier` and `shockWithdrawalSizeMultiplier` in `RESIDENT_MONEY_RULES`),
+and the group's pay drops by `shockPayCut` while the shock is in force. The shock tips the town's mood once —
 strong or steady to soft, soft to slump — and the ordinary economy cycle carries it from there.
 A shock costs the bank no trust by itself; fear moves only through the existing bank-run rules
 if cash trouble follows. The game controller pauses on the rumour and shock events with cards
@@ -868,11 +872,37 @@ live rumour or shock with its age; a faded rumour leaves only the short notice. 
 45 adds the state without migration — a save must not carry a rumour and a shock at once, nor a
 livelihood outside the four groups.
 
+`wages.ts` is where residents' money comes from and goes, all of it derived rather than stored:
+pay size is `RESIDENT_MONEY_RULES.basePayPence` by livelihood scaled by the resident's hidden
+means, its variation a stateless hash of the world seed, the resident and the pay period
+(`unitHash`, which draws no stream and so never perturbs any other randomness), and the schedule
+the real calendar in `time.ts` — trades and shops weekly on Friday, public jobs and farming on
+the last calendar day of the month, with farming pay seasonal by month. Nothing per-resident is
+kept in the world: the only new state is `world.moneyFlows`, the cumulative category totals the
+measurement harness and the tests read back. `processResidentMoneyMidnight` runs in the midnight
+pipeline before loan repayments, so a Friday's pay can cover a Friday-night repayment: wages land
+in current accounts by transfer (labelled `Wages: <livelihood>` in the ledger for the business
+banking to come), payday standing orders sweep the balance above a buffer into savings — sized by
+the personality's saving share and tilted by `savingsRateFactor`, which carries over the old
+price tilt so a rate below Castlegate's leaks part of the order out of the bank — and card
+spending and bills leave daily, capped by the balance and by what reserves can settle, never
+taking an account below zero. `planMoneyVisits` then plans the night's counter visits, each with
+its reason in its kind: `cash-payin` on payday for the cash share of pay, `cash-draw` for the
+week's cash spending clustered on payday and the two days after for weekly-paid residents (the
+exact day a stable per-resident hash, so the whole town does not queue at once) and on the 2nd
+and 17th for monthly-paid ones, and `savings-withdrawal` as a rare large purchase — the only
+randomness-free withdrawal traffic savings accounts see now. Loan proceeds land in the current
+account when there is one; nightly repayments in `loans.ts` debit the borrower's current account
+first and count the uncovered rest as a shortfall while the loan still progresses in full, and
+`rivalLending.ts` mirrors this for Castlegate loans to your customers, draining their account
+here and the reserves with it. `SAVE_VERSION` 50 adds the money-flow totals and the new visit
+kinds without migration.
+
 Joiner and leaver visits are saved as product-tagged pending visits. Spawning is bank-wide rather
-than per branch: loan applicants appear only while personal loans are enabled, routine visits are
-generated once per tick, routine visits are skipped for leaving accounts, and a visit chooses an
-opened branch with the world PRNG. Unopened branches receive no joiners, leavers, routine visits
-or loan applicants. Joiners are restricted to opened branches with usable vaults. Routine visits
+than per branch: loan applicants appear only while personal loans are enabled, money visits are
+planned once at midnight, and a visit chooses an opened branch with the world PRNG. Unopened
+branches receive no joiners, leavers, money visits or loan applicants. Joiners are restricted to
+opened branches with usable vaults. Money visits
 and part moves also skip accounts that already have a customer in a branch — one visit per
 account at a time — but leaver and collection visits do not, so overlaps remain possible and the
 counter is where correctness lives: `completeCustomerTransaction` never pays more than the

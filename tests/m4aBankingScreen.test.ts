@@ -82,28 +82,24 @@ describe('M4a banking screen helpers', () => {
           waitedTicks: 3,
           transactionType: 'withdraw',
           transactionAmount: toMoney(12_345),
-          visitType: 'holder',
+          visitType: 'savings-withdrawal',
           product: 'savings',
           person: { name: 'Alice Baker', personality: 'impatient', livelihood: 'trades-and-works' },
         },
         'unhappy',
       ),
-    ).toBe(
-      'Alice Baker — impatient — unhappy\nqueuing 3 min\nWithdrawing £123.45 from a savings account',
-    );
+    ).toBe('Alice Baker — impatient — unhappy\nqueuing 3 min\nWithdrawing £123.45 from savings');
     expect(
       customerHoverText({
         status: 'walking-in',
         waitedTicks: 0,
         transactionType: 'close',
         transactionAmount: toMoney(10_000),
-        visitType: 'holder',
+        visitType: 'leaver',
         product: 'savings',
         person: { name: 'Alice Baker', personality: 'impatient', livelihood: 'trades-and-works' },
       }),
-    ).toBe(
-      'Alice Baker — impatient\nwalking in\nClosing a savings account and withdrawing £100.00',
-    );
+    ).toBe('Alice Baker — impatient\nwalking in\nMoving to Castlegate from a savings account');
     expect(
       customerHoverText({
         status: 'walking-in',

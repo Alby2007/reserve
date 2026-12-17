@@ -54,19 +54,24 @@ import { buildPaceBank } from '../scripts/paceBank.ts';
 // in place — every capture point moves again. Re-captured with exactly this
 // scenario and stripping pipeline; still within-version regression pins.
 // within-version regression pins, not cross-version evidence.
+// Resident-money milestone: wages, spending, standing orders and reasoned
+// counter visits replace the random holder traffic, so every capture point
+// moves — the midnight money movement and the new visit mix reseat every
+// downstream draw from day 1. Re-captured with exactly this scenario and
+// stripping pipeline; still within-version regression pins.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  'edge-of-town:day1': 'ac120659b426c33e',
-  'edge-of-town:day2': 'a26d454b3fea37b6',
-  'edge-of-town:day3': '4b3608dc2464336b',
-  'edge-of-town:day4': '8215b09b44ee2b0b',
-  'edge-of-town:day5': '196f340ae4d1e2c7',
-  'edge-of-town:day6': '354066fc098799ef',
-  'high-street:day1': 'c3a273ea257f5b25',
-  'high-street:day2': 'dcb662866705ed45',
-  'high-street:day3': '6c62e99923a8a829',
-  'high-street:day4': '94a3aa518318e4fd',
-  'high-street:day5': 'fe16296361678290',
-  'high-street:day6': '36f611ec93d005ec',
+  'edge-of-town:day1': '7609cf8c990f2451',
+  'edge-of-town:day2': '07cf3157d183d769',
+  'edge-of-town:day3': '82169c5d592f7517',
+  'edge-of-town:day4': '71c864bbdc449bca',
+  'edge-of-town:day5': '318a04907e7e6b66',
+  'edge-of-town:day6': 'f847af7d53c708a6',
+  'high-street:day1': '411c2f3129a10da2',
+  'high-street:day2': '1034f96a904495c5',
+  'high-street:day3': 'da1394644780bd68',
+  'high-street:day4': '508b36acd5918890',
+  'high-street:day5': '2054e80a61ef6396',
+  'high-street:day6': '8d4694a3c1175c5c',
 };
 
 function send(world: World, command: Command): SimEvent[] {

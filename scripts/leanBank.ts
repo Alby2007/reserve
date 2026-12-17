@@ -1,4 +1,5 @@
 import {
+  serialise,
   BANK_RUN_RULES,
   LIVELIHOOD_SHOCK_RULES,
   RIVAL_RULES,
@@ -102,6 +103,44 @@ interface DaySnapshot {
 }
 
 interface RunResult {
+  /** Standing-cash-rule orders in the run, counted as 'Cash order delivery'
+   *  ledger transactions — the measure-4 evidence that the rule still fires. */
+  cashOrderCount: number;
+  /** Counter visits spawned per day, keyed by visit type — 'holder' on main,
+   *  the reasoned kinds after wages and spending. Joiner/leaver/collection/
+   *  part-move/loan appear under their own keys in both. */
+  dailyVisits: Array<{ day: number; byType: Record<string, number> }>;
+  /** Per-day customer-figure series the cash and teller measurements read:
+   *  pence paid in and out over the counter, bookings and limit-capped
+   *  withdrawals, and service outcomes. */
+  dailyCash: Array<{
+    day: number;
+    paidInPence: number;
+    withdrawnPence: number;
+    booked: number;
+    limited: number;
+    refused: number;
+    served: number;
+    gaveUp: number;
+    unserved: number;
+  }>;
+  /** Ledger balances at each sample day, for per-window income/cost rates. */
+  ledgerSnaps: Record<
+    number,
+    {
+      reserveInterestPence: number;
+      currentFeesPence: number;
+      savingsInterestPence: number;
+      wagesPence: number;
+      tellerCount: number;
+      officerCount: number;
+    }
+  >;
+  /** Resident money-flow tallies at the end, where the sim has them. */
+  moneyFlows: Record<string, unknown> | null;
+  stepMsPerDay: number;
+  saveBytesDay9: number;
+  saveBytesDay60: number;
   seed: number;
   closedDay: number | null;
   administrationDay: number | null;
@@ -695,6 +734,15 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     truth: string | null;
   }> = [];
   const seenRivalApplicationIds = new Set<string>();
+  const dailyVisits: Array<{ day: number; byType: Record<string, number> }> = [];
+  const dailyCash: RunResult['dailyCash'] = [];
+  const ledgerSnaps: RunResult['ledgerSnaps'] = {};
+  const seenCustomerIds = new Set<string>();
+  const visitsToday: Record<string, number> = {};
+  let visitsDay = 0;
+  const runStartMs = Date.now();
+  let saveBytesDay9 = 0;
+  let saveBytesDay60 = 0;
   const dailyAdvertisedLowBps: Array<{ day: number; yours: number; castlegate: number }> = [];
   const dailyRivalSavings: Array<{
     day: number;
@@ -1018,13 +1066,56 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
       closures.amountPence +=
         world.town.depositMovementToday.savings.closedPence +
         world.town.depositMovementToday.current.closedPence;
+      const figures = world.customerFiguresToday;
+      dailyCash.push({
+        day: time.day,
+        paidInPence: figures.paidIn,
+        withdrawnPence: figures.withdrawn,
+        booked: figures.withdrawalsBooked,
+        limited: figures.withdrawalsLimited,
+        refused: figures.withdrawalsRefused,
+        served: figures.withdrawalsServed,
+        gaveUp: figures.gaveUp,
+        unserved: figures.unservedAtClosing,
+      });
     }
     if (time.minuteOfDay === 8 * 60 && time.day !== lastMaintenanceDay.value) {
       officerActivated = maintainMorning(world, config, officerActivated);
       lastMaintenanceDay.value = time.day;
     }
+    // Visit counting: a customer appears in exactly one branch's list from
+    // walking-in until they leave, so first sight of an id is its arrival.
+    if (time.day !== visitsDay) {
+      if (visitsDay !== 0) dailyVisits.push({ day: visitsDay, byType: { ...visitsToday } });
+      for (const key of Object.keys(visitsToday)) delete visitsToday[key];
+      visitsDay = time.day;
+      seenCustomerIds.clear();
+    }
+    for (const branch of world.branches) {
+      for (const customer of branch.customers) {
+        if (seenCustomerIds.has(customer.id)) continue;
+        seenCustomerIds.add(customer.id);
+        visitsToday[customer.visitType] = (visitsToday[customer.visitType] ?? 0) + 1;
+      }
+    }
     const sampleDay = sampleTicks.get(world.tick);
-    if (sampleDay !== undefined) snapshots[sampleDay] = snapshot(world);
+    if (sampleDay !== undefined) {
+      snapshots[sampleDay] = snapshot(world);
+      ledgerSnaps[sampleDay] = {
+        reserveInterestPence: -ledgerBalance(world, ACCOUNT_IDS.interestIncome),
+        currentFeesPence: -ledgerBalance(world, ACCOUNT_IDS.feeIncome),
+        savingsInterestPence: ledgerBalance(world, ACCOUNT_IDS.interestExpense),
+        wagesPence: ledgerBalance(world, ACCOUNT_IDS.wages),
+        tellerCount: activeStaffCount(world, 'teller'),
+        officerCount: activeStaffCount(world, 'loan-officer'),
+      };
+    }
+    if (time.day === 9 && time.minuteOfDay === 0 && saveBytesDay9 === 0) {
+      saveBytesDay9 = serialise(world).length;
+    }
+    if (time.day === 60 && time.minuteOfDay === 0 && saveBytesDay60 === 0) {
+      saveBytesDay60 = serialise(world).length;
+    }
     if (closedDay !== null || administrationDay !== null) break;
   }
 
@@ -1042,7 +1133,21 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   for (const count of nameCounts.values()) {
     if (count > 1) duplicateNames += 1;
   }
+  if (visitsDay !== 0) dailyVisits.push({ day: visitsDay, byType: { ...visitsToday } });
+  const moneyFlows =
+    (world as unknown as { moneyFlows?: Record<string, unknown> }).moneyFlows ?? null;
+  const cashOrderCount = world.ledger.transactions.filter(
+    (transaction) => transaction.description === 'Cash order delivery',
+  ).length;
   return {
+    cashOrderCount,
+    dailyVisits,
+    dailyCash,
+    ledgerSnaps,
+    moneyFlows,
+    stepMsPerDay: (Date.now() - runStartMs) / Math.max(world.tick / 1440, 1),
+    saveBytesDay9,
+    saveBytesDay60,
     seed,
     closedDay,
     administrationDay,
