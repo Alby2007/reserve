@@ -84,12 +84,6 @@ interface HarnessConfig {
   current: boolean;
   strictness: Strictness | null;
   /** Probe: switch strictness to strict while a rumour or shock is active,
-    ocRunsOff: false,
-    ocOpenDays: 7,
-    ocSingleStaff: false,
-    ocMissedFeePence: 0,
-    ocFeeInChoice: false,
-    currentFeePence: null,
    * back to the base strictness when the town is calm — what a careful human
    * player does with the controls that already exist. */
   adaptShocks: boolean;
@@ -435,6 +429,7 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     ocSingleStaff: false,
     ocMissedFeePence: 0,
     ocFeeInChoice: false,
+    currentFeePence: null,
     current: false,
     strictness: null,
     adaptShocks: false,
