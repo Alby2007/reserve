@@ -37,6 +37,7 @@ import {
   oneClockDefaultChanceScale,
   ONE_CLOCK_TERM_MONTH_CHOICES,
   ONE_CLOCK_AFFORDABILITY_SHARE,
+  ONE_CLOCK_LEVERS,
 } from './oneClock.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import {
@@ -355,6 +356,19 @@ export function decideLoanApplication(
       : {}),
   };
   world.loans.push(loan);
+  if (oneClockEconomy() && ONE_CLOCK_LEVERS.arrangementFeeBps > 0) {
+    // Measurement lever: an upfront arrangement fee netted from the
+    // proceeds. The loan books at full principal; the fee returns to
+    // reserves as income in the same minute, so the bank parts with
+    // principal-minus-fee of cash. Balanced: reserves +fee, income -fee.
+    const feePence = Math.floor((amount * ONE_CLOCK_LEVERS.arrangementFeeBps) / 10_000);
+    if (feePence > 0) {
+      postTransaction(world.ledger, world.tick, `Arrangement fee ${loan.id}`, [
+        { accountId: ACCOUNT_IDS.reserves, amount: toMoney(feePence) },
+        { accountId: ACCOUNT_IDS.feeIncome, amount: toMoney(0 - feePence) },
+      ]);
+    }
+  }
   // The season's lending evidence for Castlegate's loan-rate review: only
   // the poaching margin counts, so a Castlegate customer borrowing here is
   // tallied against the society and a home borrower is unremarkable.

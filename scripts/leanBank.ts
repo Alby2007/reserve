@@ -1,6 +1,7 @@
 import {
   serialise,
   setOneClockEconomy,
+  ONE_CLOCK_LEVERS,
   BANK_RUN_RULES,
   LIVELIHOOD_SHOCK_RULES,
   RIVAL_RULES,
@@ -69,6 +70,11 @@ interface HarnessConfig {
   /** Prototype switch: run the one-clock economy. Only meaningful on the
    *  prototype branch where the sim exports the flag; off everywhere else. */
   oneClock: boolean;
+  ocFeeBps: number;
+  ocTellerWageScale: number;
+  ocOfficerWageScale: number;
+  ocBorrowScale: number;
+  ocSavingsScale: number;
   current: boolean;
   strictness: Strictness | null;
   /** Probe: switch strictness to strict while a rumour or shock is active,
@@ -339,6 +345,11 @@ function usage(): string {
     '  --current on|off             build/enable current accounts (default off)',
     '  --horizon-days N             measurement horizon in days (default 120)',
     '  --one-clock on|off           prototype: the one-clock economy (default off)',
+    '  --oc-fee-bps N               one-clock lever: arrangement fee bps of principal',
+    '  --oc-teller-wage-scale X     one-clock lever: teller wage multiplier',
+    '  --oc-officer-wage-scale X    one-clock lever: loan officer wage multiplier',
+    '  --oc-borrow-scale X          one-clock lever: borrower participation multiplier',
+    '  --oc-savings-scale X         one-clock lever: first-deposit size multiplier',
     '  --strictness strict|normal|loose',
     '  --adapt-shocks on|off      strict while a rumour or shock is active (probe)',
     '  --adapt-rival on|off       match Castlegate rate rises above the own target (probe)',
@@ -390,6 +401,11 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     cashMode: 'manual',
     horizonDays: DEFAULT_HORIZON_DAY,
     oneClock: false,
+    ocFeeBps: 0,
+    ocTellerWageScale: 1,
+    ocOfficerWageScale: 1,
+    ocBorrowScale: 1,
+    ocSavingsScale: 1,
     current: false,
     strictness: null,
     adaptShocks: false,
@@ -479,6 +495,16 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     } else if (arg === '--one-clock') {
       if (value !== 'on' && value !== 'off') throw new Error('--one-clock must be on or off');
       config.oneClock = value === 'on';
+    } else if (arg === '--oc-fee-bps') {
+      config.ocFeeBps = parseInteger(value, arg);
+    } else if (arg === '--oc-teller-wage-scale') {
+      config.ocTellerWageScale = Number(value);
+    } else if (arg === '--oc-officer-wage-scale') {
+      config.ocOfficerWageScale = Number(value);
+    } else if (arg === '--oc-borrow-scale') {
+      config.ocBorrowScale = Number(value);
+    } else if (arg === '--oc-savings-scale') {
+      config.ocSavingsScale = Number(value);
     } else if (arg === '--current') {
       if (value !== 'on' && value !== 'off') throw new Error('--current must be on or off');
       config.current = value === 'on';
@@ -1402,6 +1428,11 @@ const config = parseArgs(process.argv.slice(2));
 // world exists. Off by default; the default game's determinism is untouched.
 if (config.oneClock) {
   setOneClockEconomy(true);
+  ONE_CLOCK_LEVERS.arrangementFeeBps = config.ocFeeBps;
+  ONE_CLOCK_LEVERS.tellerWageScale = config.ocTellerWageScale;
+  ONE_CLOCK_LEVERS.officerWageScale = config.ocOfficerWageScale;
+  ONE_CLOCK_LEVERS.borrowShareScale = config.ocBorrowScale;
+  ONE_CLOCK_LEVERS.savingsScale = config.ocSavingsScale;
 }
 // Tuning overrides mutate the module-level rules for this process only; nothing
 // in normal play ever does this. Keys that are not part of BANK_RUN_RULES are

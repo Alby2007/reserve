@@ -21,6 +21,7 @@ import {
   BORROWER_REFRESH_CHANCE_CAP,
   STARTING_TRUST,
 } from './constants.js';
+import { oneClockEconomy, ONE_CLOCK_LEVERS } from './oneClock.js';
 import { localEconomyBorrowerGrowthFactor, type LocalEconomyCondition } from './localEconomy.js';
 import { trustAppealFactor } from './trust.js';
 import { TOWN_LIVELIHOOD_MIXES, type LivelihoodMix } from './livelihoods.js';
@@ -167,7 +168,8 @@ function drawResident(
     rateThresholdBps,
     creditworthiness,
     means: drawMeans(creditPrng, creditworthiness),
-    wouldEverBorrow: nextPrng(prng) < borrowShare,
+    wouldEverBorrow:
+      nextPrng(prng) < borrowShare * (oneClockEconomy() ? ONE_CLOCK_LEVERS.borrowShareScale : 1),
     bank: 'castlegate',
     assessments: [],
     creditOutcomes: [],
@@ -462,7 +464,9 @@ function drawArrivingResident(
     rateThresholdBps,
     creditworthiness,
     means: drawMeans(arrivalPrng, creditworthiness),
-    wouldEverBorrow: nextPrng(arrivalPrng) < borrowShare,
+    wouldEverBorrow:
+      nextPrng(arrivalPrng) <
+      borrowShare * (oneClockEconomy() ? ONE_CLOCK_LEVERS.borrowShareScale : 1),
     bank: 'castlegate',
     assessments: [],
     creditOutcomes: [],

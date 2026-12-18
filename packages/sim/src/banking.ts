@@ -8,7 +8,7 @@ import {
   EMERGENCY_BORROWING_PENALTY_BPS,
   VAULT_CAPACITY_PER_SAFE_PENCE,
 } from './constants.js';
-import { interestYearDays } from './oneClock.js';
+import { interestYearDays, oneClockEconomy, ONE_CLOCK_LEVERS } from './oneClock.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
 import { noteMissedWithdrawal } from './insolvency.js';
 import { noteRegulatorDeposit } from './regulator.js';
@@ -736,6 +736,8 @@ export function completeCustomerTransaction(
 
 export function firstDepositAmount(world: World, product: DepositProduct): Money {
   const minimum = product === 'savings' ? MIN_FIRST_DEPOSIT_PENCE : MIN_CURRENT_FIRST_DEPOSIT_PENCE;
-  const span = product === 'savings' ? FIRST_DEPOSIT_SPAN_PENCE : CURRENT_FIRST_DEPOSIT_SPAN_PENCE;
+  const span =
+    (product === 'savings' ? FIRST_DEPOSIT_SPAN_PENCE : CURRENT_FIRST_DEPOSIT_SPAN_PENCE) *
+    (oneClockEconomy() ? ONE_CLOCK_LEVERS.savingsScale : 1);
   return toMoney(minimum + Math.floor(nextPrng(world.prng) * span));
 }

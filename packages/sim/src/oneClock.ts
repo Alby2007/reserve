@@ -48,3 +48,24 @@ export const ONE_CLOCK_AFFORDABILITY_SHARE = 0.35;
 export function oneClockDefaultChanceScale(termMonths: number): number {
   return termMonths / 24;
 }
+
+/** Measurement levers for the study, mutable process-wide so the harness can
+ * set them once per run like the rules overrides. Every default is the
+ * no-op value; nothing reads them when the flag is off. They exist to answer
+ * "what would it take", never to ship. */
+export const ONE_CLOCK_LEVERS = {
+  /** Upfront arrangement fee in basis points of principal, netted from the
+   * proceeds at creation: the bank disburses the full amount and the fee
+   * returns to reserves as income the same minute. */
+  arrangementFeeBps: 0,
+  /** Multipliers on the teller and loan-officer daily wage bases — the
+   * "how many staff does a small town need, paid what" lever. */
+  tellerWageScale: 1,
+  officerWageScale: 1,
+  /** Multiplier on the share of townsfolk who would ever borrow — the
+   * borrower-participation lever. */
+  borrowShareScale: 1,
+  /** Multiplier on first-deposit sizes — the savings-held-per-resident
+   * lever. */
+  savingsScale: 1,
+};

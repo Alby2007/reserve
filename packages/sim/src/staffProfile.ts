@@ -4,6 +4,7 @@ import {
   STAFF_RARITY_WEIGHT_BPS,
   TELLER_DAILY_WAGE_PENCE,
 } from './constants.js';
+import { oneClockEconomy, ONE_CLOCK_LEVERS } from './oneClock.js';
 import { toMoney, type Money } from './money.js';
 import { nextPrng, type PrngState } from './prng.js';
 export type StaffRole = 'teller' | 'loan-officer';
@@ -202,7 +203,14 @@ export function staffWagePence(role: StaffRole, profile: StaffProfile): Money {
   // stat factor: 1 + 0.004 x (average - 50). Using the two-stat total avoids
   // fractional basis points: 20bps x (total - 100) is exactly the same curve.
   const statFactorBps = 10_000 + 20 * (ratingTotal - 100);
-  const base = role === 'teller' ? TELLER_DAILY_WAGE_PENCE : LOAN_OFFICER_DAILY_WAGE_PENCE;
+  let base = role === 'teller' ? TELLER_DAILY_WAGE_PENCE : LOAN_OFFICER_DAILY_WAGE_PENCE;
+  if (oneClockEconomy()) {
+    // Measurement lever: scaled wages for the small-town staffing question.
+    base = Math.round(
+      base *
+        (role === 'teller' ? ONE_CLOCK_LEVERS.tellerWageScale : ONE_CLOCK_LEVERS.officerWageScale),
+    );
+  }
   return toMoney(Math.round((base * rarityMultiplierBps * statFactorBps) / 100_000_000));
 }
 
