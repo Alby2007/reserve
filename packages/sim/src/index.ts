@@ -445,6 +445,13 @@ export {
   unlentDepositStoragePence,
 } from './depositSelectors.js';
 export { getInsolvencyStatus } from './insolvency.js';
+export {
+  setOneClockEconomy,
+  oneClockEconomy,
+  interestYearDays,
+  ONE_CLOCK_TERM_MONTH_CHOICES,
+  ONE_CLOCK_AFFORDABILITY_SHARE,
+} from './oneClock.js';
 export type { InsolvencyStatus } from './insolvency.js';
 export { getRegulatorStatus } from './regulator.js';
 export type { RegulatorStatus } from './regulator.js';

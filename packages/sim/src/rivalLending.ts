@@ -26,10 +26,18 @@ import {
   BORROWER_RATE_REFUSAL_COOLING_OFF_DAYS,
   LIVELIHOOD_SHOCK_RULES,
   LOAN_APPLICATION_HISTORY_LIMIT,
+  LOAN_AMOUNT_STEP_PENCE,
   LOAN_MAX_AMOUNT_PENCE,
   LOAN_TERM_CHOICES_DAYS,
 } from './constants.js';
-import { effectiveCreditworthiness, worsenBand } from './livelihoods.js';
+import {
+  oneClockEconomy,
+  oneClockTermDays,
+  oneClockDefaultChanceScale,
+  ONE_CLOCK_TERM_MONTH_CHOICES,
+  ONE_CLOCK_AFFORDABILITY_SHARE,
+} from './oneClock.js';
+import { effectiveCreditworthiness, worsenBand, type Livelihood } from './livelihoods.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import { localEconomyDefaultFactor } from './localEconomy.js';
 import { defaultChance, loanNightDefaultChance, populationAskPence } from './loans.js';
@@ -37,7 +45,12 @@ import { toMoney, type Money } from './money.js';
 import { nextPrng } from './prng.js';
 import { noteAssessed, noteLoanDefaulted, noteLoanRepaid, type Resident } from './residents.js';
 import type { RivalLoan, RivalLoanApplication } from './rival.js';
-import { rivalLoanDailyInterestPence } from './wages.js';
+import {
+  averagePeriodPayPence,
+  isPayday,
+  payCadence,
+  rivalLoanDailyInterestPence,
+} from './wages.js';
 import { worldTimeAtTick } from './time.js';
 import { getReservesBalance, type World } from './world.js';
 
@@ -64,8 +77,14 @@ export function decideRivalLoanApplication(world: World, resident: Resident): Ri
   const requestedAmount = toMoney(
     populationAskPence(resident, world.localEconomy.condition, askUnit),
   );
-  const termDays =
-    LOAN_TERM_CHOICES_DAYS[Math.floor(nextPrng(prng) * LOAN_TERM_CHOICES_DAYS.length)] ?? 28;
+  const termIndex = Math.floor(
+    nextPrng(prng) *
+      (oneClockEconomy() ? ONE_CLOCK_TERM_MONTH_CHOICES.length : LOAN_TERM_CHOICES_DAYS.length),
+  );
+  const termMonths = oneClockEconomy() ? (ONE_CLOCK_TERM_MONTH_CHOICES[termIndex] ?? 12) : 0;
+  const termDays = oneClockEconomy()
+    ? oneClockTermDays(termMonths)
+    : (LOAN_TERM_CHOICES_DAYS[termIndex] ?? 28);
   const truth = resident.creditworthiness;
   const assessmentTruth = effectiveCreditworthiness(
     truth,
@@ -99,7 +118,7 @@ export function decideRivalLoanApplication(world: World, resident: Resident): Ri
   // The cap is the player's default cap per band — flat at the loan maximum —
   // never the player's current caps: the society does not follow the
   // player's policy.
-  const amount = toMoney(Math.min(requestedAmount, LOAN_MAX_AMOUNT_PENCE));
+  let amount = toMoney(Math.min(requestedAmount, LOAN_MAX_AMOUNT_PENCE));
   if (decisionRisk === 'high') {
     result = 'declined';
     reason = 'risk';
@@ -107,6 +126,19 @@ export function decideRivalLoanApplication(world: World, resident: Resident): Ri
   } else {
     band = decisionRisk;
     rateBps = world.town.rivalLoanRatesBps[band];
+    if (oneClockEconomy()) {
+      // The same affordability rule as the player's bank: the society lends
+      // in the same economy to the same pay packets.
+      const monthlyPay =
+        payCadence(resident.person.livelihood) === 'weekly'
+          ? (averagePeriodPayPence(resident) * 52) / 12
+          : averagePeriodPayPence(resident);
+      const cap = ONE_CLOCK_AFFORDABILITY_SHARE * monthlyPay;
+      const perUnit = 1 / termMonths + rateBps / (10_000 * 12);
+      const affordable =
+        Math.floor(cap / perUnit / LOAN_AMOUNT_STEP_PENCE) * LOAN_AMOUNT_STEP_PENCE;
+      amount = toMoney(Math.max(0, Math.min(amount, affordable)));
+    }
     const effectiveThreshold = effectiveRateThresholdBps(truth, resident.rateThresholdBps);
     if (rateBps > effectiveThreshold) {
       result = 'declined-terms';
@@ -116,6 +148,10 @@ export function decideRivalLoanApplication(world: World, resident: Resident): Ri
     }
   }
 
+  if (result === 'approved' && amount <= 0) {
+    result = 'declined-terms';
+    reason = 'rate';
+  }
   const application: RivalLoanApplication = {
     id: `castlegate-loan-${rival.nextLoanNumber}`,
     day,
@@ -137,6 +173,8 @@ export function decideRivalLoanApplication(world: World, resident: Resident): Ri
 
   const stressValue = nextPrng(prng);
   const troubleDayOfTerm = 1 + Math.floor(nextPrng(prng) * termDays);
+  const rawChance =
+    (defaultChance(truth) * toleranceDefaultFactorBps(resident.rateThresholdBps)) / 10_000;
   const loan: RivalLoan = {
     id: application.id,
     borrowerId: resident.id,
@@ -148,10 +186,19 @@ export function decideRivalLoanApplication(world: World, resident: Resident): Ri
     approvedDay: day,
     stressValue,
     troubleDayOfTerm,
-    baseDefaultChance:
-      (defaultChance(truth) * toleranceDefaultFactorBps(resident.rateThresholdBps)) / 10_000,
+    baseDefaultChance: oneClockEconomy()
+      ? rawChance * oneClockDefaultChanceScale(termMonths)
+      : rawChance,
     daysElapsed: 0,
     principalRepaid: toMoney(0),
+    ...(oneClockEconomy()
+      ? {
+          termMonths,
+          instalmentsPaid: 0,
+          nextInstalmentDay: rivalFirstInstalmentDay(resident, day),
+          unpaidInterestPence: toMoney(0),
+        }
+      : {}),
   };
   rival.loans.push(loan);
   // The season's lending evidence: only the poaching margin counts. A
@@ -173,6 +220,20 @@ export function decideRivalLoanApplication(world: World, resident: Resident): Ri
  * loan simply ends; a repayment to term records the repaid outcome and the
  * ordinary cooling-off, exactly as with the player.
  */
+
+/** Prototype instalment scheduling for the society, mirroring the player's:
+ * the borrower's first payday on or after thirty days out. */
+function rivalFirstInstalmentDay(
+  resident: { person: { livelihood: Livelihood } },
+  fromDay: number,
+): number {
+  const month = fromDay + 30;
+  for (let day = month; day < month + 8; day += 1) {
+    if (isPayday(resident.person.livelihood, day)) return day;
+  }
+  return month;
+}
+
 export function processRivalLoansMidnight(world: World): void {
   const rival = world.town.rival;
   const day = worldTimeAtTick(world.tick).day;
@@ -194,17 +255,34 @@ export function processRivalLoansMidnight(world: World): void {
       rival.loans = rival.loans.filter((candidate) => candidate.id !== loan.id);
       continue;
     }
-    const finalDay = loan.daysElapsed >= loan.termDays;
-    const principal = finalDay
-      ? toMoney(loan.amount - loan.principalRepaid)
-      : toMoney(Math.floor(loan.amount / loan.termDays));
+    const monthly = oneClockEconomy() && loan.termMonths !== undefined;
+    if (monthly) {
+      loan.unpaidInterestPence = toMoney(
+        (loan.unpaidInterestPence ?? 0) +
+          rivalLoanDailyInterestPence(loan.outstanding, loan.rateBps),
+      );
+    }
+    const finalDay = monthly
+      ? (loan.instalmentsPaid ?? 0) >= (loan.termMonths ?? 1) - 1
+      : loan.daysElapsed >= loan.termDays;
+    const principal = monthly
+      ? finalDay
+        ? toMoney(loan.amount - loan.principalRepaid)
+        : toMoney(Math.floor(loan.amount / (loan.termMonths ?? 1)))
+      : finalDay
+        ? toMoney(loan.amount - loan.principalRepaid)
+        : toMoney(Math.floor(loan.amount / loan.termDays));
+    const dueToday = monthly ? loan.nextInstalmentDay === day : true;
+    if (monthly && !dueToday) continue;
     // A Castlegate loan to your customer drains your bank: the day's
     // repayment — principal plus a day's interest — leaves their current
     // account here and the reserves with it. What the account cannot cover
     // simply does not reach Castlegate today; the society does not chase it,
     // because defaults come from the existing model, not missed payments.
     const borrower = world.town.residents.find((resident) => resident.id === loan.borrowerId);
-    const due = principal + rivalLoanDailyInterestPence(loan.outstanding, loan.rateBps);
+    const due = monthly
+      ? principal + (loan.unpaidInterestPence ?? 0)
+      : principal + rivalLoanDailyInterestPence(loan.outstanding, loan.rateBps);
     if (borrower !== undefined && borrower.bank === 'you') {
       const account = world.savingsAccounts.find(
         (candidate) => candidate.residentId === borrower.id && candidate.product === 'current',
@@ -231,6 +309,13 @@ export function processRivalLoansMidnight(world: World): void {
     }
     loan.outstanding = toMoney(loan.outstanding - principal);
     loan.principalRepaid = toMoney(loan.principalRepaid + principal);
+    if (monthly) {
+      loan.unpaidInterestPence = toMoney(0);
+      loan.instalmentsPaid = (loan.instalmentsPaid ?? 0) + 1;
+      if (borrower !== undefined) {
+        loan.nextInstalmentDay = rivalFirstInstalmentDay(borrower, day);
+      }
+    }
     if (finalDay) {
       noteLoanRepaid(world, loan.borrowerId, 'castlegate');
       rival.loans = rival.loans.filter((candidate) => candidate.id !== loan.id);

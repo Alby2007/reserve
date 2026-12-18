@@ -101,6 +101,8 @@ MINUTES_PER_TICK
 MIN_COUNTER_CASH_CAPACITY_PENCE
 MIN_LOAN_RATE_BPS
 MONEY_FIGURES_HISTORY_DAYS
+ONE_CLOCK_AFFORDABILITY_SHARE
+ONE_CLOCK_TERM_MONTH_CHOICES
 PERSONALITIES
 PLOT_DEFINITIONS
 PLOT_IDS
@@ -156,13 +158,13 @@ WALL_COST_PENCE
 addTestBranch
 applyCommand
 applyLoanReviewMove
+autoCashBandPence
 averageDepositRateBps
 averagePeriodPayPence
 baselineStaffProfile
 borrowFlagGrowthChance
 breakageNoun
 brokenWorkstations
-autoCashBandPence
 busyDayWithdrawalsPence
 calculateNetRecovery
 calendarParts
@@ -279,6 +281,7 @@ getYourMoneyBalance
 hasDefaultedWith
 hasUsableVault
 hashWorld
+interestYearDays
 isBankTrading
 isBranchTrading
 isInBounds
@@ -318,6 +321,7 @@ noteAssessed
 noteBadNews
 noteLoanDefaulted
 noteLoanRepaid
+oneClockEconomy
 overflowTripAmount
 payCadence
 payForDay
@@ -361,6 +365,7 @@ savingsRateFactor
 scalePatienceTicks
 scaleStaffDurationTicks
 serialise
+setOneClockEconomy
 shockCoversDay
 staffDailyWage
 staffWagePence
@@ -403,8 +408,8 @@ type CashRushOrderCommand
 type CashSavingPlan
 type CashSetDailyLimitCommand
 type CashSetNoticeThresholdCommand
-type CashUseAutoCommand
 type CashSetPolicyCommand
+type CashUseAutoCommand
 type Command
 type CommandAcceptedEvent
 type CommandLogEntry

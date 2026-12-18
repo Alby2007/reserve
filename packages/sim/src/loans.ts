@@ -11,7 +11,6 @@ import {
 import { findResident, noteAssessed, noteLoanDefaulted, noteLoanRepaid } from './residents.js';
 import {
   BORROWER_RATE_REFUSAL_COOLING_OFF_DAYS,
-  INTEREST_DENOMINATOR,
   LOAN_AMOUNT_STEP_PENCE,
   LOAN_AMOUNT_STEPS,
   LOAN_APPLICATION_HISTORY_LIMIT,
@@ -31,12 +30,22 @@ import {
   LOAN_RECOVERY_ZERO_NOISE_THRESHOLD,
   LOAN_TERM_CHOICES_DAYS,
 } from './constants.js';
+import {
+  interestYearDays,
+  oneClockEconomy,
+  oneClockTermDays,
+  oneClockDefaultChanceScale,
+  ONE_CLOCK_TERM_MONTH_CHOICES,
+  ONE_CLOCK_AFFORDABILITY_SHARE,
+} from './oneClock.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
 import {
   effectiveCreditworthiness,
   shockHighDefaultMultiplier,
   worsenBand,
+  type Livelihood,
 } from './livelihoods.js';
+import { averagePeriodPayPence, isPayday, payCadence } from './wages.js';
 import { LIVELIHOOD_SHOCK_RULES } from './constants.js';
 import {
   localEconomyDefaultFactor,
@@ -124,8 +133,14 @@ export function decideLoanApplication(
         ? LOAN_MIN_AMOUNT_PENCE + LOAN_AMOUNT_STEP_PENCE * Math.floor(askUnit * LOAN_AMOUNT_STEPS)
         : populationAskPence(borrower, world.localEconomy.condition, askUnit),
   );
-  const termDays =
-    LOAN_TERM_CHOICES_DAYS[Math.floor(nextPrng(world.prng) * LOAN_TERM_CHOICES_DAYS.length)] ?? 28;
+  const termIndex = Math.floor(
+    nextPrng(world.prng) *
+      (oneClockEconomy() ? ONE_CLOCK_TERM_MONTH_CHOICES.length : LOAN_TERM_CHOICES_DAYS.length),
+  );
+  const termMonths = oneClockEconomy() ? (ONE_CLOCK_TERM_MONTH_CHOICES[termIndex] ?? 12) : 0;
+  const termDays = oneClockEconomy()
+    ? oneClockTermDays(termMonths)
+    : (LOAN_TERM_CHOICES_DAYS[termIndex] ?? 28);
   // Creditworthiness is the borrower's hidden persistent truth; the interview
   // produces only a noisy assessment of it. Strictness decides on the
   // assessment — with exactly two exceptions, both memory the bank already
@@ -184,7 +199,27 @@ export function decideLoanApplication(
   // The offer never exceeds the decision band's cap. The borrower always
   // accepts the smaller amount, so this consumes no draws and everything
   // below — the reserve rule, the loan principal, the figures — reads it.
-  const amount = toMoney(Math.min(requestedAmount, world.loanBandCapsPence[decisionRisk]));
+  let amount = toMoney(Math.min(requestedAmount, world.loanBandCapsPence[decisionRisk]));
+  if (oneClockEconomy() && borrower !== undefined) {
+    // The study's affordability rule: the first-month instalment — monthly
+    // principal plus a month of interest on the full amount, the heaviest
+    // month of the loan — never exceeds the set share of take-home pay.
+    // Weekly pay is scaled to monthly by 52/12. Takes effect after pricing
+    // because the instalment depends on the rate offered.
+    const monthlyPay =
+      payCadence(borrower.person.livelihood) === 'weekly'
+        ? (averagePeriodPayPence(borrower) * 52) / 12
+        : averagePeriodPayPence(borrower);
+    const cap = ONE_CLOCK_AFFORDABILITY_SHARE * monthlyPay;
+    const perUnit = 1 / termMonths + rateBps / (10_000 * 12);
+    const affordable = Math.floor(cap / perUnit / LOAN_AMOUNT_STEP_PENCE) * LOAN_AMOUNT_STEP_PENCE;
+    amount = toMoney(Math.max(0, Math.min(amount, affordable)));
+    if (amount < LOAN_MIN_AMOUNT_PENCE) {
+      // Below the smallest loan the bank writes there is nothing to offer:
+      // the application fails on terms, exactly as a rate refusal does.
+      amount = toMoney(0);
+    }
+  }
 
   let result: LoanApplication['result'] = 'approved';
   let reason: LoanApplication['reason'] = null;
@@ -230,6 +265,10 @@ export function decideLoanApplication(
     }
   }
 
+  if (result === 'approved' && amount <= 0) {
+    result = 'declined-terms';
+    reason = 'rate';
+  }
   const application: LoanApplication = {
     id: `loan-${world.nextLoanNumber}`,
     day,
@@ -281,6 +320,10 @@ export function decideLoanApplication(
   const recoveryDelayDays =
     LOAN_RECOVERY_DELAY_MIN_DAYS +
     Math.floor(nextPrng(world.creditPrng) * LOAN_RECOVERY_DELAY_SPAN_DAYS);
+  const rawDefaultChance =
+    borrower === undefined
+      ? defaultChance(truth)
+      : (defaultChance(truth) * toleranceDefaultFactorBps(borrower.rateThresholdBps)) / 10_000;
   const loan: ActiveLoan = {
     id: application.id,
     amount,
@@ -293,16 +336,23 @@ export function decideLoanApplication(
     interestRemainder: 0,
     stressValue,
     troubleDayOfTerm,
-    baseDefaultChance:
-      borrower === undefined
-        ? defaultChance(truth)
-        : (defaultChance(truth) * toleranceDefaultFactorBps(borrower.rateThresholdBps)) / 10_000,
+    baseDefaultChance: oneClockEconomy()
+      ? rawDefaultChance * oneClockDefaultChanceScale(termMonths)
+      : rawDefaultChance,
     recoveryMeans,
     recoveryNoise,
     recoveryDelayDays,
     daysElapsed: 0,
     principalRepaid: toMoney(0),
     borrowerId,
+    ...(oneClockEconomy()
+      ? {
+          termMonths,
+          instalmentsPaid: 0,
+          nextInstalmentDay: firstInstalmentDay(world, borrower ?? null, day),
+          unpaidInterestPence: toMoney(0),
+        }
+      : {}),
   };
   world.loans.push(loan);
   // The season's lending evidence for Castlegate's loan-rate review: only
@@ -342,18 +392,34 @@ export function decideLoanApplication(
   return application;
 }
 
-const interestDenominator = BigInt(INTEREST_DENOMINATOR);
-
 function interestAccrual(
   balance: Money,
   rateBps: number,
   remainder: number,
 ): { interest: Money; remainder: number } {
+  const denominator = BigInt(10_000 * interestYearDays());
   const numerator = BigInt(balance) * BigInt(rateBps) + BigInt(remainder);
   return {
-    interest: toMoney(Number(numerator / interestDenominator)),
-    remainder: Number(numerator % interestDenominator),
+    interest: toMoney(Number(numerator / denominator)),
+    remainder: Number(numerator % denominator),
   };
+}
+
+/** Prototype instalment scheduling: the first payday of the borrower on or
+ * after thirty days from `fromDay` — the monthly interval — or exactly
+ * thirty days on for a walk-in with no borrower record. Pay cadence is a
+ * resident property, so a borrower who banks elsewhere still has paydays. */
+function firstInstalmentDay(
+  world: World,
+  borrower: { person: { livelihood: Livelihood } } | null,
+  fromDay: number,
+): number {
+  const month = fromDay + 30;
+  if (borrower === null) return month;
+  for (let day = month; day < month + 8; day += 1) {
+    if (isPayday(borrower.person.livelihood, day)) return day;
+  }
+  return month;
 }
 
 /**
@@ -453,18 +519,34 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
       continue;
     }
 
+    // Prototype cadence: interest accrues unpaid every night; the monthly
+    // instalment — a twelfth, twenty-fourth or thirty-sixth of principal
+    // plus everything accrued — debits on the borrower's payday. Default
+    // game: interest posts nightly and principal shares debit every night.
+    const monthly = oneClockEconomy() && loan.termMonths !== undefined;
     const accrual = interestAccrual(loan.outstanding, loan.rateBps, loan.interestRemainder);
     loan.interestRemainder = accrual.remainder;
-    const interest = accrual.interest;
-    const finalDay = loan.daysElapsed >= loan.termDays;
-    const principal = finalDay
-      ? toMoney(loan.amount - loan.principalRepaid)
-      : toMoney(Math.floor(loan.amount / loan.termDays));
+    const finalDay = monthly
+      ? (loan.instalmentsPaid ?? 0) >= (loan.termMonths ?? 1) - 1
+      : loan.daysElapsed >= loan.termDays;
+    if (monthly) {
+      loan.unpaidInterestPence = toMoney((loan.unpaidInterestPence ?? 0) + accrual.interest);
+    }
+    const interest = monthly ? 0 : accrual.interest;
+    const principal = monthly
+      ? finalDay
+        ? toMoney(loan.amount - loan.principalRepaid)
+        : toMoney(Math.floor(loan.amount / (loan.termMonths ?? 1)))
+      : finalDay
+        ? toMoney(loan.amount - loan.principalRepaid)
+        : toMoney(Math.floor(loan.amount / loan.termDays));
+    const dueToday = monthly ? loan.nextInstalmentDay === day : true;
+    if (monthly && !dueToday) continue;
 
     // Repayments come out of the borrower's current account when they bank
     // here: deposits fall instead of reserves arriving. Whatever the account
     // cannot cover still arrives from outside, as before.
-    const totalDue = principal + interest;
+    const totalDue = monthly ? principal + (loan.unpaidInterestPence ?? 0) : principal + interest;
     const borrowerAccount =
       loan.borrowerId === null
         ? undefined
@@ -483,21 +565,31 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
       world.moneyFlows.repaymentShortfalls += 1;
       world.moneyFlows.repaymentShortfallPence += shortfall;
     }
+    const interestPaid = monthly ? (loan.unpaidInterestPence ?? 0) : interest;
     postTransaction(world.ledger, world.tick, `Loan repayment ${loan.id}`, [
       ...(shortfall > 0 ? [{ accountId: ACCOUNT_IDS.reserves, amount: toMoney(shortfall) }] : []),
       ...(fromAccount > 0
         ? [{ accountId: ACCOUNT_IDS.currentDeposits, amount: toMoney(fromAccount) }]
         : []),
       { accountId: ACCOUNT_IDS.loans, amount: toMoney(0 - principal) },
-      { accountId: ACCOUNT_IDS.loanInterestIncome, amount: toMoney(0 - interest) },
+      { accountId: ACCOUNT_IDS.loanInterestIncome, amount: toMoney(0 - interestPaid) },
     ]);
     loan.outstanding = toMoney(loan.outstanding - principal);
     loan.principalRepaid = toMoney(loan.principalRepaid + principal);
     figures.principalRepaid = toMoney(figures.principalRepaid + principal);
-    figures.interestReceived = toMoney(figures.interestReceived + interest);
+    figures.interestReceived = toMoney(figures.interestReceived + interestPaid);
     world.loanBandStats[loan.pricingBand].interestReceived = toMoney(
-      world.loanBandStats[loan.pricingBand].interestReceived + interest,
+      world.loanBandStats[loan.pricingBand].interestReceived + interestPaid,
     );
+    if (monthly) {
+      loan.unpaidInterestPence = toMoney(0);
+      loan.instalmentsPaid = (loan.instalmentsPaid ?? 0) + 1;
+      const borrower =
+        loan.borrowerId === null
+          ? null
+          : (findResident(world.town.residents, loan.borrowerId) ?? null);
+      loan.nextInstalmentDay = firstInstalmentDay(world, borrower, day);
+    }
     if (finalDay) {
       world.loanBandStats[loan.pricingBand].repaid += 1;
       noteLoanRepaid(world, loan.borrowerId);

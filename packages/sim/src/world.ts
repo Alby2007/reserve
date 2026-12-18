@@ -510,6 +510,14 @@ export interface ActiveLoan {
   principalRepaid: Money;
   /** The population member who took this loan; null on migrated legacy loans. */
   borrowerId: string | null;
+  /** Prototype one-clock fields, present only on loans made while the
+   * one-clock economy flag is on: the term in months, instalments so far,
+   * the next payday instalment day, and interest accrued but not yet
+   * collected. Absent on the default game's nightly loans. */
+  termMonths?: number;
+  instalmentsPaid?: number;
+  nextInstalmentDay?: number;
+  unpaidInterestPence?: Money;
 }
 
 export type { Resident, ResidentBank } from './residents.js';

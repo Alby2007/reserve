@@ -66,6 +66,11 @@ export interface RivalLoan {
   baseDefaultChance: number;
   daysElapsed: number;
   principalRepaid: Money;
+  /** Prototype one-clock fields, as on the player's ActiveLoan. */
+  termMonths?: number;
+  instalmentsPaid?: number;
+  nextInstalmentDay?: number;
+  unpaidInterestPence?: Money;
 }
 
 /**

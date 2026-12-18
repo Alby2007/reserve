@@ -12,12 +12,8 @@
  * schedule from the calendar. The only new world state is the small tally of
  * cumulative flows the measurement and the tests read back.
  */
-import {
-  DAYS_PER_YEAR,
-  INTEREST_DENOMINATOR,
-  LIVELIHOOD_SHOCK_RULES,
-  RESIDENT_MONEY_RULES,
-} from './constants.js';
+import { DAYS_PER_YEAR, LIVELIHOOD_SHOCK_RULES, RESIDENT_MONEY_RULES } from './constants.js';
+import { interestYearDays, oneClockEconomy } from './oneClock.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
 import { shockCoversDay, type Livelihood } from './livelihoods.js';
 import { toMoney } from './money.js';
@@ -166,16 +162,37 @@ export function dailyRepaymentsByBorrower(world: World): Map<string, number> {
   const owed = new Map<string, number>();
   const add = (
     borrowerId: string | null,
-    loan: { amount: number; termDays: number; outstanding: number; rateBps: number },
+    loan: {
+      amount: number;
+      termDays: number;
+      outstanding: number;
+      rateBps: number;
+      termMonths?: number;
+      nextInstalmentDay?: number;
+      unpaidInterestPence?: number;
+    },
+    day = 0,
   ): void => {
     if (borrowerId === null) return;
+    // Prototype: the obligation is the coming instalment — principal share
+    // plus everything accrued — spread over the days left until it debits,
+    // so the reserve machinery builds the money up in time. Default game:
+    // a day's principal plus a night's interest.
+    if (oneClockEconomy() && loan.termMonths !== undefined) {
+      const instalment =
+        Math.floor(loan.amount / loan.termMonths) + (loan.unpaidInterestPence ?? 0);
+      const daysLeft = Math.max(1, (loan.nextInstalmentDay ?? day + 30) - day);
+      owed.set(borrowerId, (owed.get(borrowerId) ?? 0) + Math.ceil(instalment / daysLeft));
+      return;
+    }
     const due =
       Math.floor(loan.amount / loan.termDays) +
-      Math.floor((loan.outstanding * loan.rateBps) / INTEREST_DENOMINATOR);
+      Math.floor((loan.outstanding * loan.rateBps) / (10_000 * interestYearDays()));
     owed.set(borrowerId, (owed.get(borrowerId) ?? 0) + due);
   };
-  for (const loan of world.loans) add(loan.borrowerId, loan);
-  for (const loan of world.town.rival.loans) add(loan.borrowerId, loan);
+  const day = worldTimeAtTick(world.tick).day;
+  for (const loan of world.loans) add(loan.borrowerId, loan, day);
+  for (const loan of world.town.rival.loans) add(loan.borrowerId, loan, day);
   return owed;
 }
 
@@ -194,7 +211,7 @@ export function savingsRateFactor(world: World, personality: Personality): numbe
 }
 
 function lastInterestPence(outstanding: number, rateBps: number): number {
-  return Math.floor((outstanding * rateBps) / INTEREST_DENOMINATOR);
+  return Math.floor((outstanding * rateBps) / (10_000 * interestYearDays()));
 }
 
 /** Daily interest on a Castlegate loan — the society keeps no interest

@@ -2,7 +2,8 @@
 // unlent deposits cost, and why deposits are moving. Nothing here reads or
 // writes behaviour; every function is a pure read of world state.
 
-import { DAYS_PER_YEAR, RESERVE_ANNUAL_RATE_BPS } from './constants.js';
+import { RESERVE_ANNUAL_RATE_BPS } from './constants.js';
+import { interestYearDays } from './oneClock.js';
 import { ACCOUNT_IDS } from './ledger.js';
 import { toMoney } from './money.js';
 import { productPricePart, townServiceSummary } from './townAppeal.js';
@@ -87,11 +88,13 @@ export function unlentDepositStoragePence(world: World): {
 export function dailyCarryPence(world: World): number {
   const unlent = unlentDepositsPence(world);
   if (unlent === 0) return 0;
-  const depositCost = Math.trunc((unlent * averageDepositRateBps(world)) / 10_000 / DAYS_PER_YEAR);
+  const depositCost = Math.trunc(
+    (unlent * averageDepositRateBps(world)) / 10_000 / interestYearDays(),
+  );
   const reserveEarnings = Math.trunc(
     (unlentDepositStoragePence(world).reservesPence * RESERVE_ANNUAL_RATE_BPS) /
       10_000 /
-      DAYS_PER_YEAR,
+      interestYearDays(),
   );
   return depositCost - reserveEarnings;
 }

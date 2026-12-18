@@ -22,6 +22,7 @@ import {
   SAVINGS_RATE_STEP_BPS,
   RIVAL_RULES,
 } from './constants.js';
+import { interestYearDays, oneClockEconomy } from './oneClock.js';
 import { getBranchVaultCashCapacity } from './banking.js';
 import { tileCapitalComponentSum } from './tileComponents.js';
 import {
@@ -1737,7 +1738,7 @@ function normalizeWorld(value: unknown): World {
     if (
       !Number.isSafeInteger(record.interestRemainder) ||
       (record.interestRemainder as number) < 0 ||
-      (record.interestRemainder as number) >= INTEREST_DENOMINATOR
+      (record.interestRemainder as number) >= 10_000 * interestYearDays()
     ) {
       invalid();
     }
@@ -2204,6 +2205,14 @@ function normalizeWorld(value: unknown): World {
       baseDefaultChance: loanRecord['baseDefaultChance'] as number,
       daysElapsed: loanRecord['daysElapsed'] as number,
       principalRepaid: loanRecord['principalRepaid'] as Money,
+      ...(loanRecord['termMonths'] !== undefined
+        ? {
+            termMonths: loanRecord['termMonths'] as number,
+            instalmentsPaid: loanRecord['instalmentsPaid'] as number,
+            nextInstalmentDay: loanRecord['nextInstalmentDay'] as number,
+            unpaidInterestPence: loanRecord['unpaidInterestPence'] as Money,
+          }
+        : {}),
     });
   }
   const rawRivalApplications = rivalRecord['loanApplications'];
@@ -2384,7 +2393,7 @@ function normalizeWorld(value: unknown): World {
   if (
     !Number.isSafeInteger(reserveInterestRemainder) ||
     (reserveInterestRemainder as number) < 0 ||
-    (reserveInterestRemainder as number) >= INTEREST_DENOMINATOR
+    (reserveInterestRemainder as number) >= 10_000 * interestYearDays()
   ) {
     invalid();
   }
@@ -2393,7 +2402,7 @@ function normalizeWorld(value: unknown): World {
   if (
     !Number.isSafeInteger(emergencyBorrowingInterestRemainder) ||
     (emergencyBorrowingInterestRemainder as number) < 0 ||
-    (emergencyBorrowingInterestRemainder as number) >= INTEREST_DENOMINATOR
+    (emergencyBorrowingInterestRemainder as number) >= 10_000 * interestYearDays()
   ) {
     invalid();
   }
@@ -2759,8 +2768,12 @@ function normalizeWorld(value: unknown): World {
     )
       invalid();
     const termDays = record['termDays'];
-    if (!LOAN_TERM_CHOICES_DAYS.includes(termDays as (typeof LOAN_TERM_CHOICES_DAYS)[number]))
-      invalid();
+    // Prototype saves carry the one-clock term lengths in days; the default
+    // game's validation is exactly as strict as before.
+    const validTerm = oneClockEconomy()
+      ? Number.isSafeInteger(termDays) && (termDays as number) > 0
+      : LOAN_TERM_CHOICES_DAYS.includes(termDays as (typeof LOAN_TERM_CHOICES_DAYS)[number]);
+    if (!validTerm) invalid();
     const assessment = record['assessment'] ?? record['risk'];
     if (assessment !== 'low' && assessment !== 'medium' && assessment !== 'high') invalid();
     const pricingBand = record['pricingBand'];
@@ -2770,7 +2783,7 @@ function normalizeWorld(value: unknown): World {
     if (
       !Number.isSafeInteger(interestRemainder) ||
       (interestRemainder as number) < 0 ||
-      (interestRemainder as number) >= INTEREST_DENOMINATOR
+      (interestRemainder as number) >= 10_000 * interestYearDays()
     )
       invalid();
     const stressValue = record['stressValue'];
@@ -2839,6 +2852,16 @@ function normalizeWorld(value: unknown): World {
       // Legacy loans predate the borrower population: absent migrates to null
       // and such loans repay without returning anyone to the market.
       borrowerId: (record['borrowerId'] ?? null) as string | null,
+      // Prototype one-clock fields survive the round trip when present; the
+      // default game's loans never carry them, so nothing changes there.
+      ...(record['termMonths'] !== undefined
+        ? {
+            termMonths: record['termMonths'] as number,
+            instalmentsPaid: record['instalmentsPaid'] as number,
+            nextInstalmentDay: record['nextInstalmentDay'] as number,
+            unpaidInterestPence: record['unpaidInterestPence'] as Money,
+          }
+        : {}),
     };
   });
 
@@ -2910,9 +2933,11 @@ function normalizeWorld(value: unknown): World {
     )
       invalid();
     if (
-      !LOAN_TERM_CHOICES_DAYS.includes(
-        record['termDays'] as (typeof LOAN_TERM_CHOICES_DAYS)[number],
-      )
+      !(oneClockEconomy()
+        ? Number.isSafeInteger(record['termDays']) && (record['termDays'] as number) > 0
+        : LOAN_TERM_CHOICES_DAYS.includes(
+            record['termDays'] as (typeof LOAN_TERM_CHOICES_DAYS)[number],
+          ))
     )
       invalid();
     const assessment = record['assessment'] ?? record['risk'];

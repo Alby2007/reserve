@@ -2,13 +2,13 @@ import {
   ACCOUNTS_PER_FILING_CABINET,
   CURRENT_FIRST_DEPOSIT_SPAN_PENCE,
   MIN_CURRENT_FIRST_DEPOSIT_PENCE,
-  INTEREST_DENOMINATOR,
   MIN_FIRST_DEPOSIT_PENCE,
   FIRST_DEPOSIT_SPAN_PENCE,
   RESERVE_ANNUAL_RATE_BPS,
   EMERGENCY_BORROWING_PENALTY_BPS,
   VAULT_CAPACITY_PER_SAFE_PENCE,
 } from './constants.js';
+import { interestYearDays } from './oneClock.js';
 import { ACCOUNT_IDS, postTransaction, type LedgerEntry } from './ledger.js';
 import { noteMissedWithdrawal } from './insolvency.js';
 import { noteRegulatorDeposit } from './regulator.js';
@@ -268,17 +268,18 @@ export function enforceVaultCapacity(world: World): void {
   }
 }
 
-const interestDenominator = BigInt(INTEREST_DENOMINATOR);
-
 function interestAccrual(
   balance: Money,
   rateBps: number,
   remainder: number,
 ): { interest: Money; remainder: number } {
+  // Prototype hook: the one-clock economy accrues on a 365-day year. The
+  // denominator is read per call because the flag is process-wide.
+  const denominator = BigInt(10_000 * interestYearDays());
   const numerator = BigInt(balance) * BigInt(rateBps) + BigInt(remainder);
   return {
-    interest: toMoney(Number(numerator / interestDenominator)),
-    remainder: Number(numerator % interestDenominator),
+    interest: toMoney(Number(numerator / denominator)),
+    remainder: Number(numerator % denominator),
   };
 }
 
