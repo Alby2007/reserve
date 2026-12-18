@@ -1,3 +1,4 @@
+import { ONE_CLOCK_LEVERS } from './oneClock.js';
 import {
   CUSTOMER_ARRIVAL_END_MINUTE,
   CUSTOMER_ARRIVAL_START_MINUTE,
@@ -329,8 +330,9 @@ export function processTownMidnight(world: World): void {
     world.savingsAccounts.length === 0 ? 0 : totalLeavers / world.savingsAccounts.length;
   const queueOver = world.closingQueuePeakYesterday > BANK_RUN_RULES.queueThreshold;
   if (
-    (leaverShare >= 0.1 && totalLeavers >= BANK_RUN_RULES.leaverWaveMinimumAccounts) ||
-    queueOver
+    !ONE_CLOCK_LEVERS.disableBankRuns &&
+    ((leaverShare >= 0.1 && totalLeavers >= BANK_RUN_RULES.leaverWaveMinimumAccounts) ||
+      queueOver)
   ) {
     world.bankRun.active = true;
     world.bankRun.calmDays = 0;

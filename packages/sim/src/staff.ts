@@ -54,6 +54,7 @@ import {
   getVaultCashBalance,
   getDeskCashBalance,
 } from './world.js';
+import { oneClockBranchOpen, oneClockEconomy } from './oneClock.js';
 
 const OFF_PLOT = { x: -1, y: -1 };
 
@@ -332,7 +333,11 @@ export function processStaffTick(world: World, branch: Branch): SimEvent[] {
   const minute = minuteOfDay(world);
   const day = currentDay(world);
 
-  if (minute === SHIFT_START_MINUTE) {
+  // Prototype (second study): a part-time branch neither pays nor works its
+  // staff on closed days — unpaid-day accrual does not apply because the
+  // employment is part-time, not because the bank failed to pay.
+  const staffDayOpen = !oneClockEconomy() || oneClockBranchOpen(day);
+  if (minute === SHIFT_START_MINUTE && staffDayOpen) {
     for (const staff of branch.staff) {
       if (!staff.fired && staff.paidDay !== day) payTeller(world, branch, staff, events);
     }

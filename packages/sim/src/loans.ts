@@ -35,8 +35,11 @@ import {
   oneClockEconomy,
   oneClockTermDays,
   oneClockDefaultChanceScale,
+  oneClockHazardQuantile,
+  oneClockNightlyHazard,
   ONE_CLOCK_TERM_MONTH_CHOICES,
   ONE_CLOCK_AFFORDABILITY_SHARE,
+  ONE_CLOCK_HAZARD_LIVELIHOOD_FACTOR,
   ONE_CLOCK_LEVERS,
 } from './oneClock.js';
 import { ACCOUNT_IDS, postTransaction } from './ledger.js';
@@ -337,6 +340,13 @@ export function decideLoanApplication(
     interestRemainder: 0,
     stressValue,
     troubleDayOfTerm,
+    // Prototype (second study): the hazard quantile this loan must accrue to
+    // default, derived from the same stress draw, and the accumulated hazard
+    // so far. Present only when the one-clock flag is on; the default game
+    // never reads them.
+    ...(oneClockEconomy()
+      ? { hazardQuantile: oneClockHazardQuantile(stressValue), cumHazard: 0 }
+      : {}),
     baseDefaultChance: oneClockEconomy()
       ? rawDefaultChance * oneClockDefaultChanceScale(termMonths)
       : rawDefaultChance,
@@ -493,8 +503,40 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
     loan.daysElapsed += 1;
     const economyFactor = localEconomyDefaultFactor(world.localEconomy.condition);
     const nightChance = loanNightDefaultChance(loan, world, day);
-    const troubled =
-      loan.troubleDayOfTerm === loan.daysElapsed && loan.stressValue < nightChance * economyFactor;
+    let troubled: boolean;
+    if (oneClockEconomy() && loan.hazardQuantile !== undefined) {
+      // Prototype (second study): accrue tonight's hazard — band rate scaled
+      // by livelihood, the local economy and any shock multiplier — and
+      // default when the accumulation crosses the loan's quantile. The shock
+      // band-worsening is already inside nightChance relative to the base
+      // chance, so scaling by their ratio reproduces it without new draws.
+      const baseChance = loan.baseDefaultChance;
+      const shockScale = baseChance > 0 ? nightChance / baseChance : 1;
+      const borrowerLivelihood =
+        loan.borrowerId !== null
+          ? (world.town.residents.find((r) => r.id === loan.borrowerId)?.person.livelihood ??
+            null)
+          : null;
+      const livelihoodFactor =
+        borrowerLivelihood !== null
+          ? (ONE_CLOCK_HAZARD_LIVELIHOOD_FACTOR[borrowerLivelihood] ?? 1)
+          : 1;
+      const borrowerTruth =
+        loan.borrowerId !== null
+          ? (world.town.residents.find((r) => r.id === loan.borrowerId)?.creditworthiness ??
+            null)
+          : null;
+      const truth =
+        borrowerTruth ??
+        (loan.pricingBand === 'high' ? 'high' : loan.pricingBand === 'medium' ? 'medium' : 'low');
+      loan.cumHazard =
+        (loan.cumHazard ?? 0) +
+        oneClockNightlyHazard(truth) * livelihoodFactor * economyFactor * shockScale;
+      troubled = loan.cumHazard >= loan.hazardQuantile;
+    } else {
+      troubled =
+        loan.troubleDayOfTerm === loan.daysElapsed && loan.stressValue < nightChance * economyFactor;
+    }
     // The shock's extra chance to go bad: one scheduled check within the
     // window, tested at the worsened chance with the economy factor scaled by
     // the tunable extra-check factor, on top of the normal trouble day so the
@@ -503,6 +545,7 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
       (check) => check.loanId === loan.id && check.day === day,
     );
     const extraHit =
+      !oneClockEconomy() &&
       extraCheck !== undefined &&
       extraCheck.stressValue <
         nightChance * economyFactor * LIVELIHOOD_SHOCK_RULES.extraCheckDefaultFactor;
@@ -560,7 +603,17 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
     // Repayments come out of the borrower's current account when they bank
     // here: deposits fall instead of reserves arriving. Whatever the account
     // cannot cover still arrives from outside, as before.
-    const totalDue = monthly ? principal + (loan.unpaidInterestPence ?? 0) : principal + interest;
+    // Second study: the missed-instalment fee — a small flat charge added
+    // to what is due when the borrower's account cannot cover the instalment
+    // in full. Ties to the later missed-payment-default work; here it is
+    // only a fee.
+    const missedFee =
+      monthly && ONE_CLOCK_LEVERS.missedInstalmentFeePence > 0 && loan.borrowerId !== null
+        ? ONE_CLOCK_LEVERS.missedInstalmentFeePence
+        : 0;
+    const totalDue = monthly
+      ? principal + (loan.unpaidInterestPence ?? 0)
+      : principal + interest;
     const borrowerAccount =
       loan.borrowerId === null
         ? undefined
@@ -569,7 +622,11 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
           );
     const fromAccount =
       borrowerAccount === undefined ? 0 : Math.min(borrowerAccount.balance, totalDue);
-    const shortfall = totalDue - fromAccount;
+    let shortfall = totalDue - fromAccount;
+    if (monthly && shortfall > 0 && missedFee > 0) {
+      loan.instalmentsMissed = (loan.instalmentsMissed ?? 0) + 1;
+      shortfall += missedFee;
+    }
     if (borrowerAccount !== undefined) world.moneyFlows.repaymentsDue += 1;
     if (fromAccount > 0 && borrowerAccount !== undefined) {
       borrowerAccount.balance = toMoney(borrowerAccount.balance - fromAccount);
@@ -587,6 +644,9 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
         : []),
       { accountId: ACCOUNT_IDS.loans, amount: toMoney(0 - principal) },
       { accountId: ACCOUNT_IDS.loanInterestIncome, amount: toMoney(0 - interestPaid) },
+      ...(monthly && shortfall > totalDue - fromAccount && missedFee > 0
+        ? [{ accountId: ACCOUNT_IDS.feeIncome, amount: toMoney(0 - missedFee) }]
+        : []),
     ]);
     loan.outstanding = toMoney(loan.outstanding - principal);
     loan.principalRepaid = toMoney(loan.principalRepaid + principal);

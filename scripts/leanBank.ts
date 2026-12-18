@@ -75,9 +75,21 @@ interface HarnessConfig {
   ocOfficerWageScale: number;
   ocBorrowScale: number;
   ocSavingsScale: number;
+  ocRunsOff: boolean;
+  ocOpenDays: number;
+  ocSingleStaff: boolean;
+  ocMissedFeePence: number;
+  ocFeeInChoice: boolean;
+  currentFeePence: number | null;
   current: boolean;
   strictness: Strictness | null;
   /** Probe: switch strictness to strict while a rumour or shock is active,
+    ocRunsOff: false,
+    ocOpenDays: 7,
+    ocSingleStaff: false,
+    ocMissedFeePence: 0,
+    ocFeeInChoice: false,
+    currentFeePence: null,
    * back to the base strictness when the town is calm — what a careful human
    * player does with the controls that already exist. */
   adaptShocks: boolean;
@@ -172,6 +184,10 @@ interface RunResult {
       currentFeesPence: number;
       savingsInterestPence: number;
       wagesPence: number;
+      loanInterestPence: number;
+      writeOffsPence: number;
+      recoveriesPence: number;
+      deliveryFeesPence: number;
       tellerCount: number;
       officerCount: number;
       policyMinPence: number;
@@ -182,6 +198,9 @@ interface RunResult {
   >;
   /** Vault cash at each day's last minute - the idle-cash cost measurement. */
   dailyVaultCashPence: Array<{ day: number; vaultCashPence: number }>;
+  /** Second study: forward instalment schedule per day, for pre-run
+   *  liquidity-position reading. */
+  instalmentsDueAhead: Array<{ day: number; due7Pence: number; due14Pence: number; due28Pence: number }>;
   /** Cash shipments in the run: rule or manual order deliveries plus
    *  rule-driven collections that moved cash, counted at runtime because the
    *  ledger transaction history is a capped rolling window. Rush deliveries
@@ -350,6 +369,11 @@ function usage(): string {
     '  --oc-officer-wage-scale X    one-clock lever: loan officer wage multiplier',
     '  --oc-borrow-scale X          one-clock lever: borrower participation multiplier',
     '  --oc-savings-scale X         one-clock lever: first-deposit size multiplier',
+    '  --oc-runs-off on|off         one-clock lever: disable bank runs (economics-only rows)',
+    '  --oc-open-days N             one-clock lever: branch open days per week (default 7)',
+    '  --oc-single-staff on|off     one-clock lever: one hybrid employee instead of two roles',
+    '  --oc-missed-fee-pence N      one-clock lever: flat missed-instalment fee',
+    '  --oc-fee-in-choice on|off    one-clock lever: arrangement fee enters lender choice',
     '  --strictness strict|normal|loose',
     '  --adapt-shocks on|off      strict while a rumour or shock is active (probe)',
     '  --adapt-rival on|off       match Castlegate rate rises above the own target (probe)',
@@ -406,6 +430,11 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     ocOfficerWageScale: 1,
     ocBorrowScale: 1,
     ocSavingsScale: 1,
+    ocRunsOff: false,
+    ocOpenDays: 7,
+    ocSingleStaff: false,
+    ocMissedFeePence: 0,
+    ocFeeInChoice: false,
     current: false,
     strictness: null,
     adaptShocks: false,
@@ -505,6 +534,21 @@ function parseArgs(args: readonly string[]): HarnessConfig {
       config.ocBorrowScale = Number(value);
     } else if (arg === '--oc-savings-scale') {
       config.ocSavingsScale = Number(value);
+    } else if (arg === '--oc-runs-off') {
+      if (value !== 'on' && value !== 'off') throw new Error('--oc-runs-off must be on or off');
+      config.ocRunsOff = value === 'on';
+    } else if (arg === '--oc-open-days') {
+      config.ocOpenDays = parseInt(value ?? '', 10);
+    } else if (arg === '--oc-single-staff') {
+      if (value !== 'on' && value !== 'off') throw new Error('--oc-single-staff must be on or off');
+      config.ocSingleStaff = value === 'on';
+    } else if (arg === '--oc-missed-fee-pence') {
+      config.ocMissedFeePence = parseInt(value ?? '', 10);
+    } else if (arg === '--oc-fee-in-choice') {
+      if (value !== 'on' && value !== 'off') throw new Error('--oc-fee-in-choice must be on or off');
+      config.ocFeeInChoice = value === 'on';
+    } else if (arg === '--current-fee-pence') {
+      config.currentFeePence = parseInteger(value ?? '0', arg);
     } else if (arg === '--current') {
       if (value !== 'on' && value !== 'off') throw new Error('--current must be on or off');
       config.current = value === 'on';
@@ -724,6 +768,12 @@ function configureWorld(world: World, config: HarnessConfig): void {
 function maintainMorning(world: World, config: HarnessConfig, officerActivated: boolean): boolean {
   const branchId = getActiveBranch(world).id;
   if (config.carefulCash) maintainCarefulCash(world);
+  if (
+    config.currentFeePence !== null &&
+    world.currentAccountFeePence !== config.currentFeePence
+  ) {
+    send(world, { type: 'current.set-fee', feePence: config.currentFeePence });
+  }
   if (config.tellersByTraffic) {
     const recent = world.town.serviceHistory.slice(-7);
     const perDay =
@@ -877,6 +927,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   const dailyVisits: Array<{ day: number; byType: Record<string, number> }> = [];
   const dailyCash: RunResult['dailyCash'] = [];
   const dailyVaultCash: RunResult['dailyVaultCashPence'] = [];
+  const instalmentsDueAhead: Array<{ day: number; due7Pence: number; due14Pence: number; due28Pence: number }> = [];
   const ledgerSnaps: RunResult['ledgerSnaps'] = {};
   const seenCustomerIds = new Set<string>();
   const visitsToday: Record<string, number> = {};
@@ -1234,6 +1285,25 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
         day: time.day,
         vaultCashPence: getVaultCashBalance(world, getActiveBranch(world)),
       });
+      // Second study, liquidity: the instalment money contractually due over
+      // the coming 7, 14 and 28 days — the known outflows side of the
+      // liquidity position, read forward from the loan book as a player
+      // with a ledger could. Inflow, strictly speaking, since instalments
+      // are money coming IN; the outflow side is deposit walking, which the
+      // balances already capture. Kept as its own series so the pre-run
+      // position can be read without a rerun.
+      let due7 = 0;
+      let due14 = 0;
+      let due28 = 0;
+      for (const loan of world.loans) {
+        if (loan.termMonths === undefined || loan.nextInstalmentDay === undefined) continue;
+        const gap = loan.nextInstalmentDay - time.day;
+        const monthlyPrincipal = Math.floor(loan.amount / loan.termMonths);
+        if (gap >= 0 && gap <= 28) due28 += monthlyPrincipal;
+        if (gap >= 0 && gap <= 14) due14 += monthlyPrincipal;
+        if (gap >= 0 && gap <= 7) due7 += monthlyPrincipal;
+      }
+      instalmentsDueAhead.push({ day: time.day, due7Pence: due7, due14Pence: due14, due28Pence: due28 });
     }
     if (time.minuteOfDay === 8 * 60 && time.day !== lastMaintenanceDay.value) {
       officerActivated = maintainMorning(world, config, officerActivated);
@@ -1270,6 +1340,12 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
         currentFeesPence: -ledgerBalance(world, ACCOUNT_IDS.feeIncome),
         savingsInterestPence: ledgerBalance(world, ACCOUNT_IDS.interestExpense),
         wagesPence: ledgerBalance(world, ACCOUNT_IDS.wages),
+        // Second study: the remaining cumulative lines, so year-window
+        // economics can be read by differencing sample days without reruns.
+        loanInterestPence: -ledgerBalance(world, ACCOUNT_IDS.loanInterestIncome),
+        writeOffsPence: ledgerBalance(world, ACCOUNT_IDS.loanLosses),
+        recoveriesPence: -ledgerBalance(world, ACCOUNT_IDS.recoveries),
+        deliveryFeesPence: ledgerBalance(world, ACCOUNT_IDS.transitFees),
         tellerCount: activeStaffCount(world, 'teller'),
         officerCount: activeStaffCount(world, 'loan-officer'),
         policyMinPence: getActiveBranch(world).cashPolicy.minVaultPence,
@@ -1311,6 +1387,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
     cashOrderCount,
     shipmentCount,
     dailyVaultCashPence: dailyVaultCash,
+    instalmentsDueAhead,
     bigWithdrawalsByDay,
     dailyVisits,
     dailyCash,
@@ -1433,6 +1510,11 @@ if (config.oneClock) {
   ONE_CLOCK_LEVERS.officerWageScale = config.ocOfficerWageScale;
   ONE_CLOCK_LEVERS.borrowShareScale = config.ocBorrowScale;
   ONE_CLOCK_LEVERS.savingsScale = config.ocSavingsScale;
+  ONE_CLOCK_LEVERS.disableBankRuns = config.ocRunsOff;
+  ONE_CLOCK_LEVERS.openDaysPerWeek = config.ocOpenDays;
+  ONE_CLOCK_LEVERS.singleStaffHybrid = config.ocSingleStaff;
+  ONE_CLOCK_LEVERS.missedInstalmentFeePence = config.ocMissedFeePence;
+  ONE_CLOCK_LEVERS.arrangementFeeInChoice = config.ocFeeInChoice;
 }
 // Tuning overrides mutate the module-level rules for this process only; nothing
 // in normal play ever does this. Keys that are not part of BANK_RUN_RULES are

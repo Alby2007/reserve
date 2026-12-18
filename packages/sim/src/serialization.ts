@@ -2861,6 +2861,17 @@ function normalizeWorld(value: unknown): World {
             unpaidInterestPence: record['unpaidInterestPence'] as Money,
           }
         : {}),
+      // Second-study hazard state and missed-instalment count survive the
+      // round trip when present.
+      ...(record['hazardQuantile'] !== undefined
+        ? {
+            hazardQuantile: record['hazardQuantile'] as number,
+            cumHazard: record['cumHazard'] as number,
+          }
+        : {}),
+      ...(record['instalmentsMissed'] !== undefined
+        ? { instalmentsMissed: record['instalmentsMissed'] as number }
+        : {}),
     };
   });
 

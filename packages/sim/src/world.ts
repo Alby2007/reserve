@@ -518,6 +518,13 @@ export interface ActiveLoan {
   instalmentsPaid?: number;
   nextInstalmentDay?: number;
   unpaidInterestPence?: Money;
+  /** Second-study prototype only: the hazard quantile the loan must accrue
+   * to default, and the hazard accumulated so far. Absent in the default
+   * game and on first-study saves. */
+  hazardQuantile?: number;
+  cumHazard?: number;
+  /** Missed-instalment count for the fee ledger, second-study prototype. */
+  instalmentsMissed?: number;
 }
 
 export type { Resident, ResidentBank } from './residents.js';

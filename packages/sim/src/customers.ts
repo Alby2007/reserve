@@ -36,6 +36,14 @@ import {
   type MovementOptions,
 } from './movement.js';
 import { isResidentInMarket } from './residents.js';
+import {
+  ONE_CLOCK_LEVERS,
+  ONE_CLOCK_NEED_FALLBACK_PER_YEAR,
+  ONE_CLOCK_NEED_PER_YEAR,
+  oneClockAnnualisedFeeBps,
+  oneClockBranchOpen,
+  oneClockEconomy,
+} from './oneClock.js';
 import { chooseLenderForDemand, LENDER_RETRY_CHANCE } from './lenderChoice.js';
 import { decideRivalLoanApplication } from './rivalLending.js';
 import { townServiceSummary } from './townAppeal.js';
@@ -983,6 +991,10 @@ export function spawnBankArrivals(world: World): void {
     for (const visit of due) spawnPendingVisit(world, visit);
   }
 
+  // Prototype (second study): a part-time branch spawns no customers on its
+  // closed days — the whole demand stream waits for an open day or is lost,
+  // which is exactly what the ladder measurement is for.
+  if (oneClockEconomy() && !oneClockBranchOpen(worldTimeAtTick(world.tick).day)) return;
   const dayMultiplier = visitDayMultiplier(world);
   // Population-driven loan demand: each in-market resident independently
   // decides whether today is the day they apply. Demand is uncertain because
@@ -997,7 +1009,7 @@ export function spawnBankArrivals(world: World): void {
   // you are not in the choice set at all and the whole market goes to
   // Castlegate.
   {
-    const perTickChance =
+    const perTickChanceBase =
       (BORROWER_DAILY_VISIT_PROBABILITY / CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
       timeMultiplier *
       dayMultiplier;
@@ -1023,6 +1035,18 @@ export function spawnBankArrivals(world: World): void {
       if (resident === undefined) continue;
       if (inBankIds.has(resident.id)) continue;
       if (!isResidentInMarket(world, resident, loanedIds)) continue;
+      // Prototype (second study): need arrives per borrower over years at a
+      // livelihood-keyed annual rate instead of the compressed clock's flat
+      // daily probability. Same single draw per eligible resident either
+      // way — only the threshold it is compared against moves.
+      const perTickChance = oneClockEconomy()
+        ? ((ONE_CLOCK_NEED_PER_YEAR[resident.person.livelihood] ??
+            ONE_CLOCK_NEED_FALLBACK_PER_YEAR) /
+            365 /
+            CUSTOMER_ARRIVAL_WEIGHTED_MINUTES) *
+          timeMultiplier *
+          dayMultiplier
+        : perTickChanceBase;
       if (nextPrng(world.prng) >= perTickChance) continue;
       // The lender choice. When the player does not lend at all, everything
       // goes to the society without a draw — there is no choice to make.
@@ -1036,10 +1060,19 @@ export function spawnBankArrivals(world: World): void {
       } else {
         const setback = resident.lastLoanSetback;
         if (setback !== null) resident.lastLoanSetback = null;
+        // Prototype (second study): when the fee-visibility lever is on, the
+        // arrangement fee enters the borrower's cost of credit annualised
+        // over the middle term — the comparison a real borrower makes when
+        // the fee is printed next to the rate. Castlegate charges none.
+        const yourComparisonBps =
+          oneClockEconomy() && ONE_CLOCK_LEVERS.arrangementFeeInChoice
+            ? world.loanRatesBps.low +
+              oneClockAnnualisedFeeBps(ONE_CLOCK_LEVERS.arrangementFeeBps, 24)
+            : world.loanRatesBps.low;
         lender = chooseLenderForDemand(
           world.lenderChoicePrng,
           {
-            yourAdvertisedBps: world.loanRatesBps.low,
+            yourAdvertisedBps: yourComparisonBps,
             rivalAdvertisedBps: world.town.rivalLoanRatesBps.low,
             homeBank: resident.bank,
             personality: resident.person.personality,
