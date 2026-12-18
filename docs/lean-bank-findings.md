@@ -2433,3 +2433,513 @@ The build brief must cover, in order of measured importance:
    write-off notices must carry the feedback that watching whole loans used
    to carry, because on the real clock the player never sees a loan
    complete inside a session.
+
+## One clock, second study: a viable small bank
+
+This section answers the second one-clock brief: with the first study's two
+artefacts repaired (borrower arrival compressed, default model crude), can an
+Ashcombe bank that starts small and charges fees be profitable, and how far
+up the staffing ladder does the town carry it. The prototype continues on the
+[`one-clock-prototype-2`](https://github.com/Alby2007/reserve/tree/one-clock-prototype-2)
+branch (never to merge, flag off by default, determinism snapshots unmoved);
+what lands here is docs, scripts and tests, as before.
+
+### 1. The prototype's artefacts, repaired
+
+#### a. Borrower arrival on the real clock
+
+The first study left the compressed arrival in place: every in-market borrower
+rolled a flat 2.7%/day chance of applying, so the whole town entered the
+market inside a month and then stopped — the "demand is a stock" artefact.
+The repair is a need process: each would-be borrower develops a need for a
+loan as a Poisson process at a per-livelihood annual rate, implemented as the
+same per-tick draw with a livelihood-keyed threshold, so the draw sequence is
+unchanged and only the rates move.
+
+**The rates chosen and why.** UK households do not borrow often. FLA consumer
+finance statistics put new credit-card and personal-loan lending at roughly
+£59-64bn a year across about 28 million households, and the Bank of England's
+consumer credit statistics consistently show unsecured borrowing concentrated
+in a minority of households — roughly a third of adults hold unsecured credit
+at any time. Within that credit-active population, the arithmetic of stock
+and flow (most unsecured personal loans run 2-5 years, and most borrowers
+carry one at a time) implies a new borrowing need roughly once every 2-4
+years. The game's would-ever-borrow population is already the credit-active
+subset, so the need rates are set inside that range and differentiated by the
+shape of each livelihood's finances: trades-and-works 0.40/year (lumpy income,
+tools and vans — the most frequent borrowers), shops-and-market 0.35,
+public-jobs 0.30 (steady pay, fewer emergencies), farming 0.25 (the least
+frequent; farm finance proper is out of scope for Ashcombe). Re-entry after a
+repayment follows the same process — there is no separate cooling-off beyond
+the existing 90 days — and a borrower turned down or priced-out can be back
+within months, since the need process has no memory.
+
+**The persistent-setback question.** Checked against the first study's data
+and the mechanism: the coded setback (`lastLoanSetback`) moves exactly one
+application to the other lender and is then consumed — it is not persistent
+in itself. What the first study observed was a side effect of the compressed
+clock, not the setback rule: with terms of 12-36 months, a borrower lost to
+Castlegate left the market for years, and with the whole town borrowing in
+month one there was no renewal flow to mask it. The home-bank bias in the
+lender choice (most of the town banks with Castlegate at the start) did the
+rest. On the repaired arrival process the demand flow renews continuously;
+the measured lender shares are in section 1a's results below.
+
+#### b. A proper default model
+
+The first study scaled the per-loan lifetime default chance linearly by term
+and said so was crude. The replacement is a hazard model: at creation each
+loan draws the same stress value as before but stores the hazard quantile
+`-ln(1-u)`; every night the loan accrues hazard at a rate depending on its
+band, the borrower's livelihood, the local economy and any livelihood shock,
+and it defaults the night the accumulated hazard crosses the quantile. This
+is the exact inversion method for a time-varying hazard — downturns and
+shocks accelerate defaults with no extra draws, and the draw count per loan
+is unchanged from the default game. The shock's band-worsening enters through
+the ratio of the shocked to the base nightly chance, reusing the existing
+`loanNightDefaultChance` arithmetic, so the #110 lesson holds: reckless
+lending (high-band approval) carries the high hazard throughout, and shocks
+hit worse bands harder.
+
+**Calibration.** The Bank of England's write-off statistics for consumer
+credit put write-off rates at roughly 1-1.5% of outstanding balances a year
+in calm times (2016-2019), around 2.5-3% in the 2009 stress, and the 2017
+PRA review cites credit-card write-offs of about 3% with unsecured personal
+loans lower. The calm-economy hazard targets are set so a well-run book —
+mostly low and medium band at normal strictness — nets a few percent of the
+book a year: low band 1.2%/year, medium 3.5%, high 9%, modified by livelihood
+(public-jobs x0.7 for steady pay, trades and farming x1.2 for lumpiness and
+seasonality, shops x1.0) and by the existing local-economy factor (x0.75
+strong to x1.8 slump). Recovery depends on the borrower's means through the
+existing recovery machinery, unchanged. Measured results are in section 5.
+
+#### c. A steady state we can read
+
+Economics rows run with the bank-run trigger switched off
+(`--oc-runs-off on`, which gates the leaver-wave and closing-queue triggers
+in `town.ts` — the leaver arithmetic itself still runs) and £200,000 of
+post-build starting money (`--target-pence 20000000`), so liquidity accidents
+cannot kill the measurement. These rows are labelled economics-only
+throughout; section 4 measures the liquidity behaviour separately with runs
+on.
+
+### 2. Does demand now renew? Yes — and it is thin
+
+The repaired arrival process is validated against the first study's artefact.
+In the economics-only base row (`r1-base`, seeds 1-15, runs off), applications
+to the player bank run 0.12-0.19 a day in every window of the three years —
+there is no month-one burst and no silence after it. Counting Castlegate's
+share, the whole town's demand is a median 0.32 applications a day — about
+112 loan applications a year in a town of 2,000 — consistent with the
+need-rate calibration (a credit-active minority borrowing once every 2-4
+years) and the right order of magnitude for a real small town.
+
+This thinness is the study's central economic fact. At the measured year-2
+market shares (the player bank sees 60-70% of applications), the bank writes
+perhaps 40-60 new loans a year. Everything else follows: arrangement-fee
+income is a small flow no matter the rate, because it is a percentage of a
+trickle; the loan book turns over slowly; and fixed costs dominate
+everything.
+
+The persistent-setback worry from the first study does not reproduce: with
+demand renewing, the player bank's share of applications holds at 60-70%
+through year 2 in the base row rather than decaying, and declined borrowers
+re-enter. What the first study saw was the compressed-arrival artefact, as
+section 1a argues.
+
+### 3. The default hazard, calibrated
+
+Measured over year 2 (day 365-730) in the base row, write-offs run at a
+median 5.3% of the average book a year gross and 4.2% net of recoveries —
+against a target of 2-4% net in calm times. The spread across seeds is the
+model working as designed, not noise: calm-seed years run 1.6-3.2% net
+(inside the target), and the hot seeds (3, 5, 11 at 6-8% net) are years where
+livelihood shocks land and clustered defaults follow — in seed 3 the write-off
+dates bunch within days of the shock events. Recovery rates vary 0-47% by
+seed because recovery depends on the borrower's means and lags the default by
+weeks, so year-windowed nets slightly overstate the true steady-state net.
+The calibration is honestly a touch hot at the median — within range in calm
+periods, above it in shock years, which is the shape the brief asked for
+(raised by downturns) even if the level could come down a notch in the build.
+
+The #110 property holds by construction and was sanity-checked in the data:
+high-band loans carry their high hazard throughout, so approving worse credit
+raises write-offs faster than it raises interest income.
+
+### 4. Fees measured net of lost volume
+
+Arrangement-fee income is small in the steady state because it is a
+percentage of new advances, and new advances are a trickle (section 2). In
+year 2 the 1% arrangement fee earns £9.5 a day and the 2% fee £19.3 a day.
+The volume cost, measured as the player bank's share of year-2 applications
+with the fee visible in the borrower's cost-of-credit comparison: 70% median
+without a fee, 63% at 1%, 57% at 2%. Castlegate is assumed to charge no
+arrangement fee (its loan terms in the game carry none — stated as an
+assumption in the prototype); the fee therefore shows in every comparison a
+borrower makes.
+
+Net of lost volume, the year-2 windows across the four-point curve tell a
+simpler story than the share arithmetic feared. Shares: 70% median without a
+fee, 65% at 0.5%, 63% at 1%, 57-58% at 2% — visibility does cost volume, and
+the control row (`r1-fee1nv`, 1% charged but invisible) holds a 67% share,
+confirming the mechanism is the comparison and nothing else. But the measured
+net-profit-per-day moves the other way and keeps moving: -£204 at no fee,
+-£192 at 0.5%, -£187 at 1%, -£176 at 2%. The fee income outweighs the lost
+volume at every measured point — and the reason is the study's most quoted
+arithmetic in miniature: the marginal loan is barely profitable (net interest
+margin after write-offs of 2.5% a year), so losing one costs almost nothing,
+while the fee is money up front. The ceiling is the flow, not the price: even
+at 2% the entire arrangement-fee business is worth under £20 a day against a
+£120-200/day wage bill, and extrapolating beyond the measured range is not
+honest — at some fee level the share loss accelerates, and the measurements
+do not say where. The honest summary: charge the fee, it helps, the help is
+small.
+
+The current-account fee is the decisive fee measurement. At the default
+£1/month — which matches Castlegate's £1 exactly — the player bank's
+current-account business is worth £22.8 a day in fees on average balances
+around £148k: the largest single fee income measured anywhere in this study,
+and it costs no volume because it is price parity with the competition.
+Raising it to £3/month (the game's maximum) does not triple it — it collapses
+it to £6.7 a day, because the balances collapse with it (£12k average, down
+from £148k): Ashcombe's residents can get the same account at £1 down the
+road, and at three times the price they do. The demand for current accounts
+at the player bank is strongly price-elastic across the £1-3 range, so the
+existing default is already at the revenue-maximising end of the sensible
+territory; there is nothing to gain within the allowed range and much to
+lose. (Both figures are lifetime averages over economics-only rows; the £1
+row's income is the larger the longer the run lives.)
+
+The missed-instalment fee, measured at £15 flat against the control rows on
+the same seeds, adds £6-9 a day across the book in the steady state — the
+second-largest fee income after the parity current-account fee, and it costs
+no measurable volume because the borrower never sees it in the comparison;
+it is a charge on hardship, not on borrowing. It is also the most fragile
+income in the study: it scales with distress, so a bank that needs it is a
+bank whose borrowers are struggling, and it ties directly into the
+missed-payment default work the brief reserves for later. Treat it as real
+but small, and do not build a business plan on it.
+
+Anything else a real small lender charges: honestly, little that fits the
+game. Early-settlement charges exist on some UK personal loans but are small
+and rare enough that measuring them is not worth a lever; valuation and
+arrangement fees on secured lending belong to the mortgage world Ashcombe
+does not have; insurance add-ons are the discredited PPI world nobody should
+rebuild. The fee set measured here — arrangement, account, missed-instalment
+— is the honest envelope of small-lender fee income.
+
+### 5. Year-2 economics at full staffing — the gap the ladder must close
+
+Steady-state year-2 per-day figures for the economics-only base row (median
+across 13 surviving runs; income positive, costs negative):
+
+| flow                                    | per day     |
+| --------------------------------------- | ----------- |
+| loan interest                           | +£58.2      |
+| reserve interest                        | +£22.7      |
+| recoveries                              | +£10.8      |
+| arrangement + current fees              | +£0.0       |
+| write-offs                              | -£48.3      |
+| savings interest                        | -£36.2      |
+| delivery fees                           | -£11.6      |
+| wages (teller + officer, 7-day opening) | -£200.0     |
+| **net**                                 | **-£204.4** |
+
+Three observations before the ladder arithmetic. First, net interest margin
+after write-offs is thin but real: £58 of interest against £48 of write-offs
+on a book of £300-400k — the lending itself is a marginal business even
+before a single wage, because the hazard calibration runs hot in shock years
+and the risk-free reserve rate (2%) pins the savings cost. Second, the
+savings side is roughly carry-neutral: deposits cost 2% and idle balances
+earn 2% at the central bank, so the deposit-growth story is not the problem.
+Third, the wage bill is more than double the gross income — the entire
+question the ladder answers is how much of that £200 the town can actually
+pay for, which is round 2's measurement, below.
+
+### 5b. The staffing ladder, measured against the traffic
+
+The counter traffic, measured in the calibration pilot over days 400-700:
+a median 35 counter-and-desk visits a day (p90 60), Fridays busier (44.8 vs
+36.2 other days), about 6 visitors a day giving up unserved at full staffing
+on the busiest days. Service times: a counter visit takes 4-11 ticks, a loan
+interview 20-41 ticks. In a 480-tick open day, one counter seat is therefore
+about 60% occupied at the median — busy but not saturated — and the loan desk
+is nearly idle as a share of time even while it is the bank's whole income:
+at the measured 0.2-0.5 interviews a day, interview work is 6-15 ticks of the
+day. The hybrid question — one person doing both jobs — is therefore not
+really about whether one person can do both: they obviously can, since the
+desk work is minutes a day. It is about what the town loses when the counter
+is unmanned during an interview, and the measurement rows' distortion (two
+bodies serving for one body's wage) overstates service by at most those few
+minutes a day.
+
+The arithmetic that prices the ladder, from the valid year-2 windows of the
+base row. The player bank's book earns a median 6.7% a year gross and 2.5%
+net of write-offs and recoveries — the spread across seeds is wide (net -1.3%
+in the worst shock year to +5.2% in the calmest), which itself matters for
+how coverage should be planned. Net margin of 2.5% on the book is £6.84 a day
+per £100,000 outstanding. Covering each staffing step from net margin alone
+therefore needs a book of:
+
+| step                                | daily cost | book that covers it |
+| ----------------------------------- | ---------- | ------------------- |
+| step 2: teller + officer, full-time | £200       | £2.9 million        |
+| step 1: hybrid, full-time           | £120       | £1.75 million       |
+| step 0: hybrid, 3 days a week       | £51        | £0.75 million       |
+| step 0: hybrid, 2 days a week       | £34        | £0.50 million       |
+
+Set against the steady-state book the town actually supports at the player
+bank's measured market share — a median £306,000 in year 2 — even the
+cheapest rung misses by half again, before any other cost. Fees move the
+target, not the conclusion: the fee stack that survives the volume tests in
+section 4 is worth £35-40 a day, which brings the hybrid full-time coverage
+requirement down to a book of about £1.2 million — still four times what the
+town lends. This is the arithmetic version of the first study's conclusion,
+now with the artefacts repaired: it is not the compressed arrival, and it is
+not the crude default model. The town is too small for the wage bill, full
+stop, and every remaining question is about how much smaller than one full
+branch the operation can get.
+
+The ladder steps measured in round 2 — economics-only rows, seeds 1-9, the
+1% arrangement fee visible in lender choice, no missed-instalment or
+current-account fee (both are measured separately in section 4 and add
+roughly £6-9 and £23 a day respectively at full-time scale, scaling down
+with the franchise), hybrid costing: one officer wage for the open days,
+service measured at two bodies and corrected by the utilization arithmetic
+above. Year-2 per-day figures:
+
+| step                  | wages/day | income ex-wages | net/year-2 day | year-2 book | year-2 deposits |
+| --------------------- | --------- | --------------- | -------------- | ----------- | --------------- |
+| 2-day opening, hybrid | £34.5     | +£8.2           | **-£26.3**     | £60k        | £8k             |
+| 3-day opening, hybrid | £51.6     | +£9.8           | **-£41.8**     | £88k        | £11k            |
+| full-time hybrid      | £120.0    | +£13.3          | **-£106.7**    | £278k       | £662k           |
+| two staff, full-time  | £200.0    | ~+£9            | **~-£191**     | £313k       | £660k           |
+
+(Year-2 windows, seeds 1-9 for the hybrid rows; the two-staff row is the
+section-5 base with the 1% fee's worth added for comparability. The hybrid
+rows carry the 1% arrangement fee visible; no missed-instalment or
+current-account fee — those add perhaps £5-8 a day at full-time scale,
+less at part-time.)
+
+Four findings fall out of the corrected ladder measurement, none of them
+comfortable:
+
+**Part-time opening scales the loss down but never flips the sign — and the
+income does not scale with the opening at all.** Ex-wage income is £8.2 a
+day at two-day opening, £9.8 at three-day, £13.3 full-time: nearly flat
+across a 3.5× range of staffing. The operation's gross scales with opening,
+but so do write-offs, savings interest and cash logistics, and the net of
+all of them barely moves. There is no rung of the ladder where income
+crosses costs — only smaller absolute losses for smaller operations. The
+smallest measured loss, £26 a day at two-day opening, is still a loss every
+single day of year 2.
+
+**The deposit franchise does not survive part-time opening.** Savings
+balances flatline at £8-11k at 2-day and 3-day opening against £660-700k
+full-time — a 98% collapse, measured with the counter fully staffed and
+working (an earlier measurement round that showed literally zero deposits
+was tracing a prototype bug, since fixed; the corrected collapse is still
+near-total). Residents will not hold savings at a branch that is shut most
+of the week when a full-time competitor sits down the road. Lending volume
+scales the same way — the year-2 book is £60k at two days, £88k at three,
+£278k full-time — because a borrower who finds the door shut goes to
+Castlegate and nothing queues. A part-time Ashcombe branch is not a smaller
+bank; it is a lending office with no deposit franchise, funded by its own
+capital.
+
+**Books are still growing at the horizon, but the arithmetic caps what
+growth can do.** The part-time books roughly triple from day 120 to day 730
+and are still rising at day 1095 (£93k at two-day, £117k at three-day) —
+but loan interest is 7% gross and 2.5% net of write-offs, so even doubling
+the measured year-2 book adds only £4-8 a day of net margin, against a wage
+bill of £34-52. Growth bends the loss curve; nothing in the measured
+dynamics crosses zero.
+
+**The upside-down corollary**: since deposits are roughly carry-neutral in
+this economy (2% cost, 2% reserve yield), losing them costs the bank almost
+nothing directly — but it removes the funding multiplication a real bank
+depends on, and it removes the current-account fee income measured in
+section 4. What remains is the thinnest business in the study: the owner's
+capital lent out at a slim margin over write-offs.
+
+### 5c. Liquidity, observed: what the weeks before a run look like
+
+Runs-on matrix rows record the position 28, 14 and 7 days before each first
+run, measured across the full matrix (81 run-events, four configurations,
+thirty seeds). The median first-run day is 98-122 depending on the player's
+cash management — later than the first study's day 83-98 in some rows,
+because the deposit stock takes longer to build when the bank starts with
+less.
+
+The measurements dismantle one expectation and confirm another. What does
+**not** move beforehand: the liquidity-coverage ratio. Twenty-eight days
+before the run the median bank holds reserves-plus-vault equal to 98% of its
+entire deposit stock; seven days before, 96%. A position any real regulator
+would call comfortable, and it barely deteriorates as the crisis approaches —
+a player watching the ratios has no warning, because the ratios are not where
+the crisis lives. The known-inflow side is not the story either: contractual
+loan instalments due over the coming 28 days are a median £1,600-£2,300 on a
+deposit stock approaching £450,000. The instalment schedule, expected to be
+the meaningful known inflow, is noise at the book sizes Ashcombe supports.
+
+Where the crisis lives instead: the vault, and the throttle on converting
+reserves into cash. The same banks hold a median £14,000-£16,000 of actual
+cash — 3.0-4.4% of deposits — and in the first week of the run the withdrawal
+wave pulls a median £27,000 a day across the counter, peaking at £48,000.
+The vault therefore empties inside the first morning of a heavy wave, and the
+cash-ordering pipeline (order, delivery fee, next-day-or-slower arrival,
+shipment caps) cannot convert the ample reserves into counter cash at run
+speed. The deaths are cash-logistics failures at solvent, liquid-in-every-
+regulatory-sense banks: withdrawals refused because the drawer is empty,
+trust collapsing as the refusals spread, the leaver arithmetic doing the
+rest. The positional truth a player would need is not the coverage ratio but
+the withdrawal-wave velocity against the cash-conversion velocity — and on
+the measured numbers a prepared player has perhaps a fortnight's grace: a
+vault stocked deliberately to £50k+ over the quiet weeks would cover the
+median wave for two days, which is long enough for emergency ordering to
+matter; a vault left to the automatic policy band is a morning's cash.
+
+### 6. What the early game looks like on the real clock
+
+The profitability matrix — realistic starting money (£36.7k post-build, the
+mean of the first study's documented configurations), runs enabled, the
+hybrid one-person full-time configuration with the 1% arrangement fee
+visible and the £15 missed-instalment fee in force, thirty seeds, both
+player archetypes (static cash band versus careful cash management), the
+£1/month current account on and off. The answer is uniform:
+
+**No bank in any of the 120 matrix runs survives to day 365.** Median end of
+life: day 144-160 with the static cash band, day 171-232 with careful cash
+management — the player-skill difference is measurable and large (careful
+cash management buys two months), and it does not change the ending.
+Survival to day 120 is 24-27 of 30 in every row; the second quarter is where
+the town kills the bank. The current-account fee improves the early income
+noticeably (£28-29 a day of combined fee income with it on, £8.3-8.5 with it
+off) and survival barely moves — because the deaths are not slow-motion
+insolvency, they are the liquidity crisis of section 5c arriving while the
+bank is still small.
+
+The founding-months shape of the business, measured over days 14-120: loan
+interest £5-6 a day (the book is young and small), reserve interest £13-20,
+fees £8-29, against wages £120, savings interest £8-22, cash delivery
+£13-25, write-offs £0-10 — net burn of £95-140 a day depending on
+configuration. Cash logistics cost more than the entire loan book earns in
+the founding quarter: delivery fees of £13-25 a day are the price of keeping
+any vault at all against a fast-growing deposit stock, and they fall hardest
+on the smallest banks. Against the £36.7k starting capital, the burn alone
+— never mind the runs — exhausts the bank in 260-380 days. The measured
+deaths come sooner, because the runs arrive at day 98-122.
+
+The deposit franchise, for contrast, is the one thing that works
+spectacularly: from a standing start the bank is holding £370-450k of the
+town's savings within four months — the town has far more demand for a safe
+home for savings than for loans. That imbalance is the structural shape of
+the whole study: deposits arrive fast, cost 2%, earn 2%, and multiply the
+liquidity risk; loans arrive at a trickle, earn little net, and cannot be
+converted back to cash inside a year. The early game on the real clock is a
+liquidity-tightrope walk across a year of negative income, and the measured
+outcome is that nobody finishes the walk.
+
+When, if ever, would income first cover costs in the measured rows? Never,
+within the data — the best year-2 economics-only windows are still negative
+at every staffing level (section 5b), and the realistic-money rows are dead
+before their books mature. The trajectory evidence is in section 5b: books
+triple over year 2 and are still growing at day 1095, but the income cap
+the town's demand imposes sits below every staffing rung's cost. The honest
+answer to the build brief's scheduling question is not a date but a shape:
+income approaches its ceiling asymptotically over three-plus years, and the
+ceiling is under the floor.
+
+### 7. The recommendation
+
+**Can an Ashcombe bank that starts small and charges fees be profitable within
+two years? No — not at any measured combination, and the gap is structural
+rather than tunable: the town's entire lending demand, at the player bank's
+best measured share, supports a net interest margin of about £21 a day, and
+the cheapest rung of the staffing ladder costs £34. What the measurements
+support honestly is a smaller and more specific statement: a hybrid one-person
+operation open two or three days a week, charging the full fee stack, loses
+money slowly enough (£26-42 a day in year 2) that the starting capital carries
+it well past the second anniversary with the book still growing — a going
+concern the player is investing in, not a profitable one, and a statement
+arithmetically supported by the economics rows rather than measured end-to-end
+with realistic money — and whether that is acceptable is a design question
+about what the early game is for, not a measurement question.**
+
+The numbers the build brief should work from:
+
+- **Borrower arrival**: the need rates as prototyped (trades 0.40, shops 0.35,
+  public-jobs 0.30, farming 0.25 per borrower-year) produce a town-wide 0.3
+  applications a day, roughly 110 a year — validated against FLA/Bank-of-
+  England magnitudes for UK unsecured borrowing. No cooling-off beyond the
+  existing 90 days; the first study's persistent-setback worry was the
+  compressed-arrival artefact, not the setback mechanism.
+- **Default hazard**: the prototyped hazard model with band bases 1.2/3.5/9%
+  a year and the livelihood and economy multipliers, which measured 1.6-3.2%
+  net in calm years against the 2-4% target and up to 7-8% in shock years.
+  Consider shaving the medium band if the calm-years figure should sit lower;
+  do not touch the shock multiplier — the clustering is the realism.
+- **Ladder steps**: cost them as measured — £34/day two-day, £51/day
+  three-day, £120/day full-time hybrid, £200/day two staff — and expect that
+  part-time opening costs most of the deposit franchise (measured: balances
+  fall ~98% at three-day opening even with the counter fully staffed) and a
+  proportional share of loan flow, because a shut door sends the customer to
+  Castlegate and nothing queues.
+- **Fees**: arrangement 1-2% — measured net profit improves monotonically
+  across the whole tested range because the marginal loan barely pays for
+  itself, so the fee income beats the lost volume at every measured point;
+  current-account fee at the £1 default — do not raise it, demand is
+  strongly elastic; missed-instalment fee £10-15 is £6-9 a day of income that
+  costs nothing measurable in volume, with the caveat that it is income from
+  hardship and ties to the missed-payment default work to come.
+- **Starting money**: at £36.7k the measured deaths come at day 144-232 —
+  the capital barely outlasts the first run season. The measured burn of
+  £95-140 a day in the founding quarter means the founding capital question
+  is really the question of how long a losing operation the player is meant
+  to finance: £50k buys a year at the hybrid burn rate, £100k two years.
+  Since no measured configuration turns profitable, starting money is a
+  runway choice, not a viability lever.
+- **The liquidity tools the later brief needs**: the crisis is not coverage —
+  measured banks die holding reserves-plus-vault of 96-98% of deposits — it
+  is cash-conversion velocity against withdrawal-wave velocity (median wave
+  £27k/day against a £14-16k automatic-policy vault), and the positions a
+  player needs to see are those two numbers, not the ratios.
+
+What the build brief must cover, in order:
+
+1. The ladder itself: what a part-time or one-person operation actually is in
+   game terms, what it costs, and how the town reads a shut door — the
+   deposit-franchise collapse at part-time opening is measured but the
+   mechanism is the build's choice to shape.
+2. The deposit-franchise question honestly: if a small bank cannot hold
+   deposits while part-time, the early game is lending the owner's capital,
+   which caps the book at tens of thousands and the income at single digits
+   a day. The build should decide whether that is the intended opening act.
+3. Liquidity tooling: visibility of withdrawal-wave versus cash-conversion
+   velocity, and the ordering pipeline's capacity under stress.
+4. The restated early-game target: the measurements support a game in which
+   the player finances a loss-making micro-operation for two-plus years as
+   the price of building the franchise — if that is the intended experience,
+   the honest target is 'survive to the scale where the numbers can change'
+   (a larger town, a merger, a second income line), not 'profit within two
+   years', which no measured configuration achieves or approaches.
+5. The write-off calibration decision: the calm-year band level, knowing it
+   is worth more than every fee combined.
+
+**Rerunning these measurements.** On the `one-clock-prototype-2` branch:
+
+```
+# economics-only steady state (round 1):
+node --experimental-strip-types scripts/leanBank.ts --seeds 1-15 --label r1-base --json   --target-pence 20000000 --careful on --careful-cushion-bps 1500 --careful-cash on   --current off --one-clock on --oc-runs-off on --horizon-days 1095
+# add for the fee rows: --oc-fee-bps 100 --oc-fee-in-choice on   (1% visible)
+#                       --oc-fee-bps 200 --oc-fee-in-choice on   (2% visible)
+#                       --oc-fee-bps 100                         (1% invisible control)
+#                       --oc-fee-bps 50 --oc-fee-in-choice on    (0.5% visible)
+# current-account rows use --current on, plus --current-fee-pence 300 for the maximum-fee row
+# and --oc-missed-fee-pence 1500 for the £15 missed-instalment row
+# ladder rows add: --oc-teller-wage-scale 0 --oc-officer-wage-scale 1 [--oc-open-days 3 or 2]
+# profitability matrix (round 3, runs on, realistic start, full-time hybrid):
+node --experimental-strip-types scripts/leanBank.ts --seeds 1-30 --label r3x-care-con --json   --one-clock on --horizon-days 1095 --oc-fee-bps 100 --oc-fee-in-choice on   --oc-missed-fee-pence 1500 --oc-teller-wage-scale 0 --oc-officer-wage-scale 1   --target-pence 3670000 --careful on --careful-cushion-bps 1500   --savings-cut-rate-bps 150 --savings-cut-deposits-pence 25000000 --careful-cash on --current on
+# the other three matrix rows vary: --current off, and for the static-band player drop the
+# careful/savings-cut flags and keep only --target-pence 3670000
+```

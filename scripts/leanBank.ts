@@ -65,6 +65,9 @@ interface HarnessConfig {
   /** Measurement horizon in days (default 120). The one-clock study runs
    *  730 so a real year of loan book can build and mature. */
   horizonDays: number;
+  /** Lever for the current-account-fee measurement rows: set the account fee
+   *  every morning (the command validates multiples of 25p up to 300p). */
+  currentFeePence: number | null;
   current: boolean;
   strictness: Strictness | null;
   /** Probe: switch strictness to strict while a rumour or shock is active,
@@ -162,6 +165,10 @@ interface RunResult {
       currentFeesPence: number;
       savingsInterestPence: number;
       wagesPence: number;
+      loanInterestPence: number;
+      writeOffsPence: number;
+      recoveriesPence: number;
+      deliveryFeesPence: number;
       tellerCount: number;
       officerCount: number;
       policyMinPence: number;
@@ -305,7 +312,7 @@ interface RunResult {
   emergencyInterestPence: number;
 }
 
-const ALL_SAMPLE_DAYS = [14, 30, 35, 60, 90, 120, 180, 365, 730] as const;
+const ALL_SAMPLE_DAYS = [14, 30, 35, 60, 90, 120, 180, 365, 730, 1095] as const;
 const DEFAULT_HORIZON_DAY = 120;
 /** The days a run snapshots and reports: the full study grid, cut to the
  * horizon so short rows report exactly what they always did. */
@@ -384,6 +391,7 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     tellersByTraffic: false,
     cashMode: 'manual',
     horizonDays: DEFAULT_HORIZON_DAY,
+    currentFeePence: null,
     current: false,
     strictness: null,
     adaptShocks: false,
@@ -470,6 +478,8 @@ function parseArgs(args: readonly string[]): HarnessConfig {
       config.cashMode = value;
     } else if (arg === '--horizon-days') {
       config.horizonDays = parseInteger(value, arg);
+    } else if (arg === '--current-fee-pence') {
+      config.currentFeePence = parseInteger(value ?? '0', arg);
     } else if (arg === '--current') {
       if (value !== 'on' && value !== 'off') throw new Error('--current must be on or off');
       config.current = value === 'on';
@@ -689,6 +699,9 @@ function configureWorld(world: World, config: HarnessConfig): void {
 function maintainMorning(world: World, config: HarnessConfig, officerActivated: boolean): boolean {
   const branchId = getActiveBranch(world).id;
   if (config.carefulCash) maintainCarefulCash(world);
+  if (config.currentFeePence !== null && world.currentAccountFeePence !== config.currentFeePence) {
+    send(world, { type: 'current.set-fee', feePence: config.currentFeePence });
+  }
   if (config.tellersByTraffic) {
     const recent = world.town.serviceHistory.slice(-7);
     const perDay =
@@ -1235,6 +1248,12 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
         currentFeesPence: -ledgerBalance(world, ACCOUNT_IDS.feeIncome),
         savingsInterestPence: ledgerBalance(world, ACCOUNT_IDS.interestExpense),
         wagesPence: ledgerBalance(world, ACCOUNT_IDS.wages),
+        // Second study: the remaining cumulative lines, so year-window
+        // economics can be read by differencing sample days without reruns.
+        loanInterestPence: -ledgerBalance(world, ACCOUNT_IDS.loanInterestIncome),
+        writeOffsPence: ledgerBalance(world, ACCOUNT_IDS.loanLosses),
+        recoveriesPence: -ledgerBalance(world, ACCOUNT_IDS.recoveries),
+        deliveryFeesPence: ledgerBalance(world, ACCOUNT_IDS.transitFees),
         tellerCount: activeStaffCount(world, 'teller'),
         officerCount: activeStaffCount(world, 'loan-officer'),
         policyMinPence: getActiveBranch(world).cashPolicy.minVaultPence,
