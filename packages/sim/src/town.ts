@@ -331,8 +331,7 @@ export function processTownMidnight(world: World): void {
   const queueOver = world.closingQueuePeakYesterday > BANK_RUN_RULES.queueThreshold;
   if (
     !ONE_CLOCK_LEVERS.disableBankRuns &&
-    ((leaverShare >= 0.1 && totalLeavers >= BANK_RUN_RULES.leaverWaveMinimumAccounts) ||
-      queueOver)
+    ((leaverShare >= 0.1 && totalLeavers >= BANK_RUN_RULES.leaverWaveMinimumAccounts) || queueOver)
   ) {
     world.bankRun.active = true;
     world.bankRun.calmDays = 0;

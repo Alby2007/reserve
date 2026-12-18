@@ -514,8 +514,7 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
       const shockScale = baseChance > 0 ? nightChance / baseChance : 1;
       const borrowerLivelihood =
         loan.borrowerId !== null
-          ? (world.town.residents.find((r) => r.id === loan.borrowerId)?.person.livelihood ??
-            null)
+          ? (world.town.residents.find((r) => r.id === loan.borrowerId)?.person.livelihood ?? null)
           : null;
       const livelihoodFactor =
         borrowerLivelihood !== null
@@ -523,8 +522,7 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
           : 1;
       const borrowerTruth =
         loan.borrowerId !== null
-          ? (world.town.residents.find((r) => r.id === loan.borrowerId)?.creditworthiness ??
-            null)
+          ? (world.town.residents.find((r) => r.id === loan.borrowerId)?.creditworthiness ?? null)
           : null;
       const truth =
         borrowerTruth ??
@@ -535,7 +533,8 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
       troubled = loan.cumHazard >= loan.hazardQuantile;
     } else {
       troubled =
-        loan.troubleDayOfTerm === loan.daysElapsed && loan.stressValue < nightChance * economyFactor;
+        loan.troubleDayOfTerm === loan.daysElapsed &&
+        loan.stressValue < nightChance * economyFactor;
     }
     // The shock's extra chance to go bad: one scheduled check within the
     // window, tested at the worsened chance with the economy factor scaled by
@@ -611,9 +610,7 @@ export function processLoansMidnight(world: World): LoanWrittenOffEvent | null {
       monthly && ONE_CLOCK_LEVERS.missedInstalmentFeePence > 0 && loan.borrowerId !== null
         ? ONE_CLOCK_LEVERS.missedInstalmentFeePence
         : 0;
-    const totalDue = monthly
-      ? principal + (loan.unpaidInterestPence ?? 0)
-      : principal + interest;
+    const totalDue = monthly ? principal + (loan.unpaidInterestPence ?? 0) : principal + interest;
     const borrowerAccount =
       loan.borrowerId === null
         ? undefined

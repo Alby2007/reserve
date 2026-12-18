@@ -194,7 +194,12 @@ interface RunResult {
   dailyVaultCashPence: Array<{ day: number; vaultCashPence: number }>;
   /** Second study: forward instalment schedule per day, for pre-run
    *  liquidity-position reading. */
-  instalmentsDueAhead: Array<{ day: number; due7Pence: number; due14Pence: number; due28Pence: number }>;
+  instalmentsDueAhead: Array<{
+    day: number;
+    due7Pence: number;
+    due14Pence: number;
+    due28Pence: number;
+  }>;
   /** Cash shipments in the run: rule or manual order deliveries plus
    *  rule-driven collections that moved cash, counted at runtime because the
    *  ledger transaction history is a capped rolling window. Rush deliveries
@@ -540,7 +545,8 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     } else if (arg === '--oc-missed-fee-pence') {
       config.ocMissedFeePence = parseInt(value ?? '', 10);
     } else if (arg === '--oc-fee-in-choice') {
-      if (value !== 'on' && value !== 'off') throw new Error('--oc-fee-in-choice must be on or off');
+      if (value !== 'on' && value !== 'off')
+        throw new Error('--oc-fee-in-choice must be on or off');
       config.ocFeeInChoice = value === 'on';
     } else if (arg === '--current-fee-pence') {
       config.currentFeePence = parseInteger(value ?? '0', arg);
@@ -763,10 +769,7 @@ function configureWorld(world: World, config: HarnessConfig): void {
 function maintainMorning(world: World, config: HarnessConfig, officerActivated: boolean): boolean {
   const branchId = getActiveBranch(world).id;
   if (config.carefulCash) maintainCarefulCash(world);
-  if (
-    config.currentFeePence !== null &&
-    world.currentAccountFeePence !== config.currentFeePence
-  ) {
+  if (config.currentFeePence !== null && world.currentAccountFeePence !== config.currentFeePence) {
     send(world, { type: 'current.set-fee', feePence: config.currentFeePence });
   }
   if (config.tellersByTraffic) {
@@ -922,7 +925,12 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   const dailyVisits: Array<{ day: number; byType: Record<string, number> }> = [];
   const dailyCash: RunResult['dailyCash'] = [];
   const dailyVaultCash: RunResult['dailyVaultCashPence'] = [];
-  const instalmentsDueAhead: Array<{ day: number; due7Pence: number; due14Pence: number; due28Pence: number }> = [];
+  const instalmentsDueAhead: Array<{
+    day: number;
+    due7Pence: number;
+    due14Pence: number;
+    due28Pence: number;
+  }> = [];
   const ledgerSnaps: RunResult['ledgerSnaps'] = {};
   const seenCustomerIds = new Set<string>();
   const visitsToday: Record<string, number> = {};
@@ -1298,7 +1306,12 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
         if (gap >= 0 && gap <= 14) due14 += monthlyPrincipal;
         if (gap >= 0 && gap <= 7) due7 += monthlyPrincipal;
       }
-      instalmentsDueAhead.push({ day: time.day, due7Pence: due7, due14Pence: due14, due28Pence: due28 });
+      instalmentsDueAhead.push({
+        day: time.day,
+        due7Pence: due7,
+        due14Pence: due14,
+        due28Pence: due28,
+      });
     }
     if (time.minuteOfDay === 8 * 60 && time.day !== lastMaintenanceDay.value) {
       officerActivated = maintainMorning(world, config, officerActivated);
