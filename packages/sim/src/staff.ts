@@ -153,6 +153,17 @@ function quitUnpaid(branch: Branch, staff: StaffMember, tick: number, events: Si
 }
 
 function payTeller(world: World, branch: Branch, staff: StaffMember, events: SimEvent[]): void {
+  if (staff.dailyWagePence === 0) {
+    // One-clock measurement lever only: a zero-cost staffing step pays no
+    // wage at all. The ledger cannot post a zero-amount payment (it collapses
+    // to a single entry), which would otherwise read as an unpaid morning and
+    // quit the staff member — treating the day as paid is the lever's intent.
+    // The default game never produces a zero wage.
+    staff.unpaidDays = 0;
+    staff.paidDay = currentDay(world);
+    staff.status = 'walking-in';
+    return;
+  }
   const result = postTransaction(world.ledger, world.tick, `Wages for ${staff.name}`, [
     ...paymentEntries(world, branch, ACCOUNT_IDS.wages, staff.dailyWagePence),
   ]);
