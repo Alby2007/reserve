@@ -62,6 +62,12 @@ interface HarnessConfig {
    * notices off, isolating what the band alone does; 'off' switches both
    * off, the control for a player who never benefits from the feature. */
   cashMode: 'manual' | 'auto' | 'auto-band' | 'off';
+  /** Measurement horizon in days (default 120). The one-clock study runs
+   *  730 so a real year of loan book can build and mature. */
+  horizonDays: number;
+  /** Lever for the current-account-fee measurement rows: set the account fee
+   *  every morning (the command validates multiples of 25p up to 300p). */
+  currentFeePence: number | null;
   current: boolean;
   strictness: Strictness | null;
   /** Probe: switch strictness to strict while a rumour or shock is active,
@@ -159,6 +165,10 @@ interface RunResult {
       currentFeesPence: number;
       savingsInterestPence: number;
       wagesPence: number;
+      loanInterestPence: number;
+      writeOffsPence: number;
+      recoveriesPence: number;
+      deliveryFeesPence: number;
       tellerCount: number;
       officerCount: number;
       policyMinPence: number;
@@ -302,8 +312,13 @@ interface RunResult {
   emergencyInterestPence: number;
 }
 
-const SAMPLE_DAYS = [14, 30, 35, 60, 120] as const;
-const HORIZON_DAY = 120;
+const ALL_SAMPLE_DAYS = [14, 30, 35, 60, 90, 120, 180, 365, 730, 1095] as const;
+const DEFAULT_HORIZON_DAY = 120;
+/** The days a run snapshots and reports: the full study grid, cut to the
+ * horizon so short rows report exactly what they always did. */
+function sampleDaysFor(horizonDays: number): readonly number[] {
+  return ALL_SAMPLE_DAYS.filter((day) => day <= horizonDays);
+}
 const PROBE_STARTING_CASH_PENCE = 50_000_000;
 
 function usage(): string {
@@ -325,6 +340,7 @@ function usage(): string {
     '  --careful-cash on|off        notices on at the suggested threshold; cash band from recent withdrawals, weekly',
     '  --cash-mode MODE             manual (default), auto, auto-band or off - see the cash rows in the findings',
     '  --current on|off             build/enable current accounts (default off)',
+    '  --horizon-days N             measurement horizon in days (default 120)',
     '  --strictness strict|normal|loose',
     '  --adapt-shocks on|off      strict while a rumour or shock is active (probe)',
     '  --adapt-rival on|off       match Castlegate rate rises above the own target (probe)',
@@ -374,6 +390,8 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     carefulCash: false,
     tellersByTraffic: false,
     cashMode: 'manual',
+    horizonDays: DEFAULT_HORIZON_DAY,
+    currentFeePence: null,
     current: false,
     strictness: null,
     adaptShocks: false,
@@ -458,6 +476,10 @@ function parseArgs(args: readonly string[]): HarnessConfig {
         throw new Error('--cash-mode must be manual, auto, auto-band or off');
       }
       config.cashMode = value;
+    } else if (arg === '--horizon-days') {
+      config.horizonDays = parseInteger(value, arg);
+    } else if (arg === '--current-fee-pence') {
+      config.currentFeePence = parseInteger(value ?? '0', arg);
     } else if (arg === '--current') {
       if (value !== 'on' && value !== 'off') throw new Error('--current must be on or off');
       config.current = value === 'on';
@@ -677,6 +699,9 @@ function configureWorld(world: World, config: HarnessConfig): void {
 function maintainMorning(world: World, config: HarnessConfig, officerActivated: boolean): boolean {
   const branchId = getActiveBranch(world).id;
   if (config.carefulCash) maintainCarefulCash(world);
+  if (config.currentFeePence !== null && world.currentAccountFeePence !== config.currentFeePence) {
+    send(world, { type: 'current.set-fee', feePence: config.currentFeePence });
+  }
   if (config.tellersByTraffic) {
     const recent = world.town.serviceHistory.slice(-7);
     const perDay =
@@ -792,7 +817,8 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   configureWorld(world, config);
 
   const snapshots: Partial<Record<number, DaySnapshot>> = {};
-  const sampleTicks = new Map(SAMPLE_DAYS.map((day) => [day * 1440, day]));
+  const sampleDays = sampleDaysFor(config.horizonDays);
+  const sampleTicks = new Map(sampleDays.map((day) => [day * 1440, day]));
   let closedDay: number | null = null;
   let administrationDay: number | null = null;
   let insolvencyWarningDay: number | null = null;
@@ -902,7 +928,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   let shipmentCount = 0;
   let officerActivated = config.officer === 'start';
   const lastMaintenanceDay = { value: worldTimeAtTick(world.tick).day };
-  const horizonTick = HORIZON_DAY * 1440;
+  const horizonTick = config.horizonDays * 1440;
 
   let shockApplied = false;
   let forceShockApplied = false;
@@ -1222,6 +1248,12 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
         currentFeesPence: -ledgerBalance(world, ACCOUNT_IDS.feeIncome),
         savingsInterestPence: ledgerBalance(world, ACCOUNT_IDS.interestExpense),
         wagesPence: ledgerBalance(world, ACCOUNT_IDS.wages),
+        // Second study: the remaining cumulative lines, so year-window
+        // economics can be read by differencing sample days without reruns.
+        loanInterestPence: -ledgerBalance(world, ACCOUNT_IDS.loanInterestIncome),
+        writeOffsPence: ledgerBalance(world, ACCOUNT_IDS.loanLosses),
+        recoveriesPence: -ledgerBalance(world, ACCOUNT_IDS.recoveries),
+        deliveryFeesPence: ledgerBalance(world, ACCOUNT_IDS.transitFees),
         tellerCount: activeStaffCount(world, 'teller'),
         officerCount: activeStaffCount(world, 'loan-officer'),
         policyMinPence: getActiveBranch(world).cashPolicy.minVaultPence,
@@ -1241,7 +1273,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
 
   const finalSnapshot = snapshot(world);
   const filledSnapshots: Record<number, DaySnapshot> = {};
-  for (const day of SAMPLE_DAYS) {
+  for (const day of sampleDays) {
     filledSnapshots[day] = snapshots[day] ?? finalSnapshot;
   }
   const elapsedDays = Math.max(world.tick / 1440, 1 / 1440);
@@ -1324,7 +1356,7 @@ function mean(values: readonly number[]): number {
   return values.reduce((total, value) => total + value, 0) / Math.max(values.length, 1);
 }
 
-function summarise(results: readonly RunResult[]) {
+function summarise(results: readonly RunResult[], sampleDays: readonly number[]) {
   const closingDays = results.flatMap((result) =>
     result.closedDay === null ? [] : [result.closedDay],
   );
@@ -1357,7 +1389,7 @@ function summarise(results: readonly RunResult[]) {
     runsWithStaffQuits: results.filter((result) => result.staffQuits > 0).length,
     totalStaffQuits: results.reduce((total, result) => total + result.staffQuits, 0),
     ownMoneyPence: Object.fromEntries(
-      SAMPLE_DAYS.map((day) => [
+      sampleDays.map((day) => [
         day,
         median(results.map((result) => result.snapshots[day]?.ownMoneyPence ?? 0)),
       ]),
@@ -1430,7 +1462,7 @@ if (buildError !== null) {
     skipped: false,
     startingCashPence,
     buildCostPence: costs,
-    summary: summarise(results),
+    summary: summarise(results, sampleDaysFor(config.horizonDays)),
     runs: results,
   };
   if (config.json) {
@@ -1447,9 +1479,9 @@ if (buildError !== null) {
       `insolvency warnings: ${summary.insolvencyWarnings}/${summary.runs}; administration: ${summary.closedByAdministration}/${summary.runs}, median day ${summary.medianAdministrationDay ?? '—'}; staff quits: ${summary.totalStaffQuits} in ${summary.runsWithStaffQuits} runs; bank runs: ${summary.runsWithRun}/${summary.runs}, median lowest trust ${summary.medianMinTrust ?? '—'}`,
     );
     console.log(
-      `median own money d14/35/60/120: ${SAMPLE_DAYS.map((day) =>
-        pounds(summary.ownMoneyPence[String(day)] as number | null),
-      ).join(' / ')}`,
+      `median own money by sample day: ${sampleDaysFor(config.horizonDays)
+        .map((day) => `d${day} ${pounds(summary.ownMoneyPence[String(day)] as number | null)}`)
+        .join(' / ')}`,
     );
     console.log(
       `day-60 median loans/deposits: ${pounds(summary.loansOutstandingDay60Pence)} / ${pounds(summary.depositsDay60Pence)}`,
