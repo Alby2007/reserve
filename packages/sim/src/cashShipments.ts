@@ -1,5 +1,9 @@
 import { RUSH_DELIVERY_FEE_PENCE, TRANSIT_FEE_PENCE } from './constants.js';
-import { busyDayWithdrawalsPence } from './banking.js';
+import {
+  autoCashBandPence,
+  busyDayWithdrawalsPence,
+  suggestedNoticeThresholdPence,
+} from './banking.js';
 import type {
   CashDeliveredEvent,
   CashPolicyCollectEvent,
@@ -307,6 +311,7 @@ export function processCashCycle(world: World): SimEvent[] {
   const events: SimEvent[] = [];
   if (worldTimeAtTick(world.tick).minuteOfDay !== 8 * 60) return events;
   for (const branch of world.branches) {
+    events.push(...applyAutoCashMaintenance(world, branch));
     const manualShipmentDue =
       branch.pendingCashOrderPence > 0 || (branch.pendingCashCollectionPence ?? 0) > 0;
     const delivered = deliverPendingCashOrder(world, branch);
@@ -320,9 +325,58 @@ export function processCashCycle(world: World): SimEvent[] {
       });
     }
     pickUpPendingCashCollection(world, branch);
-    if (branch.cashPolicy.enabled && !manualShipmentDue) {
+    // The standing rule is a trading-hours service: before the branch opens
+    // it neither orders cash nor charges a transit fee, so a new game never
+    // pays for shipments on day one. Manual shipments the player scheduled
+    // themselves still execute above. And in auto the rule stays quiet while
+    // there is no safe: the player never asked for any of it, and the panel
+    // says why nothing is happening. A manual band keeps its feedback — the
+    // no-safe order event is the only thing telling that player why their
+    // rule does nothing.
+    const autoWithoutSafe = branch.cashPolicy.auto && getBranchVaultCashCapacity(branch) === 0;
+    if (branch.cashPolicy.enabled && !manualShipmentDue && branch.opened && !autoWithoutSafe) {
       events.push(...applyCashPolicy(world, branch));
     }
+  }
+  return events;
+}
+
+/** The weekly auto re-read, run in the 08:00 cash cycle before the rule so
+ * the new band applies that same morning. While the band is in auto it is
+ * recomputed from the branch's busy-day withdrawals; while notices are in
+ * auto the threshold is re-read from the 90th-percentile balance. The two
+ * are independent. The band can come down as well as go up when a big day
+ * rolls out of the seven-day window. A capacity-zero branch (no safe) is
+ * skipped entirely - auto does nothing there and the panel says why. One
+ * event per actual band change; a quiet week emits nothing, and notices
+ * never emit. Unopened branches are skipped: their day will come. */
+export function applyAutoCashMaintenance(world: World, branch: Branch): SimEvent[] {
+  const events: SimEvent[] = [];
+  const day = worldTimeAtTick(world.tick).day;
+  if (day % 7 !== 1) return events;
+  if (!branch.opened) return events;
+  if (branch.cashPolicy.enabled && branch.cashPolicy.auto) {
+    if (getBranchVaultCashCapacity(branch) > 0) {
+      const band = autoCashBandPence(branch);
+      if (
+        band.minVaultPence !== branch.cashPolicy.minVaultPence ||
+        band.maxVaultPence !== branch.cashPolicy.maxVaultPence
+      ) {
+        branch.cashPolicy.minVaultPence = band.minVaultPence;
+        branch.cashPolicy.maxVaultPence = band.maxVaultPence;
+        events.push({
+          type: 'cash.policy-auto-band',
+          tick: world.tick,
+          branchId: branch.id,
+          minVaultPence: band.minVaultPence,
+          maxVaultPence: band.maxVaultPence,
+          busiestDayPence: busyDayWithdrawalsPence(branch),
+        });
+      }
+    }
+  }
+  if (branch.noticeThreshold.enabled && branch.noticeThreshold.auto) {
+    branch.noticeThreshold.thresholdPence = suggestedNoticeThresholdPence(world);
   }
   return events;
 }

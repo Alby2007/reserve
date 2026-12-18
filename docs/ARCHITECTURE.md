@@ -1282,7 +1282,19 @@ it; ordering more than current reserves is rejected. At the next 08:00 the order
 as the order, reserves, and free vault space allow, and any undeliverable remainder is dropped.
 `cash.set-policy` records a branch's standing cash rule — enabled flag plus minimum and maximum
 vault cash — with no ledger entries; the maximum is checked against current vault capacity only
-while enabling, so a vault that has since shrunk can always be switched off. The 08:00 cash
+while enabling, so a vault that has since shrunk can always be switched off. Both the rule and the
+notice threshold carry an `auto` flag. New branches start enabled in auto: once a week (days 1, 8,
+15, ...) `applyAutoCashMaintenance` runs in the 08:00 cycle before the rule and re-reads the band
+through `autoCashBandPence` — the busiest of the last seven completed days' counter withdrawals
+rounded up to £500, floored at £3,000, capped at half the vault capacity, maximum twice the minimum
+and never above capacity — and re-reads the notice threshold from `suggestedNoticeThresholdPence`;
+the two flags are independent. The band can come down as well as go up, a moved band emits one
+`cash.policy-auto-band` event, and a quiet week emits nothing. Any `cash.set-policy` or
+`cash.set-notice-threshold` command clears the corresponding flag (a typed band is a manual band);
+`cash.use-auto` sets it again and recomputes immediately rather than waiting for the week. The rule
+never acts before the branch opens, and in auto it stays quiet while vault capacity is zero — a
+manual band keeps the no-safe order event as its feedback. `SAVE_VERSION` 51 adds the two flags and
+the new defaults without migration: older saves are rejected by design. The 08:00 cash
 cycle lives in `cashShipments.ts`: each branch first ships any manually scheduled order and
 collection, and only when no manual shipment was due does an enabled rule act — collecting vault
 cash above the refill-adjusted maximum down to the adjusted midpoint, or ordering up to that midpoint

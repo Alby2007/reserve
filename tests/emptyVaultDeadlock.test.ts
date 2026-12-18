@@ -49,6 +49,11 @@ function twoTellerBank(seed = 9): World {
   send(world, { type: 'staff.hire', role: 'teller' });
   send(world, { type: 'staff.hire', role: 'teller' });
   send(world, { type: 'branch.open' });
+  // These tests are about the empty-vault bootstrap — a vault no order ever
+  // fills. With the rule on in auto the first morning orders the band
+  // midpoint and that state cannot happen, so the fixture switches the rule
+  // off: the manual choice that still reaches it today.
+  send(world, { type: 'cash.set-policy', enabled: false, minVaultPence: 0, maxVaultPence: 0 });
   return world;
 }
 
@@ -98,6 +103,12 @@ function replayBank(): World {
     startingCash: 15_000_000,
     plotId: 'high-street',
   });
+  // The replay predates the auto cash default: the player never ordered cash
+  // and the vault stayed empty. With the rule on in auto the first morning
+  // after opening orders the band midpoint and the empty-vault bootstrap
+  // these tests are about cannot happen — so the fixture switches the rule
+  // off, the manual choice that still reaches this state today.
+  send(world, { type: 'cash.set-policy', enabled: false, minVaultPence: 0, maxVaultPence: 0 });
   for (const [tick, command] of REPLAY_COMMANDS) {
     while (world.tick < tick) step(world);
     send(world, command);

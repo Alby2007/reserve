@@ -200,6 +200,7 @@ export type {
   CashSetDailyLimitCommand,
   CashSetNoticeThresholdCommand,
   CashSetPolicyCommand,
+  CashUseAutoCommand,
   Command,
   CommandQuote,
   DebugSpendCommand,
@@ -489,6 +490,7 @@ export {
 export type { BrokenWorkstations, WorkstationBreakage } from './workstationBreakage.js';
 export {
   getAccountCapacity,
+  autoCashBandPence,
   busyDayWithdrawalsPence,
   suggestedNoticeThresholdPence,
   getBranchVaultCashCapacity,

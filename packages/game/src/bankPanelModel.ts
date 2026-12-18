@@ -23,7 +23,7 @@ export function idleVaultCashDailyCostPence(vaultCashPence: number): number {
  * panel tooltip. Kept here so the key facts can be pinned by tests.
  */
 export const STANDING_CASH_RULE_TOOLTIP =
-  "Each morning at 08:00, if your vault is above the maximum, the extra goes to reserves to earn interest. If it's below the minimum, cash is ordered from reserves. Each shipment costs £30.";
+  "Each morning at 08:00, if your vault is above the maximum, the extra goes to reserves to earn interest. If it's below the minimum, cash is ordered from reserves. Each shipment costs £30. In auto the band is re-read from your busiest of the last 7 days once a week; type your own figures and apply to take over, and Use auto hands it back.";
 
 function groupThousands(value: number): string {
   return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -226,6 +226,57 @@ export function cashPolicyFormStatus(
   };
 }
 
+/** The cash rule status line while the band is in auto: what it keeps, why,
+ * and when it next re-reads, with the calendar date the rest of the panel
+ * uses. Pinned by tests so the wording the brief asks for cannot drift. */
+export function autoCashRuleStatusText(
+  minVaultPence: number,
+  maxVaultPence: number,
+  busiestDayPence: number,
+  nextCheckDateText: string,
+): string {
+  const busy =
+    busiestDayPence > 0
+      ? `Your busiest day in the last 7 was ${formatWholePounds(busiestDayPence)}.`
+      : 'No withdrawals recorded in the last 7 days yet.';
+  return `Auto: keeps ${formatWholePounds(minVaultPence)} to ${formatWholePounds(maxVaultPence)} in the vault. ${busy} Next check ${nextCheckDateText}.`;
+}
+
+/** The notice status line while the threshold is in auto. */
+export function autoNoticeStatusText(thresholdPence: number): string {
+  return `Auto: withdrawals over ${formatWholePounds(thresholdPence)} need a day's notice (the top tenth of balances).`;
+}
+
+/** The cash rule section's status line: the auto explanation while the band
+ * is auto and on, nothing otherwise — the manual statuses already exist. */
+export function cashRuleAutoStatusOrNull(
+  auto: boolean,
+  enabled: boolean,
+  minVaultPence: number,
+  maxVaultPence: number,
+  busiestDayPence: number,
+  nextCheckDateText: string,
+): string | null {
+  if (!auto || !enabled) return null;
+  return autoCashRuleStatusText(minVaultPence, maxVaultPence, busiestDayPence, nextCheckDateText);
+}
+
+/** The notice section's auto line under the same rule. */
+export function noticeAutoStatusOrNull(
+  auto: boolean,
+  enabled: boolean,
+  thresholdPence: number,
+): string | null {
+  if (!auto || !enabled) return null;
+  return autoNoticeStatusText(thresholdPence);
+}
+
+/** The Use auto button is the way back from manual; already-auto has nothing
+ * to hand back, so the button only exists for a manual setting. */
+export function offerUseAuto(auto: boolean): boolean {
+  return !auto;
+}
+
 /**
  * Plain-language explanation of the emergency borrowing facility, shown in the
  * Bank panel tooltip. Kept here so the key facts can be pinned by tests.
@@ -327,7 +378,7 @@ export function rushInTransitLine(
 
 /** Exact tooltip copy for the notice-for-large-withdrawals setting. */
 export const NOTICE_TOOLTIP =
-  "Withdrawals at or above this amount need a day's notice. The customer books it, you get the cash in, and they collect it tomorrow. A booked withdrawal you can't pay tomorrow is refused, which costs trust.";
+  "Withdrawals at or above this amount need a day's notice. The customer books it, you get the cash in, and they collect it tomorrow. A booked withdrawal you can't pay tomorrow is refused, which costs trust. In auto the threshold re-reads the top tenth of balances once a week; type your own and apply to take over, and Use auto hands it back.";
 
 export const NOTICE_NEGATIVE_WARNING =
   "Not enough cash is coming for tomorrow's booked withdrawals. Order or rush cash.";

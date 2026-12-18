@@ -77,6 +77,17 @@ export interface CashPolicyOrderEvent {
   shortfallReason: 'reserves' | 'vault-space' | 'no-safe' | null;
 }
 
+export interface CashPolicyAutoBandEvent {
+  type: 'cash.policy-auto-band';
+  tick: number;
+  branchId: string;
+  minVaultPence: Money;
+  maxVaultPence: Money;
+  /** The busiest of the last seven completed days' counter withdrawals the
+   * band was read from - zero when the floor band applied. */
+  busiestDayPence: Money;
+}
+
 export interface CashDailyLimitSetEvent {
   type: 'cash.daily-limit-set';
   tick: number;
@@ -304,6 +315,7 @@ export type SimEvent =
   | WithdrawalBookedEvent
   | WithdrawalCollectedEvent
   | CashPolicyOrderEvent
+  | CashPolicyAutoBandEvent
   | ReservesBorrowedEvent
   | ReservesRepaidEvent
   | LoanWrittenOffEvent

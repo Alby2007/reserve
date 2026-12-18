@@ -31,6 +31,9 @@ import {
   wholePoundsToPence,
 } from './bankingPanel';
 import {
+  cashRuleAutoStatusOrNull,
+  noticeAutoStatusOrNull,
+  offerUseAuto,
   cashPolicyApplyEnabled,
   cashPolicyFormDiffers,
   cashPolicyFormStatus,
@@ -611,6 +614,17 @@ export function Hud({ controller, inputEnabled, onMainMenu, onChooseSave, onVisi
     sendCashPolicy(cashPolicyEnabled, parsed.minVaultPence, parsed.maxVaultPence);
   };
 
+  const onUseAutoCashPolicy = (): void => {
+    controller.useAutoCash('cash-policy');
+    setCashPolicyError(null);
+  };
+
+  const onUseAutoNotice = (): void => {
+    controller.useAutoCash('notice-threshold');
+    setNoticeError(null);
+    setNoticeTouched(false);
+  };
+
   const onNoticeApply = (): void => {
     const parsed = parseNoticeThresholdInput(noticePounds);
     if (parsed === null) {
@@ -669,6 +683,12 @@ export function Hud({ controller, inputEnabled, onMainMenu, onChooseSave, onVisi
     snapshot.noticeThreshold.thresholdPence,
     snapshot.suggestedNoticeThresholdPence,
   ]);
+
+  const noticeAutoLine = noticeAutoStatusOrNull(
+    snapshot.noticeThreshold.auto,
+    snapshot.noticeThreshold.enabled,
+    snapshot.noticeThreshold.thresholdPence,
+  );
 
   const sendEmergency = (direction: 'borrow' | 'repay'): void => {
     const error = direction === 'borrow' ? emergencyBorrowError : emergencyRepayError;
@@ -1687,8 +1707,22 @@ export function Hud({ controller, inputEnabled, onMainMenu, onChooseSave, onVisi
                   <p className="pending-order">
                     {cashPolicyStatus.kind === 'not-applied'
                       ? 'Not applied yet.'
-                      : cashPolicyStatus.text}
+                      : (cashRuleAutoStatusOrNull(
+                          storedCashPolicy.auto,
+                          storedCashPolicy.enabled,
+                          storedCashPolicy.minVaultPence,
+                          storedCashPolicy.maxVaultPence,
+                          snapshot.busyDayWithdrawalsPence,
+                          snapshot.nextAutoCashCheckText,
+                        ) ?? cashPolicyStatus.text)}
                   </p>
+                )}
+                {offerUseAuto(storedCashPolicy.auto) && (
+                  <div className="form-buttons">
+                    <button type="button" onClick={onUseAutoCashPolicy}>
+                      Use auto
+                    </button>
+                  </div>
                 )}
                 {snapshot.cashRuleGuardActive && (
                   <p className="fee-disclosure">
@@ -1774,6 +1808,7 @@ export function Hud({ controller, inputEnabled, onMainMenu, onChooseSave, onVisi
                 </p>
                 {noticeInputError !== null && <p className="input-error">{noticeInputError}</p>}
                 {noticeError !== null && <p className="input-error">{noticeError}</p>}
+                {noticeAutoLine !== null && <p className="pending-order">{noticeAutoLine}</p>}
                 <div className="form-buttons">
                   <button
                     disabled={noticeInputError !== null}
@@ -1782,6 +1817,11 @@ export function Hud({ controller, inputEnabled, onMainMenu, onChooseSave, onVisi
                   >
                     Apply notice setting
                   </button>
+                  {offerUseAuto(snapshot.noticeThreshold.auto) && (
+                    <button type="button" onClick={onUseAutoNotice}>
+                      Use auto
+                    </button>
+                  )}
                 </div>
               </section>
 

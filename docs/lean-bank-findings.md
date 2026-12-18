@@ -1812,3 +1812,106 @@ Row names: `<state>-<player>-<current>` for states `mainfz`, `pr134`, `fu`, play
 `care`, current `off`/`on`; `fu-staffed-*` for the staffed variants. The frozen copies of
 each state's scripts and built sim used for the measurement live under the gitignored
 `.artifacts/`; rebuilding the working tree does not disturb a measurement in flight.
+
+## Cash rule keeps up: the auto band measured against careful hands
+
+Method: same harness, seeds 1-100, 120 days, current accounts off and on, on the frozen
+branch code. Five cash-management rows per the brief: sensible manual (fixed £3,000-£6,000
+band, no notices — the pre-change harness player, rerun as a sanity check), sensible auto
+(the new default, harness sends no cash commands at all), sensible auto band only (auto
+band, notices disabled), careful (a human applying the same formula by hand weekly, now
+calling the shared `autoCashBandPence`), and untouched (rule and notices off entirely — a
+brand-new game as it was before this change, where the player never opens the cash rule).
+
+### The measurement
+
+Survivors of 100; median refused withdrawals per run; median big withdrawals booked under
+notice per run; median band (minimum/maximum) at days 60 and 120; median idle vault cash
+over days 101-120 and what it would earn per day in reserves; median transit fees per day;
+median shipments per run; median lending book and money at day 120:
+
+| Row           | survivors | refused | booked | band 60 £k | band 120 £k | idle £k | forgone £/d | fees £/d | ships | loans 120 £k | money 120 £k |
+| ------------- | --------- | ------- | ------ | ---------- | ----------- | ------- | ----------- | -------- | ----- | ------------ | ------------ |
+| manual-off    | 47        | 354     | 0      | 3.0/6.0    | 3.0/6.0     | 1.4     | 0.99        | 27.75    | 70    | 121          | 30           |
+| manual-on     | 47        | 16      | 0      | 3.0/6.0    | 3.0/6.0     | 11.5    | 8.23        | 26.36    | 53    | 75           | 11           |
+| auto-off      | 74        | 0       | 28     | 7.0/14.0   | 9.8/19.5    | 19.5    | 13.95       | 22.25    | 66    | 132          | 31           |
+| auto-on       | 74        | 0       | 27     | 11.0/22.0  | 13.8/27.5   | 25.1    | 17.92       | 16.00    | 36    | 89           | 12           |
+| bandonly-off  | 63        | 4       | 0      | 7.0/14.0   | 10.5/21.0   | 17.7    | 12.62       | 22.06    | 65    | 124          | 31           |
+| bandonly-on   | 77        | 0       | 0      | 11.5/23.0  | 13.0/26.0   | 24.9    | 17.80       | 16.25    | 36    | 87           | 12           |
+| careful-off   | 74        | 0       | 28     | 7.0/14.0   | 9.5/19.0    | 19.3    | 13.80       | 22.00    | 66    | 136          | 32           |
+| careful-on    | 81        | 0       | 28     | 10.5/21.0  | 12.5/25.0   | 25.1    | 17.92       | 15.25    | 35    | 84           | 11           |
+| untouched-off | 97        | 786     | 0      | 3.0/6.0    | 3.0/6.0     | 0.2     | 0.12        | 0.00     | 0     | 124          | 27           |
+| untouched-on  | 83        | 1155    | 0      | 3.0/6.0    | 3.0/6.0     | 0.1     | 0.09        | 0.00     | 0     | 76           | 10           |
+
+(The manual-off refusal count reproducing the brief's expected 354 exactly is the sanity
+check that the harness measures what it measured before.)
+
+### Targets — both met
+
+1. **Sensible auto within 10 survivors of careful in both states.** Off: 74 against 74.
+   On: 74 against 81, a gap of 7. Met in both states. Per the brief's framing, absolute
+   survival is not the judge here — the failures that remain in the current-on rows are
+   the teller-cost and profitability deaths documented in the follow-up section, not cash
+   failures: median refused withdrawals are zero.
+2. **Median refused withdrawals under 10, against 354 for sensible manual.** Auto rows
+   show **zero** median refusals in both states, matching careful exactly. What remains
+   is the tail, and it is worth stating precisely: in the current-off rows 38 of 100 auto
+   runs refuse at least one withdrawal and the mean is 50 — but careful-off shows the same
+   tail (40 runs, mean 51), and the maxima match (280). The tail is the signature of runs
+   already in progress — a dying bank refuses masses of withdrawals whatever its cash
+   policy, because the policy cannot order cash with money the bank no longer has. It is
+   not a cash-management failure the auto rule could prevent, and the identical careful
+   numbers are the control that proves it. In the current-on rows the tail nearly vanishes
+   (9 auto runs, mean 3). The brief's question was whether refusals remain a
+   cash-management failure for a player who never thinks about cash; at median zero in
+   both states, they do not.
+
+The untouched rows are the control that makes the change's value visible. A bank that
+never touches cash survives more often (97 off, 83 on) — but it does so by refusing a
+median **786** withdrawals per run with current accounts off and **1,155** with them on,
+because refusals only count as missed withdrawals (and therefore run triggers) when the
+bank's total cash cannot cover them, and a reserve-rich bank with an empty vault never
+triggers the run it deserves. Its customers are simply turned away at the counter for a
+hundred days. That is the slow failure the brief describes, measured: the old untouched
+game did not close, it just never worked. The auto rows trade some of that hollow survival
+for a bank that actually serves its town.
+
+### Does the band need the notices? Yes in one state, nearly not in the other
+
+With current accounts **off**, the band alone is not enough: bandonly-off refuses a median
+4 withdrawals per run and loses 11 survivors against auto-off (63 against 74), because a
+single withdrawal bigger than any of the last seven days cannot be foreseen by any band —
+exactly the brief's reasoning. With current accounts **on**, the everyday traffic is
+smaller and the band covers it nearly always: bandonly-on matches auto-on on refusals
+(zero) and survives fractionally better (77 against 74, within noise). The notices are
+what close the big-withdrawal hole, and they cost nothing measurable when they are not
+needed — so both stay on.
+
+### Does deferring a big withdrawal by a day cost anything? No
+
+In the existing mechanics a booked withdrawal is explicitly not a refusal: the customer
+is served, the town sees an orderly bank, no trust moves and no leaver driver is tied to
+booking — zero by construction. The measurements corroborate the construction: service-
+driven leavers are statistically identical between bandonly-off (median 100 per run) and
+auto-off (96), so adding the notice deferral on top of the band costs no attrition at all,
+while eliminating the last cash refusals. Meanwhile the worry-leaver collapse shows what
+the change is really worth: manual-off loses a median 148 customers to worry across a run;
+auto-off loses 5.
+
+### The price of safety, honestly
+
+Auto is safe, not optimal. It holds more idle vault cash than the fixed manual band in the
+current-off state — a median £19,500 against £1,400 over days 101-120, at a forgone-reserve-
+interest cost of about £14 a day against £1 — because the band is sized for the busiest
+recent day, not the average one. In the current-on state the gap against manual narrows
+(£25,100 against £11,500, about £18 against £8 a day) because the manual band is already
+holding more. Transit costs go the other way: auto ships no more often than manual in the
+off state (66 against 70 shipments a run) and pays materially less in fees in the on state
+(£16 a day against £26), because the wider band means fewer emergency corrections. Net,
+the auto bank ends day 120 with the same money as the careful one (£31-32k off, £11-12k
+on — medians across all runs including failures) and a lending book at least as large:
+the safety is bought with idle cash, not with the business.
+
+Rerun: `scripts/leanBank.ts` with `--cash auto|auto-band|manual|off` and `--current on|off`,
+seeds 1-100, plus `scripts/carefulCash.ts` for the careful rows; the shard runner shape is
+the same as the follow-up section above.

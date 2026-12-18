@@ -70,22 +70,30 @@ import { paceBankCommands } from '../scripts/paceBank.ts';
 // moves genuinely and selectively — the stripped projections cannot reproduce
 // the pre-followup values, and the pins are within-version regression pins
 // re-captured with exactly this scenario and stripping pipeline.
+// Auto-cash milestone: the standing cash rule and withdrawal notices now
+// start enabled in auto, and these scenarios leave the default in place —
+// the snapshot is today's game, so the rule now acts inside it: ordering up
+// when the vault is thin, sweeping down past the busy-day floor, booking
+// large withdrawals a day ahead once the weekly check re-reads the
+// threshold. Behaviour moves genuinely — every capture point in the ladder
+// moves. Re-captured with exactly this scenario and stripping pipeline;
+// within-version regression pins, not cross-version evidence.
 const SNAPSHOT_HASHES: Record<string, string> = {
-  '1:day1': 'b80a92570dcee596',
-  '1:day2': 'b863afd598505eed',
-  '1:day3': '2cd813fec2fd456e',
-  '1:day4': '25635652118dc6ee',
-  '1:day5': '226f740ceec73883',
-  '4:day1': '6fd0ed2ad2234e14',
-  '4:day2': '71b7de1a396f3710',
-  '4:day3': '9cca1d679864ce59',
-  '4:day4': '1d4f4311f2c99b9c',
-  '4:day5': 'cd068a101544e6e3',
-  '3:day1': 'ac0a997b3193ae9f',
-  '3:day2': '683d2adfd99c1370',
-  '3:day3': '47b4974c678eb664',
-  '3:day4': 'b8bb3096469efac8',
-  '3:day5': '6e4e207ee1f14523',
+  '1:day1': 'd3743134921b2083',
+  '1:day2': '538d3d0d56529919',
+  '1:day3': '28bf0d7df6e6bfec',
+  '1:day4': '40f0e85b1e842b5b',
+  '1:day5': 'dbc3f9081dc844e8',
+  '3:day1': '55ad6fc1870b7da0',
+  '3:day2': '812c61e5f2ec99d6',
+  '3:day3': '82e7404a0f27ec29',
+  '3:day4': '4b5373957ce569b3',
+  '3:day5': '3c7d36f729e017bf',
+  '4:day1': 'b032f33cd6e5a105',
+  '4:day2': 'bc5e118d9a1c8cc3',
+  '4:day3': '1079f195508bbdb3',
+  '4:day4': '7c6ef7070ff2c175',
+  '4:day5': '8b4a30f7b6fb6142',
 };
 
 function send(world: World, command: Command): SimEvent[] {
@@ -120,7 +128,13 @@ function buildVault(world: World): void {
 
 function createVaultedWorld(seed = 7): World {
   const world = createWorld({ seed });
+  // Marked open directly: the standing rule is a trading-hours service that
+  // does nothing before opening, and the independence tests exercise the rule.
+  world.branches[0].opened = true;
   buildVault(world);
+  // Off for the fixture's own lifetime, exactly as in cashPolicy.test.ts:
+  // tests that exercise the rule send their own policy.
+  send(world, { type: 'cash.set-policy', enabled: false, minVaultPence: 0, maxVaultPence: 0 });
   return world;
 }
 

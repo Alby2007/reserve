@@ -35,6 +35,9 @@ function buildBank(world: World): void {
     { type: 'staff.hire', role: 'teller' },
     { type: 'staff.hire', role: 'teller' },
     { type: 'service.set', service: 'current', enabled: true },
+    // These tests pin refusal accounting, not cash management: a branch in
+    // auto cash would simply reorder at 08:00 and never be unable to pay.
+    { type: 'cash.set-policy', enabled: false, minVaultPence: 0, maxVaultPence: 0 },
     { type: 'cash.order', amount: 3_000_000 },
     { type: 'branch.open' },
   ] as Command[]) {

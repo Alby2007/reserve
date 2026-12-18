@@ -139,6 +139,8 @@ describe('section 1 checks: drawer cash meaning', () => {
     const world = createWorld({ seed: 11 });
     buildVault(world);
     const branch = world.branches[0];
+    // The rule is a trading-hours service and never acts before opening.
+    branch.opened = true;
     const counterId = addCounter(branch, 'counter-section-1');
     injectCash(world, vaultCashAccountId(branch), 100_000);
     injectCash(world, deskCashAccountId(counterId), 900_000);

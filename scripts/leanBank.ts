@@ -9,6 +9,7 @@ import {
   forceRivalOffer,
   getCashBalance,
   getActiveBranch,
+  getVaultCashBalance,
   getDepositsBalance,
   getTotalOutstandingLoans,
   getYourMoneyBalance,
@@ -54,6 +55,13 @@ interface HarnessConfig {
    * gave up or turned away), up to the counters the branch has. Never fires.
    * The documented sensible player keeps its single teller. */
   tellersByTraffic: boolean;
+  /** How the harness treats the cash rule and notices at setup:
+   * 'manual' reproduces the documented sensible player - a fixed band set
+   * once, notices switched off; 'auto' sends nothing at all, so the game's
+   * own auto start state is what is measured; 'auto-band' switches only
+   * notices off, isolating what the band alone does; 'off' switches both
+   * off, the control for a player who never benefits from the feature. */
+  cashMode: 'manual' | 'auto' | 'auto-band' | 'off';
   current: boolean;
   strictness: Strictness | null;
   /** Probe: switch strictness to strict while a rumour or shock is active,
@@ -153,8 +161,19 @@ interface RunResult {
       wagesPence: number;
       tellerCount: number;
       officerCount: number;
+      policyMinPence: number;
+      policyMaxPence: number;
+      policyAuto: boolean;
+      noticeEnabled: boolean;
     }
   >;
+  /** Vault cash at each day's last minute - the idle-cash cost measurement. */
+  dailyVaultCashPence: Array<{ day: number; vaultCashPence: number }>;
+  /** Cash shipments in the run: rule or manual order deliveries plus
+   *  rule-driven collections that moved cash, counted at runtime because the
+   *  ledger transaction history is a capped rolling window. Rush deliveries
+   *  are manual-only and do not occur in these rows. */
+  shipmentCount: number;
   /** Resident money-flow tallies at the end, where the sim has them. */
   moneyFlows: Record<string, unknown> | null;
   stepMsPerDay: number;
@@ -304,6 +323,7 @@ function usage(): string {
     '  --careful-cushion-bps N      careful cushion (default 1000 = 10%)',
     '  --tellers-by-traffic on|off  hire a teller per 30 visitors a day, up to the branch counters',
     '  --careful-cash on|off        notices on at the suggested threshold; cash band from recent withdrawals, weekly',
+    '  --cash-mode MODE             manual (default), auto, auto-band or off - see the cash rows in the findings',
     '  --current on|off             build/enable current accounts (default off)',
     '  --strictness strict|normal|loose',
     '  --adapt-shocks on|off      strict while a rumour or shock is active (probe)',
@@ -353,6 +373,7 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     carefulCushionBps: 1000,
     carefulCash: false,
     tellersByTraffic: false,
+    cashMode: 'manual',
     current: false,
     strictness: null,
     adaptShocks: false,
@@ -432,6 +453,11 @@ function parseArgs(args: readonly string[]): HarnessConfig {
     } else if (arg === '--careful-cash') {
       if (value !== 'on' && value !== 'off') throw new Error('--careful-cash must be on or off');
       config.carefulCash = value === 'on';
+    } else if (arg === '--cash-mode') {
+      if (value !== 'manual' && value !== 'auto' && value !== 'auto-band' && value !== 'off') {
+        throw new Error('--cash-mode must be manual, auto, auto-band or off');
+      }
+      config.cashMode = value;
     } else if (arg === '--current') {
       if (value !== 'on' && value !== 'off') throw new Error('--current must be on or off');
       config.current = value === 'on';
@@ -624,12 +650,28 @@ function configureWorld(world: World, config: HarnessConfig): void {
   if (config.lending)
     send(world, { type: 'service.set', service: 'personal-loans', enabled: true });
   if (config.officer === 'start') hireLoanOfficer(world, config);
-  send(world, {
-    type: 'cash.set-policy',
-    enabled: true,
-    minVaultPence: config.minVaultPence,
-    maxVaultPence: config.maxVaultPence,
-  });
+  // Cash setup by row. 'auto' sends nothing: the game's own start state is
+  // the measurement. The manual and off rows must switch notices off
+  // explicitly because a new game now starts with them on.
+  if (config.cashMode === 'manual') {
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: true,
+      minVaultPence: config.minVaultPence,
+      maxVaultPence: config.maxVaultPence,
+    });
+    send(world, { type: 'cash.set-notice-threshold', enabled: false, thresholdPence: 200_000 });
+  } else if (config.cashMode === 'auto-band') {
+    send(world, { type: 'cash.set-notice-threshold', enabled: false, thresholdPence: 200_000 });
+  } else if (config.cashMode === 'off') {
+    send(world, {
+      type: 'cash.set-policy',
+      enabled: false,
+      minVaultPence: config.minVaultPence,
+      maxVaultPence: config.maxVaultPence,
+    });
+    send(world, { type: 'cash.set-notice-threshold', enabled: false, thresholdPence: 200_000 });
+  }
 }
 
 function maintainMorning(world: World, config: HarnessConfig, officerActivated: boolean): boolean {
@@ -786,6 +828,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   const seenRivalApplicationIds = new Set<string>();
   const dailyVisits: Array<{ day: number; byType: Record<string, number> }> = [];
   const dailyCash: RunResult['dailyCash'] = [];
+  const dailyVaultCash: RunResult['dailyVaultCashPence'] = [];
   const ledgerSnaps: RunResult['ledgerSnaps'] = {};
   const seenCustomerIds = new Set<string>();
   const visitsToday: Record<string, number> = {};
@@ -856,6 +899,7 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   };
   let minTrust = world.town.trust;
   let staffQuits = 0;
+  let shipmentCount = 0;
   let officerActivated = config.officer === 'start';
   const lastMaintenanceDay = { value: worldTimeAtTick(world.tick).day };
   const horizonTick = HORIZON_DAY * 1440;
@@ -914,6 +958,15 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
       insolvencyWarningDay = time.day;
     }
     staffQuits += events.filter((event) => event.type === 'staff.quit').length;
+    // Shipments are counted at runtime because the ledger transaction history
+    // is a capped rolling window: an end-of-run scan undercounts badly. A
+    // shipment is a rule or manual order delivery (rush excluded - it is
+    // manual-only and never happens in these rows) or a rule-driven
+    // collection that actually moved cash.
+    shipmentCount +=
+      events.filter((event) => event.type === 'cash.delivered' && event.source === 'order').length +
+      events.filter((event) => event.type === 'cash.policy-collect' && event.amountPence > 0)
+        .length;
     for (const event of events) {
       if (
         event.type === 'livelihood.rumour' ||
@@ -1129,6 +1182,10 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
         gaveUp: figures.gaveUp,
         unserved: figures.unservedAtClosing,
       });
+      dailyVaultCash.push({
+        day: time.day,
+        vaultCashPence: getVaultCashBalance(world, getActiveBranch(world)),
+      });
     }
     if (time.minuteOfDay === 8 * 60 && time.day !== lastMaintenanceDay.value) {
       officerActivated = maintainMorning(world, config, officerActivated);
@@ -1167,6 +1224,10 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
         wagesPence: ledgerBalance(world, ACCOUNT_IDS.wages),
         tellerCount: activeStaffCount(world, 'teller'),
         officerCount: activeStaffCount(world, 'loan-officer'),
+        policyMinPence: getActiveBranch(world).cashPolicy.minVaultPence,
+        policyMaxPence: getActiveBranch(world).cashPolicy.maxVaultPence,
+        policyAuto: getActiveBranch(world).cashPolicy.auto,
+        noticeEnabled: getActiveBranch(world).noticeThreshold.enabled,
       };
     }
     if (time.day === 9 && time.minuteOfDay === 0 && saveBytesDay9 === 0) {
@@ -1200,6 +1261,8 @@ function runSeed(seed: number, config: HarnessConfig, startingCashPence: number)
   ).length;
   return {
     cashOrderCount,
+    shipmentCount,
+    dailyVaultCashPence: dailyVaultCash,
     bigWithdrawalsByDay,
     dailyVisits,
     dailyCash,

@@ -594,9 +594,14 @@ export interface GridState {
   tiles: Tile[];
 }
 
-/** Standing cash rule: keep vault cash inside a band via daily 08:00 shipments. */
+/** Standing cash rule: keep vault cash inside a band via daily 08:00 shipments.
+ * While `auto` is set the weekly 08:00 check re-reads the band from the
+ * branch's busy-day withdrawals (see autoCashBandPence in banking.ts); any
+ * cash.set-policy command clears it, so a typed band is a manual band. `auto`
+ * implies `enabled` by construction: switching the rule off clears both. */
 export interface CashPolicy {
   enabled: boolean;
+  auto: boolean;
   minVaultPence: Money;
   maxVaultPence: Money;
 }
@@ -615,10 +620,12 @@ export interface Branch {
    * at order time and the tick it arrives. One rush delivery per branch at a
    * time; independent of the pending order and the standing cash rule. */
   rushDelivery: { amountPence: Money; arrivesAtTick: number } | null;
-  /** Notice-for-large-withdrawals setting. Disabled by default; when enabled,
-   * withdrawals at or above the threshold are booked for next-day collection
-   * instead of paid at the counter. */
-  noticeThreshold: { enabled: boolean; thresholdPence: Money };
+  /** Notice-for-large-withdrawals setting. When enabled, withdrawals at or
+   * above the threshold are booked for next-day collection instead of paid at
+   * the counter. While `auto` is set the weekly cash-cycle check re-reads the
+   * threshold from the 90th-percentile balance; any cash.set-notice-threshold
+   * command clears it, independent of the cash rule's own auto flag. */
+  noticeThreshold: { enabled: boolean; auto: boolean; thresholdPence: Money };
   /** Outstanding booked withdrawals awaiting collection, oldest first. */
   withdrawalBookings: WithdrawalBooking[];
   /** Scheduled cash collection amount; absent/undefined means none pending. */
@@ -877,9 +884,18 @@ function createBranchState(id: string, width: number, height: number, plotId: Pl
     layoutRevision: 0,
     pendingCashOrderPence: toMoney(0),
     rushDelivery: null,
-    noticeThreshold: { enabled: false, thresholdPence: toMoney(2_000) },
+    noticeThreshold: { enabled: true, auto: true, thresholdPence: toMoney(200_000) },
     withdrawalBookings: [],
-    cashPolicy: { enabled: false, minVaultPence: toMoney(0), maxVaultPence: toMoney(0) },
+    // New branches start in auto cash: the standing rule keeps a band read
+    // weekly from busy-day withdrawals, floored at £3,000-£6,000, and notices
+    // engage at the 90th-percentile balance. Neither acts before the branch
+    // opens, so opening day still needs a manual cash order.
+    cashPolicy: {
+      enabled: true,
+      auto: true,
+      minVaultPence: toMoney(300_000),
+      maxVaultPence: toMoney(600_000),
+    },
     withdrawnTodayPence: toMoney(0),
     withdrawnHistoryPence: [],
   };

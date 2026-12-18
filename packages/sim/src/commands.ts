@@ -29,10 +29,12 @@ import {
 } from './constants.js';
 import { structureRemovalValue } from './tileComponents.js';
 import {
+  autoCashBandPence,
   enforceVaultCapacity,
   getBranchVaultCashCapacity,
   paymentEntries,
   paymentEntriesAcrossBranches,
+  suggestedNoticeThresholdPence,
 } from './banking.js';
 import {
   cashCollectionRejection,
@@ -216,6 +218,14 @@ export interface CashSetPolicyCommand {
   branchId?: string;
 }
 
+export interface CashUseAutoCommand {
+  type: 'cash.use-auto';
+  /** Which setting hands itself back to auto: the standing cash rule's band
+   * or the notice threshold, independently. Recomputes straight away. */
+  setting: 'cash-policy' | 'notice-threshold';
+  branchId?: string;
+}
+
 export interface ReservesBorrowCommand {
   type: 'reserves.borrow';
   amountPence: number;
@@ -329,6 +339,7 @@ export type Command =
   | CashSetNoticeThresholdCommand
   | CashCollectCommand
   | CashSetPolicyCommand
+  | CashUseAutoCommand
   | BranchOpenCommand
   | SavingsSetRateCommand
   | SavingsSetAccountLimitCommand
@@ -387,7 +398,7 @@ export type CommandPlan =
       rushOrderPence?: Money;
       cashCollectionPence?: Money;
       cashPolicy?: CashPolicy;
-      noticeThreshold?: { enabled: boolean; thresholdPence: Money };
+      noticeThreshold?: { enabled: boolean; auto: boolean; thresholdPence: Money };
       dailyCashLimit?: { enabled: boolean; limitPence: Money };
       dailyLimitTrustCostApplied?: boolean;
       savingsRateBps?: number;
@@ -441,6 +452,7 @@ const BRANCH_COMMAND_TYPES = new Set([
   'cash.set-daily-limit',
   'cash.collect',
   'cash.set-policy',
+  'cash.use-auto',
   'branch.open',
   'counter.set-cash-band',
 ]);
@@ -1857,8 +1869,10 @@ function planCashSetNoticeThreshold(
     itemPlacements: [],
     itemRemovalIds: [],
     entries: [],
+    // As with the band: any typed threshold is manual until handed back.
     noticeThreshold: {
       enabled: command.enabled,
+      auto: false,
       thresholdPence: toMoney(command.thresholdPence),
     },
   };
@@ -1965,10 +1979,74 @@ function planCashSetPolicy(
     itemPlacements: [],
     itemRemovalIds: [],
     entries: [],
+    // Any typed band is a manual band: the auto flag clears here and stays
+    // clear until the player hands the rule back with cash.use-auto.
     cashPolicy: {
       enabled: command.enabled,
+      auto: false,
       minVaultPence: toMoney(command.minVaultPence),
       maxVaultPence: toMoney(command.maxVaultPence),
+    },
+  };
+}
+
+/** Hand one cash setting back to auto. The recompute is immediate rather
+ * than waiting for the weekly check: the band reads the branch's busy-day
+ * withdrawals through the shared formula (skipped only while the vault has
+ * no capacity, exactly as the weekly check skips it), the threshold reads
+ * the 90th-percentile balance. Both switch their setting on - auto is a
+ * starting state the player can return to, never a lock. */
+function planCashUseAuto(world: World, branch: Branch, command: CashUseAutoCommand): CommandPlan {
+  const commandType = command.type;
+  if (command.setting !== 'cash-policy' && command.setting !== 'notice-threshold') {
+    return {
+      ok: false,
+      commandType,
+      reason: 'use-auto setting must be cash-policy or notice-threshold',
+    };
+  }
+  if (command.setting === 'cash-policy') {
+    const recomputed = getBranchVaultCashCapacity(branch) > 0;
+    const band = recomputed
+      ? autoCashBandPence(branch)
+      : {
+          minVaultPence: branch.cashPolicy.minVaultPence,
+          maxVaultPence: branch.cashPolicy.maxVaultPence,
+        };
+    return {
+      ok: true,
+      commandType,
+      description: commandType,
+      cost: toMoney(0),
+      refund: toMoney(0),
+      affectedTiles: [],
+      mutations: [],
+      itemPlacements: [],
+      itemRemovalIds: [],
+      entries: [],
+      cashPolicy: {
+        enabled: true,
+        auto: true,
+        minVaultPence: band.minVaultPence,
+        maxVaultPence: band.maxVaultPence,
+      },
+    };
+  }
+  return {
+    ok: true,
+    commandType,
+    description: commandType,
+    cost: toMoney(0),
+    refund: toMoney(0),
+    affectedTiles: [],
+    mutations: [],
+    itemPlacements: [],
+    itemRemovalIds: [],
+    entries: [],
+    noticeThreshold: {
+      enabled: true,
+      auto: true,
+      thresholdPence: suggestedNoticeThresholdPence(world),
     },
   };
 }
@@ -2239,6 +2317,12 @@ function planCommandUnchecked(world: World, command: unknown): CommandPlan {
           branch!,
           command as unknown as CashSetPolicyCommand,
         );
+        return planned.ok ? { ...planned, branch: branch! } : planned;
+      }
+    case 'cash.use-auto':
+      if (!('setting' in command)) return malformed(commandType);
+      {
+        const planned = planCashUseAuto(world, branch!, command as unknown as CashUseAutoCommand);
         return planned.ok ? { ...planned, branch: branch! } : planned;
       }
     case 'cash.set-notice-threshold':

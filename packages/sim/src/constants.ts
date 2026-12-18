@@ -23,7 +23,7 @@ export const LEDGER_TRANSACTION_HISTORY_LIMIT = 1_000;
  * two dedicated streams. There is no conversion either time: older saves
  * fail the version check.
  */
-export const SAVE_VERSION = 50;
+export const SAVE_VERSION = 51;
 
 export const DEFAULT_PLOT_WIDTH = 40;
 export const DEFAULT_PLOT_HEIGHT = 30;

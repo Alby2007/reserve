@@ -162,6 +162,7 @@ baselineStaffProfile
 borrowFlagGrowthChance
 breakageNoun
 brokenWorkstations
+autoCashBandPence
 busyDayWithdrawalsPence
 calculateNetRecovery
 calendarParts
@@ -402,6 +403,7 @@ type CashRushOrderCommand
 type CashSavingPlan
 type CashSetDailyLimitCommand
 type CashSetNoticeThresholdCommand
+type CashUseAutoCommand
 type CashSetPolicyCommand
 type Command
 type CommandAcceptedEvent

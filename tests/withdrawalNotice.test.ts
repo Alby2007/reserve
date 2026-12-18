@@ -85,6 +85,7 @@ describe('notice threshold validation', () => {
     expect(accepted.some((event) => event.type === 'command.accepted')).toBe(true);
     expect(getActiveBranch(world).noticeThreshold).toEqual({
       enabled: true,
+      auto: false,
       thresholdPence: 200_000,
     });
   });
