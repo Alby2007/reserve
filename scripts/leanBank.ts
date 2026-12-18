@@ -328,7 +328,7 @@ interface RunResult {
   emergencyInterestPence: number;
 }
 
-const ALL_SAMPLE_DAYS = [14, 30, 35, 60, 90, 120, 180, 365, 730] as const;
+const ALL_SAMPLE_DAYS = [14, 30, 35, 60, 90, 120, 180, 365, 730, 1095] as const;
 const DEFAULT_HORIZON_DAY = 120;
 /** The days a run snapshots and reports: the full study grid, cut to the
  * horizon so short rows report exactly what they always did. */
