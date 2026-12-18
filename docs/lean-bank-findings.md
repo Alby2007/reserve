@@ -1915,3 +1915,521 @@ the safety is bought with idle cash, not with the business.
 Rerun: `scripts/leanBank.ts` with `--cash auto|auto-band|manual|off` and `--current on|off`,
 seeds 1-100, plus `scripts/carefulCash.ts` for the careful rows; the shard runner shape is
 the same as the follow-up section above.
+
+## One clock: a measurement study
+
+This section answers the one-clock brief: what happens if interest runs on the
+real 365-day year, loans run for months and are sized to income, while the
+shipped game stays exactly as it is. The prototype sim lives on the
+[`one-clock-prototype`](https://github.com/Alby2007/reserve/tree/one-clock-prototype) branch (never to merge), switched on by a flag that
+is off by default; nothing in this section changes how the game plays. The
+measurement harness gained `--horizon-days` and an extended sample-day grid —
+sim-agnostic changes that land in this PR — plus `--one-clock` and lever flags
+that exist only on the prototype branch, where the rerun commands below are
+meant to be executed.
+
+### 1. What the 28-day year touches
+
+**Per-year rates that must change.** All of these price interest through
+`INTEREST_DENOMINATOR = 10_000 x DAYS_PER_YEAR` (280,000) and would silently
+become thirteen times cheaper or dearer in real terms if the year length moved
+without them:
+
+- Savings interest accrual (`banking.ts`) — savings rate bps per annum.
+- Reserve interest accrual (`banking.ts`) — the central bank's 200 bps.
+- Emergency borrowing interest (`banking.ts`) — reserve rate plus 600 bps
+  penalty. The player-facing text ("for 14 days at a time ... 6 points above
+  the reserve rate", `bankPanelModel.ts`) quotes the term and the margin but
+  never the year length, so text survives; the economics do not.
+- Loan interest accrual (`loans.ts`) — the core of the study.
+- The Castlegate mirror arithmetic: `rivalLoanDailyInterestPence` (`wages.ts`)
+  and the repayment affordability budgeting in `dailyRepaymentsByBorrower`
+  (`wages.ts`), which estimate a day's interest per loan.
+- Deposit carry and idle-cash figures: `dailyCarryPence` and the unlent-deposit
+  storage split (`depositSelectors.ts`), plus the panel's daily cost display
+  (`bankPanelModel.ts`, "what idle vault cash costs per day").
+- Castlegate's advertised rates are annual rates by construction — the numbers
+  themselves (550-1150 bps) need no rescaling, but their _meaning_ changes with
+  the year, and the competitive balance against the player's rates must be
+  re-judged, not recomputed.
+- The interest-remainder validation in `serialization.ts` bounds remainders by
+  the denominator and must follow it.
+
+**Durations that are already real days and can stay** — checked one by one;
+these pace real-world relationships rather than interest-time:
+
+- Regulator notice periods (`REGULATOR_NOTICE_DAYS` 14,
+  `REGULATOR_REPEAT_NOTICE_WINDOW_DAYS` 14, `REGULATOR_REPEAT_NOTICE_DAYS` 7).
+- The emergency loan term (14 days) and call window (3 days) — real emergency
+  lending is overnight-to-weeks, so these read as real already.
+- Borrower cooling-off periods: repayment 90 days, defaulter 730 days, rate
+  refusal 14 days, and the high-risk memory window of 90 days.
+- Recovery delay (7-42 days).
+- Insolvency warning (5 days) and staff quit-after-unpaid (3 days).
+- Staff candidate expiry and refill jitter (2-8 days).
+- Livelihood shock duration (28 days) — ambiguous at first glance but reads as
+  a month of hardship in real terms; a year-long pay shock would be
+  catastrophic by any real-world standard.
+- Resident pay cadence itself (weekly Friday / monthly month-end), pay
+  wobble, spending and everything in `wages.ts` — the real calendar since
+  #134, marked deliberate by `WAGE_CALENDAR_IS_NOT_THE_INTEREST_YEAR`.
+
+**Durations that are compressed and must change.**
+
+- Loan terms: `LOAN_TERM_CHOICES_DAYS = [28, 56, 84]` — one, two and three
+  interest-years compressed into days. The whole point of the study.
+- Daily principal repayment (`amount / termDays` per night in
+  `processLoansMidnight` and its Castlegate mirror) — compressed because the
+  terms are. Monthly instalments replace it in the prototype.
+- Castlegate's seasonal review: `RIVAL_RULES.reviewPeriodDays = 7`, documented
+  in the constants as "one game season" — a quarter of the compressed year.
+  A real building society reprices quarterly at fastest; on a real clock this
+  is a compressed duration and must stretch (the prototype leaves it at 7 for
+  measurement continuity and says so).
+- Underwriting memory window (90 days) is borderline: as a real duration it
+  is three months of memory, plausible; as compressed design it was three-plus
+  interest-years. Classified real, flagged for the build brief to confirm.
+
+**Default chances.** `LOAN_DEFAULT_CHANCE_LOW/MEDIUM/HIGH` (2%, 6%, 18%) are
+per-loan _lifetime_ probabilities, not per-night or per-year: each loan draws
+one uniform trouble day within its term plus possible shock-driven extra
+checks, and the stress test fires once per trouble day. If terms become 12-36
+months with the values unchanged, lifetime default probability per loan stays
+fixed while the exposure window stretches 6-13x, so annual write-off frequency
+per book mechanically falls by the same factor — an artefact, not a realism
+win. The prototype scales lifetime chance by term/24 (12 months halves the
+base, 36 months takes 1.5x), keeping the 24-month choice neutral: crude,
+linear, slightly conservative for longer terms, and documented as a choice
+the build brief must revisit with proper hazard data.
+
+**Hard-coded 28s in tests and scripts.**
+
+- `scripts/stress.ts` line 31: its own copy `INTEREST_DENOMINATOR = 10_000 * 28`.
+- `scripts/idleSplit.ts` imports `DAYS_PER_YEAR` for the carry split.
+- `tests/idleDepositSplit.test.ts` and `tests/wagesAndSpending.test.ts` use
+  `DAYS_PER_YEAR` in expectation arithmetic — correct usage that follows the
+  constant, but any change must re-derive the pinned expectations.
+- The idle-deposit study's replay tooling (`scripts/economyReplay*.ts` family)
+  reproduces interest arithmetic per the findings of #129 and would need the
+  same denominator audit.
+
+### 2. Do loan sizes fit incomes?
+
+Measured with `scripts/incomeAndAffordability.ts` over the town register as it
+stands (seeds 1-10, no stepping; the register has 2,000 residents per town, of
+whom about 301 would ever borrow — roughly 15% in every livelihood group).
+
+**Annual pay by livelihood** (at each resident's own means; spread across
+residents):
+
+| livelihood       | residents | mean annual | median  | p10     | p90     |
+| ---------------- | --------- | ----------- | ------- | ------- | ------- |
+| trades-and-works | 900       | £22,352     | £22,447 | £18,388 | £26,087 |
+| public-jobs      | 303       | £22,835     | £22,890 | £18,803 | £26,649 |
+| farming          | 297       | £20,424     | £20,484 | £16,921 | £23,867 |
+| shops-and-market | 500       | £18,706     | £18,793 | £15,426 | £21,816 |
+
+The means match the brief's reference arithmetic almost exactly
+(£22.4k/£22.8k/£20.4k/£18.7k). The spread is narrow by construction: pay is
+livelihood base times (0.75 + 0.5 x means), so p10/p90 sit about ±17% around
+the median in every group.
+
+**Comparison with published UK earnings.** Against ONS ASHE 2024 (Annual
+Survey of Hours and Earnings, April 2024, provisional): UK median full-time
+gross annual pay £37,430 (£728/week); the South West — the region chosen, as
+Ashcombe reads as a small west-country market town — median workplace-based
+full-time weekly pay £689.9, roughly £35,900/year gross. Net of income tax and
+employee National Insurance at 2024 rates the UK median is about £30,000 and
+the South West median about £29,000 take-home. Ashcombe's pay figures are
+take-home (residents live on them directly), so the comparison is net-to-net:
+the town's livelihoods at £18.7k-£22.8k mean sit 20-35% below the regional
+full-time median. That is plausible-to-low for a small market town — shops at
+£18.7k net (about £23-24k gross) fit retail and market work, farming at
+£20.4k fits farm employment, and trades/public at £22-23k are a little low
+for full-time skilled work but within a small-town discount. What is not
+plausible is the _spread_: ASHE's full-time distribution has the 90th
+percentile at roughly treble the 10th within most occupations, not ±17%.
+
+**Two spreads tried.** The current one above, and a wider right-skewed
+proposal: pay multiplier `0.3 + 2.25 x means^2`, which is mean-preserving
+against the register as it stands (E[means^2] measures 0.31, so the town's
+total pay is unchanged at 0.3 + 2.25 x 0.31 = 1.0 — pay moves across people,
+it is not invented). The shape follows the ASHE decile ratio: bottom 30% of
+base, median earner about 86%, top 2.55x base.
+
+**Affordability** — the largest loan whose first-month instalment (a termth
+of principal plus a month of interest on the full amount, the heaviest month)
+is no more than 35% of take-home, per would-be borrower, at the 35% main case:
+
+| spread   | rate | 12 months      | 24 months       | 36 months       |
+| -------- | ---- | -------------- | --------------- | --------------- |
+| current  | 7%   | £6,900 / £2.1m | £13,000 / £3.9m | £18,400 / £5.5m |
+| current  | 10%  | £6,700 / £2.0m | £12,300 / £3.7m | £17,100 / £5.2m |
+| proposed | 7%   | £6,100 / £2.1m | £11,500 / £4.0m | £16,300 / £5.6m |
+| proposed | 10%  | £5,900 / £2.0m | £10,900 / £3.8m | £15,100 / £5.2m |
+
+(each cell: median maximum per borrower / whole-town total capacity if every
+one of the ~301 borrowers borrowed their maximum at once; capacity scales
+with income so the totals are mean-driven and sit above 301 x the median).
+Sensitivities at 10%/24 months on the current spread: 25% share gives median
+£8,800/total £2.7m, 45% gives £15,900/£4.8m. Every borrower can afford at
+least the minimum loan at every grid point.
+
+**The hypothesis holds.** The brief's reference arithmetic — about £6,600 over
+12 months, £12,600 over 24, £18,000 over 36 at 10% on £1,700 a month — matches
+the measurement within a few percent. Today's central asks run at means of
+about £10,300 (low risk), £7,800 (medium) and £5,800 (high) per town. Read
+against the affordability table: a 24-month term at 10% puts the median
+borrower's maximum at £12,300 — above what most borrowers even ask for. Loan
+sizes are roughly right already; the term is what's wrong, not the amount.
+The wider spread lowers the median capacity a little (poorer typical borrower)
+while leaving the town total unchanged or higher — borrowing capacity
+concentrates in fewer, richer people, which is exactly what a right-skewed
+income distribution does in reality.
+
+### 3. Can Ashcombe carry a branch on a real clock?
+
+**No. In every measured configuration — the untuned prototype, every single
+lever, and the strongest combination of levers — the bank's income does not
+cover even its wage bill by the end of year 1, and no bank in any row
+survives to day 365.** The gap is not close: in the best measured
+combination, gross income of about £108/day (loan interest, arrangement
+fees, reserve interest and recoveries together) faces a wage bill of
+£139/day — underwater before write-offs, savings interest or cash shipment
+costs are counted at all. What follows is the measurement behind that
+sentence.
+
+The prototype (branch `one-clock-prototype`) puts interest on the 365-day
+year, terms at 12/24/36 months with instalments collected on payday, asks
+capped at the 35% affordability rule, and lifetime default probability scaled
+by term/24 months. Everything sits behind `--one-clock` and the behaviour of
+the default game is untouched — the determinism suite's hashes do not move
+with the flag off.
+
+Measured with `scripts/leanBank.ts`, seeds 1-30, 730-day horizon, the
+documented sensible player and the careful-cash player, current accounts on
+and off. Because no run in any row reaches day 365, the day-365 and day-730
+columns are uniform: zero survivors, and the trajectory columns stop where
+the banks die. Day-120 figures are medians across seeds; income and cost
+figures are per-elapsed-day means across the runs' whole lives (books build
+fast in month 1, so these are close to steady-state values):
+
+| row (30 seeds each)                      | surv d120 | surv d365 | median end day | money d120 | book d120 | deposits d120 | loan int/day | wages/day | net/day |
+| ---------------------------------------- | --------- | --------- | -------------- | ---------- | --------- | ------------- | ------------ | --------- | ------- |
+| sensible, current off                    | 6         | 0         | 101            | £13,445    | £183,098  | £178,195      | £25          | £198      | -£241   |
+| sensible, current on                     | 0         | 0         | 78             | £2,469     | £92,790   | £276,239      | £13          | £199      | -£224   |
+| careful-cash, curr. off                  | 16        | 0         | 128            | £12,738    | £178,204  | £499,877      | £28          | £200      | -£240   |
+| careful-cash, curr. on                   | 0         | 0         | 82             | £2,445     | £89,807   | £303,099      | £13          | £201      | -£225   |
+| +arrangement fee 2% (cc)                 | 17        | 0         | 126            | £18,067    | £202,821  | £465,638      | £30          | £198      | -£184   |
+| +officer wage half (cc)                  | 20        | 0         | 140            | £20,322    | £188,980  | £499,029      | £28          | £139      | -£170   |
+| fee + wage half (cc)                     | 18        | 0         | 136            | £25,346    | £210,950  | £435,145      | £30          | £139      | -£133   |
+| fee + wage + borrow 2x + savings 2x (cc) | 13        | 0         | 103            | £27,296    | £225,816  | £227,615      | £34          | £139      | -£111   |
+
+(cc = careful-cash player; net = interest + reserve interest + fees +
+recoveries − wages − savings interest − write-offs − delivery fees, per
+elapsed day.) Rerun one shard with, on the prototype branch:
+`node --experimental-strip-types scripts/leanBank.ts --seeds 1-5 --horizon-days 730 --one-clock on --target-pence 3670000 --careful on --careful-cushion-bps 1500 --savings-cut-rate-bps 150 --savings-cut-deposits-pence 25000000 --careful-cash on --current off --oc-fee-bps 200 --oc-officer-wage-scale 0.5`.
+
+Three structural findings sit underneath the table.
+
+**(a) The wage floor against the achievable book.** One teller plus one loan
+officer cost £200/day — £73,000 a year. Gross loan interest at 10% on a
+£500,000 book is £137/day, and the measured books never sustain even that:
+they peak around £180,000-£225,000 and then decay, for the reasons in (c).
+Interest income in every row is £13-34/day. The brief's arithmetic — a
+thirteenth of the compressed yield against an unchanged wage bill — is
+exactly what the measurement shows.
+
+**(b) Write-offs eat half the interest that does exist.** Measured over the
+day-60+ window of the longest-lived rows, write-offs run at a median of
+8.8% of the outstanding book per year gross, about 6.9% net of recoveries —
+against nominal rates of 7-10%. The figure is inflated by the measurement
+window (young books show their early trouble days first) and by the
+prototype's crude term-scaling of default chances, both documented in
+section 1 — but even at half the measured rate, credit losses consume the
+entire realistic net interest margin. In the strongest combination
+write-offs still cost £36/day against £34/day of loan interest.
+
+**(c) Two one-clock-specific dynamics cap the book and kill the bank, and
+neither is about tuning.** First, the demand side changes shape: with loans
+running 12-36 months, the town's ~300 would-be borrowers are a _stock_, not
+a flow. Applications to the player's bank run at about two a day for the
+first month and then stop almost entirely — declined borrowers carry a
+persistent setback toward Castlegate, trust and service erosion push the
+logit choice the same way, and everyone who took a loan is out of the market
+for years. Castlegate's application flow continues throughout (its book is
+the default destination). The player bank's book therefore peaks in month
+one and amortizes down; nothing replaces it inside year 1. Second, maturity
+transformation becomes real: the book is illiquid for months while deposits
+are overnight, and the first heavy withdrawal week produces a vault-cash
+collapse, refusals, a trust cascade and a bank run — median first-run day
+83-98 across the careful-cash rows, administration about a fortnight later,
+with £25,000-£66,000 of _money still in the bank_. In the compressed game
+the loan book self-liquidated within weeks and refilled the vault; on the
+real clock liquidity management is a survival skill the current player
+tooling (a static or weekly-re-read cash band) does not support. Both
+dynamics are game-design findings in their own right, independent of the
+economic tuning question: they are what the build brief must design for.
+
+The levers, measured one at a time at realistic starting money (15 seeds
+each, sensible player): raising loan rates is self-defeating — at 15% the
+advertised rate repels the whole market and the book is zero; at 12% two of
+fifteen banks with a £100k start reached day 365, still bleeding. The
+arrangement fee is the single most effective lever (2% of principal at
+approval nets £42-54/day in the combinations — a quarter to a third of the
+wage bill — because it is paid up front on the full principal). Halving the
+officer's wage saves £60/day. Doubling borrower participation or savings
+balances did not materially change survival — demand-side volume is not the
+binding constraint — and starting money only buys runway: at £100,000 the
+banks still die, later, to the same runs. No smallest combination exists
+within realistic bounds: even stacking the two cost levers and both volume
+levers leaves a burn of £111/day, and closing that by arithmetic alone would
+need something like trebled fees, a halved total wage bill and a halved
+write-off rate simultaneously — numbers that stop looking like a small-town
+bank long before they start looking like a viable one. The honest reading is
+the brief's alternative hypothesis: a 2,000-person town with a competitor
+carrying half the lending stock cannot support a two-member-of-staff branch
+on real-clock economics — which is true of real towns, and is what branches
+in real towns were for: they were loss-leaders of networks, or they closed.
+
+### 4. The early game
+
+On the real clock a new bank starts with about £36,700 and a first month
+that is almost pure cost. Measured on the careful-cash baseline row (medians
+across 30 seeds): money is £29,645 at day 30, £23,936 at day 60, £18,408 at
+day 90 and £12,738 at day 120 — a steady burn of about £170/day once wages,
+shipment fees and savings interest are netted against the trickle of
+interest. Income never covers wages in any measured row, in any month —
+the best combination rows close the gap to about £111/day of burn by
+day 120 but never reach zero, and the banks die before their first loan
+matures. In the strongest-combination rows money at day 120 is actually
+_higher_ than the baseline (£25,000-£27,000 against £12,738) — the
+arrangement fees arrive up front — but the trajectory is still downward and
+the runway arithmetic is simple division: at a £111/day burn the starting
+money is gone inside year 1 whatever the player does.
+
+The existing target — a well-run bank reaches about £60,000 by day 120 —
+cannot survive the clock change: it was calibrated on compressed interest
+that no longer exists, and no configuration measured here comes anywhere
+near it (the best day-120 figure is £27,296, in a row whose bank is dying).
+The brief's placeholder — income covers wages by the end of year 1, money
+roughly doubles by end of year 2 — is unreachable in Ashcombe as measured:
+the first half never happens in any row, so the second cannot. The honest
+restated target depends on the design decision the recommendation below
+poses. If the build proceeds in Ashcombe at all, the measurements support
+only a survival-anchored target: **money at day 120 no lower than £25,000
+(income plus fees covering at least two-thirds of the wage bill), income
+covering wages plus credit losses by the end of year 2, and the first
+profitable month before the first 12-month loans mature** — achievable, if
+at all, only with the full retuning package and liquidity tooling that does
+not yet exist. If the answer instead is that Ashcombe is a deposit-and-agency
+town and the lending bank opens in Stourton Mills, the early-game target
+should be written against that town's arithmetic, which this study does not
+measure.
+
+### 5. How slow does it feel?
+
+One tick is one game minute (1,440 per game day) at 5 ticks per real second at
+speed 1. The overnight accelerator multiplies the effective speed by 8 when
+nobody is on the plot, covering the 930 minutes from 17:00 to 08:30; the 510
+daytime minutes run at the selected speed whenever anyone is around. Cost per
+game day is therefore about (510/5 + 930/40)/speed = 125/speed real seconds:
+
+| speed | real seconds per game day | real time per game year (365 days) |
+| ----- | ------------------------- | ---------------------------------- |
+| 1     | ~125 s                    | ~12.7 hours                        |
+| 2     | ~63 s                     | ~6.3 hours                         |
+| 4     | ~31 s                     | ~3.2 hours                         |
+
+The same arithmetic in the compressed game: a full 28/56/84-day loan life cost
+about 1/2/3 hours at speed 1. On the real clock the _first instalment_ of a
+12-month loan lands at about day 30-37 — roughly one hour at speed 1 — so the
+feedback the player gets in one sitting today becomes the first instalment
+only, and a loan repaying in full at 12 months costs a game year: 3-13 hours
+depending on speed. What a player sees in the first year, measured on the
+baseline rows above: first loans complete nothing before day 365 except the
+rare 12-months-and-survived cases; first write-offs typically arrive in months
+1-3 (the trouble day is uniform over the term but early trouble days are the
+only ones a young book can show); the first regulator check that could bite is
+a reserve-ratio matter that arises with the first cash strain, not the
+calendar. What becomes invisible on the long clock: the loan book's cause and
+effect. Today a player watches a loan from approval to repaid or written off
+in one evening and learns the risk shape; on the real clock a year-one player
+sees instalments and write-offs but essentially never watches a loan complete,
+and the 24/36-month books are multi-evening commitments. The instalment ledger
+and the write-off notices carry the feedback instead — the build brief must
+make those legible, because the "watch one loan" learning loop is gone.
+
+### 6. Wider means: a proposal, not a build
+
+Today each resident carries one hidden number — `means` in [0,1] — and it does
+everything: it scales pay (by ±25%), it sizes loan asks, it drives recovery
+when they default, and it is the whole of who is rich and who is poor. The
+measurements above show the cost of that compression: pay varies by ±17%
+where real earnings vary threefold, loan asks cluster in a narrow band, and
+recovery after default is the same arithmetic for a farmer with land and a
+shop worker with nothing. One number cannot express a household. What follows
+is what each group should carry instead, and how it would feed the three
+things the game actually reads: starting savings, what they can repay, and
+what is recovered when they default. None of this is built.
+
+**Trades-and-works** — the lumpy earners. A tradesperson's means are mostly
+income variance and the van: some weeks are fat, some are empty, and the
+buffer is whatever they did not spend in the fat weeks. They should carry a
+pay-variance parameter separate from wealth (today's wobble is the same for
+everyone), a small savings cushion drawn against it (lumpier earners hold
+more precautionary cash), and in many cases a second household income — a
+partner in steady work whose pay is what the mortgage actually sits on. For
+starting savings: modest, a few hundred to a few thousand, skewed by whether
+the household is one or two earners. For repayment capacity: the instalment
+test should read household income, not the worker's own week, which is what
+makes a £7,000 van loan survivable on paper that a single-income read
+declines. For recovery: thin — the van is worth something but it is also
+their living; a realistic model recovers little and slowly, and the game
+should be honest that trades recoveries are small.
+
+**Shops-and-market** — the thinnest pay with the widest hidden spread. The
+market trader doing well is a different species from the part-time shop
+worker, but today they share one multiplier. This group most needs the
+right-skewed spread: a minority running genuinely profitable little
+businesses (several times the base pay, with business stock behind them) and
+a majority on barely-above-minimum wages. Some households here are
+benefit-topped-up rather than two-earner — the second income is small but
+reliable. For starting savings: the least of any group at the bottom, but
+the tail should reach real money. For repayment capacity: the bottom half
+honestly cannot service much — this is where the 35% test should bite, and
+where in reality credit unions and the like do the lending. For recovery:
+nothing at the bottom; at the top, business assets that are illiquid but
+real — the recovery delay should be long and the fraction small but
+non-zero.
+
+**Public-jobs** — steady pay, thin savings, pensions doing the saving for
+them. The defining feature is not wealth but certainty: the pay arrives on
+the month-end whatever happens, which is exactly why lenders like them.
+Their means should read as: reliable income, small buffer (they have never
+needed one), a pension they cannot touch — invisible to everything except
+as a reason their savings look oddly thin for their pay. For starting
+savings: small and steady, no tail. For repayment capacity: the most
+bankable in town — the instalment test can read their own pay directly
+because it never wobbles; they are the 24-36 month borrowers. For recovery:
+no assets but garnishable in effect — the most predictable income is the
+easiest to collect against — recovery should be slow but unusually complete.
+
+**Farming** — asset-rich and cash-poor, the group one number fails worst.
+A farmer's wealth is land and stock they cannot spend; their cash income is
+seasonal to the point of feast-or-famine, and their year is made or lost in
+the autumn. They should carry assets separately from income: real recovery
+value that exists but takes months to realize, and a cash position that is
+seasonally negative — overdrawn in spring, flush after harvest. Second
+incomes are common and patchwork (a spouse doing several part-time things).
+For starting savings: bimodal — long periods near-empty punctuated by the
+post-harvest flush, so the account balance should breathe with the season.
+For repayment capacity: annual or seasonal affordability, not monthly — a
+farmer can service a loan from the year's take that no month-by-month test
+would pass, and the prototype's payday-instalment machinery already hints at
+the right shape (instalments that follow the money, not the calendar). For
+recovery: the only group with real collateral — slow, partial, but large —
+and defaulting farmers should look different in the ledger from defaulting
+shop workers, because they are.
+
+**Retired people** — not in the game today, but the register will eventually
+need them, and they are the deposit side of a real small-town bank. They
+live on pensions (state plus a spread of occupational ones) and draw down
+savings rather than building them. They never borrow — but they hold most of
+the town's savings stock, which means the deposit base of the branch in
+section 3 is substantially their money. For starting savings: the largest in
+town, right-skewed by lifetime occupation. For repayment capacity: none —
+out of the loan market entirely. For recovery: moot. What one number cannot
+express here is direction: savings that only fall, income that cannot rise.
+
+What `means` cannot express, in one list: the difference between income and
+wealth (the farmer); the difference between variance and level (the
+tradesperson); a second earner (half the town); money you cannot touch (the
+pension); money that only arrives in one season (farming cash); the
+direction of travel (the retired drawing down). The affordability measurement
+in section 2 shows the pay spread alone moves town borrowing capacity by a
+quarter; a build brief for wider means should expect to re-tune asks,
+deposits and recoveries together, because all three read the same richer
+model.
+
+### Recommendation
+
+**Do the clock change — it is right, and none of this argues otherwise — but
+do not expect Ashcombe to carry a lending branch on it, because the
+measurement says it cannot, under any combination of the tested levers that
+still resembles a small-town bank.** The recommendation is therefore the
+brief's own alternative: treat Ashcombe's economics honestly, and let the
+build brief decide whether the answer is a retuned small operation that
+survives as a one-member-of-staff agency, or the Stourton Mills opening it
+points at. The numbers below are the retuning this study would start from in
+either case, because they are what the measurements support:
+
+- **Rates and spread.** Loan rates around 8-10% against savings at 1.5-3%.
+  Higher loan rates are self-defeating — at 15% the advertised rate alone
+  empties the application queue — and the spread over savings is what the
+  margin actually lives in. Do not chase margin with rate; chase it with
+  fees and cost.
+- **Terms.** 12/24/36 months as measured, instalments on payday, asks capped
+  at 35% of take-home (25%/45% sensitivities barely move the town totals;
+  35% is fine). Loan sizes need no change — the term was what was wrong.
+- **Fees.** An arrangement fee of about 2% of principal at approval is the
+  single most effective lever measured — £42-54/day on realistic volumes,
+  paid up front, no rate-visibility cost. It is also honest: real small
+  lenders lived on fees, not margin.
+- **Wages and staffing.** The two-member-of-staff floor (£200/day) is the
+  single largest cost and the reason nothing works. The measurements say a
+  viable Ashcombe operation has to be smaller than the current minimum —
+  one person doing both jobs, or part-time hours — and that is a design
+  question about what a branch _is_, not a tuning knob. Halving only the
+  officer's wage still left a £111-133/day burn.
+- **Starting money.** Runway, not a fix: even £100,000 only delays death
+  when the operations burn £100+/day. Whatever the build does, the starting
+  money should be set against the measured year-1 burn of the final tuning,
+  not against the compressed game's calibration.
+- **Credit.** The write-off rate measured (8.8% of book per year gross) must
+  come down toward real-world consumer figures (2-4%) or nothing else
+  matters — which means the build brief must specify the default model
+  properly (hazard over the term, shock-driven, severity by means group)
+  rather than inherit the prototype's crude linear scaling.
+
+Whether Ashcombe carries a branch with these numbers: **no** — not as a
+two-staff lending branch. The arithmetic ceiling is structural: realistic
+demand at asks (~301 borrowers, mean ask about £8,000, amortizing to half
+that on average) split with Castlegate puts the achievable book at roughly
+£200-500k, where 10% gross interest is £55-137/day against a £139-200/day
+wage bill — before write-offs, savings interest and cash logistics. Closing
+the gap requires the staffing model itself to change. That is a real-world
+truth the game can use rather than fight: towns this size had agencies,
+sub-branches open two days a week, or nothing at all.
+
+The build brief must cover, in order of measured importance:
+
+1. **The clock move itself** — the per-year inventory in section 1, the
+   instalment machinery, affordability-capped asks, and a proper default
+   hazard model to replace the per-loan lifetime chances.
+2. **A liquidity game** — the single largest surprise of the study. On the
+   real clock the loan book is illiquid for months, deposits are overnight,
+   and solvent banks die to runs inside a fortnight of the first heavy
+   withdrawal week. The vault band mechanics, cash ordering lead times,
+   lending pace limits and any reserve-ratio regulation need designing for
+   maturity transformation, because today the player has no tools for it.
+   Whatever else ships, a well-run bank must be able to _see_ its liquidity
+   position weeks ahead — the information exists in the sim and is not
+   surfaced.
+3. **The demand stock** — applications to the player's bank end after month
+   one as the borrower pool locks into multi-year loans and early declines
+   poison the rest toward Castlegate. The build must decide what year-1
+   lending looks like when nobody new walks in: re-entry after setbacks,
+   top-up loans, the arrival flow, and what a fair fight with Castlegate
+   means when loans are sticky.
+4. **What a branch is** — staffing minimums, wages, opening hours, and the
+   Stourton Mills question, against the arithmetic above.
+5. **Wider means** — section 6, feeding starting savings, repayment capacity
+   and recovery; with the income-spread correction (`0.3 + 2.25 x means^2`
+   or better) validated as mean-preserving before use.
+6. **Re-stated early-game targets** — section 4's survival-anchored versions,
+   re-measured after the tuning lands.
+7. **The legibility problem from section 5** — instalment ledgers and
+   write-off notices must carry the feedback that watching whole loans used
+   to carry, because on the real clock the player never sees a loan
+   complete inside a session.
